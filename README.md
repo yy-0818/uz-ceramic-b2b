@@ -48,13 +48,14 @@ npm run dev
 
 ## 部署 Edge Functions
 
-3 个 function 都在 `supabase/functions/` 下：
+Edge Functions 都在 `supabase/functions/` 下：
 
 | Function | 调用方 | verify_jwt |
 |---|---|---|
 | `complete-invite` | 客户点邀请链接（无登录态） | **false** |
 | `reset-customer-password` | admin 已登录 | true |
 | `bind-customer-email` | admin 已登录 | true |
+| `uzi-erp-customers` | B2B admin 同步 UziERP 客户库 | true |
 
 部署命令（CLI 需要 `SUPABASE_ACCESS_TOKEN`，dashboard → Account → Access Tokens）：
 
@@ -136,4 +137,6 @@ cancelled  cancelled     (终态)
 
 1. `supabase/migrations/0001_init.sql` — 基础 4 表 + RLS
 2. `supabase/migrations/0002_orders.sql` — 订单 + 状态机 + 触发器
+
+UziERP 客户库同步的接入步骤、字段映射和 Edge Function 配置见 [`docs/UZI_ERP_CUSTOMER_SYNC.md`](docs/UZI_ERP_CUSTOMER_SYNC.md)。
 

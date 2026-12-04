@@ -1,14 +1,32 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Upload, FileSpreadsheet, Loader2, AlertTriangle, CheckCircle2, ChevronRight, RefreshCw, ArrowLeft } from 'lucide-vue-next'
+import {
+  Upload,
+  FileSpreadsheet,
+  Loader2,
+  AlertTriangle,
+  CheckCircle2,
+  ChevronRight,
+  RefreshCw,
+  ArrowLeft,
+} from 'lucide-vue-next'
 import { read, utils } from 'xlsx'
 import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 import Badge from '@/components/ui/Badge.vue'
-import { useAccounts, parseExcelRow, buildImportPreview, type ExcelRow, type ImportPreview } from '@/composables/useAccounts'
+import {
+  useAccounts,
+  parseExcelRow,
+  parseUziErpCustomer,
+  buildImportPreview,
+  type ExcelRow,
+  type ImportPreview,
+  type UziErpCustomerRecord,
+} from '@/composables/useAccounts'
+import { supabase } from '@/lib/supabase'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -19,7 +37,8 @@ const rawRows = ref<ExcelRow[]>([])
 const invalidRows = ref<Array<{ raw: any; reason: string }>>([])
 const preview = ref<ImportPreview | null>(null)
 const fileName = ref<string>('')
-const phase = ref<'idle' | 'parsed' | 'importing' | 'done'>('idle')
+const sourceKind = ref<'excel' | 'uzi_erp' | null>(null)
+const phase = ref<'idle' | 'parsed' | 'syncing' | 'importing' | 'done'>('idle')
 const result = ref<{ parentsAdded: number; subsAdded: number; subsUpdated: number; mappingsAdded: number } | null>(null)
 const errMsg = ref<string | null>(null)
 
@@ -38,6 +57,10 @@ const onFileSelected = async (e: Event) => {
   if (!f) return
   errMsg.value = null
   fileName.value = f.name
+  sourceKind.value = 'excel'
+  preview.value = null
+  invalidRows.value = []
+  result.value = null
   phase.value = 'parsed'
   try {
     const buf = await f.arrayBuffer()
@@ -49,7 +72,8 @@ const onFileSelected = async (e: Event) => {
     for (const raw of data) {
       const row = parseExcelRow(raw)
       if (row) valid.push(row)
-      else invalid.push({ raw, reason: !raw['类别'] ? '类别为空' : !raw['客户名称'] ? '客户名称为空' : '账户类型不识别' })
+      else
+        invalid.push({ raw, reason: !raw['类别'] ? '类别为空' : !raw['客户名称'] ? '客户名称为空' : '账户类型不识别' })
     }
     rawRows.value = valid
     invalidRows.value = invalid
@@ -59,6 +83,54 @@ const onFileSelected = async (e: Event) => {
     phase.value = 'idle'
   } finally {
     if (fileInput.value) fileInput.value.value = ''
+  }
+}
+
+const syncFromUziErp = async () => {
+  errMsg.value = null
+  fileName.value = 'UziERP 客户库'
+  sourceKind.value = 'uzi_erp'
+  preview.value = null
+  rawRows.value = []
+  invalidRows.value = []
+  result.value = null
+  phase.value = 'syncing'
+  try {
+    const { data, error } = await supabase.functions.invoke('uzi-erp-customers', { body: {} })
+    if (error) throw error
+    if (!Array.isArray(data?.customers)) throw new Error('UziERP 返回的数据格式不正确')
+
+    const candidates: ExcelRow[] = []
+    const invalid: Array<{ raw: any; reason: string }> = []
+    for (const raw of data.customers as UziErpCustomerRecord[]) {
+      const row = parseUziErpCustomer(raw)
+      if (row) candidates.push(row)
+      else invalid.push({ raw, reason: '客户ID、类别、客户名称、账户等级或启用状态不合法' })
+    }
+    const nameCounts = new Map<string, number>()
+    for (const row of candidates) {
+      const key = `${row.category}\u0000${row.name}`
+      nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1)
+    }
+    const valid = candidates.filter((row) => {
+      if ((nameCounts.get(`${row.category}\u0000${row.name}`) ?? 0) > 1) {
+        invalid.push({
+          raw: { category: row.category, customer_name: row.name, uzi_erp_customer_id: row.uziErpCustomerId },
+          reason: '同一类别下客户名称重复，需先在 UziERP 中区分后再同步',
+        })
+        return false
+      }
+      return true
+    })
+    rawRows.value = valid
+    invalidRows.value = invalid
+    preview.value = buildImportPreview(valid)
+    fileName.value = `UziERP 客户库 · ${data.count ?? data.customers.length} 条`
+    phase.value = 'parsed'
+  } catch (e: any) {
+    errMsg.value = e.message ?? String(e)
+    phase.value = 'idle'
+    fileName.value = ''
   }
 }
 
@@ -94,6 +166,7 @@ const reset = () => {
   result.value = null
   errMsg.value = null
   fileName.value = ''
+  sourceKind.value = null
 }
 
 /* ---------------- step 视觉辅助 ---------------- */
@@ -101,6 +174,7 @@ const reset = () => {
 const stepDone = (n: number) => {
   if (phase.value === 'idle') return false
   if (phase.value === 'parsed') return n === 1
+  if (phase.value === 'syncing') return false
   if (phase.value === 'importing') return n === 1 || n === 2
   // done
   return true
@@ -108,7 +182,7 @@ const stepDone = (n: number) => {
 
 const stepStateClass = (n: number) => {
   if (stepDone(n)) return 'text-emerald-700'
-  if (phase.value === 'idle') return n === 1 ? 'text-foreground' : 'text-muted-foreground'
+  if (phase.value === 'idle' || phase.value === 'syncing') return n === 1 ? 'text-foreground' : 'text-muted-foreground'
   // 解析之后：当前活跃 step（最新未完成的）
   if (phase.value === 'parsed') return n === 2 ? 'text-foreground' : 'text-muted-foreground'
   if (phase.value === 'importing') return n === 3 ? 'text-foreground' : 'text-muted-foreground'
@@ -118,10 +192,11 @@ const stepStateClass = (n: number) => {
 const stepCircleClass = (n: number) => {
   if (stepDone(n)) return 'bg-emerald-100 text-emerald-700'
   if (
-    (phase.value === 'idle' && n === 1) ||
+    ((phase.value === 'idle' || phase.value === 'syncing') && n === 1) ||
     (phase.value === 'parsed' && n === 2) ||
     (phase.value === 'importing' && n === 3)
-  ) return 'bg-primary text-primary-foreground shadow-sm shadow-primary/30'
+  )
+    return 'bg-primary text-primary-foreground shadow-sm shadow-primary/30'
   return 'border bg-background text-muted-foreground'
 }
 
@@ -132,12 +207,24 @@ const stepLineClass = (n: number) => {
 
 const phaseLabel = computed(() => {
   switch (phase.value) {
-    case 'idle': return '第一步：上传客户档案库 Excel 文件'
-    case 'parsed': return '第二步：核对解析结果，确认后一键导入'
-    case 'importing': return '第三步：正在写入数据库（请勿关闭页面）'
-    case 'done': return '第四步：导入完成，可前往账号管理查看'
+    case 'idle':
+      return '第一步：从 UziERP 同步，或上传客户档案库 Excel 文件'
+    case 'parsed':
+      return '第二步：核对解析结果，确认后一键导入'
+    case 'syncing':
+      return '正在安全读取 UziERP 客户库…'
+    case 'importing':
+      return '第三步：正在写入数据库（请勿关闭页面）'
+    case 'done':
+      return '第四步：导入完成，可前往账号管理查看'
   }
 })
+
+const completionHint = computed(() =>
+  sourceKind.value === 'uzi_erp'
+    ? '重复同步按 UziERP 客户 ID 更新名称、税号、账户类型和状态；B2B 登录与库存权限保留。'
+    : '重复导入按类别和客户名称合并，仅同步税号、账户类型与状态，不覆盖账户名。',
+)
 </script>
 <template>
   <!--
@@ -151,7 +238,9 @@ const phaseLabel = computed(() => {
   -->
 
   <!-- ===================== 顶部 hero ===================== -->
-  <header class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5 mb-4">
+  <header
+    class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5 mb-4"
+  >
     <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
     <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -161,34 +250,31 @@ const phaseLabel = computed(() => {
       </Button>
       <div class="min-w-0 flex-1">
         <div class="flex items-baseline gap-2 flex-wrap">
-          <h1 class="text-base sm:text-lg font-bold leading-tight">
-            客户档案库导入
-          </h1>
-          <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">
-            Excel · 批量
-          </span>
+          <h1 class="text-base sm:text-lg font-bold leading-tight">客户档案库导入</h1>
+          <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">UziERP / Excel</span>
         </div>
         <p class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl">
-          上传一份 <span class="font-mono">客户档案库.xlsx</span>，
-          系统会自动解析、预览、生成父账号与子账号。重复导入仅增量同步状态。
+          优先从 UziERP 客户库同步；也可上传
+          <span class="font-mono">客户档案库.xlsx</span>
+          作为备用。 系统会先预览，再按类别生成父账号与子账号。
         </p>
       </div>
     </div>
 
-    <!-- 步骤指示条：上传 → 预览 → 导入 → 完成 -->
-    <ol class="relative mt-4 grid grid-cols-4 sm:grid-cols-[auto_1fr_auto_1fr_auto_1fr_auto_1fr_auto] items-center gap-1.5 sm:gap-2 text-[11px]">
+    <!-- 步骤指示条：获取 → 预览 → 导入 → 完成 -->
+    <ol
+      class="relative mt-4 grid grid-cols-4 sm:grid-cols-[auto_1fr_auto_1fr_auto_1fr_auto_1fr_auto] items-center gap-1.5 sm:gap-2 text-[11px]"
+    >
       <li class="flex items-center gap-1.5" :class="stepStateClass(1)">
-        <span class="h-5 w-5 rounded-full flex items-center justify-center"
-              :class="stepCircleClass(1)">
+        <span class="h-5 w-5 rounded-full flex items-center justify-center" :class="stepCircleClass(1)">
           <CheckCircle2 v-if="stepDone(1)" class="h-3 w-3" />
           <Upload v-else class="h-3 w-3" />
         </span>
-        <span class="font-medium hidden sm:inline">上传</span>
+        <span class="font-medium hidden sm:inline">获取</span>
       </li>
       <li class="hidden sm:block"><span class="block h-px" :class="stepLineClass(1)" /></li>
       <li class="flex items-center gap-1.5" :class="stepStateClass(2)">
-        <span class="h-5 w-5 rounded-full flex items-center justify-center"
-              :class="stepCircleClass(2)">
+        <span class="h-5 w-5 rounded-full flex items-center justify-center" :class="stepCircleClass(2)">
           <CheckCircle2 v-if="stepDone(2)" class="h-3 w-3" />
           <span v-else class="text-[10px] font-bold">2</span>
         </span>
@@ -196,8 +282,7 @@ const phaseLabel = computed(() => {
       </li>
       <li class="hidden sm:block"><span class="block h-px" :class="stepLineClass(2)" /></li>
       <li class="flex items-center gap-1.5" :class="stepStateClass(3)">
-        <span class="h-5 w-5 rounded-full flex items-center justify-center"
-              :class="stepCircleClass(3)">
+        <span class="h-5 w-5 rounded-full flex items-center justify-center" :class="stepCircleClass(3)">
           <CheckCircle2 v-if="stepDone(3)" class="h-3 w-3" />
           <span v-else class="text-[10px] font-bold">3</span>
         </span>
@@ -205,8 +290,7 @@ const phaseLabel = computed(() => {
       </li>
       <li class="hidden sm:block"><span class="block h-px" :class="stepLineClass(3)" /></li>
       <li class="flex items-center gap-1.5" :class="stepStateClass(4)">
-        <span class="h-5 w-5 rounded-full flex items-center justify-center"
-              :class="stepCircleClass(4)">
+        <span class="h-5 w-5 rounded-full flex items-center justify-center" :class="stepCircleClass(4)">
           <CheckCircle2 v-if="stepDone(4)" class="h-3 w-3" />
           <span v-else class="text-[10px] font-bold">4</span>
         </span>
@@ -237,21 +321,39 @@ const phaseLabel = computed(() => {
       <!-- ============ Section 1：上传文件 ============ -->
       <section class="px-5 sm:px-6 py-5 border-b">
         <div class="flex items-center gap-2 mb-3">
-          <span class="h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold"
-                :class="stepDone(1) ? 'bg-emerald-100 text-emerald-700' : (phase === 'idle' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')">
+          <span
+            class="h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold"
+            :class="
+              stepDone(1)
+                ? 'bg-emerald-100 text-emerald-700'
+                : phase === 'idle'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-muted-foreground'
+            "
+          >
             <CheckCircle2 v-if="stepDone(1)" class="h-3 w-3" />
             <Upload v-else class="h-3 w-3" />
           </span>
           <FileSpreadsheet class="h-3.5 w-3.5 text-primary" />
-          <h2 class="text-sm font-semibold text-foreground">选择 Excel 文件</h2>
-          <span class="text-[10px] text-muted-foreground ml-0.5">
-            .xlsx / .xls / .csv
-          </span>
+          <h2 class="text-sm font-semibold text-foreground">获取客户数据</h2>
+          <span class="text-[10px] text-muted-foreground ml-0.5">.xlsx / .xls / .csv</span>
+          <Button
+            variant="outline"
+            size="sm"
+            class="ml-auto h-7 px-2 text-xs shrink-0"
+            :disabled="phase === 'syncing' || phase === 'importing'"
+            @click="syncFromUziErp"
+          >
+            <Loader2 v-if="phase === 'syncing'" class="mr-1 h-3 w-3 animate-spin" />
+            <RefreshCw v-else class="mr-1 h-3 w-3" />
+            {{ phase === 'syncing' ? '同步中…' : '从 UziERP 同步' }}
+          </Button>
           <Button
             v-if="phase !== 'idle'"
             variant="ghost"
             size="sm"
-            class="ml-auto h-7 px-2 text-xs"
+            class="h-7 px-2 text-xs"
+            :disabled="phase === 'syncing' || phase === 'importing'"
             @click="reset"
           >
             <RefreshCw class="mr-1 h-3 w-3" />
@@ -259,24 +361,20 @@ const phaseLabel = computed(() => {
           </Button>
         </div>
 
-        <input
-          ref="fileInput"
-          type="file"
-          accept=".xlsx,.xls,.csv"
-          class="hidden"
-          @change="onFileSelected"
-        />
+        <input ref="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" @change="onFileSelected" />
 
         <!-- 上传区：未选 / 已选两种态 -->
         <button
           type="button"
           class="w-full rounded-lg border-2 border-dashed transition p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          :class="phase === 'importing'
-            ? 'border-muted bg-muted/20 cursor-not-allowed opacity-60'
-            : fileName
-              ? 'border-primary/40 bg-primary/5 hover:bg-primary/10'
-              : 'border-border/60 hover:border-primary/50 hover:bg-primary/5 cursor-pointer'"
-          :disabled="phase === 'importing'"
+          :class="
+            phase === 'importing'
+              ? 'border-muted bg-muted/20 cursor-not-allowed opacity-60'
+              : fileName
+                ? 'border-primary/40 bg-primary/5 hover:bg-primary/10'
+                : 'border-border/60 hover:border-primary/50 hover:bg-primary/5 cursor-pointer'
+          "
+          :disabled="phase === 'importing' || phase === 'syncing'"
           @click="handlePick"
         >
           <div v-if="!fileName" class="flex flex-col items-center gap-1.5 text-muted-foreground py-2">
@@ -292,9 +390,7 @@ const phaseLabel = computed(() => {
             </div>
             <div class="min-w-0 flex-1">
               <p class="text-sm font-medium truncate">{{ fileName }}</p>
-              <p class="text-[11px] text-muted-foreground">
-                点击重新选择其他文件
-              </p>
+              <p class="text-[11px] text-muted-foreground">点击重新选择其他文件</p>
             </div>
           </div>
         </button>
@@ -312,28 +408,22 @@ const phaseLabel = computed(() => {
       <!-- ============ Section 2：解析预览 ============ -->
       <section v-if="preview && summary" class="px-5 sm:px-6 py-5 border-b">
         <div class="flex items-center gap-2 mb-3">
-          <span class="h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold"
-                :class="stepDone(2) ? 'bg-emerald-100 text-emerald-700' : 'bg-primary text-primary-foreground'">
+          <span
+            class="h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold"
+            :class="stepDone(2) ? 'bg-emerald-100 text-emerald-700' : 'bg-primary text-primary-foreground'"
+          >
             <CheckCircle2 v-if="stepDone(2)" class="h-3 w-3" />
             <span v-else class="text-[10px] font-bold">2</span>
           </span>
           <h2 class="text-sm font-semibold text-foreground">解析预览</h2>
-          <span class="text-[11px] text-muted-foreground">
-            确认无误后可一键导入
-          </span>
+          <span class="text-[11px] text-muted-foreground">确认无误后可一键导入</span>
         </div>
 
         <!-- 摘要 chips -->
         <div class="flex flex-wrap gap-1.5 mb-4">
-          <Badge variant="secondary" class="text-[10px]">
-            父账号 {{ summary.parents }}
-          </Badge>
-          <Badge variant="secondary" class="text-[10px]">
-            子账号 {{ summary.subs }}
-          </Badge>
-          <Badge variant="secondary" class="text-[10px]">
-            客户组映射 {{ summary.groups }}
-          </Badge>
+          <Badge variant="secondary" class="text-[10px]">父账号 {{ summary.parents }}</Badge>
+          <Badge variant="secondary" class="text-[10px]">子账号 {{ summary.subs }}</Badge>
+          <Badge variant="secondary" class="text-[10px]">客户组映射 {{ summary.groups }}</Badge>
           <Badge v-if="summary.invalid > 0" class="bg-amber-100 text-amber-800 border-amber-200 text-[10px]">
             <AlertTriangle class="h-3 w-3 mr-0.5" />
             跳过 {{ summary.invalid }} 行
@@ -404,21 +494,20 @@ const phaseLabel = computed(() => {
         <div v-if="invalidRows.length > 0" class="border border-amber-200 bg-amber-50 rounded-md p-3 text-xs">
           <div class="flex items-center gap-1 text-amber-800 font-semibold mb-1.5">
             <AlertTriangle class="h-3.5 w-3.5" />
-            跳过的 {{ invalidRows.length }} 行（类别 / 客户名 / 类型不合法）
+            未导入的 {{ invalidRows.length }} 行
           </div>
           <ul class="list-disc list-inside space-y-0.5 text-amber-900 leading-relaxed">
             <li v-for="(inv, i) in invalidRows.slice(0, 5)" :key="i">
-              {{ inv.reason }} — <span class="font-mono">{{ JSON.stringify(inv.raw) }}</span>
+              {{ inv.reason }} —
+              <span class="font-mono">{{ JSON.stringify(inv.raw) }}</span>
             </li>
-            <li v-if="invalidRows.length > 5" class="text-amber-700">
-              ... 还有 {{ invalidRows.length - 5 }} 行
-            </li>
+            <li v-if="invalidRows.length > 5" class="text-amber-700">... 还有 {{ invalidRows.length - 5 }} 行</li>
           </ul>
         </div>
 
         <!-- 操作：导入按钮 -->
         <div v-if="phase !== 'done'" class="flex justify-end gap-2 pt-4 mt-4 border-t">
-          <Button variant="outline" @click="reset" :disabled="phase === 'importing'">
+          <Button variant="outline" @click="reset" :disabled="phase === 'importing' || phase === 'syncing'">
             取消
           </Button>
           <Button
@@ -428,11 +517,7 @@ const phaseLabel = computed(() => {
           >
             <Loader2 v-if="phase === 'importing'" class="mr-2 h-4 w-4 animate-spin" />
             <ChevronRight v-else class="mr-1 h-4 w-4" />
-            {{
-              phase === 'importing'
-                ? '导入中...'
-                : `一键导入 ${summary.parents} 父 + ${summary.subs} 子`
-            }}
+            {{ phase === 'importing' ? '导入中...' : `一键导入 ${summary.parents} 父 + ${summary.subs} 子` }}
           </Button>
         </div>
       </section>
@@ -453,7 +538,7 @@ const phaseLabel = computed(() => {
           <div>
             <p class="text-base font-semibold">已成功导入</p>
             <p class="text-xs text-muted-foreground mt-0.5">
-              重复导入仅增量 + 同步状态变化（停用之类）；不覆盖账户名
+              {{ completionHint }}
             </p>
           </div>
           <div class="flex justify-center gap-2 text-sm flex-wrap">
@@ -465,7 +550,10 @@ const phaseLabel = computed(() => {
               <p class="text-[10px] uppercase tracking-wider text-muted-foreground">子账号新增</p>
               <p class="text-lg font-bold tabular-nums mt-0.5">{{ result.subsAdded }}</p>
             </div>
-            <div v-if="result.subsUpdated > 0" class="rounded-md border bg-amber-50 border-amber-200 px-3 py-2 min-w-[100px]">
+            <div
+              v-if="result.subsUpdated > 0"
+              class="rounded-md border bg-amber-50 border-amber-200 px-3 py-2 min-w-[100px]"
+            >
               <p class="text-[10px] uppercase tracking-wider text-amber-700">子账号更新</p>
               <p class="text-lg font-bold tabular-nums mt-0.5 text-amber-900">{{ result.subsUpdated }}</p>
             </div>

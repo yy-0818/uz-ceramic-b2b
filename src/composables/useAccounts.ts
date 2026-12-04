@@ -43,6 +43,7 @@ export interface Account {
   director: string
   contract_no: string | null
   contract_date: string | null
+  uzi_erp_customer_id: string | null
   balance: number
   status: AccountStatus
   is_main: boolean
@@ -58,12 +59,54 @@ export interface ExcelRow {
   name: string // 客户名称（如 "1账户 I客户 ASM"）
   type: AccountType // 解析后已是 AccountType
   status: AccountStatus // 解析后已是 AccountStatus
+  uziErpCustomerId?: string // UziERP contract_customers.id；Excel 导入时为空
+}
+
+export interface UziErpCustomerRecord {
+  id: string
+  category: string
+  tax_number: string
+  customer_name: string
+  account_level: number
+  is_active: boolean
 }
 
 export interface ImportPreview {
   parents: Array<{ category: string; type: AccountType; rowCount: number; existing?: boolean }>
-  subs: Array<{ category: string; name: string; inn: string; type: AccountType; status: AccountStatus }>
+  subs: Array<{
+    category: string
+    name: string
+    inn: string
+    type: AccountType
+    status: AccountStatus
+    uziErpCustomerId?: string
+  }>
   groupMappings: Array<{ category: string }>
+}
+
+/** 将 UziERP contract_customers 字段映射成 B2B 子账户导入行。 */
+export function parseUziErpCustomer(raw: Partial<UziErpCustomerRecord> | null | undefined): ExcelRow | null {
+  if (!raw) return null
+  const id = String(raw.id ?? '').trim()
+  const category = String(raw.category ?? '').trim()
+  const name = String(raw.customer_name ?? '').trim()
+  const level = Number(raw.account_level)
+  if (!id || !category || !name || ![1, 2, 3].includes(level) || typeof raw.is_active !== 'boolean') return null
+
+  const levelType: Record<number, AccountType> = {
+    1: '1_public',
+    2: '2_cash',
+    3: '3_export',
+  }
+  const taxNumber = String(raw.tax_number ?? '').trim()
+  return {
+    category,
+    inn: ['', '-', '0', '无'].includes(taxNumber.toLowerCase()) ? '' : taxNumber,
+    name,
+    type: levelType[level],
+    status: raw.is_active ? 'active' : 'inactive',
+    uziErpCustomerId: id,
+  }
 }
 
 const TYPE_MAP: Record<string, AccountType> = {
@@ -127,6 +170,7 @@ export function buildImportPreview(rows: ExcelRow[]): ImportPreview {
     inn: r.inn,
     type: r.type,
     status: r.status,
+    uziErpCustomerId: r.uziErpCustomerId,
   }))
   const groupMappings = parents.map((p) => ({ category: p.category }))
   return { parents, subs, groupMappings }
@@ -366,9 +410,11 @@ export function useAccounts() {
       const { data: allSubs, error: subsErr } = await supabase.from('accounts').select('*').not('parent_id', 'is', null)
       if (subsErr) throw subsErr
       const existingByParent = new Map<string, Map<string, Account>>()
+      const existingByUziErpId = new Map<string, Account>()
       for (const s of (allSubs ?? []) as Account[]) {
         if (!existingByParent.has(s.parent_id!)) existingByParent.set(s.parent_id!, new Map())
         existingByParent.get(s.parent_id!)!.set(s.account_name, s)
+        if (s.uzi_erp_customer_id) existingByUziErpId.set(s.uzi_erp_customer_id, s)
       }
 
       let subsAdded = 0
@@ -381,13 +427,36 @@ export function useAccounts() {
         const updateRows: Array<{ id: string; patch: any }> = []
 
         for (const s of subs) {
-          const existing = existingMap.get(s.name)
+          // Prefer the stable ERP ID. On the first sync, attach it to an
+          // existing manually-imported account by (parent, name).
+          const existingById = s.uziErpCustomerId ? existingByUziErpId.get(s.uziErpCustomerId) : undefined
+          const existingByName = existingMap.get(s.name)
+          if (existingByName && existingById && existingByName.id !== existingById.id) {
+            throw new Error(`客户“${s.name}”在 B2B 中存在多个匹配账户，请先人工核对`)
+          }
+          if (
+            s.uziErpCustomerId &&
+            existingByName?.uzi_erp_customer_id &&
+            existingByName.uzi_erp_customer_id !== s.uziErpCustomerId &&
+            !existingById
+          ) {
+            throw new Error(`客户“${s.name}”已关联到其他 UziERP 客户，请先人工核对`)
+          }
+          const existing = existingById || existingByName
           if (existing) {
-            // 已存在 → 仅当 inn / type / status 任一变化时更新
+            // ERP-backed source fields are authoritative; B2B-only fields
+            // (login, balance, stock assignment, legal/bank details) stay local.
             const patch: any = {}
             if ((existing.inn || '') !== (s.inn || '')) patch.inn = s.inn || '-'
             if (existing.status !== s.status) patch.status = s.status
             if (existing.account_type !== s.type) patch.account_type = s.type
+            if (s.uziErpCustomerId) {
+              if (existing.uzi_erp_customer_id !== s.uziErpCustomerId) {
+                patch.uzi_erp_customer_id = s.uziErpCustomerId
+              }
+              if (existing.parent_id !== parentId) patch.parent_id = parentId
+              if (existing.account_name !== s.name) patch.account_name = s.name
+            }
             if (Object.keys(patch).length > 0) {
               updateRows.push({ id: existing.id, patch })
             }
@@ -406,6 +475,7 @@ export function useAccounts() {
               mfo: '-',
               director: '-',
               balance: 0,
+              ...(s.uziErpCustomerId ? { uzi_erp_customer_id: s.uziErpCustomerId } : {}),
             })
           }
         }
@@ -421,14 +491,6 @@ export function useAccounts() {
         for (let i = 0; i < updateRows.length; i += CHUNK) {
           const slice = updateRows.slice(i, i + CHUNK)
           // 用 in(...) 走一次 roundtrip
-          const ids = slice.map((r) => r.id)
-          const merged: Record<string, any> = {}
-          for (const r of slice) {
-            for (const [k, v] of Object.entries(r.patch)) {
-              if (!(k in merged)) merged[k] = {}
-              // 简化：每条都设自己的；如果不同 id 不同 patch，需要逐条 update
-            }
-          }
           // 为正确性逐条 update
           for (const r of slice) {
             const { error: e } = await (supabase.from('accounts') as any).update(r.patch).eq('id', r.id)
@@ -438,7 +500,7 @@ export function useAccounts() {
         }
       }
 
-      // 4. 客户组映射（category → 父.id，is_active=true，remark=来源）
+      // 4. 客户组映射（category → 父.id）
       //    注：不要覆盖 is_active（=false）。只确保映射存在。
       const mappingRows = preview.groupMappings
         .map((m) => byName.get(m.category))
@@ -446,18 +508,27 @@ export function useAccounts() {
         .map((p) => ({
           customer_group: p.account_name,
           account_id: p.id,
-          is_active: true,
-          remark: '通过 Excel 客户档案库自动生成',
+          remark: '由客户档案库导入自动生成',
         }))
       let mappingsAdded = 0
       const M_CHUNK = 200
-      for (let i = 0; i < mappingRows.length; i += M_CHUNK) {
-        const slice = mappingRows.slice(i, i + M_CHUNK)
-        const { error: e } = await (supabase.from('customer_group_mappings') as any).upsert(slice, {
-          onConflict: 'customer_group,account_id',
-        })
-        if (e) throw e
-        mappingsAdded += slice.length
+      const groups = [...new Set(mappingRows.map((r) => r.customer_group))]
+      if (groups.length > 0) {
+        const { data: existingMappings, error: mappingsErr } = await supabase
+          .from('customer_group_mappings')
+          .select('customer_group,account_id')
+          .in('customer_group', groups)
+        if (mappingsErr) throw mappingsErr
+        const existingKeys = new Set(
+          (existingMappings ?? []).map((r: any) => `${r.customer_group}\u0000${r.account_id}`),
+        )
+        const missingMappings = mappingRows.filter((r) => !existingKeys.has(`${r.customer_group}\u0000${r.account_id}`))
+        for (let i = 0; i < missingMappings.length; i += M_CHUNK) {
+          const slice = missingMappings.slice(i, i + M_CHUNK)
+          const { error: e } = await (supabase.from('customer_group_mappings') as any).insert(slice)
+          if (e) throw e
+          mappingsAdded += slice.length
+        }
       }
 
       return {

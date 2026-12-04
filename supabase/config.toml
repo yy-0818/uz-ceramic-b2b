@@ -30,6 +30,10 @@ verify_jwt = true
 [functions.change-own-password]
 verify_jwt = true
 
+# Read-only customer source from UziERP; the function also enforces B2B admin role.
+[functions.uzi-erp-customers]
+verify_jwt = true
+
 # reset-staff-password：admin 重置员工密码, admin 已登录态调用, 带 admin JWT
 [functions.reset-staff-password]
 verify_jwt = true

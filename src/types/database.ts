@@ -24,6 +24,7 @@ export interface Database {
           director: string
           contract_no: string | null
           contract_date: string | null
+          uzi_erp_customer_id: string | null
           balance: number
           status: AccountStatus
           is_main: boolean
