@@ -3,6 +3,12 @@ import { describe, expect, it, vi } from 'vitest'
 const requests = vi.hoisted(() => ({ query: vi.fn() }))
 vi.mock('@/lib/supabase', () => ({
   supabase: {
+    functions: {
+      invoke: async () => {
+        const response = await requests.query()
+        return { ...response, data: { accounts: response.data, retrieved_at: new Date().toISOString() } }
+      },
+    },
     from: () => {
       const pending = requests.query()
       const chain: any = {

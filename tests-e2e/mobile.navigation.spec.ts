@@ -39,7 +39,8 @@ test('repeated navigation from a fragment page through More never leaves content
   })
   await page.goto('/admin/accounts/import')
   for (let round = 0; round < 3; round++) {
-    await expect(page.getByText('客户档案库导入', { exact: true })).toBeVisible()
+    await expect(page).toHaveURL(/\/admin\/accounts$/)
+    await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
     await page.getByRole('button', { name: '更多', exact: true }).tap()
     const more = page.getByRole('dialog')
     await more.getByRole('button', { name: '员工账号管理', exact: true }).tap()
@@ -50,7 +51,7 @@ test('repeated navigation from a fragment page through More never leaves content
       .getByRole('navigation', { name: 'Mobile navigation' })
       .getByRole('link', { name: '账号', exact: true })
       .tap()
-    await page.getByRole('button', { name: /上传档案库/ }).tap()
+    await expect(page.getByRole('button', { name: /上传档案库/ })).toHaveCount(0)
   }
   expect(warnings).toEqual([])
 })
@@ -59,8 +60,9 @@ test('mobile dialogs avoid autofocus keyboards, resize with the visible viewport
   page,
 }) => {
   await page.goto('/admin/accounts')
-  await page.getByRole('button', { name: '新建主账号', exact: true }).tap()
-  let dialog = page.getByRole('dialog', { name: '新建主账号', exact: true })
+  await page.locator('[data-row-menu]').first().tap()
+  await page.getByRole('menuitem', { name: '编辑登录设置', exact: true }).tap()
+  let dialog = page.getByRole('dialog', { name: /编辑登录设置/ })
   await expect(dialog).toBeFocused()
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: '更多', exact: true }).tap()
@@ -76,7 +78,7 @@ test('mobile dialogs avoid autofocus keyboards, resize with the visible viewport
   await expect(dialog.locator('footer')).toBeInViewport()
   await page.goBack()
   await expect(dialog).toBeHidden()
-  await expect(page.getByRole('button', { name: '新建主账号', exact: true })).toBeVisible()
+  await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
   await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none')
   await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden')
 })
@@ -86,8 +88,9 @@ test('header, account page and dialog fit narrow phones', async ({ page }) => {
   await page.goto('/admin/accounts')
   await expect(page.locator('header [data-locale-menu]')).toBeInViewport()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
-  await page.getByRole('button', { name: '新建主账号', exact: true }).tap()
-  const dialog = page.getByRole('dialog', { name: '新建主账号', exact: true })
+  await page.locator('[data-row-menu]').first().tap()
+  await page.getByRole('menuitem', { name: '编辑登录设置', exact: true }).tap()
+  const dialog = page.getByRole('dialog', { name: /编辑登录设置/ })
   const box = await dialog.boundingBox()
   expect(box!.x).toBeGreaterThanOrEqual(12)
   expect(box!.x + box!.width).toBeLessThanOrEqual(308)
@@ -96,32 +99,26 @@ test('header, account page and dialog fit narrow phones', async ({ page }) => {
   await page.screenshot({ path: '/tmp/uz-ceramic-mobile-dialog-320.png' })
 })
 
-test('ERP import confirms replacement explicitly and displays archive counts', async ({ page }) => {
-  await page.unroute(/\/src\/lib\/supabase\.ts(?:\?.*)?$/)
-  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
-    route.fulfill({
-      contentType: 'application/javascript',
-      body:
-        uiSupabaseModule +
-        `
-      supabase.functions = { invoke: async (name, { body }) => {
-        window.__syncActions = [...(window.__syncActions || []), body]
-        return body.action === 'replace'
-          ? { data: { result: { parentsAdded: 0, subsAdded: 0, subsUpdated: 1, accountsArchived: 3, mappingsAdded: 0 } }, error: null }
-          : { data: { snapshot: 'verified-preview', count: 1, customers: [{ id: '20000000-0000-4000-8000-000000000001', category: 'New category', customer_name: 'New customer', tax_number: '123', account_level: 1, is_active: true }] }, error: null }
-      } }
-    `,
-    }),
-  )
+test('external customer changes refresh on focus, failures retain content and recovery works', async ({ page }) => {
   await page.goto('/admin/accounts/import')
-  await page.getByRole('button', { name: '从 UziERP 同步', exact: true }).tap()
-  await expect(page.getByRole('note')).toContainText('多余账号将停用')
-  await page.getByRole('button', { name: '确认覆盖同步 1 个客户', exact: true }).tap()
-  await expect(page.getByText('多余账号停用隐藏', { exact: true })).toBeVisible()
-  expect(await page.evaluate(() => (window as any).__syncActions)).toEqual([
-    {},
-    { action: 'replace', snapshot: 'verified-preview' },
-  ])
+  await expect(page).toHaveURL(/\/admin\/accounts$/)
+  await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
+  await page.evaluate(() => {
+    ;(window as any).__customerRename = 'Updated ERP category'
+    window.dispatchEvent(new Event('focus'))
+  })
+  await expect(page.getByText('Updated ERP category', { exact: true }).first()).toBeVisible()
+  await page.evaluate(() => {
+    ;(window as any).__directoryFailure = true
+  })
+  await page.getByRole('button', { name: '刷新', exact: true }).tap()
+  await expect(page.getByRole('alert')).toContainText('外部客户服务暂不可用')
+  await expect(page.getByText('Updated ERP category', { exact: true }).first()).toBeVisible()
+  await page.evaluate(() => {
+    ;(window as any).__directoryFailure = false
+  })
+  await page.getByRole('button', { name: '刷新', exact: true }).tap()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('obsolete ERP accounts are hidden by default and can be inspected explicitly', async ({ page }) => {
@@ -136,6 +133,6 @@ test('obsolete ERP accounts are hidden by default and can be inspected explicitl
   )
   await page.goto('/admin/accounts')
   await expect(page.getByText('Tashkent Ceramics', { exact: true })).toHaveCount(0)
-  await page.getByRole('checkbox', { name: '显示 UziERP 同步停用的旧账号' }).check()
+  await page.getByRole('checkbox', { name: '显示外部已移除的历史账号' }).check()
   await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
 })

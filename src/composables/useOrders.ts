@@ -10,7 +10,7 @@
  */
 import { ref, computed } from 'vue'
 import { supabase } from '@/lib/supabase'
-import type { Database } from '@/types/database'
+import { invokeCustomerService } from '@/lib/customerDirectory'
 
 export type OrderStatus = 'pending' | 'audited' | 'accounted' | 'shipped' | 'cancelled'
 
@@ -140,17 +140,12 @@ export function useOrders() {
   /** 计算总金额 + 装入 OrderRow */
   const decorateOrder = (o: any): OrderRow => ({
     ...o,
+    account: o.customer_snapshot?.account ?? o.account,
+    sub_account: o.customer_snapshot?.sub_account ?? o.sub_account,
     total_amount: (o.items ?? []).reduce((s: number, i: any) => s + Number(i.line_total ?? 0), 0),
   })
 
-  /**
-   * 客户提交订单
-   * 流程：
-   *  1) 用 RPC 调 fn_generate_order_no() 取单号
-   *  2) 插入 orders (status=pending)
-   *  3) 批量插入 order_items
-   *  注：这里直接用客户端 SDK；如并发严格可换 RPC
-   */
+  /** 外部客户服务重新校验客户状态，并在数据库事务内创建订单、明细与客户快照。 */
   const submit = async (
     accountId: string,
     cartItems: CartItemForSubmit[],
@@ -159,40 +154,18 @@ export function useOrders() {
   ): Promise<OrderRow> => {
     if (cartItems.length === 0) throw new Error('购物车为空')
 
-    // 1. 取业务单号
-    const { data: orderNo, error: noErr } = await supabase.rpc('fn_generate_order_no' as any)
-    if (noErr) throw noErr
-    const no = String(orderNo ?? '').trim()
-    if (!no) throw new Error('生成单号失败')
-
-    // 2. 插入主表（account_id = 主账号，sub_account_id = 下单子账号）
-    const { data: order, error: oErr } = await supabase
-      .from('orders')
-      .insert({
-        order_no: no,
-        account_id: accountId,
-        sub_account_id: subAccountId,
-        status: 'pending',
-        remark,
-      } as any)
-      .select('*')
-      .single()
-    if (oErr) throw oErr
-
-    // 3. 批量插入明细
-    const itemsPayload = cartItems.map((c) => ({
-      order_id: (order as any).id,
-      product_id: c.product_id,
-      boxes: c.boxes,
-      m2_per_box: c.conversion_rate,
-      stock_level: c.stock_level ?? 1,
-      color_code: c.color_code ?? null,
-      unit_price: null,
-      remark: null,
-    }))
-    const { error: iErr } = await supabase.from('order_items').insert(itemsPayload as any)
-    if (iErr) throw iErr
-
+    const { order } = await invokeCustomerService<{ order: OrderRow }>({
+      action: 'create-order',
+      accountId,
+      subAccountId,
+      items: cartItems.map((item) => ({
+        product_id: item.product_id,
+        boxes: item.boxes,
+        stock_level: item.stock_level ?? 1,
+        color_code: item.color_code ?? null,
+      })),
+      remark,
+    })
     return decorateOrder(order)
   }
 

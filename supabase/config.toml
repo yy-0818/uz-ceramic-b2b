@@ -30,7 +30,7 @@ verify_jwt = true
 [functions.change-own-password]
 verify_jwt = true
 
-# Read/replace customer snapshots from UziERP; requires a B2B administrator.
+# Live UziERP customer directory and order validation; authenticates B2B roles.
 [functions.uzi-erp-customers]
 verify_jwt = true
 

@@ -1,14 +1,7 @@
-<!--
-  src/views/admin/accounts-admin/ParentEditDialog.vue
-  新建 / 编辑主账号（父）对话框 —— 纯表单组件
-  父级用法：
-    <ParentEditDialog v-model:open="open" :target="target" :loading="loading" @submit="onSubmit" />
-  说明:
-    主账号是管理账号, 不参与直接下单. 1公户/2现金/3出口 类别由子账号 (SubEditDialog) 决定.
-    所以本对话框不含 "类型" 字段.
--->
+<!-- 外部客户资料只读；此对话框维护平台登录邮箱。 -->
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { useI18n } from '@/lib/i18n'
 import { Loader2 } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
@@ -18,6 +11,7 @@ import Dialog from '@/components/ui/Dialog.vue'
 
 import type { Account } from '@/composables/useAccounts'
 
+const { t } = useI18n()
 const props = defineProps<{
   serverError?: string | null
   open: boolean
@@ -30,8 +24,7 @@ const emit = defineEmits<{
   (e: 'submit', payload: { form: { account_name: string; login_email: string } }): void
 }>()
 
-// 表单只保留主账号名 + 客户登录邮箱
-// account_type 由子账号决定, 不在主账号里设置
+// 名称仅用于显示，提交时仅保存登录邮箱。
 const form = ref({
   account_name: '',
   login_email: '',
@@ -80,8 +73,8 @@ const onSubmit = () => {
     :open="open"
     :busy="loading"
     @update:open="emit('update:open', $event)"
-    :title="target ? `编辑主账号：${target.account_name}` : '新建主账号'"
-    description="主账号是管理账号，不参与直接下单；下单类别由子账号决定"
+    :title="`${t('externalCustomers.loginSettings')}: ${target?.account_name ?? ''}`"
+    :description="t('externalCustomers.readonlyHint')"
   >
     <p v-if="serverError" role="alert" class="form-error mb-4">{{ serverError }}</p>
     <form class="space-y-5" @submit.prevent="onSubmit">
@@ -89,7 +82,7 @@ const onSubmit = () => {
         <Label for="parent-name">主账号名 *</Label>
         <Input
           id="parent-name"
-          :disabled="loading"
+          :disabled="true"
           v-model="form.account_name"
           placeholder="例如：贾汉 / I客户 / W客户"
           class="h-9"
@@ -114,7 +107,7 @@ const onSubmit = () => {
         <Button type="button" variant="outline" :disabled="loading" @click="emit('update:open', false)">取消</Button>
         <Button type="submit" :disabled="loading">
           <Loader2 v-if="loading" class="mr-2 h-4 w-4 animate-spin" />
-          {{ target ? '保存' : '创建' }}
+          {{ t('common.save') }}
         </Button>
       </div>
     </form>

@@ -14,6 +14,17 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/supabase', () => ({
   supabase: {
+    functions: {
+      invoke: async () => ({
+        data: {
+          accounts: [
+            { id: `account-${mocks.currentSession?.user.id}`, account_name: 'Live customer', status: 'active' },
+          ],
+          retrieved_at: new Date().toISOString(),
+        },
+        error: null,
+      }),
+    },
     auth: {
       getSession: mocks.getSession,
       onAuthStateChange: (callback: any) => {

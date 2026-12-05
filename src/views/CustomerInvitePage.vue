@@ -54,12 +54,8 @@ onMounted(async () => {
     accountId.value = info.accountId
     expiresAt.value = info.expiresAt
 
-    const { data: parent } = await supabase
-      .from('accounts')
-      .select('account_name, login_email')
-      .eq('id', info.accountId)
-      .single()
-    parentName.value = (parent as any)?.account_name ?? t('invite.parentFallback')
+    const { data: parent } = await supabase.from('accounts').select('login_email').eq('id', info.accountId).single()
+    parentName.value = t('invite.parentFallback')
     loginEmail.value = (parent as any)?.login_email?.trim() ?? ''
     if (!loginEmail.value) {
       error.value = t('invite.errNoLoginEmail')
@@ -110,7 +106,9 @@ const goBack = () => {
   <div class="min-h-screen flex flex-col items-center justify-center bg-muted/30 p-4">
     <!-- 顶部 hero（固定宽度，居中） -->
     <div class="w-full max-w-md mb-4">
-      <header class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.06] via-white to-background px-6 py-5 text-center">
+      <header
+        class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.06] via-white to-background px-6 py-5 text-center"
+      >
         <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
         <div class="pointer-events-none absolute -left-6 bottom-0 h-20 w-20 rounded-full bg-primary/5" />
         <div class="relative flex flex-col items-center">
@@ -133,7 +131,9 @@ const goBack = () => {
 
         <!-- 错误 -->
         <div v-else-if="step === 'error'" class="text-center space-y-3">
-          <div class="h-14 w-14 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mx-auto">
+          <div
+            class="h-14 w-14 rounded-full bg-destructive/10 text-destructive flex items-center justify-center mx-auto"
+          >
             <AlertCircle class="h-7 w-7" />
           </div>
           <p class="text-base font-semibold">{{ t('invite.invalidLink') }}</p>
@@ -168,8 +168,13 @@ const goBack = () => {
           <div v-if="assignedGroups.length > 0" class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs">
             <p class="font-semibold text-slate-900 mb-1.5">{{ t('invite.assignedGroups') }}</p>
             <div class="flex flex-wrap gap-1">
-              <span v-for="g in assignedGroups" :key="g"
-                class="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded font-mono text-[11px]">{{ g }}</span>
+              <span
+                v-for="g in assignedGroups"
+                :key="g"
+                class="px-1.5 py-0.5 bg-slate-100 text-slate-700 rounded font-mono text-[11px]"
+              >
+                {{ g }}
+              </span>
             </div>
           </div>
 
@@ -182,7 +187,10 @@ const goBack = () => {
               <Label class="text-xs">{{ t('invite.passwordAgain') }}</Label>
               <Input v-model="passwordAgain" type="password" placeholder="再次输入密码" class="h-9" />
             </div>
-            <div v-if="error" class="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2">
+            <div
+              v-if="error"
+              class="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2"
+            >
               {{ error }}
             </div>
             <Button type="submit" class="w-full shadow-md shadow-primary/20" :disabled="submitting">

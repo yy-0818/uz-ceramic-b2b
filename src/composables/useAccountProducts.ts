@@ -11,6 +11,7 @@
  */
 import { ref } from 'vue'
 import { supabase } from '@/lib/supabase'
+import { readCustomerDirectory } from '@/lib/customerDirectory'
 
 export interface AccountProductRow {
   account_id: string
@@ -106,10 +107,22 @@ export function useAccountProducts() {
       loading.value = false
       return []
     }
-    items.value = (data ?? []) as AccountProductRow[]
-    loading.value = false
-    fetched.value = true
-    return items.value
+    try {
+      const directory = await readCustomerDirectory()
+      if (revision !== requestRevision) return []
+      items.value = ((data ?? []) as AccountProductRow[]).map((row) => ({
+        ...row,
+        account: directory.find((account) => account.id === row.account_id),
+      }))
+      error.value = null
+      fetched.value = true
+      return items.value
+    } catch (cause) {
+      if (revision === requestRevision) error.value = cause instanceof Error ? cause.message : String(cause)
+      throw cause
+    } finally {
+      if (revision === requestRevision) loading.value = false
+    }
   }
 
   /** 批量 upsert（按主键 account_id + product_id） */

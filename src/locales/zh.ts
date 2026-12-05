@@ -1,4 +1,20 @@
 export default {
+  externalCustomers: {
+    description: '客户资料直接读取 UziERP，页面自动更新，无需导入或同步。',
+    updated: '最近读取：{time} · 每 30 秒自动刷新',
+    count: '{parents} 个类别 · {customers} 个客户',
+    retryHint: '请稍后重试；当前展示内容可能尚未更新。',
+    search: '搜索类别、客户名称或税号',
+    showUnavailable: '显示外部已移除的历史账号',
+    batchStock: '分配库存权限（已选 {n}）',
+    empty: '暂无客户资料，请在 UziERP 中维护客户。',
+    actions: '{name} 的操作',
+    loginSettings: '编辑登录设置',
+    readonlyHint: '客户名称、类别和状态由 UziERP 提供；此处仅设置订单平台登录邮箱。',
+    pagination: '客户列表分页',
+    previous: '上一页',
+    next: '下一页',
+  },
   feedback: {
     confirmHint: '请确认操作内容，确认后将更新相关数据。',
     saved: '更改已保存',

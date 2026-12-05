@@ -9,6 +9,7 @@
  */
 import { ref } from 'vue'
 import { supabase } from '@/lib/supabase'
+import { readCustomerDirectory } from '@/lib/customerDirectory'
 
 export interface CustomerGroupMapping {
   id: string
@@ -34,48 +35,69 @@ export function useCustomerGroupMappings() {
       .from('customer_group_mappings')
       .select('*, account:accounts(id, account_name, account_type)')
       .order('customer_group')
-    if (e) { error.value = e.message; loading.value = false; return [] }
-    items.value = (data ?? []) as CustomerGroupMapping[]
-    loading.value = false
-    return items.value
+    if (e) {
+      error.value = e.message
+      loading.value = false
+      return []
+    }
+    try {
+      const directory = await readCustomerDirectory()
+      items.value = ((data ?? []) as CustomerGroupMapping[]).map((mapping) => ({
+        ...mapping,
+        account: directory.find((account) => account.id === mapping.account_id),
+      }))
+      error.value = null
+      return items.value
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : String(cause)
+      throw cause
+    } finally {
+      loading.value = false
+    }
   }
 
   /** 批量 upsert 映射（按 (customer_group, account_id) 联合唯一） */
-  const bulkUpsert = async (rows: Array<{
-    customer_group: string
-    account_id: string
-    is_active?: boolean
-    remark?: string | null
-  }>) => {
+  const bulkUpsert = async (
+    rows: Array<{
+      customer_group: string
+      account_id: string
+      is_active?: boolean
+      remark?: string | null
+    }>,
+  ) => {
     if (rows.length === 0) return 0
     const { error: e, count } = await supabase
       .from('customer_group_mappings')
-       
+
       .upsert(rows as any, { onConflict: 'customer_group,account_id', count: 'exact' })
-    if (e) { error.value = e.message; throw e }
+    if (e) {
+      error.value = e.message
+      throw e
+    }
     return count ?? rows.length
   }
 
   /** 删除某客户组映射 */
   const remove = async (id: string) => {
-    const { error: e } = await supabase
-      .from('customer_group_mappings')
-      .delete()
-      .eq('id', id)
-    if (e) { error.value = e.message; throw e }
+    const { error: e } = await supabase.from('customer_group_mappings').delete().eq('id', id)
+    if (e) {
+      error.value = e.message
+      throw e
+    }
   }
 
   /** 给定客户组集合，反查所有涉及的账户 ID（用于写入 account_products） */
-  const resolveAccountIds = async (
-    customerGroups: string[],
-  ): Promise<string[]> => {
+  const resolveAccountIds = async (customerGroups: string[]): Promise<string[]> => {
     if (customerGroups.length === 0) return []
     const { data, error: e } = await supabase
       .from('customer_group_mappings')
       .select('account_id')
       .in('customer_group', customerGroups)
       .eq('is_active', true)
-    if (e) { error.value = e.message; return [] }
+    if (e) {
+      error.value = e.message
+      return []
+    }
     const ids = new Set<string>()
     ;(data ?? []).forEach((r: any) => ids.add(r.account_id))
     return Array.from(ids)

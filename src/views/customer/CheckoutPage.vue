@@ -22,6 +22,8 @@ import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted, watch } from 'vue'
 import { ArrowLeft, CheckCircle2, Circle, Package, Receipt } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
+import { notify } from '@/composables/useFeedback'
+import { customerDirectory } from '@/lib/customerDirectory'
 import { useI18n } from '@/lib/i18n'
 
 import Button from '@/components/ui/Button.vue'
@@ -56,7 +58,7 @@ const products = useProducts()
  * - customer：parentAccountId = account.parent_id ?? account.id，走自己那条线
  * - 其余角色：parentAccountId 必为空，必须先选 parent，下面的 picker 才出现
  */
-const isOnBehalf = computed(() => role.value !== null && role.value !== 'customer')
+const isOnBehalf = computed(() => role.value !== null && !['customer', 'fin_customer'].includes(role.value))
 
 const remark = ref('')
 const submitting = ref(false)
@@ -123,12 +125,21 @@ const parentAccountId = computed<string | null>(() => {
 const loadSubs = async (parentId: string) => {
   loadingSubs.value = true
   try {
-    subs.value = await accs.fetchSubAccounts(parentId)
+    const rows = await accs.fetchSubAccounts(parentId)
+    if (parentAccountId.value !== parentId) return
+    subs.value = rows
     const main = subs.value.find((s) => s.is_main)
     subId.value = main?.id ?? subs.value[0]?.id ?? ''
+  } catch (cause) {
+    if (parentAccountId.value !== parentId) return
+    subs.value = []
+    subId.value = ''
+    notify.error(cause instanceof Error ? cause.message : t('feedback.failed'))
   } finally {
-    loadingSubs.value = false
-    subsLoaded.value = true
+    if (parentAccountId.value === parentId) {
+      loadingSubs.value = false
+      subsLoaded.value = true
+    }
   }
 }
 
@@ -136,6 +147,9 @@ const loadParents = async () => {
   loadingParents.value = true
   try {
     parents.value = await accs.listParents()
+  } catch (cause) {
+    parents.value = []
+    notify.error(cause instanceof Error ? cause.message : t('feedback.failed'))
   } finally {
     loadingParents.value = false
     parentsLoaded.value = true
@@ -149,14 +163,21 @@ const loadParents = async () => {
 watch(
   () => parentAccountId.value,
   (id) => {
-    if (!id) return
     subId.value = ''
     subs.value = []
     subsLoaded.value = false
     subSearch.value = '' // 切换父客户后，子账号搜索词归零
-    loadSubs(id)
+    if (id) void loadSubs(id)
+    else loadingSubs.value = false
   },
 )
+
+watch(customerDirectory, (directory) => {
+  if (isOnBehalf.value) parents.value = directory.filter((row) => !row.parent_id && row.status === 'active')
+  if (!parentAccountId.value) return
+  subs.value = directory.filter((row) => row.parent_id === parentAccountId.value && row.status === 'active')
+  if (subId.value && !subs.value.some((row) => row.id === subId.value)) subId.value = ''
+})
 
 onMounted(() => {
   // 商品图片缓存是模块级单例，通常 catalog 进来时已经 fetch。

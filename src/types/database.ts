@@ -26,6 +26,7 @@ export interface Database {
           contract_date: string | null
           uzi_erp_customer_id: string | null
           uzi_erp_archived: boolean
+          uzi_erp_category_key: string | null
           balance: number
           status: AccountStatus
           is_main: boolean
@@ -148,6 +149,11 @@ export interface Database {
           order_no: string
           account_id: string
           sub_account_id: string | null
+          customer_snapshot: {
+            account: { account_name: string; company_name: string }
+            sub_account: { id: string; account_name: string; inn: string; uzi_erp_customer_id?: string } | null
+            captured_at?: string
+          } | null
           created_by: string | null
           audited_by: string | null
           accounted_by: string | null
@@ -427,6 +433,10 @@ export interface Database {
       }
     }
     Functions: {
+      set_customer_main_contact: {
+        Args: { p_parent: string; p_sub: string }
+        Returns: void
+      }
       rpc_chat_admin_list_conversations: {
         Args: { p_status?: string | null; p_limit?: number; p_offset?: number }
         Returns: Array<{

@@ -8,7 +8,8 @@
  * 单个会话内的消息数组由 listMessages() 拉到组件 local state，
  * Realtime 订阅把增量 merge 进去。
  */
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { customerDirectory } from '@/lib/customerDirectory'
 import { supabase } from '@/lib/supabase'
 import { resetChatUpload } from './useChatUpload'
 import { getCurrentUser, throttledHeartbeat } from './useSharedAuthUser'
@@ -122,6 +123,12 @@ export interface ChatPresence {
 // 模块级单例 — 会话列表
 // ---------------------------------------------------------------------
 const conversations = ref<ChatConversation[]>([])
+watch([customerDirectory, conversations], ([directory, rows]) => {
+  for (const conversation of rows) {
+    const live = directory.find((account) => account.id === conversation.account_id)
+    if (live) conversation.account = { account_name: live.account_name, company_name: live.company_name }
+  }
+})
 const loadingList = ref(false)
 const listError = ref<string | null>(null)
 const fetched = ref(false)

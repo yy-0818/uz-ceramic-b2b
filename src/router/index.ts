@@ -121,7 +121,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'admin/accounts/import',
         name: 'admin.accounts.import',
-        component: () => import('@/views/admin/AccountsImportPage.vue'),
+        redirect: '/admin/accounts',
         meta: { title: 'nav.accountsImport', parent: '/admin/accounts', roles: ['admin'] },
       },
 

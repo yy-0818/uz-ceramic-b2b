@@ -2,9 +2,10 @@
  * useAuth —— 全局身份与权限管理
  * 详细职责见 Phase 1，本文件为最终落地版
  */
-import { ref, computed, onMounted, type Ref, type ComputedRef } from 'vue'
+import { ref, computed, onMounted, watch, type Ref, type ComputedRef } from 'vue'
 import type { Session, User as AuthUser, Subscription } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
+import { customerDirectory, readCustomerDirectory } from '@/lib/customerDirectory'
 import type { AccountType, UserRole } from '@/types/database'
 import { resetOrders } from './useOrders'
 import { resetProducts } from './useProducts'
@@ -106,6 +107,12 @@ let identityKnown = false
 let sessionPromise: Promise<void> | null = null
 let profilePromise: Promise<void> | null = null
 
+watch(customerDirectory, (directory) => {
+  if (!appUser.value || !['customer', 'fin_customer'].includes(appUser.value.role)) return
+  const live = directory.find((row) => row.id === appUser.value?.account_id)
+  account.value = live ? (live as unknown as Account) : null
+})
+
 async function loadProfile(uid: string, revision: number) {
   try {
     let userRow = (await supabase.from('users').select('*').eq('id', uid).single()).data as AppUser | null
@@ -146,6 +153,12 @@ async function loadProfile(uid: string, revision: number) {
         .single()
       if (accountError) throw accountError
       accountRow = data as Account
+    }
+    if (['customer', 'fin_customer'].includes(userRow.role)) {
+      const directory = await readCustomerDirectory()
+      const live = directory.find((row) => row.id === accountRow?.id)
+      if (!live || live.status !== 'active') throw new Error('客户已停用或不在 UziERP 客户库中，请联系管理员。')
+      accountRow = live as unknown as Account
     }
     // A request from the previous login must never restore that user's profile.
     if (revision !== authRevision) return

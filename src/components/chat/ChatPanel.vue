@@ -29,7 +29,7 @@ import { useAuth } from '@/composables/useAuth'
 import { useOrderStatusCache } from '@/composables/useOrderStatusCache'
 import { useTeamMembers } from '@/composables/useTeamMembers'
 import { useMessageReactions } from '@/composables/useMessageReactions'
-import { supabase } from '@/lib/supabase'
+import { customerDirectory, readCustomerDirectory } from '@/lib/customerDirectory'
 import ChatBubble from './ChatBubble.vue'
 import ChatTyping from './ChatTyping.vue'
 import ChatDateDivider from './ChatDateDivider.vue'
@@ -992,15 +992,17 @@ const counterpartName = computed(() => {
   return t('chat.staff')
 })
 
-// 拉一次 account 字段 (account_name / login_email) 作为 counterpartName 的优先来源
-const accountInfo = ref<{ account_name: string | null; login_email: string | null } | null>(null)
+// 共享外部目录更新时，聊天中的客户名称随之更新。
+const accountInfo = computed(() => customerDirectory.value.find((account) => account.id === props.accountId) ?? null)
 watch(
   () => props.accountId,
   async (id) => {
-    accountInfo.value = null
     if (!id) return
-    const { data } = await supabase.from('accounts').select('account_name, login_email').eq('id', id).maybeSingle()
-    accountInfo.value = (data as any) ?? null
+    try {
+      await readCustomerDirectory()
+    } catch {
+      /* The application layout surfaces directory failures. */
+    }
   },
   { immediate: true },
 )

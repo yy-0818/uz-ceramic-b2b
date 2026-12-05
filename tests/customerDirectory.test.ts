@@ -1,0 +1,57 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }))
+vi.mock('@/lib/supabase', () => ({ supabase: { functions: { invoke } } }))
+import { customerDirectory, readCustomerDirectory, resetCustomerDirectory } from '@/lib/customerDirectory'
+
+beforeEach(() => {
+  resetCustomerDirectory()
+  invoke.mockReset()
+})
+const result = (name: string) => ({
+  data: { accounts: [{ id: name, account_name: name }], retrieved_at: '2026-12-05T00:00:00Z' },
+  error: null,
+})
+describe('external directory request lifecycle', () => {
+  it('coalesces simultaneous reads and fetches fresh data on the next read', async () => {
+    let resolve!: (value: unknown) => void
+    invoke.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done
+        }),
+    )
+    const a = readCustomerDirectory()
+    const b = readCustomerDirectory()
+    expect(a).toBe(b)
+    resolve(result('first'))
+    await a
+    invoke.mockResolvedValueOnce(result('renamed'))
+    expect((await readCustomerDirectory())[0]?.account_name).toBe('renamed')
+    expect(invoke).toHaveBeenCalledTimes(2)
+  })
+  it('does not restore another session’s directory when an old request completes', async () => {
+    let resolve!: (value: unknown) => void
+    invoke.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done
+        }),
+    )
+    const old = readCustomerDirectory()
+    resetCustomerDirectory()
+    invoke.mockResolvedValueOnce(result('new-session'))
+    await readCustomerDirectory()
+    resolve(result('old-session'))
+    expect(await old).toEqual([])
+    expect(customerDirectory.value[0]?.id).toBe('new-session')
+  })
+  it('surfaces source failures, retains the last displayed data and retries', async () => {
+    invoke.mockResolvedValueOnce(result('last'))
+    await readCustomerDirectory()
+    invoke.mockResolvedValueOnce({ error: { message: 'source unavailable' }, data: null })
+    await expect(readCustomerDirectory()).rejects.toThrow('source unavailable')
+    expect(customerDirectory.value[0]?.id).toBe('last')
+    invoke.mockResolvedValueOnce(result('recovered'))
+    expect((await readCustomerDirectory())[0]?.id).toBe('recovered')
+  })
+})

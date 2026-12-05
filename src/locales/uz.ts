@@ -1,4 +1,20 @@
 export default {
+  externalCustomers: {
+    description: 'Mijoz maʼlumotlari UziERP orqali avtomatik olinadi, qoʻlda import kerak emas.',
+    updated: 'Olingan vaqt: {time} · har 30 soniyada yangilanadi',
+    count: '{parents} toifa · {customers} mijoz',
+    retryHint: 'Keyinroq qayta urinib koʻring. Koʻrsatilgan maʼlumotlar eskirgan boʻlishi mumkin.',
+    search: 'Toifa, mijoz nomi yoki STIR',
+    showUnavailable: 'UziERP dan oʻchirilgan tarixiy hisoblarni koʻrsatish',
+    batchStock: 'Ombor ruxsatlarini belgilash ({n})',
+    empty: 'Mijozlar yoʻq. UziERP orqali qoʻshing.',
+    actions: '{name} amallari',
+    loginSettings: 'Kirish sozlamalari',
+    readonlyHint: 'Nom, toifa va holat UziERP da boshqariladi. Bu yerda faqat kirish emaili sozlanadi.',
+    pagination: 'Mijozlar sahifalari',
+    previous: 'Oldingi',
+    next: 'Keyingi',
+  },
   feedback: {
     confirmHint: 'Amalni tekshiring. Tasdiqlangandan keyin ma’lumotlar yangilanadi.',
     saved: 'O‘zgarishlar saqlandi',

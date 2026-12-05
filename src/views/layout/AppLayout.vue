@@ -3,7 +3,8 @@
   按角色显示导航；移动端底部精简为 4 个主项 + "更多" 抽屉
 -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { readCustomerDirectory } from '@/lib/customerDirectory'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import {
@@ -143,6 +144,26 @@ const roleLabel = computed(() =>
       : '',
 )
 const moreOpen = ref(false)
+const customerReadError = ref<string | null>(null)
+const refreshCustomers = async () => {
+  if (document.hidden || route.path === '/admin/accounts') return
+  try {
+    await readCustomerDirectory()
+    customerReadError.value = null
+  } catch (cause) {
+    customerReadError.value = cause instanceof Error ? cause.message : t('feedback.failed')
+  }
+}
+let customerTimer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  void refreshCustomers()
+  customerTimer = setInterval(() => void refreshCustomers(), 30_000)
+  window.addEventListener('focus', refreshCustomers)
+})
+onBeforeUnmount(() => {
+  clearInterval(customerTimer)
+  window.removeEventListener('focus', refreshCustomers)
+})
 
 const isActive = (to: string) => route.path === to || route.path.startsWith(to + '/')
 
@@ -282,7 +303,7 @@ watch(
       </header>
 
       <main
-        class="flex-1 min-w-0 p-3 sm:p-4 md:p-7 max-w-screen-2xl mx-auto w-full pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8"
+        class="flex-1 min-w-0 p-3 sm:p-4 md:p-7 max-w-screen-2xl mx-auto w-full pb-[calc(10rem+env(safe-area-inset-bottom))] md:pb-8"
       >
         <nav
           v-if="parentNavTo"
@@ -294,6 +315,9 @@ watch(
           <span aria-current="page" class="text-foreground">{{ pageTitle }}</span>
         </nav>
         <RouteContent />
+        <p v-if="customerReadError && route.path !== '/admin/accounts'" role="alert" class="form-error mt-4">
+          {{ customerReadError }}
+        </p>
       </main>
 
       <!-- 移动端底部 nav：精简 4 个 + "更多" -->

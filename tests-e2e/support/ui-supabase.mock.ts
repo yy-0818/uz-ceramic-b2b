@@ -41,6 +41,14 @@ const channel = () => {
 }
 export const supabase = {
   from, channel, removeChannel: async () => {},
+  functions: { invoke: async (name, { body }) => {
+    window.__directoryCalls = (window.__directoryCalls || 0) + 1
+    if (window.__directoryFailure) return { data: null, error: { message: '外部客户服务暂不可用' } }
+    const accounts = records.accounts
+      .filter(account => body.includeArchived || !account.uzi_erp_archived)
+      .map(account => ({ ...account, account_name: window.__customerRename && !account.parent_id ? window.__customerRename : account.account_name, source: account.uzi_erp_archived ? 'unavailable' : 'uzi_erp' }))
+    return { data: { accounts, retrieved_at: new Date().toISOString() }, error: null }
+  } },
   rpc: async () => ({ data: [], error: null }),
   auth: {
     getSession: async () => ({ data: { session: { user: admin, access_token: 'ui-test-token' } }, error: null }),
