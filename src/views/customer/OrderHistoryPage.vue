@@ -61,6 +61,11 @@ const refresh = async () => {
 
 onMounted(refresh)
 
+const selectStatus = (status: (typeof STATUSES)[number]) => {
+  statusFilter.value = status
+  void refresh()
+}
+
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString() : '—')
 
 const statusVariant = (s: string) => {
@@ -160,10 +165,7 @@ const filteredOrders = computed(() => {
               size="sm"
               :variant="statusFilter === s ? 'default' : 'outline'"
               class="shrink-0"
-              @click="
-                statusFilter = s
-                refresh()
-              "
+              @click="selectStatus(s)"
             >
               {{ t(`orders.status.${s}`) }}
               <Badge
