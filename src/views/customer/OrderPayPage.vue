@@ -11,6 +11,7 @@
   （那会污染订单状态机）。这里只把订单收据 + 结算指引说清楚。
 -->
 <script setup lang="ts">
+import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Loader2, FileText, Receipt, ArrowRight, User, Box, Wallet, ListOrdered } from 'lucide-vue-next'
@@ -52,37 +53,31 @@ const refresh = async () => {
 }
 onMounted(refresh)
 
-const totalBoxes = computed(() =>
-  (order.value?.items ?? []).reduce((s, i) => s + Number(i.boxes ?? 0), 0),
-)
-const totalM2 = computed(() =>
-  (order.value?.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0),
-)
-const totalAmount = computed(() =>
-  (order.value?.items ?? []).reduce((s, i) => s + Number(i.line_total ?? 0), 0),
-)
-const isPricePending = computed(() =>
-  (order.value?.items ?? []).some((i) => i.unit_price === null),
-)
+const totalBoxes = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.boxes ?? 0), 0))
+const totalM2 = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0))
+const totalAmount = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.line_total ?? 0), 0))
+const isPricePending = computed(() => (order.value?.items ?? []).some((i) => i.unit_price === null))
 
-const fmtMoney = (n: number) =>
-  new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' UZS'
+const fmtMoney = (n: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' UZS'
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString() : '—')
 
-const goBack = () => {
-  if (window.history.state && (window.history.state as any).back) router.back()
-  else router.push('/orders')
-}
+const goBack = usePageBack('/orders')
 
 const statusVariant = (s?: string) => {
   switch (s) {
-    case 'pending':   return 'secondary'
-    case 'audited':   return 'default'
-    case 'accounted': return 'default'
-    case 'shipped':   return 'default'
-    case 'cancelled': return 'secondary'
-    default: return 'secondary'
+    case 'pending':
+      return 'secondary'
+    case 'audited':
+      return 'default'
+    case 'accounted':
+      return 'default'
+    case 'shipped':
+      return 'default'
+    case 'cancelled':
+      return 'secondary'
+    default:
+      return 'secondary'
   }
 }
 </script>
@@ -90,7 +85,9 @@ const statusVariant = (s?: string) => {
 <template>
   <div class="space-y-4 pb-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5">
+    <header
+      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
+    >
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -100,7 +97,7 @@ const statusVariant = (s?: string) => {
         </Button>
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-base sm:text-lg font-bold leading-tight">
+            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
               {{ t('customer.pay.title') }}
             </h1>
             <span v-if="order" class="font-mono text-xs text-muted-foreground">
@@ -128,13 +125,10 @@ const statusVariant = (s?: string) => {
       <CardContent class="py-10 text-center text-sm text-muted-foreground space-y-3">
         <p>{{ t('orders.detail.notFound') }}</p>
         <p class="text-xs text-muted-foreground/70">
-          订单可能尚未同步、或你无权限查看。
-          订单 id: <code class="font-mono text-[11px]">{{ orderId }}</code>
+          订单可能尚未同步、或你无权限查看。 订单 id:
+          <code class="font-mono text-[11px]">{{ orderId }}</code>
         </p>
-        <p
-          v-if="ordersApi.error.value"
-          class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed"
-        >
+        <p v-if="ordersApi.error.value" class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed">
           {{ ordersApi.error.value }}
         </p>
         <Button size="sm" variant="outline" class="mt-2" @click="router.push('/orders')">
@@ -162,7 +156,10 @@ const statusVariant = (s?: string) => {
           <p class="font-mono text-lg font-semibold truncate">
             {{ order.sub_account?.account_name ?? order.account?.account_name ?? '—' }}
           </p>
-          <p v-if="order.sub_account?.inn && order.sub_account.inn !== '-'" class="text-sm text-muted-foreground font-mono mt-1">
+          <p
+            v-if="order.sub_account?.inn && order.sub_account.inn !== '-'"
+            class="text-sm text-muted-foreground font-mono mt-1"
+          >
             INN {{ order.sub_account.inn }}
           </p>
           <p v-else-if="order.account?.company_name" class="text-sm text-muted-foreground mt-1">

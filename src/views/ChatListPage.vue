@@ -232,7 +232,7 @@ onBeforeUnmount(() => {
     >
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="relative">
-        <h1 class="text-base sm:text-lg font-bold leading-tight">
+        <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
           {{ t('chat.title') }}
         </h1>
         <p class="text-xs text-muted-foreground mt-0.5 max-w-xl">

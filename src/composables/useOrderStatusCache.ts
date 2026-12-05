@@ -8,7 +8,7 @@
  *   // 订阅并自动响应式更新
  *   const live = cache.subscribe(orderId)
  */
-import { ref, onScopeDispose } from 'vue'
+import { onScopeDispose } from 'vue'
 import { supabase } from '@/lib/supabase'
 
 type Entry = { status: string; total_amount: number; order_no: string; updated_at: string }
@@ -17,33 +17,47 @@ const cache = new Map<string, Entry>()
 const listeners = new Map<string, Set<(e: Entry) => void>>()
 let realtimeChannel: ReturnType<typeof supabase.channel> | null = null
 let subscribed = false
+let cacheRevision = 0
+const hydrateInflight = new Set<string>()
+
+export function resetOrderStatusCache() {
+  cacheRevision++
+  cache.clear()
+  listeners.clear()
+  hydrateInflight.clear()
+  if (realtimeChannel) void supabase.removeChannel(realtimeChannel)
+  realtimeChannel = null
+  subscribed = false
+}
 
 const ensureChannel = () => {
   if (subscribed || typeof window === 'undefined') return
   subscribed = true
+  const revision = cacheRevision
   realtimeChannel = supabase
     .channel('orders-realtime-cache')
-    .on(
-      'postgres_changes',
-      { event: 'UPDATE', schema: 'public', table: 'orders' },
-      (payload) => {
-        const o = payload.new as any
-        if (!o?.id) return
-        const prev = cache.get(o.id)
-        cache.set(o.id, {
-          status: o.status,
-          total_amount: Number(o.total_amount ?? prev?.total_amount ?? 0),
-          order_no: o.order_no ?? prev?.order_no ?? '—',
-          updated_at: o.updated_at ?? new Date().toISOString(),
-        })
-        const subs = listeners.get(o.id)
-        if (subs) {
-          for (const cb of subs) {
-            try { cb(cache.get(o.id)!) } catch { /* ignore */ }
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, (payload) => {
+      if (revision !== cacheRevision) return
+      const o = payload.new as any
+      if (!o?.id) return
+      const prev = cache.get(o.id)
+      cache.set(o.id, {
+        status: o.status,
+        total_amount: Number(o.total_amount ?? prev?.total_amount ?? 0),
+        order_no: o.order_no ?? prev?.order_no ?? '—',
+        updated_at: o.updated_at ?? new Date().toISOString(),
+      })
+      const subs = listeners.get(o.id)
+      if (subs) {
+        for (const cb of subs) {
+          try {
+            cb(cache.get(o.id)!)
+          } catch {
+            /* ignore */
           }
         }
-      },
-    )
+      }
+    })
     .subscribe()
 }
 
@@ -70,14 +84,13 @@ export function useOrderStatusCache() {
   }
 
   /** 首次拉一次全量 — 渲染旧消息的卡片时调用, 补齐 status. dedup short window. */
-  const _hydrateInflight = new Set<string>()
   const hydrate = async (orderIds: string[]) => {
     if (orderIds.length === 0) return
-    const dedup = (cache as any)._cache as Map<string, any> | undefined
+    const revision = cacheRevision
     const filtered = orderIds.filter((id) => {
-      if (dedup?.has(id)) return false
-      if (_hydrateInflight.has(id)) return false
-      _hydrateInflight.add(id)
+      if (cache.has(id)) return false
+      if (hydrateInflight.has(id)) return false
+      hydrateInflight.add(id)
       return true
     })
     if (filtered.length === 0) return
@@ -87,6 +100,7 @@ export function useOrderStatusCache() {
         .select('id, status, total_amount, order_no, updated_at')
         .in('id', filtered)
       if (error) throw error
+      if (revision !== cacheRevision) return
       for (const o of (data ?? []) as any[]) {
         cache.set(o.id, {
           status: o.status,
@@ -98,12 +112,21 @@ export function useOrderStatusCache() {
         const subs = listeners.get(o.id)
         if (subs) {
           const e = cache.get(o.id)!
-          for (const cb of subs) { try { cb(e) } catch { /* ignore */ } }
+          for (const cb of subs) {
+            try {
+              cb(e)
+            } catch {
+              /* ignore */
+            }
+          }
         }
       }
-    } catch { /* ignore */ }
-    finally {
-      for (const id of filtered) _hydrateInflight.delete(id)
+    } catch {
+      /* ignore */
+    } finally {
+      if (revision === cacheRevision) {
+        for (const id of filtered) hydrateInflight.delete(id)
+      }
     }
   }
 
@@ -118,7 +141,13 @@ export function useOrderStatusCache() {
     const subs = listeners.get(orderId)
     if (subs) {
       const e = cache.get(orderId)!
-      for (const cb of subs) { try { cb(e) } catch { /* ignore */ } }
+      for (const cb of subs) {
+        try {
+          cb(e)
+        } catch {
+          /* ignore */
+        }
+      }
     }
   }
 

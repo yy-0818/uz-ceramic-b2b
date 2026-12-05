@@ -140,3 +140,7 @@ cancelled  cancelled     (终态)
 
 UziERP 客户库同步的接入步骤、字段映射和 Edge Function 配置见 [`docs/UZI_ERP_CUSTOMER_SYNC.md`](docs/UZI_ERP_CUSTOMER_SYNC.md)。
 
+员工账号创建和密码找回流程见 [`docs/STAFF_ACCOUNTS_AND_PASSWORDS.md`](docs/STAFF_ACCOUNTS_AND_PASSWORDS.md)。
+
+
+页面路径、角色首页、返回逻辑及 KeepAlive 缓存约定见 [`docs/ROUTING_AND_CACHE.md`](docs/ROUTING_AND_CACHE.md)。

@@ -42,14 +42,20 @@ function makeStub(): SupabaseClient<Database> {
     get(_t, prop) {
       // 允许访问 .auth / .from 等任链式属性 —— 返回另一个 stub
       if (prop === 'auth') {
-        return new Proxy({}, {
-          get(_t, p) {
-            if (p === 'getSession' || p === 'getUser') {
-              return async () => ({ data: { session: null, user: null }, error: null })
-            }
-            return () => Promise.resolve({ data: null, error: err })
+        return new Proxy(
+          {},
+          {
+            get(_t, p) {
+              if (p === 'onAuthStateChange') {
+                return () => ({ data: { subscription: { unsubscribe() {} } } })
+              }
+              if (p === 'getSession' || p === 'getUser') {
+                return async () => ({ data: { session: null, user: null }, error: null })
+              }
+              return () => Promise.resolve({ data: null, error: err })
+            },
           },
-        })
+        )
       }
       return () => new Proxy({}, { get: () => () => Promise.resolve({ data: null, error: err }) })
     },

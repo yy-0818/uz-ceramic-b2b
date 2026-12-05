@@ -7,6 +7,8 @@
   - 每张 Card 由 ./all-products/ProductCard 子组件渲染
 -->
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useFeedback'
+import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
 import { Search, RefreshCw, Image as ImageIcon, Database, X, ArrowLeft, Package } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
@@ -21,10 +23,7 @@ import Checkbox from '@/components/ui/Checkbox.vue'
 import ProductCardSkeleton from '@/components/ui/ProductCardSkeleton.vue'
 
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
-import {
-  uploadProductImage,
-  removeProductImage,
-} from '@/composables/useProductImage'
+import { uploadProductImage, removeProductImage } from '@/composables/useProductImage'
 
 import ProductCard, { type UploadState } from './all-products/ProductCard.vue'
 import BulkImportDialog from './all-products/BulkImportDialog.vue'
@@ -75,9 +74,11 @@ const filtered = computed(() => {
     if (cat !== 'all' && p.category !== cat) return false
     if (stock && p.total_boxes_level1 + p.total_boxes_level2 === 0) return false
     if (!q) return true
-    return p.model.toLowerCase().includes(q)
-      || (p.remark?.toLowerCase().includes(q) ?? false)
-      || p.category.toLowerCase().includes(q)
+    return (
+      p.model.toLowerCase().includes(q) ||
+      (p.remark?.toLowerCase().includes(q) ?? false) ||
+      p.category.toLowerCase().includes(q)
+    )
   })
 })
 
@@ -142,7 +143,7 @@ const onRetry = async (productId: string, file: File) => {
 }
 
 const onRemove = async (productId: string) => {
-  if (!confirm(t('admin.productsAll.confirmDelImage'))) return
+  if (!(await confirmAction({ title: t('admin.productsAll.confirmDelImage'), destructive: true }))) return
   try {
     await removeProductImage(productId)
     const target = items.value.find((p) => p.product_id === productId)
@@ -164,10 +165,7 @@ const onPickImage = (productId: string) => {
   fileInput.value?.click()
 }
 
-const goBack = () => {
-  if (window.history.state && (window.history.state as any).back) router.back()
-  else router.push('/admin')
-}
+const goBack = usePageBack('/admin/import')
 
 // ===== 批量导入 =====
 const bulkDialogOpen = ref(false)
@@ -197,7 +195,9 @@ const onBulkDone = async () => {
         mobile 优先: 不用 flex-wrap 做行布局, 改用 grid + 显式行,
         避免 chip / select / 复选框在窄屏被压扁或溢出
       -->
-      <div class="rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 py-4 sm:px-6 sm:py-5 shadow-sm relative overflow-hidden">
+      <div
+        class="rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 py-4 sm:px-6 sm:py-5 shadow-sm relative overflow-hidden"
+      >
         <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
         <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -242,14 +242,19 @@ const onBulkDone = async () => {
                 {{ summary.withStock }}
               </Badge>
             </div>
-            <div v-if="filtered.length !== items.length" class="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs shrink-0">
+            <div
+              v-if="filtered.length !== items.length"
+              class="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs shrink-0"
+            >
               <span class="inline-block h-1.5 w-1.5 rounded-full bg-amber-500" />
               <span class="text-muted-foreground whitespace-nowrap">已过滤</span>
               <Badge variant="secondary" class="text-[10px] tabular-nums ml-0.5">
                 {{ filtered.length }}
               </Badge>
             </div>
-            <div class="inline-flex items-center gap-1.5 rounded-full border border-dashed border-primary/40 bg-primary/5 px-2.5 py-1 text-xs shrink-0">
+            <div
+              class="inline-flex items-center gap-1.5 rounded-full border border-dashed border-primary/40 bg-primary/5 px-2.5 py-1 text-xs shrink-0"
+            >
               <span class="inline-block h-1.5 w-1.5 rounded-full bg-primary" />
               <button type="button" class="text-primary whitespace-nowrap font-medium" @click="openBulkImport">
                 批量导入图册
@@ -261,17 +266,27 @@ const onBulkDone = async () => {
         <!-- Row 3: 搜索 + 分类 + 复选框 (mobile 用 2 列 grid) -->
         <div class="relative mt-3 grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-2">
           <div class="relative min-w-0 sm:flex-1">
-            <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-            <Input v-model="search" :placeholder="t('admin.productsAll.searchPh')"
-              class="pl-8 pr-8 w-full h-9 text-sm" />
-            <button v-if="search" type="button"
+            <Search
+              class="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none"
+            />
+            <Input
+              v-model="search"
+              :placeholder="t('admin.productsAll.searchPh')"
+              class="pl-8 pr-8 w-full h-9 text-sm"
+            />
+            <button
+              v-if="search"
+              type="button"
               class="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              @click="search = ''">
+              @click="search = ''"
+            >
               <X class="h-3.5 w-3.5" />
             </button>
           </div>
-          <select v-model="categoryFilter"
-            class="h-9 rounded-md border bg-background px-2 text-sm w-full sm:w-auto sm:shrink-0">
+          <select
+            v-model="categoryFilter"
+            class="h-9 rounded-md border bg-background px-2 text-sm w-full sm:w-auto sm:shrink-0"
+          >
             <option value="all">{{ t('admin.productsAll.allCategory') }}</option>
             <option v-for="c in categories" :key="c" :value="c">{{ c }}</option>
           </select>
@@ -284,10 +299,16 @@ const onBulkDone = async () => {
     </header>
 
     <!-- 错误条 -->
-    <div v-if="error" class="text-sm text-destructive bg-destructive/5 border border-destructive/30 rounded-md px-3 py-2">
+    <div
+      v-if="error"
+      class="text-sm text-destructive bg-destructive/5 border border-destructive/30 rounded-md px-3 py-2"
+    >
       {{ error }}
     </div>
-    <div v-if="uploadErr" class="text-sm text-destructive bg-destructive/5 border border-destructive/30 rounded-md px-3 py-2">
+    <div
+      v-if="uploadErr"
+      class="text-sm text-destructive bg-destructive/5 border border-destructive/30 rounded-md px-3 py-2"
+    >
       {{ uploadErr }}
     </div>
 
@@ -295,14 +316,21 @@ const onBulkDone = async () => {
     <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="onFileSelected" />
 
     <!-- 加载中 -->
-    <div v-if="loading && items.length === 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
+    <div
+      v-if="loading && items.length === 0"
+      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3"
+    >
       <ProductCardSkeleton v-for="i in 8" :key="i" />
     </div>
 
     <!-- 列表 -->
-    <div v-else-if="filtered.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
+    <div
+      v-else-if="filtered.length > 0"
+      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3"
+    >
       <ProductCard
-        v-for="p in filtered" :key="p.product_id"
+        v-for="p in filtered"
+        :key="p.product_id"
         :product="p"
         :upload-state="statusFor(p.product_id)"
         @pick="onPickImage(p.product_id)"
@@ -321,10 +349,6 @@ const onBulkDone = async () => {
     </Card>
 
     <!-- 批量导入 dialog -->
-    <BulkImportDialog
-      v-model:open="bulkDialogOpen"
-      :model-to-product-id="modelToProductId"
-      @done="onBulkDone"
-    />
+    <BulkImportDialog v-model:open="bulkDialogOpen" :model-to-product-id="modelToProductId" @done="onBulkDone" />
   </div>
 </template>

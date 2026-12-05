@@ -8,11 +8,20 @@
   清空旧数据 → ClearAllPanel；未映射客户组 → UnmappedGroupsDialog
 -->
 <script setup lang="ts">
+import { usePageBack } from '@/composables/usePageBack'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  Upload, FileSpreadsheet, Loader2, AlertTriangle, CheckCircle2,
-  ChevronRight, Eye, Database, Sparkles, ArrowLeft,
+  Upload,
+  FileSpreadsheet,
+  Loader2,
+  AlertTriangle,
+  CheckCircle2,
+  ChevronRight,
+  Eye,
+  Database,
+  Sparkles,
+  ArrowLeft,
 } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
@@ -90,11 +99,12 @@ const onFilePicked = async (file: File) => {
 const filteredProducts = computed(() => {
   const q = search.value.trim().toLowerCase()
   if (!q) return csv.products.value
-  return csv.products.value.filter((p) =>
-    p.model.toLowerCase().includes(q) ||
-    p.category.toLowerCase().includes(q) ||
-    p.customerGroups.some((g) => g.toLowerCase().includes(q)) ||
-    p.colors.some((c) => c.colorCode.toLowerCase().includes(q)),
+  return csv.products.value.filter(
+    (p) =>
+      p.model.toLowerCase().includes(q) ||
+      p.category.toLowerCase().includes(q) ||
+      p.customerGroups.some((g) => g.toLowerCase().includes(q)) ||
+      p.colors.some((c) => c.colorCode.toLowerCase().includes(q)),
   )
 })
 
@@ -103,7 +113,9 @@ const unmappedGroups = computed(() => {
   const mapped = new Set(mappings.items.value.map((m) => m.customer_group))
   const all = new Set<string>()
   csv.products.value.forEach((p) => p.customerGroups.forEach((g) => all.add(g)))
-  return Array.from(all).filter((g) => !mapped.has(g)).sort()
+  return Array.from(all)
+    .filter((g) => !mapped.has(g))
+    .sort()
 })
 
 const refreshAccountIds = async () => {
@@ -151,8 +163,7 @@ const onImport = async () => {
       supabase.from('stock_colors').select('boxes').eq('stock_level', 1),
       supabase.from('stock_colors').select('boxes').eq('stock_level', 2),
     ])
-    const sumFn = (rows: { boxes: number }[] | null) =>
-      (rows ?? []).reduce((s, r) => s + (r.boxes ?? 0), 0)
+    const sumFn = (rows: { boxes: number }[] | null) => (rows ?? []).reduce((s, r) => s + (r.boxes ?? 0), 0)
     importResult.value = {
       ...result,
       dbReadback: {
@@ -193,48 +204,49 @@ const stepDone = (n: number) => {
 
 const stepStateClass = (n: number) => {
   if (stepDone(n)) return 'text-emerald-700'
-  const active = (
+  const active =
     (phase.value === 'clear' && n === 1) ||
     (phase.value === 'uploading' && n === 2) ||
     (phase.value === 'preview' && n === 3) ||
     (phase.value === 'done' && n === 4)
-  )
   return active ? 'text-foreground' : 'text-muted-foreground'
 }
 
 const stepCircleClass = (n: number) => {
   if (stepDone(n)) return 'bg-emerald-100 text-emerald-700'
-  const active = (
+  const active =
     (phase.value === 'clear' && n === 1) ||
     (phase.value === 'uploading' && n === 2) ||
     (phase.value === 'preview' && n === 3) ||
     (phase.value === 'done' && n === 4)
-  )
   if (active) return 'bg-primary text-primary-foreground shadow-sm shadow-primary/30'
   return 'border bg-background text-muted-foreground'
 }
 
-const stepLineClass = (n: number) => stepDone(n) ? 'bg-emerald-300' : 'bg-border'
+const stepLineClass = (n: number) => (stepDone(n) ? 'bg-emerald-300' : 'bg-border')
 
 const phaseLabel = computed(() => {
   switch (phase.value) {
-    case 'clear': return '第一步：清空旧数据（可选）/ 上传 CSV 库存文件'
-    case 'uploading': return '第二步：正在解析 CSV，请稍候'
-    case 'preview': return '第三步：核对两层归纳结果 + 选策略，确认后一键导入'
-    case 'done': return '第四步：导入完成，可前往库存分配'
+    case 'clear':
+      return '第一步：清空旧数据（可选）/ 上传 CSV 库存文件'
+    case 'uploading':
+      return '第二步：正在解析 CSV，请稍候'
+    case 'preview':
+      return '第三步：核对两层归纳结果 + 选策略，确认后一键导入'
+    case 'done':
+      return '第四步：导入完成，可前往库存分配'
   }
 })
 
-const onBack = () => {
-  if (window.history.state && (window.history.state as any).back) router.back()
-  else router.push('/admin')
-}
+const onBack = usePageBack('/admin/products')
 </script>
 
 <template>
   <div class="space-y-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5">
+    <header
+      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
+    >
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -244,23 +256,23 @@ const onBack = () => {
         </Button>
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-base sm:text-lg font-bold leading-tight">
-              商品库存导入
-            </h1>
-            <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">
-              CSV · 批量
-            </span>
+            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">商品库存导入</h1>
+            <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">CSV · 批量</span>
           </div>
           <p class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl">
-            上传 <span class="font-mono">库存 CSV</span>，
-            系统按"色号 + 客户组"两层归纳，确认策略后一键写入
-            <span class="font-mono">products / stock_colors / account_products</span>。
+            上传
+            <span class="font-mono">库存 CSV</span>
+            ， 系统按"色号 + 客户组"两层归纳，确认策略后一键写入
+            <span class="font-mono">products / stock_colors / account_products</span>
+            。
           </p>
         </div>
       </div>
 
       <!-- 步骤条：清空 → 上传 → 预览 → 完成 -->
-      <ol class="relative mt-4 grid grid-cols-4 sm:grid-cols-[auto_1fr_auto_1fr_auto_1fr_auto] items-center gap-1.5 sm:gap-2 text-[11px]">
+      <ol
+        class="relative mt-4 grid grid-cols-4 sm:grid-cols-[auto_1fr_auto_1fr_auto_1fr_auto] items-center gap-1.5 sm:gap-2 text-[11px]"
+      >
         <li class="flex items-center gap-1.5" :class="stepStateClass(1)">
           <span class="h-5 w-5 rounded-full flex items-center justify-center" :class="stepCircleClass(1)">
             <CheckCircle2 v-if="stepDone(1)" class="h-3 w-3" />
@@ -329,7 +341,13 @@ const onBack = () => {
           <div class="flex items-center gap-2 mb-3">
             <span
               class="h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold"
-              :class="stepDone(1) ? 'bg-emerald-100 text-emerald-700' : (phase === 'clear' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')"
+              :class="
+                stepDone(1)
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : phase === 'clear'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-muted text-muted-foreground'
+              "
             >
               <CheckCircle2 v-if="stepDone(1)" class="h-3 w-3" />
               <Database v-else class="h-3 w-3" />
@@ -352,7 +370,15 @@ const onBack = () => {
           <div class="flex items-center gap-2 mb-3">
             <span
               class="h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold"
-              :class="stepDone(2) ? 'bg-emerald-100 text-emerald-700' : (phase === 'uploading' ? 'bg-primary text-primary-foreground' : (stepDone(1) ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'))"
+              :class="
+                stepDone(2)
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : phase === 'uploading'
+                    ? 'bg-primary text-primary-foreground'
+                    : stepDone(1)
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-muted text-muted-foreground'
+              "
             >
               <CheckCircle2 v-if="stepDone(2)" class="h-3 w-3" />
               <Upload v-else class="h-3 w-3" />
@@ -381,7 +407,13 @@ const onBack = () => {
           <div class="flex items-center gap-2 mb-3">
             <span
               class="h-5 w-5 rounded-full flex items-center justify-center text-[10px] font-bold"
-              :class="stepDone(3) ? 'bg-emerald-100 text-emerald-700' : (phase === 'preview' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')"
+              :class="
+                stepDone(3)
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : phase === 'preview'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-muted text-muted-foreground'
+              "
             >
               <CheckCircle2 v-if="stepDone(3)" class="h-3 w-3" />
               <Eye v-else-if="phase === 'preview'" class="h-3 w-3" />
@@ -389,7 +421,10 @@ const onBack = () => {
             </span>
             <Sparkles class="h-3.5 w-3.5 text-primary" />
             <h2 class="text-sm font-semibold text-foreground">解析预览（两层归纳）</h2>
-            <Badge v-if="unmappedGroups.length > 0" class="ml-auto bg-amber-100 text-amber-800 border-amber-200 text-[10px]">
+            <Badge
+              v-if="unmappedGroups.length > 0"
+              class="ml-auto bg-amber-100 text-amber-800 border-amber-200 text-[10px]"
+            >
               <AlertTriangle class="h-3 w-3 mr-0.5" />
               {{ unmappedGroups.length }} 未映射
             </Badge>
@@ -403,8 +438,8 @@ const onBack = () => {
             :search="search"
             :empty="filteredProducts.length === 0"
             @toggle-category="toggleCategory"
-            @change-strategy="s => strategy = s"
-            @update:search="v => search = v"
+            @change-strategy="(s) => (strategy = s)"
+            @update:search="(v) => (search = v)"
             @import="onImport"
             @show-unmapped="unmappedDialogOpen = true"
             @go-assign="goAssign"
@@ -414,11 +449,7 @@ const onBack = () => {
     </Card>
 
     <!-- 未映射客户组弹窗（独立于主卡片） -->
-    <UnmappedGroupsDialog
-      v-model:open="unmappedDialogOpen"
-      :groups="unmappedGroups"
-      @go-assign="goAssign"
-    />
+    <UnmappedGroupsDialog v-model:open="unmappedDialogOpen" :groups="unmappedGroups" @go-assign="goAssign" />
 
     <!-- ===================== Section 4：导入结果 ===================== -->
     <Card v-if="importResult || importError || csv.error.value" class="overflow-hidden">
@@ -426,7 +457,9 @@ const onBack = () => {
         <div class="px-5 sm:px-6 py-4 border-b bg-muted/20 flex items-center gap-3">
           <div
             class="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
-            :class="importError || csv.error.value ? 'bg-destructive/10 text-destructive' : 'bg-emerald-100 text-emerald-700'"
+            :class="
+              importError || csv.error.value ? 'bg-destructive/10 text-destructive' : 'bg-emerald-100 text-emerald-700'
+            "
           >
             <CheckCircle2 v-if="importResult && !importError && !csv.error.value" class="h-4 w-4" />
             <AlertTriangle v-else class="h-4 w-4" />
@@ -498,7 +531,9 @@ const onBack = () => {
 
         <!-- 错误 -->
         <div v-if="importError" class="px-5 sm:px-6 py-3">
-          <div class="flex items-start gap-2.5 border border-destructive/30 bg-destructive/5 text-destructive rounded-md p-3 text-sm">
+          <div
+            class="flex items-start gap-2.5 border border-destructive/30 bg-destructive/5 text-destructive rounded-md p-3 text-sm"
+          >
             <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5" />
             <div class="flex-1">
               <p class="font-medium">导入失败</p>
@@ -508,7 +543,9 @@ const onBack = () => {
         </div>
 
         <div v-if="csv.error.value" class="px-5 sm:px-6 py-3">
-          <div class="flex items-start gap-2.5 border border-destructive/30 bg-destructive/5 text-destructive rounded-md p-3 text-sm">
+          <div
+            class="flex items-start gap-2.5 border border-destructive/30 bg-destructive/5 text-destructive rounded-md p-3 text-sm"
+          >
             <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5" />
             <p class="leading-relaxed">{{ csv.error.value }}</p>
           </div>

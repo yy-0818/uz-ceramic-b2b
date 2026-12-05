@@ -19,6 +19,7 @@ import Dialog from '@/components/ui/Dialog.vue'
 import type { Account } from '@/composables/useAccounts'
 
 const props = defineProps<{
+  serverError?: string | null
   open: boolean
   target: Account | null
   loading: boolean
@@ -56,7 +57,7 @@ watch(
 )
 
 const validate = (): boolean => {
-  if (!form.value.account_name) {
+  if (!form.value.account_name.trim()) {
     errorMsg.value = '请填写主账号名'
     return false
   }
@@ -69,7 +70,7 @@ const validate = (): boolean => {
 }
 
 const onSubmit = () => {
-  if (!validate()) return
+  if (props.loading || !validate()) return
   emit('submit', { form: { ...form.value } })
 }
 </script>
@@ -77,25 +78,40 @@ const onSubmit = () => {
 <template>
   <Dialog
     :open="open"
+    :busy="loading"
     @update:open="emit('update:open', $event)"
     :title="target ? `编辑主账号：${target.account_name}` : '新建主账号'"
     description="主账号是管理账号，不参与直接下单；下单类别由子账号决定"
   >
-    <form class="space-y-3" @submit.prevent="onSubmit">
+    <p v-if="serverError" role="alert" class="form-error mb-4">{{ serverError }}</p>
+    <form class="space-y-5" @submit.prevent="onSubmit">
       <div>
-        <Label>主账号名 *</Label>
-        <Input v-model="form.account_name" placeholder="例如：贾汉 / I客户 / W客户" class="h-9" />
+        <Label for="parent-name">主账号名 *</Label>
+        <Input
+          id="parent-name"
+          :disabled="loading"
+          v-model="form.account_name"
+          placeholder="例如：贾汉 / I客户 / W客户"
+          class="h-9"
+        />
       </div>
       <div>
-        <Label>
+        <Label for="parent-email">
           客户登录邮箱
-          <span class="text-xs text-muted-foreground">（邀请时使用，留空自动生成占位邮箱）</span>
+          <span class="text-xs text-muted-foreground">（用于接收邀请，邀请前必须填写有效邮箱）</span>
         </Label>
-        <Input v-model="form.login_email" type="email" placeholder="customer@example.com" class="h-9" />
+        <Input
+          id="parent-email"
+          :disabled="loading"
+          v-model="form.login_email"
+          type="email"
+          placeholder="customer@example.com"
+          class="h-9"
+        />
       </div>
-      <p v-if="errorMsg" class="text-xs text-destructive">{{ errorMsg }}</p>
-      <div class="flex justify-end gap-2 pt-2">
-        <Button type="button" variant="outline" @click="emit('update:open', false)">取消</Button>
+      <p v-if="errorMsg" role="alert" class="form-error">{{ errorMsg }}</p>
+      <div class="dialog-actions">
+        <Button type="button" variant="outline" :disabled="loading" @click="emit('update:open', false)">取消</Button>
         <Button type="submit" :disabled="loading">
           <Loader2 v-if="loading" class="mr-2 h-4 w-4 animate-spin" />
           {{ target ? '保存' : '创建' }}

@@ -9,11 +9,12 @@
   - 5 个对话框已抽到 ./accounts-admin/*.vue；本页只剩列表 + 控制器
 -->
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { confirmAction, notify } from '@/composables/useFeedback'
+import { usePageBack } from '@/composables/usePageBack'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import {
-  Loader2,
   Plus,
   RefreshCw,
   Search,
@@ -30,25 +31,19 @@ import {
   X,
   MoreHorizontal,
   Folder,
-  Check,
   Mail,
   KeyRound,
-  Copy,
   Database,
   CheckCircle2,
-  Eye,
   EyeOff,
   ArrowLeft,
   Circle,
 } from 'lucide-vue-next'
 
+import Collapsible from '@/components/ui/Collapsible.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
-import CardHeader from '@/components/ui/CardHeader.vue'
-import CardTitle from '@/components/ui/CardTitle.vue'
 import CardContent from '@/components/ui/CardContent.vue'
-import CardDescription from '@/components/ui/CardDescription.vue'
-import Badge from '@/components/ui/Badge.vue'
 import Input from '@/components/ui/Input.vue'
 import AccountRowSkeleton from '@/components/ui/AccountRowSkeleton.vue'
 
@@ -98,6 +93,7 @@ const lastSelectedId = ref<string | null>(null)
 const openMenuId = ref<string | null>(null)
 const menuPos = ref({ top: 0, left: 0, width: 208 })
 const menuEl = ref<HTMLElement | null>(null)
+const menuTrigger = ref<HTMLElement | null>(null)
 const MENU_WIDTH = 208
 const MENU_GAP = 4
 const VIEWPORT_PAD = 8
@@ -138,23 +134,24 @@ const computePos = (trigger: HTMLElement, menuHeight: number) => {
   return { top, left, width }
 }
 
-const toggleMenu = (e: MouseEvent, id: string) => {
+const toggleMenu = async (e: MouseEvent, id: string) => {
   if (openMenuId.value === id) {
     openMenuId.value = null
     return
   }
-  openMenuId.value = id
   const trigger = e.currentTarget as HTMLElement
   if (!trigger) return
-  // DOM 还没 flush, 等下一帧让菜单先渲染出真实高度再算位置
-  requestAnimationFrame(() => {
-    const h = measureMenu()
-    menuPos.value = computePos(trigger, h)
-  })
+  menuTrigger.value = trigger
+  menuPos.value = computePos(trigger, measureMenu())
+  openMenuId.value = id
+  await nextTick()
+  menuPos.value = computePos(trigger, measureMenu())
+  menuEl.value?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true })
 }
 
-const closeMenu = () => {
+const closeMenu = (restoreFocus = true) => {
   openMenuId.value = null
+  if (restoreFocus) menuTrigger.value?.focus({ preventScroll: true })
 }
 const currentMenuParent = computed(() =>
   openMenuId.value ? (pagedParents.value.find((p) => p.id === openMenuId.value) ?? null) : null,
@@ -166,13 +163,27 @@ const syncMobile = () => {
 }
 
 const onKeydown = (e: KeyboardEvent) => {
-  if (e.key === 'Escape') closeMenu()
+  if (e.key === 'Escape' && openMenuId.value) closeMenu()
+}
+const onMenuKeydown = (event: KeyboardEvent) => {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+  const items = [...(menuEl.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])]
+  if (!items.length) return
+  event.preventDefault()
+  const current = items.indexOf(document.activeElement as HTMLButtonElement)
+  const next =
+    event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? items.length - 1
+        : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+  items[next]?.focus()
 }
 const onDocClick = (e: MouseEvent) => {
   if (!openMenuId.value) return
   if ((e.target as HTMLElement).closest('[data-row-menu]')) return
   if (menuEl.value && menuEl.value.contains(e.target as Node)) return
-  closeMenu()
+  closeMenu(false)
 }
 // 滚动时重定位: 触发按钮跟着滚走后, 菜单要"贴着"按钮
 const onScrollOrResize = () => {
@@ -258,7 +269,9 @@ onMounted(() => {
   try {
     const saved = JSON.parse(localStorage.getItem('admin.accounts.expanded') || '{}')
     expanded.value = saved
-  } catch {}
+  } catch {
+    /* Optional persisted UI preferences may be unavailable. */
+  }
   document.addEventListener('keydown', onKeydown)
   document.addEventListener('click', onDocClick)
   window.addEventListener('scroll', onScrollOrResize, { passive: true, capture: true })
@@ -280,7 +293,9 @@ watch(
   (v) => {
     try {
       localStorage.setItem('admin.accounts.expanded', JSON.stringify(v))
-    } catch {}
+    } catch {
+      /* Optional persisted UI preferences may be unavailable. */
+    }
   },
   { deep: true },
 )
@@ -411,6 +426,7 @@ const submitParent = async ({ form }: { form: { account_name: string; login_emai
       } as any)
     }
     parentEditOpen.value = false
+    notify.success(t('feedback.saved'))
     await load()
   } catch (e: any) {
     error.value = e.message ?? String(e)
@@ -421,17 +437,19 @@ const submitParent = async ({ form }: { form: { account_name: string; login_emai
 const toggleParent = async (p: Account) => {
   openMenuId.value = null
   if (
-    !confirm(
-      t('admin.accounts.confirmToggleParent', {
+    !(await confirmAction({
+      title: t('admin.accounts.confirmToggleParent', {
         action: p.status === 'active' ? t('admin.accounts.disabled') : t('admin.accounts.enabled'),
         name: p.account_name,
       }),
-    )
+      destructive: p.status === 'active',
+    }))
   )
     return
   loading.value = true
   try {
     await acc.updateParent(p.id, { status: p.status === 'active' ? 'inactive' : 'active' })
+    notify.success(t('feedback.updated'))
     await load()
   } catch (e: any) {
     error.value = e.message ?? String(e)
@@ -487,6 +505,7 @@ const submitSub = async ({
       })
     }
     subEditOpen.value = false
+    notify.success(t('feedback.saved'))
     await load()
   } catch (e: any) {
     error.value = e.message ?? String(e)
@@ -495,8 +514,17 @@ const submitSub = async ({
   }
 }
 const setMain = async (parentId: string, sub: Account) => {
-  await acc.setMain(parentId, sub.id)
-  await load()
+  if (loading.value) return
+  loading.value = true
+  try {
+    await acc.setMain(parentId, sub.id)
+    notify.success(t('feedback.saved'))
+    await load()
+  } catch (e) {
+    notify.error(e instanceof Error ? e.message : t('feedback.failed'))
+  } finally {
+    loading.value = false
+  }
 }
 
 // ============ 分配：open + submit ============
@@ -538,6 +566,7 @@ const submitAssign = async ({ codes }: { codes: string[] }) => {
       clearSelection()
     }
     assignOpen.value = false
+    notify.success(t('feedback.saved'))
   } catch (e: any) {
     error.value = e.message ?? String(e)
   } finally {
@@ -547,12 +576,13 @@ const submitAssign = async ({ codes }: { codes: string[] }) => {
 const batchToggle = async (to: 'active' | 'inactive') => {
   if (selected.value.size === 0) return
   if (
-    !confirm(
-      t('admin.accounts.confirmBatchToggle', {
+    !(await confirmAction({
+      title: t('admin.accounts.confirmBatchToggle', {
         n: selected.value.size,
         state: to === 'active' ? t('admin.accounts.active') : t('admin.accounts.disabled'),
       }),
-    )
+      destructive: to === 'inactive',
+    }))
   )
     return
   loading.value = true
@@ -561,6 +591,7 @@ const batchToggle = async (to: 'active' | 'inactive') => {
       await acc.updateParent(id, { status: to })
     }
     clearSelection()
+    notify.success(t('feedback.updated'))
     await load()
   } catch (e: any) {
     error.value = e.message ?? String(e)
@@ -579,7 +610,9 @@ const openInvite = (parent: Account) => {
   inviteOpen.value = true
 }
 const submitInvite = async () => {
-  if (!inviteTarget.value) return
+  if (!inviteTarget.value || loading.value) return
+  loading.value = true
+  error.value = null
   try {
     const { url, loginEmail } = await customerAuth.createInvite(
       inviteTarget.value.id,
@@ -594,6 +627,8 @@ const submitInvite = async () => {
     }
   } catch (e: any) {
     error.value = e.message ?? String(e)
+  } finally {
+    loading.value = false
   }
 }
 const fetchInviteHistory = async () => {
@@ -603,8 +638,12 @@ const fetchInviteHistory = async () => {
   }
 }
 const revokeInvite = async (id: string) => {
-  await invMgr.revokeInvite(id)
-  alert(t('admin.accounts.inviteRevoked'))
+  try {
+    await invMgr.revokeInvite(id)
+    notify.success(t('admin.accounts.inviteRevoked'))
+  } catch (e) {
+    notify.error(e instanceof Error ? e.message : t('feedback.failed'))
+  }
 }
 
 // ============ 重置密码：open + submit ============
@@ -626,20 +665,19 @@ const submitReset = async () => {
   }
 }
 
+watch([parentEditOpen, subEditOpen, assignOpen, inviteOpen, resetOpen], (current, previous) => {
+  if (current.some((open, index) => open && !previous[index])) error.value = null
+})
+
 const goImport = () => router.push('/admin/accounts/import')
 
-const goBack = () => {
-  if (window.history.state && (window.history.state as any).back) router.back()
-  else router.push('/admin')
-}
+const goBack = usePageBack('/admin/import')
 </script>
 
 <template>
   <div class="space-y-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header
-      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
-    >
+    <header class="relative overflow-hidden rounded-2xl border border-border/70 bg-card px-5 py-6 sm:px-6">
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -649,29 +687,26 @@ const goBack = () => {
         </Button>
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-base sm:text-lg font-bold leading-tight">
+            <h1 class="page-title">
               {{ t('admin.accounts.title') }}
             </h1>
-            <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">
-              Parent · Subs · StockGroups
-            </span>
           </div>
-          <p class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl">
-            客户主账号 + 子账户 + 库存分类分配；支持新增 / 编辑 / 启停 / 邀请 / 重置密码。
+          <p class="page-description">
+            {{ t('accounts.pageDescription') }}
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2 shrink-0">
-          <Button size="sm" variant="outline" @click="load" :disabled="loading">
+          <Button size="sm" variant="outline" @click="load" :disabled="loading" :aria-label="t('common.refresh')">
             <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
-            <span class="hidden sm:inline ml-1">{{ t('admin.accounts.refresh') }}</span>
+            <span class="inline">{{ t('admin.accounts.refresh') }}</span>
           </Button>
           <Button size="sm" variant="outline" @click="goImport">
             <Upload class="h-4 w-4" />
-            <span class="hidden sm:inline ml-1">{{ t('admin.accounts.uploadArchive') }}</span>
+            <span class="inline">{{ t('admin.accounts.uploadArchive') }}</span>
           </Button>
           <Button size="sm" @click="openParentCreate" class="shadow-md shadow-primary/20">
             <Plus class="h-4 w-4" />
-            <span class="hidden sm:inline ml-1">{{ t('admin.accounts.newParent') }}</span>
+            <span class="inline">{{ t('admin.accounts.newParent') }}</span>
           </Button>
         </div>
       </div>
@@ -782,15 +817,15 @@ const goBack = () => {
             {{ t('admin.accounts.typeAll') }}
           </Button>
           <Button
-            v-for="t in accountTypes"
-            :key="t.value"
+            v-for="accountType in accountTypes"
+            :key="accountType.value"
             size="sm"
             variant="outline"
             class="h-7 text-xs"
-            :class="typeFilter === t.value ? 'border-primary text-primary' : ''"
-            @click="typeFilter = t.value"
+            :class="typeFilter === accountType.value ? 'border-primary text-primary' : ''"
+            @click="typeFilter = accountType.value"
           >
-            {{ t.label }}
+            {{ accountType.label }}
           </Button>
           <span class="w-px h-5 bg-border mx-1" />
           <Button
@@ -835,13 +870,15 @@ const goBack = () => {
           left: menuPos.left + 'px',
           width: menuPos.width + 'px',
         }"
-        class="bg-popover border rounded-lg shadow-xl py-1 z-[9999]"
+        class="account-row-menu bg-popover border border-border/80 rounded-xl shadow-xl shadow-slate-950/10 p-1.5 z-[60]"
         role="menu"
+        @keydown="onMenuKeydown"
         @click.stop
       >
         <template v-if="isMobileMenu">
           <button
-            class="w-full text-left px-3 py-2 text-sm hover:bg-muted flex items-center gap-2"
+            role="menuitem"
+            class="w-full rounded-lg text-left px-3 py-2.5 text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none flex items-center gap-2"
             @click="
               () => {
                 openAssign(currentMenuParent!)
@@ -853,7 +890,8 @@ const goBack = () => {
             {{ t('admin.accounts.menuAssign') }}
           </button>
           <button
-            class="w-full text-left px-3 py-2 text-sm hover:bg-muted flex items-center gap-2"
+            role="menuitem"
+            class="w-full rounded-lg text-left px-3 py-2.5 text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none flex items-center gap-2"
             @click="
               () => {
                 openSubCreate(currentMenuParent!)
@@ -867,7 +905,8 @@ const goBack = () => {
           <div class="my-1 border-t" />
         </template>
         <button
-          class="w-full text-left px-3 py-2 text-sm hover:bg-muted flex items-center gap-2"
+          role="menuitem"
+          class="w-full rounded-lg text-left px-3 py-2.5 text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none flex items-center gap-2"
           @click="
             () => {
               openParentEdit(currentMenuParent!)
@@ -879,7 +918,8 @@ const goBack = () => {
           {{ t('admin.accounts.menuEdit') }}
         </button>
         <button
-          class="w-full text-left px-3 py-2 text-sm hover:bg-muted flex items-center gap-2"
+          role="menuitem"
+          class="w-full rounded-lg text-left px-3 py-2.5 text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none flex items-center gap-2"
           @click="
             () => {
               openInvite(currentMenuParent!)
@@ -891,7 +931,8 @@ const goBack = () => {
           {{ t('admin.accounts.menuInvite') }}
         </button>
         <button
-          class="w-full text-left px-3 py-2 text-sm hover:bg-muted flex items-center gap-2"
+          role="menuitem"
+          class="w-full rounded-lg text-left px-3 py-2.5 text-sm transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none flex items-center gap-2"
           @click="
             () => {
               openReset(currentMenuParent!)
@@ -904,7 +945,8 @@ const goBack = () => {
         </button>
         <div class="my-1 border-t" />
         <button
-          class="w-full text-left px-3 py-2 text-sm hover:bg-destructive/10 text-destructive flex items-center gap-2"
+          role="menuitem"
+          class="w-full rounded-lg text-left px-3 py-2.5 text-sm transition-colors hover:bg-destructive/10 text-destructive flex items-center gap-2"
           @click="
             () => {
               toggleParent(currentMenuParent!)
@@ -930,7 +972,7 @@ const goBack = () => {
     >
       <div
         v-if="selected.size > 0"
-        class="sticky top-0 z-10 bg-primary text-primary-foreground rounded-lg shadow-lg px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap"
+        class="sticky top-20 z-10 bg-primary text-primary-foreground rounded-lg shadow-lg px-4 py-2.5 flex items-center justify-between gap-3 flex-wrap"
       >
         <div class="flex items-center gap-3">
           <div class="text-sm font-medium">
@@ -1025,8 +1067,16 @@ const goBack = () => {
             @click.stop
             @change="toggleSelect(p.id, ($event as MouseEvent).shiftKey)"
           />
-          <button class="shrink-0 p-1 -m-1 rounded hover:bg-muted" @click.stop="toggleExpand(p.id)">
-            <component :is="expanded[p.id] ? ChevronDown : ChevronRight" class="h-4 w-4 text-muted-foreground" />
+          <button
+            class="shrink-0 flex h-8 w-8 items-center justify-center rounded-lg transition-colors hover:bg-muted"
+            :aria-expanded="Boolean(expanded[p.id])"
+            :aria-label="`${expanded[p.id] ? t('common.collapseAll') : t('common.expandAll')} ${p.account_name}`"
+            @click.stop="toggleExpand(p.id)"
+          >
+            <ChevronRight
+              class="h-4 w-4 text-muted-foreground transition-transform duration-200"
+              :class="{ 'rotate-90': expanded[p.id] }"
+            />
           </button>
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
@@ -1064,88 +1114,98 @@ const goBack = () => {
               <span class="hidden md:inline">{{ t('admin.accounts.menuAddSub') }}</span>
             </Button>
             <div class="relative" data-row-menu :data-row-id="p.id">
-              <Button size="sm" variant="ghost" class="h-8 w-8 p-0" @click.stop="toggleMenu($event, p.id)">
+              <Button
+                size="sm"
+                variant="ghost"
+                class="h-8 w-8 p-0"
+                aria-haspopup="menu"
+                :aria-expanded="openMenuId === p.id"
+                :aria-label="`${t('common.more')} ${p.account_name}`"
+                @click.stop="toggleMenu($event, p.id)"
+              >
                 <MoreHorizontal class="h-4 w-4" />
               </Button>
             </div>
           </div>
         </div>
 
-        <div v-show="expanded[p.id]" class="border-t bg-muted/20 px-4 py-3 space-y-2">
-          <p class="text-xs font-medium text-muted-foreground flex items-center gap-1">
-            <Users class="h-3 w-3" />
-            {{ t('admin.accounts.sub') }} ({{ (subsByParent[p.id] ?? []).length }})
-          </p>
-          <div v-if="(subsByParent[p.id] ?? []).length === 0" class="text-xs text-muted-foreground py-2 text-center">
-            {{ t('admin.accounts.noSubs') }}
-          </div>
-          <div v-else class="space-y-1">
-            <div
-              v-for="s in subsByParent[p.id]"
-              :key="s.id"
-              class="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 px-2 py-2 rounded hover:bg-muted/60 transition"
-            >
-              <!-- 图标: 实心星=主联系, 空心圈=普通 -->
-              <Star
-                v-if="s.is_main"
-                class="h-4 w-4 fill-amber-400 text-amber-500"
-                :title="t('admin.accounts.setMain')"
-              />
-              <Circle v-else class="h-3 w-3 text-muted-foreground" :title="t('admin.accounts.subRegular')" />
-
-              <!-- 名字 + 类型 + 税号 -->
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5 min-w-0">
-                  <span class="text-sm font-medium truncate">{{ s.account_name }}</span>
-                  <span
-                    class="text-[10px] px-1.5 py-0.5 rounded border font-medium shrink-0"
-                    :class="typeClass(s.account_type)"
-                  >
-                    {{ accountTypes.find((x) => x.value === s.account_type)?.label ?? s.account_type }}
-                  </span>
-                  <span
-                    v-if="s.is_main"
-                    class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0"
-                  >
-                    {{ t('admin.accounts.subMainContact') }}
-                  </span>
-                </div>
-                <div v-if="s.inn" class="text-[11px] text-muted-foreground font-mono mt-0.5 truncate">
-                  {{ t('admin.accounts.subInnLabel') }} {{ s.inn }}
-                </div>
-              </div>
-
-              <!-- 状态 + 操作 -->
-              <div class="flex items-center gap-1.5 shrink-0">
-                <span
-                  class="text-xs px-1.5 py-0.5 rounded-full"
-                  :class="s.status === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'"
-                >
-                  {{ s.status === 'active' ? t('admin.accounts.subAvailable') : t('admin.accounts.disabled') }}
-                </span>
-                <Button
-                  v-if="!s.is_main"
-                  size="sm"
-                  variant="ghost"
-                  class="h-6 w-6 p-0"
-                  @click="setMain(p.id, s)"
+        <Collapsible :open="Boolean(expanded[p.id])">
+          <div class="border-t bg-muted/20 px-4 py-3 space-y-2">
+            <p class="text-xs font-medium text-muted-foreground flex items-center gap-1">
+              <Users class="h-3 w-3" />
+              {{ t('admin.accounts.sub') }} ({{ (subsByParent[p.id] ?? []).length }})
+            </p>
+            <div v-if="(subsByParent[p.id] ?? []).length === 0" class="text-xs text-muted-foreground py-2 text-center">
+              {{ t('admin.accounts.noSubs') }}
+            </div>
+            <div v-else class="space-y-1">
+              <div
+                v-for="s in subsByParent[p.id]"
+                :key="s.id"
+                class="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1 px-2 py-2 rounded hover:bg-muted/60 transition"
+              >
+                <!-- 图标: 实心星=主联系, 空心圈=普通 -->
+                <Star
+                  v-if="s.is_main"
+                  class="h-4 w-4 fill-amber-400 text-amber-500"
                   :title="t('admin.accounts.setMain')"
-                >
-                  <Star class="h-3 w-3" />
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  class="h-6 w-6 p-0"
-                  @click="openSubEdit(p, s)"
-                  :title="t('admin.accounts.menuEdit')"
-                >
-                  <Edit class="h-3 w-3" />
-                </Button>
+                />
+                <Circle v-else class="h-3 w-3 text-muted-foreground" :title="t('admin.accounts.subRegular')" />
+
+                <!-- 名字 + 类型 + 税号 -->
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="text-sm font-medium truncate">{{ s.account_name }}</span>
+                    <span
+                      class="text-[10px] px-1.5 py-0.5 rounded border font-medium shrink-0"
+                      :class="typeClass(s.account_type)"
+                    >
+                      {{ accountTypes.find((x) => x.value === s.account_type)?.label ?? s.account_type }}
+                    </span>
+                    <span
+                      v-if="s.is_main"
+                      class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0"
+                    >
+                      {{ t('admin.accounts.subMainContact') }}
+                    </span>
+                  </div>
+                  <div v-if="s.inn" class="text-[11px] text-muted-foreground font-mono mt-0.5 truncate">
+                    {{ t('admin.accounts.subInnLabel') }} {{ s.inn }}
+                  </div>
+                </div>
+
+                <!-- 状态 + 操作 -->
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <span
+                    class="text-xs px-1.5 py-0.5 rounded-full"
+                    :class="s.status === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600'"
+                  >
+                    {{ s.status === 'active' ? t('admin.accounts.subAvailable') : t('admin.accounts.disabled') }}
+                  </span>
+                  <Button
+                    v-if="!s.is_main"
+                    size="sm"
+                    variant="ghost"
+                    class="h-6 w-6 p-0"
+                    @click="setMain(p.id, s)"
+                    :title="t('admin.accounts.setMain')"
+                  >
+                    <Star class="h-3 w-3" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    class="h-6 w-6 p-0"
+                    @click="openSubEdit(p, s)"
+                    :title="t('admin.accounts.menuEdit')"
+                  >
+                    <Edit class="h-3 w-3" />
+                  </Button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </Collapsible>
       </Card>
     </div>
 
@@ -1241,6 +1301,7 @@ const goBack = () => {
       v-model:open="parentEditOpen"
       :target="parentEditTarget"
       :loading="loading"
+      :server-error="error"
       @submit="submitParent"
     />
 
@@ -1250,6 +1311,7 @@ const goBack = () => {
       :default-parent-id="subEditDefaultParentId"
       :default-account-type="subEditDefaultType"
       :loading="loading"
+      :server-error="error"
       @submit="submitSub"
     />
 
@@ -1260,6 +1322,7 @@ const goBack = () => {
       :initial-codes="assignInitialCodes"
       :apply-count="assignBatchCount"
       :loading="loading"
+      :server-error="error"
       @submit="submitAssign"
     />
 
@@ -1269,6 +1332,7 @@ const goBack = () => {
       :inv-mgr="invMgr"
       :invite-result="inviteResult"
       :loading="loading"
+      :server-error="error"
       @generate="submitInvite"
       @fetch-history="fetchInviteHistory"
       @revoke="revokeInvite"
@@ -1278,6 +1342,7 @@ const goBack = () => {
       v-model:open="resetOpen"
       :target="resetTarget"
       :loading="loading"
+      :server-error="error"
       :temp-password="resetTempPassword"
       @generate="submitReset"
     />
@@ -1285,6 +1350,20 @@ const goBack = () => {
 </template>
 
 <style scoped>
+.account-row-menu {
+  animation: menu-in 140ms ease-out;
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 input[type='checkbox'] {
   cursor: pointer;
 }

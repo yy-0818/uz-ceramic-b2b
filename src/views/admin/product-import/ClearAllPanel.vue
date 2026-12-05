@@ -5,6 +5,7 @@
                      @execute="onExecute" />
 -->
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useFeedback'
 import { ref } from 'vue'
 import { Loader2, Trash2 } from 'lucide-vue-next'
 
@@ -28,14 +29,25 @@ const emit = defineEmits<{
 const CONFIRM_TOKEN = 'CLEAR'
 const confirmText = ref('')
 
-const onExecute = () => {
+const onExecute = async () => {
   if (confirmText.value !== CONFIRM_TOKEN) return
-  if (!confirm('⚠️ 此操作将物理删除：account_products / stock_colors / products 三张表所有数据，且不可恢复。确认继续？')) return
+  if (
+    !(await confirmAction({
+      title: '清空库存数据',
+      description: '该操作将删除全部商品、色号和库存分配，且无法恢复。确认继续？',
+      destructive: true,
+    }))
+  )
+    return
   emit('execute')
 }
 
 // 父级执行后我们仅显示结果；用户可改确认文本做下一次操作
-defineExpose({ reset: () => { confirmText.value = '' } })
+defineExpose({
+  reset: () => {
+    confirmText.value = ''
+  },
+})
 </script>
 
 <template>
@@ -48,26 +60,23 @@ defineExpose({ reset: () => { confirmText.value = '' } })
     </CardHeader>
     <CardContent class="space-y-3">
       <p class="text-sm text-muted-foreground">
-        将物理删除 <code class="px-1 rounded bg-red-100 text-red-800">account_products</code> ·
-        <code class="px-1 rounded bg-red-100 text-red-800">stock_colors</code> ·
-        <code class="px-1 rounded bg-red-100 text-red-800">products</code> 三张表的所有数据，
-        用于在重新导入前重置库。不可恢复，请确认后再操作。
+        将物理删除
+        <code class="px-1 rounded bg-red-100 text-red-800">account_products</code>
+        ·
+        <code class="px-1 rounded bg-red-100 text-red-800">stock_colors</code>
+        ·
+        <code class="px-1 rounded bg-red-100 text-red-800">products</code>
+        三张表的所有数据， 用于在重新导入前重置库。不可恢复，请确认后再操作。
       </p>
       <div class="flex flex-wrap items-center gap-2">
         <Input v-model="confirmText" placeholder='输入 "CLEAR" 以确认' class="w-56" />
-        <Button
-          variant="destructive"
-          :disabled="clearing || confirmText !== 'CLEAR'"
-          @click="onExecute"
-        >
+        <Button variant="destructive" :disabled="clearing || confirmText !== 'CLEAR'" @click="onExecute">
           <Loader2 v-if="clearing" class="mr-2 h-4 w-4 animate-spin" />
           <Trash2 v-else class="mr-2 h-4 w-4" />
           {{ clearing ? '清空中…' : '清空全部' }}
         </Button>
         <span v-if="result" class="text-xs text-emerald-700">
-          ✓ 已删除：{{ result.products }} 商品 ·
-          {{ result.colors }} 色号 ·
-          {{ result.whiteRows }} 白名单行
+          ✓ 已删除：{{ result.products }} 商品 · {{ result.colors }} 色号 · {{ result.whiteRows }} 白名单行
         </span>
         <span v-if="error" class="text-xs text-red-700">{{ error }}</span>
       </div>

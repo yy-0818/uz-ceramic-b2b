@@ -17,6 +17,7 @@ import { bootstrapError } from '@/lib/supabase'
 import CardDescription from '@/components/ui/CardDescription.vue'
 import CardHeader from '@/components/ui/CardHeader.vue'
 import CardTitle from '@/components/ui/CardTitle.vue'
+import { loginRedirect } from '@/router/navigation'
 import { useAuth } from '@/composables/useAuth'
 import { setLocale } from '@/lib/i18n'
 
@@ -29,9 +30,7 @@ const form = reactive({ email: '', password: '' })
 const submitting = ref(false)
 const errorMsg = ref<string | null>(null)
 
-const canSubmit = computed(
-  () => /\S+@\S+\.\S+/.test(form.email) && form.password.length >= 6,
-)
+const canSubmit = computed(() => /\S+@\S+\.\S+/.test(form.email) && form.password.length >= 6)
 
 const onSubmit = async () => {
   if (!canSubmit.value || submitting.value) return
@@ -39,8 +38,8 @@ const onSubmit = async () => {
   errorMsg.value = null
   try {
     await signIn(form.email.trim(), form.password)
-    const redirect = (route.query.redirect as string) || '/'
-    await router.push(redirect)
+    const redirect = loginRedirect(route.query.redirect)
+    await router.replace(redirect)
   } catch (e: unknown) {
     errorMsg.value = e instanceof Error ? e.message : String(t('auth.login'))
   } finally {
@@ -53,13 +52,13 @@ const switchLang = (lang: 'ru' | 'uz' | 'zh') => setLocale(lang)
 
 <template>
   <main
-    class="min-h-dvh w-full flex items-center justify-center
-           bg-gradient-to-br from-slate-50 via-white to-slate-100
-           dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-4"
+    class="min-h-dvh w-full flex items-center justify-center bg-gradient-to-br from-slate-50 via-white to-slate-100 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 p-4"
   >
     <div class="w-full max-w-md">
       <!-- 品牌 header：与 hero 同款装饰 + 居中 -->
-      <header class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.06] via-white to-background px-6 py-6 mb-6 text-center">
+      <header
+        class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.06] via-white to-background px-6 py-6 mb-6 text-center"
+      >
         <div class="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-primary/10 blur-2xl" />
         <div class="pointer-events-none absolute -left-8 bottom-0 h-20 w-20 rounded-full bg-primary/5" />
         <div class="relative flex flex-col items-center">
@@ -82,7 +81,9 @@ const switchLang = (lang: 'ru' | 'uz' | 'zh') => setLocale(lang)
             <div class="space-y-2">
               <Label for="email">{{ t('auth.email') }}</Label>
               <div class="relative">
-                <Mail class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                <Mail
+                  class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none"
+                />
                 <Input
                   id="email"
                   v-model="form.email"
@@ -97,9 +98,20 @@ const switchLang = (lang: 'ru' | 'uz' | 'zh') => setLocale(lang)
             </div>
 
             <div class="space-y-2">
-              <Label for="password">{{ t('auth.password') }}</Label>
+              <div class="flex items-center justify-between">
+                <Label for="password">{{ t('auth.password') }}</Label>
+                <button
+                  type="button"
+                  class="text-xs text-primary hover:underline"
+                  @click="router.push('/forgot-password')"
+                >
+                  {{ t('auth.forgotPassword') }}
+                </button>
+              </div>
               <div class="relative">
-                <LockKeyhole class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                <LockKeyhole
+                  class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none"
+                />
                 <Input
                   id="password"
                   v-model="form.password"
@@ -128,7 +140,11 @@ const switchLang = (lang: 'ru' | 'uz' | 'zh') => setLocale(lang)
               {{ errorMsg }}
             </p>
 
-            <Button type="submit" class="w-full h-11 text-base font-medium" :disabled="!canSubmit || submitting || !!bootstrapError">
+            <Button
+              type="submit"
+              class="w-full h-11 text-base font-medium"
+              :disabled="!canSubmit || submitting || !!bootstrapError"
+            >
               <Loader2 v-if="submitting" class="mr-2 h-4 w-4 animate-spin" />
               {{ submitting ? t('auth.logging') : t('auth.login') }}
             </Button>

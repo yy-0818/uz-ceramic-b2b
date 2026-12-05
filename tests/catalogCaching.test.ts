@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import RouteContent from '@/components/ui/RouteContent.vue'
+import ProductBrowsePage from '@/views/customer/ProductBrowsePage.vue'
+import Card from '@/components/ui/Card.vue'
+
+const products = vi.hoisted(() => ({ fetch: vi.fn() }))
+vi.mock('@/composables/useProducts', () => ({ useProducts: () => ({ fetchAllWithColors: products.fetch }) }))
+vi.mock('@/composables/useAuth', async () => {
+  const { ref } = await import('vue')
+  return { useAuth: () => ({ isAdmin: ref(true) }) }
+})
+vi.mock('@/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('@/lib/supabase', () => ({ supabase: {} }))
+
+const product = (boxes: number) => ({
+  product_id: 'product',
+  model: 'A12P001',
+  category: '12P',
+  conversion_rate: 1.44,
+  total_boxes_level1: boxes,
+  total_boxes_level2: 0,
+  remark: '',
+  image_url: null,
+  colors: [{ color_code: 'D1', stock_level: 1, boxes }],
+})
+
+describe('cached catalog inventory', () => {
+  it('refreshes the selected model on return, and recovers when that model is removed', async () => {
+    products.fetch
+      .mockResolvedValueOnce([product(40)])
+      .mockResolvedValueOnce([product(7)])
+      .mockResolvedValueOnce([])
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/catalog', component: ProductBrowsePage },
+        { path: '/other', component: { template: '<div>other</div>' } },
+      ],
+    })
+    await router.push('/catalog')
+    const wrapper = mount(RouteContent, { global: { plugins: [router] } })
+    await flushPromises()
+    await wrapper
+      .findAllComponents(Card)
+      .find((card) => card.text().includes('12P'))!
+      .trigger('click')
+    await wrapper.get('input').setValue('A12P')
+    await wrapper
+      .findAllComponents(Card)
+      .find((card) => card.text().includes('A12P001'))!
+      .trigger('click')
+    expect(wrapper.get('h2').text()).toBe('A12P001')
+    expect(wrapper.text()).toContain('40')
+    await router.push('/other')
+    await router.push('/catalog')
+    await flushPromises()
+    expect(products.fetch).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('h2').text()).toBe('A12P001')
+    expect(wrapper.text()).toContain('7')
+    expect(wrapper.text()).not.toContain('40')
+    await router.push('/other')
+    await router.push('/catalog')
+    await flushPromises()
+    expect(wrapper.find('h2').exists()).toBe(false)
+    expect(wrapper.text()).toContain('customer.catalog.emptyNoProducts')
+    wrapper.unmount()
+  })
+})

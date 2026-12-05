@@ -3,6 +3,8 @@
   财务：对 audited 订单进行登记（伪资金流），并查看流水
 -->
 <script setup lang="ts">
+import { notify } from '@/composables/useFeedback'
+import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
@@ -38,6 +40,9 @@ const dialogOrder = ref<OrderRow | null>(null)
 const dialogAmount = ref(0)
 const dialogDirection = ref<'debit' | 'credit'>('debit')
 const dialogMemo = ref('')
+const recording = ref(false)
+const recordError = ref<string | null>(null)
+const confirming = ref<string | null>(null)
 
 const refresh = async () => {
   await ordersApi.fetchByStatus('audited')
@@ -45,13 +50,12 @@ const refresh = async () => {
 
 onMounted(refresh)
 
-const fmt = (n: number) =>
-  new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' UZS'
+const fmt = (n: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' UZS'
 
-const totalAmount = (o: OrderRow) =>
-  (o.items ?? []).reduce((s, i) => s + Number(i.line_total ?? 0), 0)
+const totalAmount = (o: OrderRow) => (o.items ?? []).reduce((s, i) => s + Number(i.line_total ?? 0), 0)
 
 const openDialog = (o: OrderRow, dir: 'debit' | 'credit') => {
+  recordError.value = null
   dialogOrder.value = o
   dialogDirection.value = dir
   dialogAmount.value = totalAmount(o)
@@ -60,32 +64,49 @@ const openDialog = (o: OrderRow, dir: 'debit' | 'credit') => {
 }
 
 const onRecord = async () => {
-  if (!dialogOrder.value || dialogAmount.value <= 0) return
-  await finance.record({
-    order_id: dialogOrder.value.id,
-    account_id: dialogOrder.value.account_id,
-    direction: dialogDirection.value,
-    amount: dialogAmount.value,
-    memo: dialogMemo.value || null,
-  })
-  dialogOpen.value = false
+  if (!dialogOrder.value || dialogAmount.value <= 0 || recording.value) return
+  recording.value = true
+  recordError.value = null
+  try {
+    await finance.record({
+      order_id: dialogOrder.value.id,
+      account_id: dialogOrder.value.account_id,
+      direction: dialogDirection.value,
+      amount: dialogAmount.value,
+      memo: dialogMemo.value || null,
+    })
+    dialogOpen.value = false
+    notify.success(t('feedback.saved'))
+  } catch (e) {
+    recordError.value = e instanceof Error ? e.message : t('feedback.failed')
+  } finally {
+    recording.value = false
+  }
 }
 
 const onAccountConfirmed = async (o: OrderRow) => {
-  await ordersApi.transition(o.id, 'accounted')
-  await refresh()
+  if (confirming.value) return
+  confirming.value = o.id
+  try {
+    await ordersApi.transition(o.id, 'accounted')
+    notify.success(t('feedback.updated'))
+    await refresh()
+  } catch (e) {
+    notify.error(e instanceof Error ? e.message : t('feedback.failed'))
+  } finally {
+    confirming.value = null
+  }
 }
 
-const goBack = () => {
-  if (window.history.state && (window.history.state as any).back) router.back()
-  else router.push('/')
-}
+const goBack = usePageBack()
 </script>
 
 <template>
   <div class="space-y-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5">
+    <header
+      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
+    >
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -95,7 +116,7 @@ const goBack = () => {
         </Button>
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-base sm:text-lg font-bold leading-tight">
+            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
               {{ t('finance.title') }}
             </h1>
             <Badge v-if="ordersApi.items.value.length > 0" variant="secondary" class="text-[10px] tabular-nums">
@@ -124,9 +145,7 @@ const goBack = () => {
           </div>
           <div class="min-w-0 flex-1">
             <p class="text-sm font-semibold leading-tight">待记账订单</p>
-            <p class="text-[11px] text-muted-foreground leading-snug">
-              登记收支明细，确认无误后点"确认记账"转移至仓库
-            </p>
+            <p class="text-[11px] text-muted-foreground leading-snug">登记收支明细，确认无误后点"确认记账"转移至仓库</p>
           </div>
         </div>
 
@@ -153,7 +172,13 @@ const goBack = () => {
                   <Plus class="h-3.5 w-3.5 mr-1" />
                   {{ t('finance.credit') }}
                 </Button>
-                <Button size="sm" class="shadow-md shadow-primary/20" @click="onAccountConfirmed(o)">
+                <Button
+                  size="sm"
+                  class="shadow-md shadow-primary/20"
+                  :loading="confirming === o.id"
+                  :disabled="Boolean(confirming)"
+                  @click="onAccountConfirmed(o)"
+                >
                   {{ t('finance.confirmAccounted') }}
                 </Button>
               </TableCell>
@@ -178,10 +203,14 @@ const goBack = () => {
       </CardContent>
     </Card>
 
-    <Dialog v-model:open="dialogOpen" :title="t('finance.recordTitle')">
+    <Dialog v-model:open="dialogOpen" :busy="recording" :title="t('finance.recordTitle')">
+      <p v-if="recordError" role="alert" class="form-error mb-4">{{ recordError }}</p>
       <div v-if="dialogOrder" class="space-y-3">
         <div class="text-sm space-y-1">
-          <p class="text-muted-foreground">{{ t('orders.colNo') }}: <span class="font-mono">{{ dialogOrder.order_no }}</span></p>
+          <p class="text-muted-foreground">
+            {{ t('orders.colNo') }}:
+            <span class="font-mono">{{ dialogOrder.order_no }}</span>
+          </p>
           <p class="text-muted-foreground">{{ t('orders.colAccount') }}: {{ dialogOrder.account?.account_name }}</p>
         </div>
 
@@ -192,23 +221,22 @@ const goBack = () => {
               size="sm"
               :variant="dialogDirection === 'debit' ? 'default' : 'outline'"
               @click="dialogDirection = 'debit'"
-            >{{ t('finance.debit') }}</Button>
+            >
+              {{ t('finance.debit') }}
+            </Button>
             <Button
               size="sm"
               :variant="dialogDirection === 'credit' ? 'default' : 'outline'"
               @click="dialogDirection = 'credit'"
-            >{{ t('finance.credit') }}</Button>
+            >
+              {{ t('finance.credit') }}
+            </Button>
           </div>
         </div>
 
         <div class="space-y-2">
           <Label for="amount">{{ t('finance.amount') }}</Label>
-          <Input
-            id="amount"
-            type="number"
-            v-model="dialogAmount"
-            class="h-10"
-          />
+          <Input id="amount" type="number" v-model="dialogAmount" class="h-10" />
         </div>
 
         <div class="space-y-2">
@@ -216,7 +244,12 @@ const goBack = () => {
           <Input id="memo" v-model="dialogMemo" />
         </div>
 
-        <Button class="w-full shadow-md shadow-primary/20" :disabled="dialogAmount <= 0" @click="onRecord">
+        <Button
+          class="w-full shadow-md shadow-primary/20"
+          :disabled="dialogAmount <= 0"
+          :loading="recording"
+          @click="onRecord"
+        >
           {{ t('finance.saveBtn') }}
         </Button>
       </div>

@@ -5,10 +5,24 @@
   - 审核员/财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import { notify } from '@/composables/useFeedback'
+import { usePageBack } from '@/composables/usePageBack'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
-import { ArrowLeft, Loader2, FileText, Receipt, User, Box, Wallet, History, Image as ImageIcon, MessageSquare, Send } from 'lucide-vue-next'
+import {
+  ArrowLeft,
+  Loader2,
+  FileText,
+  Receipt,
+  User,
+  Box,
+  Wallet,
+  History,
+  Image as ImageIcon,
+  MessageSquare,
+  Send,
+} from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -25,7 +39,12 @@ import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/composables/useAuth'
 import { useOrders, type OrderRow } from '@/composables/useOrders'
 import { useFinance } from '@/composables/useFinance'
-import { attachmentPublicUrl, attachmentSignedUrl, fetchOrderAttachments, type OrderAttachmentRow } from '@/composables/useOrderAttachments'
+import {
+  attachmentPublicUrl,
+  attachmentSignedUrl,
+  fetchOrderAttachments,
+  type OrderAttachmentRow,
+} from '@/composables/useOrderAttachments'
 import { useChat } from '@/composables/useChat'
 import { useOrderStatusCache } from '@/composables/useOrderStatusCache'
 
@@ -69,8 +88,7 @@ const refresh = async () => {
 
 onMounted(refresh)
 
-const fmt = (n: number) =>
-  new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' UZS'
+const fmt = (n: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' UZS'
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString() : '—')
 
@@ -92,7 +110,7 @@ const onImgError = async (att: OrderAttachmentRow) => {
   }
   // 诊断: 打印 path 和 public URL 到 console
   const publicUrl = attachmentPublicUrl(att.storage_path)
-   
+
   console.warn('[attachment] public URL 加载失败:', {
     storage_path: att.storage_path,
     publicUrl,
@@ -101,24 +119,17 @@ const onImgError = async (att: OrderAttachmentRow) => {
   })
   const signed = await attachmentSignedUrl(att.storage_path)
   if (signed) {
-     
     console.info('[attachment] signed URL 兜底成功:', att.storage_path)
     urlMap.value = { ...urlMap.value, [att.id]: signed }
   } else {
-     
-    console.error(
-      '[attachment] signed URL 也失败 — storage 对象已物理丢失:',
-      att.storage_path,
-    )
+    console.error('[attachment] signed URL 也失败 — storage 对象已物理丢失:', att.storage_path)
     brokenAttachments.add(att.id)
   }
 }
 
-const attUrl = (att: OrderAttachmentRow) =>
-  urlMap.value[att.id] ?? attachmentPublicUrl(att.storage_path)
+const attUrl = (att: OrderAttachmentRow) => urlMap.value[att.id] ?? attachmentPublicUrl(att.storage_path)
 
-const isBroken = (att: OrderAttachmentRow) =>
-  brokenAttachments.has(att.id)
+const isBroken = (att: OrderAttachmentRow) => brokenAttachments.has(att.id)
 
 const fmtSize = (n: number) => {
   if (n < 1024) return `${n} B`
@@ -165,21 +176,26 @@ const sharing = ref(false)
 const onShare = async () => {
   if (sharing.value) return
   sharing.value = true
-  try { await sendOrderCard() } catch { /* ignore */ }
-  finally { sharing.value = false }
+  try {
+    await sendOrderCard()
+  } catch {
+    /* ignore */
+  } finally {
+    sharing.value = false
+  }
 }
 
-const canAudit = computed(() =>
-  (appUser.value?.role === 'checker' || isAdmin.value) && order.value?.status === 'pending',
+const canAudit = computed(
+  () => (appUser.value?.role === 'checker' || isAdmin.value) && order.value?.status === 'pending',
 )
-const canAccount = computed(() =>
-  (appUser.value?.role === 'finance' || isAdmin.value) && order.value?.status === 'audited',
+const canAccount = computed(
+  () => (appUser.value?.role === 'finance' || isAdmin.value) && order.value?.status === 'audited',
 )
-const canShip = computed(() =>
-  (appUser.value?.role === 'warehouse' || isAdmin.value) && order.value?.status === 'accounted',
+const canShip = computed(
+  () => (appUser.value?.role === 'warehouse' || isAdmin.value) && order.value?.status === 'accounted',
 )
-const canCancel = computed(() =>
-  (appUser.value?.role === 'customer' || isAdmin.value) && order.value?.status === 'pending',
+const canCancel = computed(
+  () => (appUser.value?.role === 'customer' || isAdmin.value) && order.value?.status === 'pending',
 )
 
 const acting = ref(false)
@@ -189,35 +205,32 @@ const doTransition = async (to: 'audited' | 'accounted' | 'shipped' | 'cancelled
     await ordersApi.transition(orderId.value, to)
     await refresh()
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : t('customer.order.statusChangeFail'))
+    notify.error(e instanceof Error ? e.message : t('customer.order.statusChangeFail'))
   } finally {
     acting.value = false
   }
 }
 
-const total = computed(() =>
-  (order.value?.items ?? []).reduce((s, i) => s + Number(i.line_total ?? 0), 0),
-)
-const totalBoxes = computed(() =>
-  (order.value?.items ?? []).reduce((s, i) => s + Number(i.boxes ?? 0), 0),
-)
-const totalM2 = computed(() =>
-  (order.value?.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0),
-)
+const total = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.line_total ?? 0), 0))
+const totalBoxes = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.boxes ?? 0), 0))
+const totalM2 = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0))
 
-const goBack = () => {
-  if (window.history.state && (window.history.state as any).back) router.back()
-  else router.push('/orders')
-}
+const goBack = usePageBack('/orders')
 
 const statusVariant = (s?: string) => {
   switch (s) {
-    case 'pending':   return 'secondary'
-    case 'audited':   return 'default'
-    case 'accounted': return 'default'
-    case 'shipped':   return 'default'
-    case 'cancelled': return 'secondary'
-    default: return 'secondary'
+    case 'pending':
+      return 'secondary'
+    case 'audited':
+      return 'default'
+    case 'accounted':
+      return 'default'
+    case 'shipped':
+      return 'default'
+    case 'cancelled':
+      return 'secondary'
+    default:
+      return 'secondary'
   }
 }
 </script>
@@ -225,7 +238,9 @@ const statusVariant = (s?: string) => {
 <template>
   <div class="space-y-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5">
+    <header
+      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
+    >
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -235,7 +250,7 @@ const statusVariant = (s?: string) => {
         </Button>
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-base sm:text-lg font-bold leading-tight">
+            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
               {{ t('orders.detail.title') }}
             </h1>
             <span v-if="order" class="font-mono text-xs text-muted-foreground">
@@ -262,10 +277,7 @@ const statusVariant = (s?: string) => {
     <Card v-else-if="!order" class="overflow-hidden">
       <CardContent class="py-10 text-center text-sm text-muted-foreground space-y-2">
         <p>{{ t('orders.detail.notFound') }}</p>
-        <p
-          v-if="ordersApi.error.value"
-          class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed"
-        >
+        <p v-if="ordersApi.error.value" class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed">
           {{ ordersApi.error.value }}
         </p>
       </CardContent>
@@ -274,7 +286,6 @@ const statusVariant = (s?: string) => {
     <!-- ===================== 主区 ===================== -->
     <Card v-else class="overflow-hidden">
       <CardContent class="p-0">
-
         <!-- 上：商品明细 -->
         <section class="px-5 sm:px-6 py-5 border-b">
           <div class="flex items-center gap-2 mb-3">
@@ -288,32 +299,32 @@ const statusVariant = (s?: string) => {
           </div>
 
           <div class="overflow-x-auto -mx-5 sm:mx-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{{ t('orders.colModel') }}</TableHead>
-                <TableHead>{{ t('orders.colBoxes') }}</TableHead>
-                <TableHead>{{ t('orders.colM2') }}</TableHead>
-                <TableHead>{{ t('orders.colUnitPrice') }}</TableHead>
-                <TableHead>{{ t('orders.colLineTotal') }}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow v-for="i in order.items" :key="i.id">
-                <TableCell>
-                  <p class="font-mono text-sm">{{ i.product?.model }}</p>
-                  <p class="text-xs text-muted-foreground">{{ i.product?.category }}</p>
-                </TableCell>
-                <TableCell class="tabular-nums">{{ i.boxes }}</TableCell>
-                <TableCell class="tabular-nums">{{ Number(i.m2_total).toFixed(2) }}</TableCell>
-                <TableCell>
-                  <span v-if="i.unit_price !== null" class="tabular-nums">{{ fmt(Number(i.unit_price)) }}</span>
-                  <span v-else class="text-muted-foreground text-xs">—</span>
-                </TableCell>
-                <TableCell class="font-medium tabular-nums">{{ fmt(Number(i.line_total)) }}</TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{{ t('orders.colModel') }}</TableHead>
+                  <TableHead>{{ t('orders.colBoxes') }}</TableHead>
+                  <TableHead>{{ t('orders.colM2') }}</TableHead>
+                  <TableHead>{{ t('orders.colUnitPrice') }}</TableHead>
+                  <TableHead>{{ t('orders.colLineTotal') }}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow v-for="i in order.items" :key="i.id">
+                  <TableCell>
+                    <p class="font-mono text-sm">{{ i.product?.model }}</p>
+                    <p class="text-xs text-muted-foreground">{{ i.product?.category }}</p>
+                  </TableCell>
+                  <TableCell class="tabular-nums">{{ i.boxes }}</TableCell>
+                  <TableCell class="tabular-nums">{{ Number(i.m2_total).toFixed(2) }}</TableCell>
+                  <TableCell>
+                    <span v-if="i.unit_price !== null" class="tabular-nums">{{ fmt(Number(i.unit_price)) }}</span>
+                    <span v-else class="text-muted-foreground text-xs">—</span>
+                  </TableCell>
+                  <TableCell class="font-medium tabular-nums">{{ fmt(Number(i.line_total)) }}</TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
           </div>
 
           <!-- 汇总 -->
@@ -353,7 +364,10 @@ const statusVariant = (s?: string) => {
                   {{ t('customer.order.orderSubAccount') }}
                 </p>
                 <p class="font-mono text-sm font-semibold">{{ order.sub_account.account_name }}</p>
-                <p v-if="order.sub_account.inn && order.sub_account.inn !== '-'" class="text-[11px] text-muted-foreground font-mono mt-0.5">
+                <p
+                  v-if="order.sub_account.inn && order.sub_account.inn !== '-'"
+                  class="text-[11px] text-muted-foreground font-mono mt-0.5"
+                >
                   INN {{ order.sub_account.inn }}
                 </p>
               </div>
@@ -383,20 +397,38 @@ const statusVariant = (s?: string) => {
               </div>
               <div class="grid grid-cols-3 gap-2">
                 <template v-for="att in attachments" :key="att.id">
-                  <a v-if="!isBroken(att)" :href="attUrl(att)" target="_blank" rel="noopener noreferrer" class="group block">
-                    <div class="aspect-square rounded-lg overflow-hidden border bg-muted/30 hover:ring-2 hover:ring-primary/40 transition">
-                      <img :src="attUrl(att)" :alt="att.caption ?? 'attachment'" loading="lazy"
+                  <a
+                    v-if="!isBroken(att)"
+                    :href="attUrl(att)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="group block"
+                  >
+                    <div
+                      class="aspect-square rounded-lg overflow-hidden border bg-muted/30 hover:ring-2 hover:ring-primary/40 transition"
+                    >
+                      <img
+                        :src="attUrl(att)"
+                        :alt="att.caption ?? 'attachment'"
+                        loading="lazy"
                         class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                        @error="onImgError(att)" />
+                        @error="onImgError(att)"
+                      />
                     </div>
-                    <p v-if="att.caption" class="mt-1 text-[10px] text-foreground/80 line-clamp-2 leading-snug">{{ att.caption }}</p>
+                    <p v-if="att.caption" class="mt-1 text-[10px] text-foreground/80 line-clamp-2 leading-snug">
+                      {{ att.caption }}
+                    </p>
                     <p class="text-[9px] text-muted-foreground tabular-nums mt-0.5">{{ fmtSize(att.size_bytes) }}</p>
                   </a>
                   <div v-else class="block">
-                    <div class="aspect-square rounded-lg border border-dashed bg-muted/10 flex flex-col items-center justify-center text-muted-foreground p-2">
+                    <div
+                      class="aspect-square rounded-lg border border-dashed bg-muted/10 flex flex-col items-center justify-center text-muted-foreground p-2"
+                    >
                       <ImageIcon class="h-6 w-6 opacity-40" />
                     </div>
-                    <p class="text-[9px] text-muted-foreground mt-1">{{ t('orders.detail.attachmentLost') ?? '附件丢失' }}</p>
+                    <p class="text-[9px] text-muted-foreground mt-1">
+                      {{ t('orders.detail.attachmentLost') ?? '附件丢失' }}
+                    </p>
                   </div>
                 </template>
               </div>
@@ -422,7 +454,9 @@ const statusVariant = (s?: string) => {
                   </Badge>
                   <span class="text-sm font-medium tabular-nums flex-1">{{ fmt(l.amount) }}</span>
                   <span class="text-[11px] text-muted-foreground truncate flex-1">{{ l.memo || '—' }}</span>
-                  <span class="text-[10px] text-muted-foreground tabular-nums shrink-0">{{ fmtDate(l.recorded_at) }}</span>
+                  <span class="text-[10px] text-muted-foreground tabular-nums shrink-0">
+                    {{ fmtDate(l.recorded_at) }}
+                  </span>
                 </div>
               </div>
             </section>
@@ -430,15 +464,33 @@ const statusVariant = (s?: string) => {
         </div>
 
         <!-- 操作按钮 -->
-        <div v-if="canAudit || canAccount || canShip || canCancel || order" class="px-5 sm:px-6 py-4 flex flex-wrap gap-2 bg-muted/20 border-t">
-          <Button v-if="canAudit" :disabled="acting" class="shadow-md shadow-primary/20" @click="doTransition('audited')">
+        <div
+          v-if="canAudit || canAccount || canShip || canCancel || order"
+          class="px-5 sm:px-6 py-4 flex flex-wrap gap-2 bg-muted/20 border-t"
+        >
+          <Button
+            v-if="canAudit"
+            :disabled="acting"
+            class="shadow-md shadow-primary/20"
+            @click="doTransition('audited')"
+          >
             <Loader2 v-if="acting" class="mr-2 h-4 w-4 animate-spin" />
             {{ t('orders.action.audit') }}
           </Button>
-          <Button v-if="canAccount" :disabled="acting" @click="doTransition('accounted')" class="shadow-md shadow-primary/20">
+          <Button
+            v-if="canAccount"
+            :disabled="acting"
+            @click="doTransition('accounted')"
+            class="shadow-md shadow-primary/20"
+          >
             {{ t('orders.action.account') }}
           </Button>
-          <Button v-if="canShip" :disabled="acting" @click="doTransition('shipped')" class="shadow-md shadow-primary/20">
+          <Button
+            v-if="canShip"
+            :disabled="acting"
+            @click="doTransition('shipped')"
+            class="shadow-md shadow-primary/20"
+          >
             {{ t('orders.action.ship') }}
           </Button>
           <Button v-if="canCancel" variant="outline" :disabled="acting" @click="doTransition('cancelled')">

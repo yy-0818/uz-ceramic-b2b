@@ -6,6 +6,7 @@
                             @close="tempPassword = null" />
 -->
 <script setup lang="ts">
+import { notify } from '@/composables/useFeedback'
 import { Copy, KeyRound, Loader2 } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
@@ -18,24 +19,25 @@ import type { Account } from '@/composables/useAccounts'
 const { t } = useI18n()
 
 const props = defineProps<{
+  serverError?: string | null
   open: boolean
   target: Account | null
   loading: boolean
-  tempPassword: string | null     // 父级持有：成功后赋值，复制/完成时不清
+  tempPassword: string | null // 父级持有：成功后赋值，复制/完成时不清
 }>()
 
 const emit = defineEmits<{
   (e: 'update:open', v: boolean): void
-  (e: 'generate'): void            // 父级调 customerAuth.resetPassword() → 把结果写回 :temp-password
+  (e: 'generate'): void // 父级调 customerAuth.resetPassword() → 把结果写回 :temp-password
 }>()
 
 const copyTempPassword = async () => {
   if (!props.tempPassword) return
   try {
     await navigator.clipboard.writeText(props.tempPassword)
-    alert(t('accounts.resetCopied'))
+    notify.success(t('feedback.copied'))
   } catch {
-    prompt(t('admin.invites.copyPrompt'), props.tempPassword)
+    notify.error(t('feedback.copyFailed'))
   }
 }
 </script>
@@ -43,13 +45,17 @@ const copyTempPassword = async () => {
 <template>
   <Dialog
     :open="open"
+    :busy="loading"
     @update:open="emit('update:open', $event)"
     :title="`${t('accounts.resetTitle')}: ${target?.account_name ?? ''}`"
     :description="t('accounts.resetDesc')"
   >
+    <p v-if="serverError" role="alert" class="form-error mb-4">{{ serverError }}</p>
     <div class="space-y-3">
-      <div v-if="!tempPassword" class="flex justify-end gap-2 pt-2">
-        <Button variant="outline" @click="emit('update:open', false)">{{ t('common.cancel') }}</Button>
+      <div v-if="!tempPassword" class="dialog-actions">
+        <Button variant="outline" :disabled="loading" @click="emit('update:open', false)">
+          {{ t('common.cancel') }}
+        </Button>
         <Button @click="emit('generate')" :disabled="loading">
           <Loader2 v-if="loading" class="mr-2 h-4 w-4 animate-spin" />
           <KeyRound class="mr-2 h-4 w-4" />
@@ -61,12 +67,12 @@ const copyTempPassword = async () => {
           {{ t('accounts.resetReady') }}
         </div>
         <div class="flex items-center gap-2">
-          <Input :value="tempPassword" readonly class="font-mono text-sm h-9" />
-          <Button size="sm" variant="outline" @click="copyTempPassword">
+          <Input :model-value="tempPassword" readonly class="font-mono text-sm h-9" />
+          <Button size="sm" variant="outline" :aria-label="t('accounts.resetCopied')" @click="copyTempPassword">
             <Copy class="h-3.5 w-3.5" />
           </Button>
         </div>
-        <div class="flex justify-end gap-2 pt-2">
+        <div class="dialog-actions">
           <Button @click="emit('update:open', false)">{{ t('common.done') }}</Button>
         </div>
       </div>

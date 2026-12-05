@@ -8,6 +8,7 @@
   - 支持 signed URL 预取 + 一次性下发到 ChatBubble
 -->
 <script setup lang="ts">
+import { confirmAction, promptAction, notify } from '@/composables/useFeedback'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { Loader2, ArrowLeft, ExternalLink, Wifi, WifiOff, Package, ArrowRightLeft, UserPlus, X } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
@@ -726,12 +727,12 @@ const onSend = async (body: string) => {
  */
 const onRemove = async (msg: ChatMessage) => {
   if (!msg || msg.deleted_at) return
-  if (!window.confirm(t('chat.confirmDelete'))) return
+  if (!(await confirmAction({ title: t('chat.confirmDelete'), destructive: true }))) return
   try {
     await chat.deleteMessage(msg.id)
     // realtime UPDATE 推回, 本地会被替换
   } catch (e: any) {
-    window.alert(t('chat.deleteFailed', { error: e?.message ?? String(e) }))
+    notify.error(t('chat.deleteFailed', { error: e?.message ?? String(e) }))
   }
 }
 
@@ -759,7 +760,7 @@ const onToggleReaction = async (msg: ChatMessage, emoji: string) => {
       },
     }
   } catch (e: any) {
-    window.alert(e?.message ?? String(e))
+    notify.error(e?.message ?? String(e))
   }
 }
 
@@ -791,7 +792,7 @@ const submitEdit = async () => {
     editingMessage.value = null
     editDraft.value = ''
   } catch (e: any) {
-    window.alert(t('chat.editFailed', { error: e?.message ?? String(e) }))
+    notify.error(t('chat.editFailed', { error: e?.message ?? String(e) }))
   } finally {
     editSubmitting.value = false
   }
@@ -809,14 +810,14 @@ const onTakeOver = async () => {
       assigned_to: appUser.value?.id ?? conversation.value.assigned_to,
     }
   } catch (e: any) {
-    window.alert(t('chat.takeOverFailed', { error: e?.message ?? String(e) }))
+    notify.error(t('chat.takeOverFailed', { error: e?.message ?? String(e) }))
   }
 }
 
 const onTransfer = async (toStaffId: string | null) => {
   if (!conversation.value) return
   const label = staffOptions.value.find((s) => s.id === toStaffId)?.full_name ?? '—'
-  if (!window.confirm(t('chat.confirmTransfer', { name: label }))) return
+  if (!(await confirmAction({ title: t('chat.confirmTransfer', { name: label }), destructive: true }))) return
   try {
     await chat.transferConversation(conversation.value.id, toStaffId)
     conversation.value = {
@@ -825,7 +826,7 @@ const onTransfer = async (toStaffId: string | null) => {
     }
     showTransferMenu.value = false
   } catch (e: any) {
-    window.alert(t('chat.transferFailed', { error: e?.message ?? String(e) }))
+    notify.error(t('chat.transferFailed', { error: e?.message ?? String(e) }))
   }
 }
 
@@ -834,12 +835,16 @@ const onTransfer = async (toStaffId: string | null) => {
  */
 const onPostSystem = async () => {
   if (!conversation.value) return
-  const body = window.prompt(t('chat.postSystemPlaceholder'))
+  const body = await promptAction({
+    title: t('chat.postSystem'),
+    inputLabel: t('chat.postSystem'),
+    inputPlaceholder: t('chat.postSystemPlaceholder'),
+  })
   if (!body || !body.trim()) return
   try {
     await chat.postSystemMessage(conversation.value.id, body.trim())
   } catch (e: any) {
-    window.alert(e?.message ?? String(e))
+    notify.error(e?.message ?? String(e))
   }
 }
 

@@ -19,9 +19,11 @@ const items = ref<OrderRow[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const fetched = ref(false)
+let requestRevision = 0
 
 /** 清除所有缓存（切换账号时调用） */
 export function resetOrders() {
+  requestRevision++
   items.value = []
   loading.value = false
   error.value = null
@@ -70,9 +72,7 @@ export interface CartItemForSubmit {
 }
 
 export function useOrders() {
-  const totalAmount = computed(() =>
-    items.value.reduce((s, o) => s + (o.total_amount ?? 0), 0),
-  )
+  const totalAmount = computed(() => items.value.reduce((s, o) => s + (o.total_amount ?? 0), 0))
 
   /** 客户：拉自己的订单（含子账户信息） — 委托给 fetchByStatus。
    *  fetchMine 没有 status 过滤（不像 fetchByStatus 接受 status 参数），
@@ -82,6 +82,7 @@ export function useOrders() {
 
   /** 员工：按状态拉所有订单 */
   const fetchByStatus = async (status?: OrderStatus) => {
+    const revision = ++requestRevision
     loading.value = true
     error.value = null
     let q = supabase
@@ -92,6 +93,7 @@ export function useOrders() {
       .order('created_at', { ascending: false })
     if (status) q = q.eq('status', status)
     const { data, error: e } = await q
+    if (revision !== requestRevision) return []
     loading.value = false
     if (e) {
       // 错误也要标 fetched=true — 否则 UI 会一直卡在 skeleton
@@ -113,6 +115,7 @@ export function useOrders() {
    * - 不会覆盖 items 单例（详情页只关心自己）
    */
   const fetchById = async (id: string): Promise<OrderRow | null> => {
+    const revision = ++requestRevision
     loading.value = true
     error.value = null
     const { data, error: e } = await supabase
@@ -122,8 +125,13 @@ export function useOrders() {
       )
       .eq('id', id)
       .maybeSingle()
+    if (revision !== requestRevision) return null
     loading.value = false
-    if (e) { error.value = e.message; fetched.value = true; return null }
+    if (e) {
+      error.value = e.message
+      fetched.value = true
+      return null
+    }
     fetched.value = true
     if (!data) return null
     return decorateOrder(data)
@@ -195,19 +203,18 @@ export function useOrders() {
   const transition = async (orderId: string, to: OrderStatus, note?: string) => {
     const patch: any = { status: to }
     // 标记执行人
-    if (to === 'audited')    patch.audited_by   = (await supabase.auth.getUser()).data.user?.id
-    if (to === 'accounted')  patch.accounted_by = (await supabase.auth.getUser()).data.user?.id
-    if (to === 'shipped')    patch.shipped_by   = (await supabase.auth.getUser()).data.user?.id
+    if (to === 'audited') patch.audited_by = (await supabase.auth.getUser()).data.user?.id
+    if (to === 'accounted') patch.accounted_by = (await supabase.auth.getUser()).data.user?.id
+    if (to === 'shipped') patch.shipped_by = (await supabase.auth.getUser()).data.user?.id
 
     // Supabase v2 类型在 Update 含可选字段时与 Partial<Row> 兼容性有限，此处做一次明确断言
-     
+
     const { error: e } = await (supabase.from('orders') as any).update(patch).eq('id', orderId)
     if (e) throw e
   }
 
   /** 审核员改价（更新 order_items.unit_price） */
   const updateItemPrice = async (itemId: string, unitPrice: number) => {
-     
     const { error: e } = await (supabase.from('order_items') as any).update({ unit_price: unitPrice }).eq('id', itemId)
     if (e) throw e
   }
@@ -215,15 +222,24 @@ export function useOrders() {
   /** 审核员改量（更新 order_items.boxes） */
   const updateItemBoxes = async (itemId: string, boxes: number) => {
     if (boxes <= 0) throw new Error('箱数必须 > 0')
-     
+
     const { error: e } = await (supabase.from('order_items') as any).update({ boxes }).eq('id', itemId)
     if (e) throw e
   }
 
   return {
-    items, loading, error, totalAmount, fetched,
-    fetchMine, fetchByStatus, fetchById,
-    submit, transition, updateItemPrice, updateItemBoxes,
+    items,
+    loading,
+    error,
+    totalAmount,
+    fetched,
+    fetchMine,
+    fetchByStatus,
+    fetchById,
+    submit,
+    transition,
+    updateItemPrice,
+    updateItemBoxes,
     $reset: resetOrders,
   }
 }

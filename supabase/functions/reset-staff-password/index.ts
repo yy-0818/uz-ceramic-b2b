@@ -1,5 +1,5 @@
 // supabase/functions/reset-staff-password/index.ts
-// Admin flow: 重置员工 (admin/checker/warehouse/finance) 密码 → 返回 temp password
+// Admin flow: 重置员工 (admin/checker/warehouse/finance) 密码 → 设置指定密码或返回临时密码
 //   1. 校验调用者是 admin
 //   2. 校验目标用户的 role 是 staff role (防止误重置 customer)
 //   3. 生成随机临时密码
@@ -24,8 +24,11 @@ Deno.serve(async (req) => {
   if (!ctx.ok) return ctx.response
 
   try {
-    const { user_id } = await req.json()
+    const { user_id, new_password } = await req.json()
     if (!user_id) return json({ error: 'missing user_id' }, 400)
+    if (new_password !== undefined && (typeof new_password !== 'string' || new_password.length < 8)) {
+      return json({ error: '新密码至少需要 8 位' }, 400)
+    }
 
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
@@ -67,11 +70,17 @@ Deno.serve(async (req) => {
 
     // 4. 生成临时密码 + 改密码
     const email = userData.user.email
-    const tempPassword = generatePassword()
-    const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(user_id, { password: tempPassword })
+    const tempPassword = new_password ? null : generatePassword()
+    const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(user_id, {
+      password: new_password || tempPassword,
+    })
     if (updErr) return json({ error: updErr.message }, 500)
 
-    return json({ ok: true, temp_password: tempPassword, email: email ?? undefined })
+    return json({
+      ok: true,
+      ...(tempPassword ? { temp_password: tempPassword } : { password_updated: true }),
+      email: email ?? undefined,
+    })
   } catch (e: any) {
     return json({ error: String(e?.message ?? e) }, 500)
   }

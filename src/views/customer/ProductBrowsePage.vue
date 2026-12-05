@@ -7,8 +7,21 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
-import { ref, computed, onMounted, watch, reactive, nextTick } from 'vue'
-import { Search, Plus, Minus, ChevronLeft, Package, ImageOff, Box, Tag, Hash, ShoppingCart, Trash2, X } from 'lucide-vue-next'
+import { ref, computed, onActivated, onDeactivated, watch, reactive, nextTick } from 'vue'
+import {
+  Search,
+  Plus,
+  Minus,
+  ChevronLeft,
+  Package,
+  ImageOff,
+  Box,
+  Tag,
+  Hash,
+  ShoppingCart,
+  Trash2,
+  X,
+} from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { useRouter } from 'vue-router'
 
@@ -20,7 +33,7 @@ import Badge from '@/components/ui/Badge.vue'
 import CategoryCardSkeleton from '@/components/ui/CategoryCardSkeleton.vue'
 import ModelCardSkeleton from '@/components/ui/ModelCardSkeleton.vue'
 
-import { useAccountProducts } from '@/composables/useAccountProducts'
+import type { AccountProductRow } from '@/composables/useAccountProducts'
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
 import { useCart, type CartItem } from '@/composables/useCart'
 import { useAuth } from '@/composables/useAuth'
@@ -29,7 +42,11 @@ import { isCartPanelOpen } from '@/composables/useFabState'
 
 const { t } = useI18n()
 const router = useRouter()
-const ap = useAccountProducts()
+const visibleProducts = ref<AccountProductRow[]>([])
+const fetched = ref(false)
+const refreshError = ref<string | null>(null)
+let refreshInFlight: Promise<void> | null = null
+defineOptions({ name: 'ProductBrowsePage' })
 const productsApi = useProducts()
 const cart = useCart()
 const { isAdmin } = useAuth()
@@ -37,11 +54,11 @@ type CartRow = CartItem
 
 const allProducts = ref<ProductWithColors[]>([])
 
-const refresh = async () => {
+const loadProducts = async () => {
   // admin 视角：直接拉全部商品
   if (isAdmin.value) {
     allProducts.value = await productsApi.fetchAllWithColors()
-    ap.items.value = allProducts.value.map((p) => ({
+    visibleProducts.value = allProducts.value.map((p) => ({
       account_id: '',
       product_id: p.product_id,
       is_visible: true,
@@ -60,27 +77,26 @@ const refresh = async () => {
   }
   // 客户/审核员视角：按 stock_group 白名单
   // 1. 拿到当前父账号绑定的所有库存组
-  const { data: groups } = await supabase
+  const { data: groups, error: groupsError } = await supabase
     .from('customer_group_mappings')
     .select('customer_group')
     .eq('is_active', true)
+  if (groupsError) throw groupsError
   const myGroups = (groups ?? []).map((r: any) => r.customer_group)
   if (myGroups.length === 0) {
-    ap.items.value = []
+    visibleProducts.value = []
     allProducts.value = []
     return
   }
   // 2. 拉这些组的所有 product
-  const { data: prods } = await supabase
-    .from('products')
-    .select('*')
-    .in('stock_group', myGroups)
+  const { data: prods, error: productsError } = await supabase.from('products').select('*').in('stock_group', myGroups)
+  if (productsError) throw productsError
   // 3. 拉全量带色号（view）
   allProducts.value = await productsApi.fetchAllWithColors()
   // 4. 把可白名单的产品按 AccountProductRow 装（合成）
   const allowedIds = new Set((prods ?? []).map((p: any) => p.id))
   const allowedFull = allProducts.value.filter((p) => allowedIds.has(p.product_id))
-  ap.items.value = allowedFull.map((p) => ({
+  visibleProducts.value = allowedFull.map((p) => ({
     account_id: '',
     product_id: p.product_id,
     is_visible: true,
@@ -97,14 +113,51 @@ const refresh = async () => {
   }))
 }
 
-onMounted(refresh)
+const refresh = () => {
+  if (refreshInFlight) return refreshInFlight
+  refreshError.value = null
+  refreshInFlight = (async () => {
+    try {
+      await loadProducts()
+      // Keep the selected model's identity, but replace its inventory snapshot.
+      if (selectedModel.value) {
+        const id = selectedModel.value.product_id
+        selectedModel.value = visibleProducts.value.some((p) => p.product_id === id)
+          ? (allProducts.value.find((p) => p.product_id === id) ?? null)
+          : null
+        if (!selectedModel.value) view.value = 'models'
+      }
+      if (
+        selectedCategory.value &&
+        !visibleProducts.value.some((p) => p.product?.category === selectedCategory.value)
+      ) {
+        selectedCategory.value = ''
+        selectedModel.value = null
+        view.value = 'categories'
+      }
+    } catch (e) {
+      refreshError.value = e instanceof Error ? e.message : String(e)
+    } finally {
+      fetched.value = true
+      refreshInFlight = null
+    }
+  })()
+  return refreshInFlight
+}
+
+// onActivated also runs on the initial mount: one request per visit.
+onActivated(refresh)
+onDeactivated(() => {
+  cartDetailOpen.value = false
+  isCartPanelOpen.value = false
+})
 
 // 三级状态
 const view = ref<'categories' | 'models' | 'colors'>('categories')
 const selectedCategory = ref<string>('')
 const selectedModel = ref<ProductWithColors | null>(null)
 const search = ref('')
-const cartDetailOpen = ref(false)     // 详情面板是否展开（FAB 直接触发）
+const cartDetailOpen = ref(false) // 详情面板是否展开（FAB 直接触发）
 
 // 第 1 级：分类列表（按白名单聚合：型号数 / 箱数 / 色号数）
 const categoriesWithCount = computed(() => {
@@ -112,7 +165,7 @@ const categoriesWithCount = computed(() => {
   const map = new Map<string, Agg>()
   const fullMap = new Map<string, ProductWithColors>()
   for (const p of allProducts.value) fullMap.set(p.product_id, p)
-  for (const row of ap.items.value) {
+  for (const row of visibleProducts.value) {
     if (!row.product) continue
     const cat = row.product.category
     const full = fullMap.get(row.product.id)
@@ -132,14 +185,54 @@ const categoriesWithCount = computed(() => {
 
 // 分类卡片色板（基于 cat 名称 hash 选 preset，避免所有卡都一个色）
 const PALETTES = [
-  { bg: 'from-blue-500/15 to-blue-500/5',     fg: 'text-blue-600 dark:text-blue-400',     ring: 'hover:border-blue-500/40',     glow: 'group-hover:shadow-blue-500/10' },
-  { bg: 'from-emerald-500/15 to-emerald-500/5', fg: 'text-emerald-600 dark:text-emerald-400', ring: 'hover:border-emerald-500/40', glow: 'group-hover:shadow-emerald-500/10' },
-  { bg: 'from-amber-500/15 to-amber-500/5',   fg: 'text-amber-600 dark:text-amber-400',   ring: 'hover:border-amber-500/40',   glow: 'group-hover:shadow-amber-500/10' },
-  { bg: 'from-rose-500/15 to-rose-500/5',     fg: 'text-rose-600 dark:text-rose-400',     ring: 'hover:border-rose-500/40',     glow: 'group-hover:shadow-rose-500/10' },
-  { bg: 'from-violet-500/15 to-violet-500/5', fg: 'text-violet-600 dark:text-violet-400', ring: 'hover:border-violet-500/40', glow: 'group-hover:shadow-violet-500/10' },
-  { bg: 'from-cyan-500/15 to-cyan-500/5',     fg: 'text-cyan-600 dark:text-cyan-400',     ring: 'hover:border-cyan-500/40',     glow: 'group-hover:shadow-cyan-500/10' },
-  { bg: 'from-orange-500/15 to-orange-500/5', fg: 'text-orange-600 dark:text-orange-400', ring: 'hover:border-orange-500/40', glow: 'group-hover:shadow-orange-500/10' },
-  { bg: 'from-teal-500/15 to-teal-500/5',     fg: 'text-teal-600 dark:text-teal-400',     ring: 'hover:border-teal-500/40',     glow: 'group-hover:shadow-teal-500/10' },
+  {
+    bg: 'from-blue-500/15 to-blue-500/5',
+    fg: 'text-blue-600 dark:text-blue-400',
+    ring: 'hover:border-blue-500/40',
+    glow: 'group-hover:shadow-blue-500/10',
+  },
+  {
+    bg: 'from-emerald-500/15 to-emerald-500/5',
+    fg: 'text-emerald-600 dark:text-emerald-400',
+    ring: 'hover:border-emerald-500/40',
+    glow: 'group-hover:shadow-emerald-500/10',
+  },
+  {
+    bg: 'from-amber-500/15 to-amber-500/5',
+    fg: 'text-amber-600 dark:text-amber-400',
+    ring: 'hover:border-amber-500/40',
+    glow: 'group-hover:shadow-amber-500/10',
+  },
+  {
+    bg: 'from-rose-500/15 to-rose-500/5',
+    fg: 'text-rose-600 dark:text-rose-400',
+    ring: 'hover:border-rose-500/40',
+    glow: 'group-hover:shadow-rose-500/10',
+  },
+  {
+    bg: 'from-violet-500/15 to-violet-500/5',
+    fg: 'text-violet-600 dark:text-violet-400',
+    ring: 'hover:border-violet-500/40',
+    glow: 'group-hover:shadow-violet-500/10',
+  },
+  {
+    bg: 'from-cyan-500/15 to-cyan-500/5',
+    fg: 'text-cyan-600 dark:text-cyan-400',
+    ring: 'hover:border-cyan-500/40',
+    glow: 'group-hover:shadow-cyan-500/10',
+  },
+  {
+    bg: 'from-orange-500/15 to-orange-500/5',
+    fg: 'text-orange-600 dark:text-orange-400',
+    ring: 'hover:border-orange-500/40',
+    glow: 'group-hover:shadow-orange-500/10',
+  },
+  {
+    bg: 'from-teal-500/15 to-teal-500/5',
+    fg: 'text-teal-600 dark:text-teal-400',
+    ring: 'hover:border-teal-500/40',
+    glow: 'group-hover:shadow-teal-500/10',
+  },
 ] as const
 const paletteFor = (cat: string) => {
   let h = 0
@@ -150,8 +243,8 @@ const paletteFor = (cat: string) => {
 // 第 2 级：选定分类下的型号列表（join 色号视图）
 const modelsInCategory = computed(() => {
   if (!selectedCategory.value) return []
-  const apMap = new Map<string, number>()  // product_id -> stock_level_1 + stock_level_2
-  for (const row of ap.items.value) {
+  const apMap = new Map<string, number>() // product_id -> stock_level_1 + stock_level_2
+  for (const row of visibleProducts.value) {
     if (!row.product) continue
     if (row.product.category !== selectedCategory.value) continue
     apMap.set(row.product.id, row.stock_level_1 + row.stock_level_2)
@@ -223,15 +316,13 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 const cartItemsCount = computed(() => cart.items.value.length)
 
 // 全局统计：白名单里有多少型号 / 多少箱 / 多少色号
-const totalModels = computed(() => ap.items.value.filter((r) => r.product).length)
-const totalBoxes = computed(() =>
-  ap.items.value.reduce((s, r) => s + r.stock_level_1 + r.stock_level_2, 0),
-)
+const totalModels = computed(() => visibleProducts.value.filter((r) => r.product).length)
+const totalBoxes = computed(() => visibleProducts.value.reduce((s, r) => s + r.stock_level_1 + r.stock_level_2, 0))
 const totalColors = computed(() => {
   const fullMap = new Map<string, ProductWithColors>()
   for (const p of allProducts.value) fullMap.set(p.product_id, p)
   const set = new Set<string>()
-  for (const row of ap.items.value) {
+  for (const row of visibleProducts.value) {
     if (!row.product) continue
     const full = fullMap.get(row.product.id)
     for (const c of full?.colors ?? []) {
@@ -266,7 +357,7 @@ watch(
     if (!id && !prev) return
     const toCheck = new Set<string>()
     if (prev) for (const k of lineDrafts.keys()) if (k.startsWith(prev + '::')) toCheck.add(k)
-    if (id)   for (const k of lineDrafts.keys()) if (k.startsWith(id + '::'))   toCheck.add(k)
+    if (id) for (const k of lineDrafts.keys()) if (k.startsWith(id + '::')) toCheck.add(k)
     for (const k of toCheck) clearDraft(k)
   },
 )
@@ -368,7 +459,14 @@ const onModelQty = (
 ) => {
   const k = draftKey(productId, colorCode, stockLevel)
   if (lineDrafts.has(k)) {
-    commitModelDraft(productId, model, conversionRate, colorCode, stockLevel, stockForColor(productId, colorCode, stockLevel))
+    commitModelDraft(
+      productId,
+      model,
+      conversionRate,
+      colorCode,
+      stockLevel,
+      stockForColor(productId, colorCode, stockLevel),
+    )
   }
   const cur = cart.qtyOfColor(productId, colorCode, stockLevel)
   const next = Math.max(0, cur + delta)
@@ -381,7 +479,9 @@ const onModelQty = (
   <div class="space-y-3 pb-24">
     <!-- ===================== 顶部 hero（sticky）===================== -->
     <header class="sticky top-0 z-10">
-      <div class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 py-3 sm:py-4 shadow-sm">
+      <div
+        class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 py-3 sm:py-4 shadow-sm"
+      >
         <div class="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-primary/10 blur-xl" />
         <div class="pointer-events-none absolute -right-4 top-1/2 h-16 w-16 rounded-full bg-primary/5" />
 
@@ -398,7 +498,9 @@ const onModelQty = (
             </h1>
             <p class="text-[10px] sm:text-xs text-muted-foreground leading-snug truncate">
               <span v-if="view === 'categories'">{{ t('customer.catalog.subtitle') }}</span>
-              <span v-else-if="view === 'models'">{{ modelsInCategory.length }} {{ t('customer.catalog.modelsUnit') }}</span>
+              <span v-else-if="view === 'models'">
+                {{ modelsInCategory.length }} {{ t('customer.catalog.modelsUnit') }}
+              </span>
               <span v-else>{{ selectedModel?.category }} · {{ selectedModel?.conversion_rate }} м²/ящ</span>
             </p>
           </div>
@@ -414,7 +516,9 @@ const onModelQty = (
             <p class="text-[10px] text-muted-foreground mt-0.5 leading-tight">{{ t('customer.catalog.modelsUnit') }}</p>
           </div>
           <div class="bg-card px-3 py-2 text-center border-x border-border/50">
-            <p class="font-mono text-base font-bold leading-none text-emerald-600 dark:text-emerald-400">{{ totalBoxes.toLocaleString() }}</p>
+            <p class="font-mono text-base font-bold leading-none text-emerald-600 dark:text-emerald-400">
+              {{ totalBoxes.toLocaleString() }}
+            </p>
             <p class="text-[10px] text-muted-foreground mt-0.5 leading-tight">{{ t('customer.catalog.box') }}</p>
           </div>
           <div class="bg-card px-3 py-2 text-center">
@@ -431,8 +535,13 @@ const onModelQty = (
       <Input v-model="search" :placeholder="t('customer.catalog.search')" class="pl-9 h-10" />
     </div>
 
-    <!-- 骨架屏：只在单例 composable 从未拉取过数据时显示（已拉取过则直接渲染缓存） -->
-    <div v-if="!productsApi.fetched.value" class="space-y-4">
+    <div v-if="refreshError" role="alert" class="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
+      {{ refreshError }}
+      <Button size="sm" variant="outline" class="ml-2" @click="refresh">{{ t('common.refresh') }}</Button>
+    </div>
+
+    <!-- First visit loads a skeleton; later visits retain UI state while refreshing. -->
+    <div v-if="!fetched" class="space-y-4">
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <CategoryCardSkeleton v-for="i in 6" :key="i" />
       </div>
@@ -443,20 +552,25 @@ const onModelQty = (
       <!-- 智能空状态：区分"全库空" vs "白名单空" vs "分类未映射" -->
       <div v-if="categoriesWithCount.length === 0" class="space-y-3 py-10">
         <!-- admin：库里压根没商品 -->
-        <div v-if="isAdmin && allProducts.length === 0"
-          class="text-center text-sm text-muted-foreground border border-dashed rounded-lg p-6">
+        <div
+          v-if="isAdmin && allProducts.length === 0"
+          class="text-center text-sm text-muted-foreground border border-dashed rounded-lg p-6"
+        >
           <p class="font-medium text-foreground">{{ t('customer.catalog.emptyNoProducts') }}</p>
-          <p class="mt-1"><span v-html="t('customer.catalog.emptyNoProductsHint', { path: '/admin/import' })"></span></p>
+          <p class="mt-1">
+            <span v-html="t('customer.catalog.emptyNoProductsHint', { path: '/admin/import' })"></span>
+          </p>
         </div>
         <!-- admin：有商品 → admin 视角下理论上能看到全部 -->
-        <div v-else-if="isAdmin && allProducts.length > 0"
-          class="text-center text-sm text-amber-800 border border-amber-200 bg-amber-50 rounded-lg p-6">
+        <div
+          v-else-if="isAdmin && allProducts.length > 0"
+          class="text-center text-sm text-amber-800 border border-amber-200 bg-amber-50 rounded-lg p-6"
+        >
           <p class="font-medium">⚠ {{ t('customer.catalog.emptyAdminVisible', { n: allProducts.length }) }}</p>
           <p class="mt-1 text-xs"><span v-html="t('customer.catalog.emptyAdminHint')"></span></p>
         </div>
         <!-- 客户：白名单为空 -->
-        <div v-else
-          class="text-center text-sm text-muted-foreground border border-dashed rounded-lg p-6">
+        <div v-else class="text-center text-sm text-muted-foreground border border-dashed rounded-lg p-6">
           <p class="font-medium text-foreground">{{ t('customer.catalog.emptyNoAccess') }}</p>
           <p class="mt-1">{{ t('customer.catalog.emptyNoAccessHint') }}</p>
         </div>
@@ -465,12 +579,14 @@ const onModelQty = (
         <Card
           v-for="{ cat, models, boxes, colors } in categoriesWithCount"
           :key="cat"
-          :class="[
-            'group cursor-pointer overflow-hidden border-2 transition-all active:scale-[0.98]',
-            paletteFor(cat).ring,
-            'hover:shadow-md',
-            paletteFor(cat).glow,
-          ].join(' ')"
+          :class="
+            [
+              'group cursor-pointer overflow-hidden border-2 transition-all active:scale-[0.98]',
+              paletteFor(cat).ring,
+              'hover:shadow-md',
+              paletteFor(cat).glow,
+            ].join(' ')
+          "
           @click="openCategory(cat)"
         >
           <CardContent class="flex items-center gap-3 pt-5 pb-4 px-4">
@@ -494,15 +610,21 @@ const onModelQty = (
               </div>
               <!-- 元信息：型号 / 箱数 / 色号 -->
               <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <span class="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-medium text-foreground">
+                <span
+                  class="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-medium text-foreground"
+                >
                   <Package class="h-3 w-3 text-muted-foreground" />
                   {{ models }} {{ t('customer.catalog.modelsUnit') }}
                 </span>
-                <span class="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10.5px] font-mono font-semibold text-emerald-700 dark:text-emerald-400">
+                <span
+                  class="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10.5px] font-mono font-semibold text-emerald-700 dark:text-emerald-400"
+                >
                   <Box class="h-3 w-3" />
                   {{ boxes.toLocaleString() }} {{ t('customer.catalog.box') }}
                 </span>
-                <span class="inline-flex items-center gap-1 rounded-full bg-blue-500/10 px-2 py-0.5 text-[10.5px] font-medium text-blue-700 dark:text-blue-400">
+                <span
+                  class="inline-flex items-center gap-1 rounded-full bg-blue-500/10 px-2 py-0.5 text-[10.5px] font-medium text-blue-700 dark:text-blue-400"
+                >
                   <Hash class="h-3 w-3" />
                   {{ colors }} {{ t('customer.catalog.colorsUnit') }}
                 </span>
@@ -552,7 +674,9 @@ const onModelQty = (
               </div>
             </div>
             <!-- 角标：型号分类 -->
-            <Badge class="absolute left-1.5 top-1.5 bg-background/85 px-1.5 py-0.5 text-[10px] text-foreground backdrop-blur">
+            <Badge
+              class="absolute left-1.5 top-1.5 bg-background/85 px-1.5 py-0.5 text-[10px] text-foreground backdrop-blur"
+            >
               {{ p.category }}
             </Badge>
           </div>
@@ -567,7 +691,8 @@ const onModelQty = (
             </p>
             <div class="flex items-center justify-between gap-1 pt-0.5 text-[11px]">
               <span class="text-muted-foreground">
-                {{ p.conversion_rate }} <span class="text-[10px]">м²/ящ</span>
+                {{ p.conversion_rate }}
+                <span class="text-[10px]">м²/ящ</span>
               </span>
               <span
                 class="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono font-semibold"
@@ -588,7 +713,9 @@ const onModelQty = (
       <Card class="overflow-hidden">
         <div class="relative">
           <!-- 大图 / 占位 -->
-          <div class="aspect-[2/1] w-full overflow-hidden bg-gradient-to-br from-muted via-muted/60 to-primary/5 sm:aspect-[2.5/1]">
+          <div
+            class="aspect-[2/1] w-full overflow-hidden bg-gradient-to-br from-muted via-muted/60 to-primary/5 sm:aspect-[2.5/1]"
+          >
             <img
               v-if="selectedModel.image_url"
               :src="selectedModel.image_url"
@@ -626,7 +753,9 @@ const onModelQty = (
             <span class="inline-flex items-center gap-1 text-muted-foreground">
               <Box class="h-3.5 w-3.5" />
               {{ t('customer.catalog.totalBoxes') }}:
-              <b class="font-mono text-foreground">{{ selectedModel.total_boxes_level1 + selectedModel.total_boxes_level2 }}</b>
+              <b class="font-mono text-foreground">
+                {{ selectedModel.total_boxes_level1 + selectedModel.total_boxes_level2 }}
+              </b>
             </span>
             <span class="inline-flex items-center gap-1 text-muted-foreground">
               <Hash class="h-3.5 w-3.5" />
@@ -637,7 +766,10 @@ const onModelQty = (
       </Card>
 
       <!-- 色号网格 -->
-      <div v-if="colorsInModel.length === 0" class="mt-4 rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
+      <div
+        v-if="colorsInModel.length === 0"
+        class="mt-4 rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground"
+      >
         {{ t('customer.catalog.noColors') }}
       </div>
       <div v-else class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -645,15 +777,17 @@ const onModelQty = (
           v-for="c in colorsInModel"
           :key="c.color_code + c.stock_level"
           class="overflow-hidden transition-all hover:border-primary/40 hover:shadow-sm"
-          :class="cart.qtyOfColor(selectedModel.product_id, c.color_code, c.stock_level) > 0 ? 'border-primary/40 bg-primary/5' : ''"
+          :class="
+            cart.qtyOfColor(selectedModel.product_id, c.color_code, c.stock_level) > 0
+              ? 'border-primary/40 bg-primary/5'
+              : ''
+          "
         >
           <CardContent class="p-2.5">
             <div class="flex items-start justify-between gap-1">
               <div class="min-w-0">
                 <span class="font-mono text-base font-bold">{{ c.color_code }}</span>
-                <Badge variant="outline" class="ml-1.5 h-4 px-1 text-[9px]">
-                  L{{ c.stock_level }}
-                </Badge>
+                <Badge variant="outline" class="ml-1.5 h-4 px-1 text-[9px]">L{{ c.stock_level }}</Badge>
               </div>
               <span
                 class="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700"
@@ -669,8 +803,26 @@ const onModelQty = (
                 size="icon"
                 variant="outline"
                 class="h-7 w-7"
-                :disabled="Number(draftOf(selectedModel.product_id, c.color_code, c.stock_level, cart.qtyOfColor(selectedModel.product_id, c.color_code, c.stock_level))) === 0"
-                @click="onModelQty(selectedModel.product_id, selectedModel.model, selectedModel.conversion_rate, c.color_code, c.stock_level, -1)"
+                :disabled="
+                  Number(
+                    draftOf(
+                      selectedModel.product_id,
+                      c.color_code,
+                      c.stock_level,
+                      cart.qtyOfColor(selectedModel.product_id, c.color_code, c.stock_level),
+                    ),
+                  ) === 0
+                "
+                @click="
+                  onModelQty(
+                    selectedModel.product_id,
+                    selectedModel.model,
+                    selectedModel.conversion_rate,
+                    c.color_code,
+                    c.stock_level,
+                    -1,
+                  )
+                "
               >
                 <Minus class="h-3.5 w-3.5" />
               </Button>
@@ -679,18 +831,69 @@ const onModelQty = (
                 inputmode="numeric"
                 min="0"
                 :max="c.boxes"
-                :value="draftOf(selectedModel.product_id, c.color_code, c.stock_level, cart.qtyOfColor(selectedModel.product_id, c.color_code, c.stock_level))"
+                :value="
+                  draftOf(
+                    selectedModel.product_id,
+                    c.color_code,
+                    c.stock_level,
+                    cart.qtyOfColor(selectedModel.product_id, c.color_code, c.stock_level),
+                  )
+                "
                 :aria-label="t('customer.cart.qty')"
                 class="h-7 w-full rounded-md border bg-background text-center font-mono text-sm font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-primary/40"
-                @input="setDraft(selectedModel.product_id, c.color_code, c.stock_level, ($event.target as HTMLInputElement).value)"
-                @blur="commitModelDraft(selectedModel.product_id, selectedModel.model, selectedModel.conversion_rate, c.color_code, c.stock_level, c.boxes)"
-                @keydown.enter.prevent="commitModelDraft(selectedModel.product_id, selectedModel.model, selectedModel.conversion_rate, c.color_code, c.stock_level, c.boxes); ($event.target as HTMLInputElement).blur()"
+                @input="
+                  setDraft(
+                    selectedModel.product_id,
+                    c.color_code,
+                    c.stock_level,
+                    ($event.target as HTMLInputElement).value,
+                  )
+                "
+                @blur="
+                  commitModelDraft(
+                    selectedModel.product_id,
+                    selectedModel.model,
+                    selectedModel.conversion_rate,
+                    c.color_code,
+                    c.stock_level,
+                    c.boxes,
+                  )
+                "
+                @keydown.enter.prevent="
+                  commitModelDraft(
+                    selectedModel.product_id,
+                    selectedModel.model,
+                    selectedModel.conversion_rate,
+                    c.color_code,
+                    c.stock_level,
+                    c.boxes,
+                  )
+                  ;($event.target as HTMLInputElement).blur()
+                "
               />
               <Button
                 size="icon"
                 class="h-7 w-7"
-                :disabled="Number(draftOf(selectedModel.product_id, c.color_code, c.stock_level, cart.qtyOfColor(selectedModel.product_id, c.color_code, c.stock_level))) >= c.boxes"
-                @click="onModelQty(selectedModel.product_id, selectedModel.model, selectedModel.conversion_rate, c.color_code, c.stock_level, 1)"
+                :disabled="
+                  Number(
+                    draftOf(
+                      selectedModel.product_id,
+                      c.color_code,
+                      c.stock_level,
+                      cart.qtyOfColor(selectedModel.product_id, c.color_code, c.stock_level),
+                    ),
+                  ) >= c.boxes
+                "
+                @click="
+                  onModelQty(
+                    selectedModel.product_id,
+                    selectedModel.model,
+                    selectedModel.conversion_rate,
+                    c.color_code,
+                    c.stock_level,
+                    1,
+                  )
+                "
               >
                 <Plus class="h-3.5 w-3.5" />
               </Button>
@@ -737,7 +940,9 @@ const onModelQty = (
         @click="cartDetailOpen = true"
       >
         <ShoppingCart class="h-5 w-5 transition-transform" />
-        <span class="absolute -top-1 -right-1 h-5 min-w-5 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] flex items-center justify-center font-mono font-semibold">
+        <span
+          class="absolute -top-1 -right-1 h-5 min-w-5 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] flex items-center justify-center font-mono font-semibold"
+        >
           {{ cartItemsCount }}
         </span>
       </button>
@@ -749,10 +954,7 @@ const onModelQty = (
         enter-from-class="translate-y-full opacity-0"
         leave-to-class="translate-y-full opacity-0"
       >
-        <div
-          v-if="cartDetailOpen"
-          class="fixed inset-x-0 bottom-14 md:bottom-4 z-50 px-4 pointer-events-none"
-        >
+        <div v-if="cartDetailOpen" class="fixed inset-x-0 bottom-14 md:bottom-4 z-50 px-4 pointer-events-none">
           <div
             class="mx-auto max-w-screen-md bg-background rounded-2xl shadow-2xl ring-1 ring-black/5 dark:ring-white/10 overflow-hidden flex flex-col pointer-events-auto"
             style="max-height: min(70vh, 36rem)"
@@ -788,7 +990,9 @@ const onModelQty = (
                   <div class="min-w-0 flex-1">
                     <p class="font-mono text-sm font-semibold truncate" :title="c.model">{{ c.model }}</p>
                     <p class="text-[11px] text-muted-foreground mt-0.5">
-                      <span class="font-mono">{{ c.color_code }}</span> · L{{ c.stock_level }} · {{ c.conversion_rate }} м²/ящ · ≈ {{ fmtM2(c.boxes * c.conversion_rate) }}
+                      <span class="font-mono">{{ c.color_code }}</span>
+                      · L{{ c.stock_level }} · {{ c.conversion_rate }} м²/ящ · ≈
+                      {{ fmtM2(c.boxes * c.conversion_rate) }}
                     </p>
                   </div>
                   <!-- 步进器：[-] [input] [+]，中间是可直接键入的数量框 -->
@@ -810,14 +1014,22 @@ const onModelQty = (
                       :value="draftOf(c.product_id, c.color_code, c.stock_level, c.boxes)"
                       :aria-label="t('customer.cart.qty')"
                       class="h-7 w-12 rounded-md border bg-background text-center font-mono text-sm font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-primary/40"
-                      @input="setDraft(c.product_id, c.color_code, c.stock_level, ($event.target as HTMLInputElement).value)"
+                      @input="
+                        setDraft(c.product_id, c.color_code, c.stock_level, ($event.target as HTMLInputElement).value)
+                      "
                       @blur="commitLineDraft(c)"
-                      @keydown.enter.prevent="commitLineDraft(c); ($event.target as HTMLInputElement).blur()"
+                      @keydown.enter.prevent="
+                        commitLineDraft(c)
+                        ;($event.target as HTMLInputElement).blur()
+                      "
                     />
                     <button
                       type="button"
                       class="grid h-7 w-7 place-items-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition active:scale-95 disabled:opacity-40"
-                      :disabled="Number(draftOf(c.product_id, c.color_code, c.stock_level, c.boxes)) >= stockForColor(c.product_id, c.color_code, c.stock_level)"
+                      :disabled="
+                        Number(draftOf(c.product_id, c.color_code, c.stock_level, c.boxes)) >=
+                        stockForColor(c.product_id, c.color_code, c.stock_level)
+                      "
                       :aria-label="t('common.increase')"
                       @click="onLineBtn(c, 1)"
                     >

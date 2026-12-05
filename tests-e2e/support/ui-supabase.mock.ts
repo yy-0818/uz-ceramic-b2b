@@ -1,0 +1,52 @@
+/** Deterministic UI data. Intercepts the Vite client module; never contacts Supabase. */
+export const uiSupabaseModule = `
+export const bootstrapError = null
+export const isSupabaseConfigured = true
+const now = '2026-12-01T10:00:00Z'
+const parent = { id: 'parent-1', parent_id: null, account_name: 'Tashkent Ceramics', company_name: 'Tashkent Ceramics', account_type: '1_public', status: 'active', login_email: 'orders@example.com', inn: '123456789', is_main: false, created_at: now, updated_at: now }
+const sub = { ...parent, id: 'sub-1', parent_id: parent.id, account_name: 'Tashkent · Main showroom', is_main: true }
+const admin = { id: 'admin-1', account_id: parent.id, full_name: 'Admin User', role: 'admin', phone: '+998 90 123 45 67', created_at: now, updated_at: now }
+const checker = { ...admin, id: 'checker-1', full_name: 'Dilshod Karimov', role: 'checker' }
+const records = { users: [admin, checker], accounts: [parent, sub] }
+function from(table) {
+  let filters = []
+  let operation = 'select'
+  let patch = null
+  const result = async (single = false) => {
+    if (operation !== 'select') {
+      await new Promise(resolve => setTimeout(resolve, 250))
+      if (window.__uiFailUpdate) return { data: null, error: { message: '模拟保存失败，请重试' } }
+    }
+    let rows = (records[table] || []).filter(row => filters.every(([key, value]) => row[key] === value))
+    if (patch) rows.forEach(row => Object.assign(row, patch))
+    return { data: single ? rows[0] ?? null : rows, error: null, count: rows.length }
+  }
+  const chain = {
+    select: () => chain,
+    eq: (key, value) => { filters.push([key, value]); return chain },
+    in: () => chain, is: () => chain, not: () => chain, neq: () => chain,
+    order: () => chain, limit: () => chain, range: () => chain, gt: () => chain,
+    update: (value) => { operation = 'update'; patch = value; return chain },
+    insert: () => { operation = 'insert'; return chain },
+    upsert: () => { operation = 'upsert'; return chain },
+    delete: () => { operation = 'delete'; return chain },
+    single: () => result(true), maybeSingle: () => result(true),
+    then: (resolve, reject) => result().then(resolve, reject),
+  }
+  return chain
+}
+const channel = () => {
+  const chain = { on: () => chain, subscribe: () => chain, unsubscribe: async () => {}, track: async () => {}, untrack: async () => {}, send: async () => {}, presenceState: () => ({}) }
+  return chain
+}
+export const supabase = {
+  from, channel, removeChannel: async () => {},
+  rpc: async () => ({ data: [], error: null }),
+  auth: {
+    getSession: async () => ({ data: { session: { user: admin, access_token: 'ui-test-token' } }, error: null }),
+    getUser: async () => ({ data: { user: admin }, error: null }),
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+    signOut: async () => ({ error: null }),
+  },
+}
+`

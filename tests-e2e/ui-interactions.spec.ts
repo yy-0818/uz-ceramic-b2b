@@ -1,0 +1,156 @@
+import { test, expect } from './fixtures'
+import { uiSupabaseModule } from './support/ui-supabase.mock'
+
+// Uses a local Vite server with a mocked client module, so visual and interaction
+// checks never create staff accounts or update customer data on a real backend.
+test.beforeEach(async ({ page, baseURL }) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local Vite UI fixture only')
+  await page.addInitScript(() => {
+    localStorage.setItem('app:locale', 'zh')
+    localStorage.setItem('app:theme', 'light')
+  })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: uiSupabaseModule,
+    }),
+  )
+})
+
+test('staff dialogs are styled, trap focus, and restore focus on Escape', async ({ page }) => {
+  await page.goto('/admin/staff')
+  const create = page.getByRole('button', { name: '新建员工', exact: true })
+  await create.click()
+  const dialog = page.getByRole('dialog', { name: '新建员工账号' })
+  await expect(dialog).toBeVisible()
+  await expect(page.locator('#staff-name')).toBeFocused()
+  const box = await dialog.boundingBox()
+  expect(box!.width).toBeGreaterThan(400)
+  expect(box!.width).toBeLessThan(800)
+  expect(await dialog.evaluate((element) => getComputedStyle(element).borderRadius)).toBe('16px')
+  await page.locator('#staff-password-again').focus()
+  for (let index = 0; index < 10; index++) {
+    await page.keyboard.press('Tab')
+    expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true)
+  }
+  await expect(dialog).toHaveCSS('opacity', '1')
+  await page.screenshot({ path: '/tmp/uz-ceramic-staff-dialog-desktop.png', fullPage: true })
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(create).toBeFocused()
+  await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden')
+})
+
+test('account errors stay inside the dialog and successful saves provide feedback', async ({ page }) => {
+  await page.goto('/admin/accounts')
+  await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
+  const rowMenu = page.locator('[data-row-menu] button').first()
+  await rowMenu.click()
+  await expect(page.getByRole('menuitem').first()).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menuitem').nth(1)).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toBeHidden()
+  await expect(rowMenu).toBeFocused()
+  await rowMenu.click()
+  await page.getByRole('menu').getByText('编辑', { exact: false }).click()
+  const dialog = page.getByRole('dialog', { name: /编辑主账号/ })
+  await expect(dialog).toBeVisible()
+  await page.evaluate(() => {
+    ;(window as any).__uiFailUpdate = true
+  })
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toContainText('模拟保存失败')
+  await page.evaluate(() => {
+    ;(window as any).__uiFailUpdate = false
+  })
+  await dialog.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('status').filter({ hasText: '更改已保存' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: '更改已保存' })).toHaveCSS('opacity', '1')
+  await page.screenshot({ path: '/tmp/uz-ceramic-accounts-desktop.png', fullPage: true })
+})
+
+test('mobile staff forms scroll within the viewport and reset dialog renders', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/admin/staff')
+  await page.getByRole('button', { name: '新建员工', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '新建员工账号' })
+  await expect(dialog).toBeVisible()
+  const box = await dialog.boundingBox()
+  expect(box!.x).toBeGreaterThanOrEqual(10)
+  expect(box!.x + box!.width).toBeLessThanOrEqual(380)
+  expect(box!.height).toBeLessThanOrEqual(820)
+  await expect(dialog.locator('footer')).toBeInViewport()
+  await expect(dialog).toHaveCSS('opacity', '1')
+  await page.screenshot({ path: '/tmp/uz-ceramic-staff-dialog-mobile.png' })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /重置员工密码.*Dilshod/ }).click()
+  await expect(page.getByRole('dialog', { name: '重置员工密码' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '重置员工密码' })).toHaveCSS('opacity', '1')
+  await page.screenshot({ path: '/tmp/uz-ceramic-staff-reset-mobile.png' })
+})
+
+test('staff submission blocks duplicate actions and keeps API errors in the form', async ({ page }) => {
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let calls = 0
+  await page.route('**/create-staff-user', async (route) => {
+    calls++
+    await pending
+    await route.fulfill({
+      status: 400,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: '该邮箱已存在' }),
+    })
+  })
+  await page.goto('/admin/staff')
+  await page.getByRole('button', { name: '新建员工', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '新建员工账号' })
+  await dialog.locator('#staff-name').fill('New Staff')
+  await dialog.locator('#staff-email').fill('staff@example.com')
+  await dialog.locator('#staff-password').fill('Password123')
+  await dialog.locator('#staff-password-again').fill('Password123')
+  await dialog.getByRole('button', { name: '新建员工', exact: true }).click()
+  await expect(dialog).toHaveAttribute('aria-busy', 'true')
+  await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  release()
+  await expect(dialog.getByRole('alert')).toContainText('该邮箱已存在')
+  await expect(dialog.locator('#staff-email')).toHaveValue('staff@example.com')
+  expect(calls).toBe(1)
+})
+
+test('account state confirmation can be cancelled before updating data', async ({ page }) => {
+  await page.goto('/admin/accounts')
+  await page.locator('[data-row-menu]').first().click()
+  await page.getByRole('menu').getByText('停用', { exact: true }).click()
+  const confirmation = page.getByRole('dialog')
+  await expect(confirmation).toBeVisible()
+  await confirmation.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(confirmation).toBeHidden()
+  await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
+  await page.locator('[data-row-menu]').first().click()
+  await page.getByRole('menu').getByText('停用', { exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: '状态已更新' })).toBeVisible()
+})
+
+test('account page and dialogs fit mobile width in dark mode', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/admin/accounts')
+  await page.evaluate(() => {
+    document.documentElement.classList.add('dark')
+  })
+  await page.getByRole('button', { name: '新建主账号', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '新建主账号', exact: true })
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveCSS('opacity', '1')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.screenshot({ path: '/tmp/uz-ceramic-accounts-dialog-mobile-dark.png' })
+  await page.keyboard.press('Escape')
+  await page.screenshot({ path: '/tmp/uz-ceramic-accounts-mobile-dark.png' })
+})

@@ -8,6 +8,7 @@
   - 全部已读
 -->
 <script setup lang="ts">
+import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { Bell, Check, Filter, ArrowLeft } from 'lucide-vue-next'
@@ -16,6 +17,7 @@ import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
 
 const router = useRouter()
+const goBack = usePageBack()
 const { t } = useI18n()
 const notif = useNotifications()
 
@@ -46,30 +48,49 @@ const formatTime = (iso: string) => {
   try {
     const d = new Date(iso)
     return d.toLocaleString()
-  } catch { return iso }
+  } catch {
+    return iso
+  }
 }
 
 const kindIcon = (k: string) => {
   switch (k) {
-    case 'order_status': return '📦'
-    case 'chat_message': return '💬'
-    case 'staff_assigned': return '🙋'
-    case 'staff_transferred': return '🔁'
-    default: return '🔔'
+    case 'order_status':
+      return '📦'
+    case 'chat_message':
+      return '💬'
+    case 'staff_assigned':
+      return '🙋'
+    case 'staff_transferred':
+      return '🔁'
+    default:
+      return '🔔'
   }
 }
 
 const onItemClick = async (n: any) => {
   if (!n.read_at) {
-    try { await notif.markRead(n.id) } catch { /* ignore */ }
+    try {
+      await notif.markRead(n.id)
+    } catch {
+      /* ignore */
+    }
   }
   if (n.link) {
-    try { router.push(n.link) } catch { window.location.href = n.link }
+    try {
+      router.push(n.link)
+    } catch {
+      window.location.href = n.link
+    }
   }
 }
 
 const onMarkAll = async () => {
-  try { await notif.markAllRead() } catch { /* ignore */ }
+  try {
+    await notif.markAllRead()
+  } catch {
+    /* ignore */
+  }
 }
 
 const onLoadMore = async () => {
@@ -109,7 +130,7 @@ onMounted(async () => {
 <template>
   <div class="max-w-3xl mx-auto w-full p-3 md:p-4">
     <header class="flex items-center gap-2 mb-4">
-      <Button variant="ghost" size="icon" @click="router.back()">
+      <Button variant="ghost" size="icon" @click="goBack">
         <ArrowLeft class="h-4 w-4" />
       </Button>
       <Bell class="h-5 w-5" />
@@ -120,12 +141,7 @@ onMounted(async () => {
       >
         {{ t('notif.unread') }}: {{ notif.unread.value }}
       </span>
-      <Button
-        v-if="notif.unread.value > 0"
-        size="sm"
-        variant="outline"
-        @click="onMarkAll"
-      >
+      <Button v-if="notif.unread.value > 0" size="sm" variant="outline" @click="onMarkAll">
         <Check class="h-4 w-4 mr-1" />
         {{ t('notif.markAllRead') }}
       </Button>
@@ -155,7 +171,9 @@ onMounted(async () => {
           v-for="k in kindOptions"
           :key="k.id ?? 'all'"
           class="h-7 px-2.5 rounded-full text-xs border transition"
-          :class="kindFilter === k.id ? 'bg-primary text-primary-foreground border-primary' : 'border-border hover:bg-muted'"
+          :class="
+            kindFilter === k.id ? 'bg-primary text-primary-foreground border-primary' : 'border-border hover:bg-muted'
+          "
           @click="kindFilter = k.id"
         >
           {{ k.label }}
@@ -164,7 +182,10 @@ onMounted(async () => {
     </div>
 
     <!-- 列表 -->
-    <div v-if="notif.loading.value && notif.list.value.length === 0" class="text-center text-sm text-muted-foreground py-12">
+    <div
+      v-if="notif.loading.value && notif.list.value.length === 0"
+      class="text-center text-sm text-muted-foreground py-12"
+    >
       {{ t('notif.loading') }}
     </div>
     <div v-else-if="filtered.length === 0" class="text-center text-sm text-muted-foreground py-12">
@@ -185,13 +206,11 @@ onMounted(async () => {
             <span class="ml-auto text-xs text-muted-foreground shrink-0">{{ formatTime(n.created_at) }}</span>
           </div>
           <p class="text-sm text-muted-foreground mt-0.5 break-words">{{ bodyOf(n) }}</p>
-          <p class="text-[10px] text-muted-foreground/70 mt-1 uppercase tracking-wider">{{ t(`notif.kind.${n.kind}`) }}</p>
+          <p class="text-[10px] text-muted-foreground/70 mt-1 uppercase tracking-wider">
+            {{ t(`notif.kind.${n.kind}`) }}
+          </p>
         </div>
-        <span
-          v-if="!n.read_at"
-          class="h-2 w-2 rounded-full bg-primary shrink-0 mt-2"
-          :title="t('notif.unread')"
-        />
+        <span v-if="!n.read_at" class="h-2 w-2 rounded-full bg-primary shrink-0 mt-2" :title="t('notif.unread')" />
       </li>
     </ul>
 

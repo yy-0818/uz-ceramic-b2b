@@ -10,6 +10,7 @@
     三步导航: 客户分组 → 会话列表 → ChatPanel
 -->
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useFeedback'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import {
   Headphones,
@@ -177,7 +178,8 @@ const clearSelection = () => (selectedIds.value = new Set())
 
 const onBatchClose = async () => {
   if (selectedIds.value.size === 0) return
-  if (!window.confirm(t('chat.confirmBatchClose', { n: selectedIds.value.size }))) return
+  if (!(await confirmAction({ title: t('chat.confirmBatchClose', { n: selectedIds.value.size }), destructive: true })))
+    return
   await chat.batchSetStatus(Array.from(selectedIds.value), 'closed')
   selectedIds.value = new Set()
   selectMode.value = false
@@ -196,7 +198,13 @@ const onBatchReassign = async () => {
   if (selectedIds.value.size === 0) return
   const target = batchAssignTo.value || null
   const label = staffOptions.value.find((s) => s.id === target)?.full_name ?? '?'
-  if (!window.confirm(t('chat.confirmBatchAssign', { n: selectedIds.value.size, name: label }))) return
+  if (
+    !(await confirmAction({
+      title: t('chat.confirmBatchAssign', { n: selectedIds.value.size, name: label }),
+      destructive: true,
+    }))
+  )
+    return
   await chat.batchReassign(Array.from(selectedIds.value), target)
   selectedIds.value = new Set()
   selectMode.value = false
@@ -209,7 +217,7 @@ const onBack = () => {
 
 const onClose = async () => {
   if (!selected.value) return
-  if (!window.confirm(t('chat.confirmCloseConv'))) return
+  if (!(await confirmAction({ title: t('chat.confirmCloseConv'), destructive: true }))) return
   await chat.setConversationStatus(selected.value.id, 'closed')
   selected.value = null
   await fetchList()
@@ -298,7 +306,7 @@ const titleOf = (c: ChatConversation) => {
           <Headphones class="h-5 w-5 text-primary" />
         </div>
         <div class="flex-1 min-w-0">
-          <h1 class="text-base sm:text-lg font-bold leading-tight">
+          <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
             {{ t('chat.workspace') }}
           </h1>
           <p class="text-xs text-muted-foreground mt-0.5 max-w-xl">

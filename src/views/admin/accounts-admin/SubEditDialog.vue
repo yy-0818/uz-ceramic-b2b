@@ -17,6 +17,7 @@ import Dialog from '@/components/ui/Dialog.vue'
 import type { Account, AccountType } from '@/composables/useAccounts'
 
 const props = defineProps<{
+  serverError?: string | null
   open: boolean
   target: Account | null
   defaultParentId: string
@@ -26,21 +27,24 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:open', v: boolean): void
-  (e: 'submit', payload: {
-    form: {
-      parent_id: string
-      account_name: string
-      account_type: AccountType
-      inn: string
-      is_main: boolean
-      status: 'active' | 'inactive'
-    }
-  }): void
+  (
+    e: 'submit',
+    payload: {
+      form: {
+        parent_id: string
+        account_name: string
+        account_type: AccountType
+        inn: string
+        is_main: boolean
+        status: 'active' | 'inactive'
+      }
+    },
+  ): void
 }>()
 
 const accountTypes: Array<{ value: AccountType; label: string }> = [
   { value: '1_public', label: '1 公户' },
-  { value: '2_cash',   label: '2 现金' },
+  { value: '2_cash', label: '2 现金' },
   { value: '3_export', label: '3 出口' },
 ]
 
@@ -85,7 +89,8 @@ watch(
 )
 
 const onSubmit = () => {
-  if (!form.value.account_name) {
+  if (props.loading) return
+  if (!form.value.account_name.trim()) {
     errorMsg.value = '请填写子账号名'
     return
   }
@@ -97,34 +102,49 @@ const onSubmit = () => {
 <template>
   <Dialog
     :open="open"
+    :busy="loading"
     @update:open="emit('update:open', $event)"
     :title="target ? `编辑子账号：${target.account_name}` : '新建子账号'"
   >
-    <form class="space-y-3" @submit.prevent="onSubmit">
+    <p v-if="serverError" role="alert" class="form-error mb-4">{{ serverError }}</p>
+    <form class="space-y-5" @submit.prevent="onSubmit">
       <div>
-        <Label>子账号名 *</Label>
-        <Input v-model="form.account_name" placeholder="例如：1账户 贾汉 ASM" class="h-9" />
+        <Label for="sub-name">子账号名 *</Label>
+        <Input
+          id="sub-name"
+          :disabled="loading"
+          v-model="form.account_name"
+          placeholder="例如：1账户 贾汉 ASM"
+          class="h-9"
+        />
       </div>
       <div>
         <Label>类型</Label>
         <div class="grid grid-cols-3 gap-2 mt-1">
-          <button v-for="t in accountTypes" :key="t.value"
+          <button
+            v-for="t in accountTypes"
+            :key="t.value"
             type="button"
+            :disabled="loading"
+            :aria-pressed="form.account_type === t.value"
             class="border rounded-md px-2 py-2 text-sm transition text-left"
-            :class="form.account_type === t.value ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted'"
-            @click="form.account_type = t.value">
+            :class="
+              form.account_type === t.value ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted'
+            "
+            @click="form.account_type = t.value"
+          >
             <p class="font-medium">{{ t.label }}</p>
           </button>
         </div>
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <Label>税号</Label>
-          <Input v-model="form.inn" placeholder="可空" class="h-9" />
+          <Label for="sub-tax">税号</Label>
+          <Input id="sub-tax" :disabled="loading" v-model="form.inn" placeholder="可空" class="h-9" />
         </div>
         <div>
-          <Label>状态</Label>
-          <select v-model="form.status" class="w-full h-9 rounded-md border bg-background px-3 text-sm">
+          <Label for="sub-status">状态</Label>
+          <select id="sub-status" v-model="form.status" :disabled="loading" class="select-control">
             <option value="active">可用</option>
             <option value="inactive">停用</option>
           </select>
@@ -135,9 +155,9 @@ const onSubmit = () => {
         <Star class="h-3.5 w-3.5 text-amber-500" />
         设为主联系（默认显示）
       </label>
-      <p v-if="errorMsg" class="text-xs text-destructive">{{ errorMsg }}</p>
-      <div class="flex justify-end gap-2 pt-2">
-        <Button type="button" variant="outline" @click="emit('update:open', false)">取消</Button>
+      <p v-if="errorMsg" role="alert" class="form-error">{{ errorMsg }}</p>
+      <div class="dialog-actions">
+        <Button type="button" variant="outline" :disabled="loading" @click="emit('update:open', false)">取消</Button>
         <Button type="submit" :disabled="loading">
           <Loader2 v-if="loading" class="mr-2 h-4 w-4 animate-spin" />
           {{ target ? '保存' : '创建' }}

@@ -3,6 +3,8 @@
   仓库：对 accounted 订单进行发货（点击后状态机转移至 shipped，触发器自动扣减库存）
 -->
 <script setup lang="ts">
+import { notify } from '@/composables/useFeedback'
+import { usePageBack } from '@/composables/usePageBack'
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
@@ -33,32 +35,34 @@ onMounted(refresh)
 
 const acting = ref<Set<string>>(new Set())
 const onShip = async (o: OrderRow) => {
+  if (acting.value.has(o.id)) return
   const s = new Set(acting.value)
-  s.add(o.id); acting.value = s
+  s.add(o.id)
+  acting.value = s
   try {
     await ordersApi.transition(o.id, 'shipped')
+    notify.success(t('feedback.updated'))
     await refresh()
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : t('warehouse.shipFail'))
+    notify.error(e instanceof Error ? e.message : t('warehouse.shipFail'))
   } finally {
     const s2 = new Set(acting.value)
-    s2.delete(o.id); acting.value = s2
+    s2.delete(o.id)
+    acting.value = s2
   }
 }
 
-const totalM2 = (o: OrderRow) =>
-  (o.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0)
+const totalM2 = (o: OrderRow) => (o.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0)
 
-const goBack = () => {
-  if (window.history.state && (window.history.state as any).back) router.back()
-  else router.push('/')
-}
+const goBack = usePageBack()
 </script>
 
 <template>
   <div class="space-y-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5">
+    <header
+      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
+    >
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -68,12 +72,10 @@ const goBack = () => {
         </Button>
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-base sm:text-lg font-bold leading-tight">
+            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
               {{ t('warehouse.title') }}
             </h1>
-            <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">
-              Warehouse
-            </span>
+            <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">Warehouse</span>
           </div>
           <p class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl">
             {{ t('warehouse.hint') }}
@@ -120,12 +122,7 @@ const goBack = () => {
               <TableCell class="tabular-nums">{{ o.items?.length ?? 0 }}</TableCell>
               <TableCell class="tabular-nums">{{ totalM2(o).toFixed(2) }} м²</TableCell>
               <TableCell class="text-right">
-                <Button
-                  size="sm"
-                  :disabled="acting.has(o.id)"
-                  class="shadow-md shadow-primary/20"
-                  @click="onShip(o)"
-                >
+                <Button size="sm" :disabled="acting.has(o.id)" class="shadow-md shadow-primary/20" @click="onShip(o)">
                   <Loader2 v-if="acting.has(o.id)" class="h-4 w-4 mr-1 animate-spin" />
                   <Package v-else class="h-4 w-4 mr-1" />
                   {{ t('warehouse.shipBtn') }}

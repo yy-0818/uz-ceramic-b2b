@@ -18,14 +18,9 @@
     - 步骤条：1)购物车 ✓ 2)确认订单（当前） 3)报价 & 付款
 -->
 <script setup lang="ts">
+import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted, watch } from 'vue'
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Circle,
-  Package,
-  Receipt,
-} from 'lucide-vue-next'
+import { ArrowLeft, CheckCircle2, Circle, Package, Receipt } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 
@@ -38,10 +33,7 @@ import { useOrders, resetOrders } from '@/composables/useOrders'
 import { useAuth } from '@/composables/useAuth'
 import { useAccounts, type Account } from '@/composables/useAccounts'
 import { useProducts } from '@/composables/useProducts'
-import {
-  useOrderAttachments,
-  isBrowserRenderable,
-} from '@/composables/useOrderAttachments'
+import { useOrderAttachments, isBrowserRenderable } from '@/composables/useOrderAttachments'
 
 import CheckoutSummary from './CheckoutSummary.vue'
 import CheckoutAccountPicker from './CheckoutAccountPicker.vue'
@@ -49,6 +41,7 @@ import CheckoutAttachments from './CheckoutAttachments.vue'
 
 const { t } = useI18n()
 const router = useRouter()
+const goBack = usePageBack('/catalog')
 const cart = useCart()
 const orders = useOrders()
 const { account, role } = useAuth()
@@ -101,16 +94,16 @@ const filteredParents = computed(() => {
   const q = norm(parentSearch.value)
   if (!q) return parents.value
   return parents.value.filter((p) => {
-    return norm(p.account_name).includes(q)
-      || norm(p.company_name ?? '').includes(q)
+    return norm(p.account_name).includes(q) || norm(p.company_name ?? '').includes(q)
   })
 })
 const filteredSubs = computed(() => {
   const q = norm(subSearch.value)
-  const list = !q ? subs.value : subs.value.filter((s) => {
-    return norm(s.account_name).includes(q)
-      || norm(s.inn ?? '').includes(q)
-  })
+  const list = !q
+    ? subs.value
+    : subs.value.filter((s) => {
+        return norm(s.account_name).includes(q) || norm(s.inn ?? '').includes(q)
+      })
   // 主账号锁顶：is_main 排第一，其余按当前顺序
   return [...list].sort((a, b) => Number(b.is_main) - Number(a.is_main))
 })
@@ -160,7 +153,7 @@ watch(
     subId.value = ''
     subs.value = []
     subsLoaded.value = false
-    subSearch.value = ''   // 切换父客户后，子账号搜索词归零
+    subSearch.value = '' // 切换父客户后，子账号搜索词归零
     loadSubs(id)
   },
 )
@@ -169,7 +162,9 @@ onMounted(() => {
   // 商品图片缓存是模块级单例，通常 catalog 进来时已经 fetch。
   // 但 deep-link 进 checkout 时未必拉过，做一次保险。
   if (!products.fetched.value && !products.loading.value) {
-    products.fetchAll().catch(() => { /* 网络失败展示首字母占位即可 */ })
+    products.fetchAll().catch(() => {
+      /* 网络失败展示首字母占位即可 */
+    })
   }
   if (isOnBehalf.value) {
     // 代客模式：只拉 parents，由上面 watcher 拉 subs
@@ -209,9 +204,7 @@ const totalBoxes = computed(() => cart.totalBoxes())
 const totalM2 = computed(() => cart.totalM2())
 const itemsCount = computed(() => cart.items.value.length)
 
-const canSubmit = computed(
-  () => itemsCount.value > 0 && !!parentAccountId.value && !!subId.value,
-)
+const canSubmit = computed(() => itemsCount.value > 0 && !!parentAccountId.value && !!subId.value)
 
 // 文件输入引用
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -234,11 +227,18 @@ const goNext = () => {
   if (attCount.value < 2) return
   activeIdx.value = (activeIdx.value + 1) % attCount.value
 }
-const selectAtt = (i: number) => { activeIdx.value = i }
+const selectAtt = (i: number) => {
+  activeIdx.value = i
+}
 const onCarouselKey = (ev: KeyboardEvent) => {
   if (attCount.value < 2) return
-  if (ev.key === 'ArrowLeft') { ev.preventDefault(); goPrev() }
-  else if (ev.key === 'ArrowRight') { ev.preventDefault(); goNext() }
+  if (ev.key === 'ArrowLeft') {
+    ev.preventDefault()
+    goPrev()
+  } else if (ev.key === 'ArrowRight') {
+    ev.preventDefault()
+    goNext()
+  }
 }
 
 const MAX_ATTACHMENTS = 5
@@ -280,11 +280,9 @@ const onFiles = (files: FileList | null) => {
   if (warnHeic.length > 0) {
     // 追加而非覆盖
     const msg = `以下图片浏览器无法本地预览 (但仍会上传): ${warnHeic.join(', ')}`
-    attachmentError.value = attachmentError.value
-      ? `${attachmentError.value}\n${msg}`
-      : msg
+    attachmentError.value = attachmentError.value ? `${attachmentError.value}\n${msg}` : msg
   }
-  if (fileInput.value) fileInput.value.value = ''   // 清空 input 允许重选同一文件
+  if (fileInput.value) fileInput.value.value = '' // 清空 input 允许重选同一文件
 }
 
 const onDrop = async (ev: DragEvent) => {
@@ -303,9 +301,7 @@ const fmtSize = (n: number) => {
 
 const onSubmit = async () => {
   if (!parentAccountId.value) {
-    errMsg.value = isOnBehalf.value
-      ? '请先选择要代下单的客户账号。'
-      : '当前账号尚未关联客户，请联系管理员。'
+    errMsg.value = isOnBehalf.value ? '请先选择要代下单的客户账号。' : '当前账号尚未关联客户，请联系管理员。'
     return
   }
   if (!subId.value) {
@@ -349,7 +345,7 @@ const onSubmit = async () => {
     // 清掉 useOrders 模块级单例, 让后续 OrderHistoryPage 进 onMounted
     // 时干净地全量重新拉（避免新订单没出现在列表里）
     resetOrders()
-    router.push(`/orders/${order.id}/pay`)
+    router.replace(`/orders/${order.id}/pay`)
   } catch (e: unknown) {
     errMsg.value = e instanceof Error ? e.message : String(t('customer.checkout.submitFail'))
   } finally {
@@ -380,18 +376,20 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
   -->
 
   <!-- ===================== 顶部 hero ===================== -->
-  <header class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5 mb-4">
+  <header
+    class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5 mb-4"
+  >
     <!-- 装饰右上角的浅色 brand 圆形 (不喧宾夺主) -->
     <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
     <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
     <div class="relative flex items-start gap-2">
-      <Button size="icon" variant="ghost" class="h-8 w-8 shrink-0 -ml-1" @click="router.back()">
+      <Button size="icon" variant="ghost" class="h-8 w-8 shrink-0 -ml-1" @click="goBack">
         <ArrowLeft class="h-4 w-4" />
       </Button>
       <div class="min-w-0 flex-1">
         <div class="flex items-baseline gap-2 flex-wrap">
-          <h1 class="text-base sm:text-lg font-bold leading-tight">
+          <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
             {{ t('customer.checkout.stepTitle') }}
           </h1>
           <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">
@@ -416,7 +414,9 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
       <li><span class="block h-px bg-border" /></li>
       <!-- 步骤 2（当前） -->
       <li class="flex items-center gap-1.5 text-foreground">
-        <span class="h-5 w-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-[10px] font-bold shadow-sm shadow-primary/30">
+        <span
+          class="h-5 w-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-[10px] font-bold shadow-sm shadow-primary/30"
+        >
           2
         </span>
         <span class="font-semibold hidden sm:inline">{{ t('customer.checkout.stepConfirm') }}</span>
@@ -474,18 +474,14 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
           </div>
           <div class="hidden sm:flex items-center gap-3 text-right shrink-0">
             <div>
-              <p class="text-[9px] uppercase tracking-wider text-muted-foreground leading-none">
-                件数
-              </p>
+              <p class="text-[9px] uppercase tracking-wider text-muted-foreground leading-none">件数</p>
               <p class="text-sm font-bold tabular-nums leading-tight mt-0.5">
                 {{ itemsCount }}
               </p>
             </div>
             <div class="h-7 w-px bg-border" />
             <div>
-              <p class="text-[9px] uppercase tracking-wider text-muted-foreground leading-none">
-                总量
-              </p>
+              <p class="text-[9px] uppercase tracking-wider text-muted-foreground leading-none">总量</p>
               <p class="text-sm font-bold tabular-nums leading-tight mt-0.5">
                 {{ fmtM2(totalM2) }}
               </p>
@@ -501,7 +497,9 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
             - "图片稍后补全"提示也删掉 — 占位 UI 本身已经表达
           -->
           <div class="flex items-center gap-2 mb-3">
-            <span class="h-5 w-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-[10px] font-bold shrink-0">
+            <span
+              class="h-5 w-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-[10px] font-bold shrink-0"
+            >
               1
             </span>
             <Package class="h-3.5 w-3.5 text-primary" />
@@ -578,14 +576,14 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
         <!-- Section 2：客户选择（代客：双列；普通客户：单列） -->
         <section class="px-5 sm:px-6 py-5 border-b">
           <div class="flex items-center gap-2 mb-3">
-            <span class="h-5 w-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-[10px] font-bold">
+            <span
+              class="h-5 w-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-[10px] font-bold"
+            >
               2
             </span>
             <Users class="h-3.5 w-3.5 text-primary" />
             <h2 class="text-sm font-semibold text-foreground">
-              {{ isOnBehalf
-                ? t('customer.checkout.accountSectionTitle')
-                : t('customer.checkout.subAccountLabel') }}
+              {{ isOnBehalf ? t('customer.checkout.accountSectionTitle') : t('customer.checkout.subAccountLabel') }}
             </h2>
             <span class="text-[10px] font-semibold text-amber-700 uppercase tracking-wider ml-0.5">
               {{ t('customer.checkout.required') }}
@@ -600,9 +598,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
           </div>
 
           <p class="text-[11px] text-muted-foreground leading-relaxed mb-2.5">
-            {{ isOnBehalf
-              ? t('customer.checkout.accountSectionHint')
-              : t('customer.checkout.subAccountHint') }}
+            {{ isOnBehalf ? t('customer.checkout.accountSectionHint') : t('customer.checkout.subAccountHint') }}
           </p>
 
           <!--
@@ -625,8 +621,12 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
             <!-- ========== 左列 5/12：父客户 ========== -->
             <div class="lg:col-span-5 relative rounded-lg border border-border/60 bg-muted/20 flex flex-col">
               <!-- 头部：步骤标 + 标题 + 角标 -->
-              <div class="flex items-center gap-2 px-3 py-2 border-b border-border/60 bg-background/95 backdrop-blur rounded-t-lg">
-                <span class="inline-flex items-center justify-center h-5 w-5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold shrink-0">
+              <div
+                class="flex items-center gap-2 px-3 py-2 border-b border-border/60 bg-background/95 backdrop-blur rounded-t-lg"
+              >
+                <span
+                  class="inline-flex items-center justify-center h-5 w-5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold shrink-0"
+                >
                   2A
                 </span>
                 <span class="text-sm font-semibold text-foreground">
@@ -640,12 +640,15 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                   class="ml-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-mono font-bold shrink-0"
                   :title="t('customer.checkout.parentAccountCount', { n: filteredParents.length })"
                 >
-                  {{ filteredParents.length }}<span class="opacity-60">/{{ parents.length }}</span>
+                  {{ filteredParents.length }}
+                  <span class="opacity-60">/{{ parents.length }}</span>
                 </span>
               </div>
               <!-- 搜索框 -->
               <div class="relative px-3 py-1.5 border-b border-border/60">
-                <Search class="absolute left-5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                <Search
+                  class="absolute left-5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none"
+                />
                 <input
                   v-model="parentSearch"
                   type="text"
@@ -685,10 +688,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                 <p class="leading-relaxed">{{ t('customer.checkout.noSearchMatch') }}</p>
               </div>
               <!-- 列表 -->
-              <div
-                v-else
-                class="relative"
-              >
+              <div v-else class="relative">
                 <div
                   class="max-h-[480px] overflow-y-auto overscroll-contain p-2"
                   data-testid="parent-account-list-scroll"
@@ -699,17 +699,17 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                       :key="p.id"
                       type="button"
                       class="w-full text-left rounded-lg border-2 p-2 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      :class="pickedParentId === p.id
-                        ? 'border-primary bg-primary/5 shadow-sm'
-                        : 'border-border/60 hover:border-primary/40 hover:bg-muted/40'"
+                      :class="
+                        pickedParentId === p.id
+                          ? 'border-primary bg-primary/5 shadow-sm'
+                          : 'border-border/60 hover:border-primary/40 hover:bg-muted/40'
+                      "
                       @click="pickedParentId = p.id"
                     >
                       <div class="flex items-center gap-2">
                         <div
                           class="h-4 w-4 rounded-full border-2 shrink-0 flex items-center justify-center transition"
-                          :class="pickedParentId === p.id
-                            ? 'border-primary bg-primary'
-                            : 'border-muted-foreground/40'"
+                          :class="pickedParentId === p.id ? 'border-primary bg-primary' : 'border-muted-foreground/40'"
                         >
                           <Check v-if="pickedParentId === p.id" class="h-3 w-3 text-primary-foreground" />
                         </div>
@@ -734,8 +734,12 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
             <!-- ========== 右列 7/12：子账号 ========== -->
             <div class="lg:col-span-7 relative rounded-lg border border-border/60 bg-muted/20 flex flex-col">
               <!-- 头部 -->
-              <div class="flex items-center gap-2 px-3 py-2 border-b border-border/60 bg-background/95 backdrop-blur rounded-t-lg">
-                <span class="inline-flex items-center justify-center h-5 w-5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold shrink-0">
+              <div
+                class="flex items-center gap-2 px-3 py-2 border-b border-border/60 bg-background/95 backdrop-blur rounded-t-lg"
+              >
+                <span
+                  class="inline-flex items-center justify-center h-5 w-5 rounded-full bg-primary text-primary-foreground text-[10px] font-bold shrink-0"
+                >
                   2B
                 </span>
                 <span class="text-sm font-semibold text-foreground">
@@ -749,12 +753,15 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                   class="ml-auto inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-mono font-bold shrink-0"
                   :title="t('customer.checkout.subCount', { n: filteredSubs.length })"
                 >
-                  {{ filteredSubs.length }}<span class="opacity-60">/{{ subs.length }}</span>
+                  {{ filteredSubs.length }}
+                  <span class="opacity-60">/{{ subs.length }}</span>
                 </span>
               </div>
               <!-- 搜索框 -->
               <div class="relative px-3 py-1.5 border-b border-border/60">
-                <Search class="absolute left-5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none" />
+                <Search
+                  class="absolute left-5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground pointer-events-none"
+                />
                 <input
                   v-model="subSearch"
                   type="text"
@@ -782,10 +789,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                 <p class="leading-relaxed">{{ t('customer.checkout.pickParentFirst') }}</p>
               </div>
               <!-- 加载态 -->
-              <div
-                v-else-if="!subsLoaded"
-                class="flex items-center gap-2 text-xs text-muted-foreground px-3 py-4"
-              >
+              <div v-else-if="!subsLoaded" class="flex items-center gap-2 text-xs text-muted-foreground px-3 py-4">
                 <Loader2 class="h-3.5 w-3.5 animate-spin" />
                 {{ t('customer.checkout.loadingSubs') }}
               </div>
@@ -806,31 +810,25 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                 <p class="leading-relaxed">{{ t('customer.checkout.noSearchMatch') }}</p>
               </div>
               <!-- 列表 -->
-              <div
-                v-else
-                class="relative"
-              >
-                <div
-                  class="max-h-[480px] overflow-y-auto overscroll-contain p-2"
-                  data-testid="sub-account-list-scroll"
-                >
+              <div v-else class="relative">
+                <div class="max-h-[480px] overflow-y-auto overscroll-contain p-2" data-testid="sub-account-list-scroll">
                   <div class="grid grid-cols-1 gap-2">
                     <button
                       v-for="s in filteredSubs"
                       :key="s.id"
                       type="button"
                       class="w-full text-left rounded-lg border-2 p-2.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      :class="subId === s.id
-                        ? 'border-primary bg-primary/5 shadow-sm'
-                        : 'border-border/60 hover:border-primary/40 hover:bg-muted/40'"
+                      :class="
+                        subId === s.id
+                          ? 'border-primary bg-primary/5 shadow-sm'
+                          : 'border-border/60 hover:border-primary/40 hover:bg-muted/40'
+                      "
                       @click="subId = s.id"
                     >
                       <div class="flex items-center gap-2.5">
                         <div
                           class="h-4 w-4 rounded-full border-2 shrink-0 flex items-center justify-center transition"
-                          :class="subId === s.id
-                            ? 'border-primary bg-primary'
-                            : 'border-muted-foreground/40'"
+                          :class="subId === s.id ? 'border-primary bg-primary' : 'border-muted-foreground/40'"
                         >
                           <Check v-if="subId === s.id" class="h-3 w-3 text-primary-foreground" />
                         </div>
@@ -844,11 +842,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                               <Star class="h-3 w-3 mr-0.5 fill-current" />
                               {{ t('customer.checkout.mainBadge') }}
                             </Badge>
-                            <Badge
-                              v-if="s.status === 'inactive'"
-                              variant="secondary"
-                              class="text-[10px] shrink-0"
-                            >
+                            <Badge v-if="s.status === 'inactive'" variant="secondary" class="text-[10px] shrink-0">
                               {{ t('customer.checkout.inactive') }}
                             </Badge>
                           </div>
@@ -896,17 +890,17 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                 :key="s.id"
                 type="button"
                 class="text-left rounded-lg border-2 p-2.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                :class="subId === s.id
-                  ? 'border-primary bg-primary/5 shadow-sm'
-                  : 'border-border/60 hover:border-primary/40 hover:bg-muted/40'"
+                :class="
+                  subId === s.id
+                    ? 'border-primary bg-primary/5 shadow-sm'
+                    : 'border-border/60 hover:border-primary/40 hover:bg-muted/40'
+                "
                 @click="subId = s.id"
               >
                 <div class="flex items-start gap-2.5">
                   <div
                     class="mt-0.5 h-4 w-4 rounded-full border-2 shrink-0 flex items-center justify-center transition"
-                    :class="subId === s.id
-                      ? 'border-primary bg-primary'
-                      : 'border-muted-foreground/40'"
+                    :class="subId === s.id ? 'border-primary bg-primary' : 'border-muted-foreground/40'"
                   >
                     <Check v-if="subId === s.id" class="h-3 w-3 text-primary-foreground" />
                   </div>
@@ -915,25 +909,15 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                       <span class="font-mono text-sm font-semibold truncate">
                         {{ s.account_name }}
                       </span>
-                      <Badge
-                        v-if="s.is_main"
-                        class="bg-amber-100 text-amber-800 border-amber-200 text-[10px]"
-                      >
+                      <Badge v-if="s.is_main" class="bg-amber-100 text-amber-800 border-amber-200 text-[10px]">
                         <Star class="h-3 w-3 mr-0.5 fill-current" />
                         {{ t('customer.checkout.mainBadge') }}
                       </Badge>
-                      <Badge
-                        v-if="s.status === 'inactive'"
-                        variant="secondary"
-                        class="text-[10px]"
-                      >
+                      <Badge v-if="s.status === 'inactive'" variant="secondary" class="text-[10px]">
                         {{ t('customer.checkout.inactive') }}
                       </Badge>
                     </div>
-                    <p
-                      v-if="s.inn && s.inn !== '-'"
-                      class="text-[10px] text-muted-foreground mt-0.5 font-mono"
-                    >
+                    <p v-if="s.inn && s.inn !== '-'" class="text-[10px] text-muted-foreground mt-0.5 font-mono">
                       INN {{ s.inn }}
                     </p>
                   </div>
@@ -949,7 +933,9 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
         <!-- Section 4：附件 + 备注（合并为一组，让"补充信息"集中） -->
         <section class="px-5 sm:px-6 py-5 border-b">
           <div class="flex items-center gap-2 mb-3">
-            <span class="h-5 w-5 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-[10px] font-bold">
+            <span
+              class="h-5 w-5 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-[10px] font-bold"
+            >
               {{ isOnBehalf ? 3 : 3 }}
             </span>
             <Paperclip class="h-3.5 w-3.5 text-primary" />
@@ -963,9 +949,11 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
           <button
             type="button"
             class="w-full rounded-lg border-2 border-dashed transition p-4 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            :class="attachments.items.value.length >= MAX_ATTACHMENTS
-              ? 'border-muted bg-muted/20 cursor-not-allowed opacity-60'
-              : 'border-border/60 hover:border-primary/50 hover:bg-primary/5 cursor-pointer'"
+            :class="
+              attachments.items.value.length >= MAX_ATTACHMENTS
+                ? 'border-muted bg-muted/20 cursor-not-allowed opacity-60'
+                : 'border-border/60 hover:border-primary/50 hover:bg-primary/5 cursor-pointer'
+            "
             :disabled="attachments.items.value.length >= MAX_ATTACHMENTS"
             @click="onPickClick"
             @drop="onDrop"
@@ -1032,7 +1020,9 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                       v-else
                       class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-amber-50 to-amber-100 dark:from-amber-950/30 dark:to-amber-900/30"
                     >
-                      <div class="h-12 w-12 rounded-full bg-amber-200/70 dark:bg-amber-800/50 flex items-center justify-center">
+                      <div
+                        class="h-12 w-12 rounded-full bg-amber-200/70 dark:bg-amber-800/50 flex items-center justify-center"
+                      >
                         <ImagePlus class="h-6 w-6 text-amber-700 dark:text-amber-300" />
                       </div>
                       <div class="text-center px-4">
@@ -1089,25 +1079,20 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                   >
                     <ChevronRight class="h-4 w-4" />
                   </button>
-                  <span class="absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-black/70 text-white text-[10px] font-medium tabular-nums backdrop-blur">
+                  <span
+                    class="absolute bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-black/70 text-white text-[10px] font-medium tabular-nums backdrop-blur"
+                  >
                     {{ activeIdx + 1 }} / {{ attachments.items.value.length }}
                   </span>
                 </template>
               </div>
               <div class="px-2.5 py-1.5 border-t bg-muted/30 flex items-center justify-between gap-2">
                 <p class="text-[10px] text-muted-foreground truncate font-mono tabular-nums">
-                  {{
-                    (attachments.items.value[activeIdx]?.mime ?? '')
-                      .replace('image/', '')
-                      .toUpperCase()
-                  }}
+                  {{ (attachments.items.value[activeIdx]?.mime ?? '').replace('image/', '').toUpperCase() }}
                   ·
                   {{ fmtSize(attachments.items.value[activeIdx]?.size_bytes ?? 0) }}
                 </p>
-                <p
-                  v-if="attachments.items.value[activeIdx]?.error"
-                  class="text-[10px] text-destructive truncate"
-                >
+                <p v-if="attachments.items.value[activeIdx]?.error" class="text-[10px] text-destructive truncate">
                   {{ attachments.items.value[activeIdx]?.error }}
                 </p>
               </div>
@@ -1115,17 +1100,15 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
 
             <!-- Thumbnail 横排 -->
             <ul class="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1 snap-x">
-              <li
-                v-for="(it, idx) in attachments.items.value"
-                :key="idx"
-                class="shrink-0 snap-start"
-              >
+              <li v-for="(it, idx) in attachments.items.value" :key="idx" class="shrink-0 snap-start">
                 <button
                   type="button"
                   class="relative h-16 w-16 sm:h-20 sm:w-20 rounded-md overflow-hidden border-2 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  :class="idx === activeIdx
-                    ? 'border-primary shadow-md shadow-primary/20 ring-2 ring-primary/30'
-                    : 'border-border/60 hover:border-primary/50 opacity-70 hover:opacity-100'"
+                  :class="
+                    idx === activeIdx
+                      ? 'border-primary shadow-md shadow-primary/20 ring-2 ring-primary/30'
+                      : 'border-border/60 hover:border-primary/50 opacity-70 hover:opacity-100'
+                  "
                   :title="`#${idx + 1}`"
                   @click="selectAtt(idx)"
                 >
@@ -1140,14 +1123,9 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                     class="absolute inset-0 bg-amber-500/85 flex items-center justify-center p-1"
                     title="浏览器无法本地预览此格式 (提交时仍会上传)"
                   >
-                    <span class="text-white text-[9px] font-bold text-center leading-tight">
-                      浏览器无法预览
-                    </span>
+                    <span class="text-white text-[9px] font-bold text-center leading-tight">浏览器无法预览</span>
                   </span>
-                  <span
-                    v-if="it.error"
-                    class="absolute inset-0 bg-destructive/70 flex items-center justify-center"
-                  >
+                  <span v-if="it.error" class="absolute inset-0 bg-destructive/70 flex items-center justify-center">
                     <AlertCircle class="h-3.5 w-3.5 text-white" />
                   </span>
                   <span
@@ -1167,10 +1145,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
               <Label for="remark" class="text-xs font-medium text-muted-foreground">
                 {{ t('customer.checkout.remark') }}
               </Label>
-              <span
-                v-if="remark.length > 0"
-                class="ml-auto text-[10px] text-muted-foreground tabular-nums"
-              >
+              <span v-if="remark.length > 0" class="ml-auto text-[10px] text-muted-foreground tabular-nums">
                 {{ remark.length }}
               </span>
             </div>
@@ -1238,23 +1213,15 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
           <!-- 选中状态：代客父客户 + 收货子账号（共享同一块视觉区域） -->
           <div v-if="isOnBehalf || selectedSub" class="px-5 pb-4 space-y-2">
             <!-- 代客父客户 -->
-            <div
-              v-if="isOnBehalf && selectedParent"
-              class="rounded-md border bg-amber-50 border-amber-200/80 p-2.5"
-            >
-              <p class="text-[9px] uppercase tracking-wider text-amber-700 mb-1 font-semibold">
-                代客下单 · 父客户
-              </p>
+            <div v-if="isOnBehalf && selectedParent" class="rounded-md border bg-amber-50 border-amber-200/80 p-2.5">
+              <p class="text-[9px] uppercase tracking-wider text-amber-700 mb-1 font-semibold">代客下单 · 父客户</p>
               <p class="font-mono text-xs font-semibold text-amber-900 truncate">
                 {{ selectedParent.account_name }}
               </p>
             </div>
 
             <!-- 收货子账号 -->
-            <div
-              v-if="selectedSub"
-              class="rounded-md border bg-muted/40 p-2.5"
-            >
+            <div v-if="selectedSub" class="rounded-md border bg-muted/40 p-2.5">
               <p class="text-[9px] uppercase tracking-wider text-muted-foreground mb-1 font-semibold">
                 {{ t('customer.checkout.subAccountLabel') }}
               </p>
@@ -1262,10 +1229,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                 <span class="font-mono text-xs font-semibold truncate">
                   {{ selectedSub.account_name }}
                 </span>
-                <Star
-                  v-if="selectedSub.is_main"
-                  class="h-3 w-3 text-amber-500 fill-current shrink-0"
-                />
+                <Star v-if="selectedSub.is_main" class="h-3 w-3 text-amber-500 fill-current shrink-0" />
               </div>
             </div>
 
@@ -1294,11 +1258,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
             >
               <Loader2 v-if="submitting" class="mr-1.5 h-4 w-4 animate-spin" />
               <CheckCircle2 v-else class="mr-1.5 h-4 w-4" />
-              {{
-                submitting
-                  ? t('customer.checkout.submitting')
-                  : t('customer.checkout.submit')
-              }}
+              {{ submitting ? t('customer.checkout.submitting') : t('customer.checkout.submit') }}
             </Button>
             <p class="text-[10px] text-muted-foreground text-center leading-relaxed mt-1.5">
               {{ t('customer.checkout.submitHint') }}
@@ -1309,25 +1269,19 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
     </aside>
 
     <!-- ============ 移动端底部固定摘要条 ============ -->
-    <div class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur border-t shadow-[0_-2px_8px_rgba(0,0,0,0.06)]">
+    <div
+      class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur border-t shadow-[0_-2px_8px_rgba(0,0,0,0.06)]"
+    >
       <div class="px-3 py-2.5 flex items-center gap-2.5">
         <div class="flex-1 min-w-0">
           <p class="text-[9px] uppercase tracking-wider text-muted-foreground">
             {{ t('customer.checkout.totalBoxes') }} · {{ t('customer.checkout.totalM2') }}
           </p>
-          <p class="font-bold text-xs tabular-nums truncate">
-            {{ totalBoxes }} ящ. · {{ fmtM2(totalM2) }}
-          </p>
-          <p
-            v-if="isOnBehalf && selectedParent"
-            class="text-[10px] text-amber-700 truncate font-mono"
-          >
+          <p class="font-bold text-xs tabular-nums truncate">{{ totalBoxes }} ящ. · {{ fmtM2(totalM2) }}</p>
+          <p v-if="isOnBehalf && selectedParent" class="text-[10px] text-amber-700 truncate font-mono">
             代客 → {{ selectedParent.account_name }}
           </p>
-          <p
-            v-if="selectedSub"
-            class="text-[10px] text-muted-foreground truncate font-mono"
-          >
+          <p v-if="selectedSub" class="text-[10px] text-muted-foreground truncate font-mono">
             → {{ selectedSub.account_name }}
           </p>
         </div>
@@ -1339,11 +1293,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
         >
           <Loader2 v-if="submitting" class="mr-1.5 h-3.5 w-3.5 animate-spin" />
           <CheckCircle2 v-else class="mr-1.5 h-3.5 w-3.5" />
-          {{
-            submitting
-              ? t('customer.checkout.submitting')
-              : t('customer.checkout.submit')
-          }}
+          {{ submitting ? t('customer.checkout.submitting') : t('customer.checkout.submit') }}
         </Button>
       </div>
     </div>

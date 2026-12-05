@@ -14,16 +14,14 @@
 -->
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 const route = useRoute()
-const router = useRouter()
 
 const transitionName = computed(() => {
   const meta = route.meta?.transition as string | undefined
   return meta ?? 'page'
 })
-void router
 </script>
 
 <template>
@@ -33,11 +31,8 @@ void router
     directly inside <transition>".
   -->
   <RouterView v-slot="{ Component, route: r }">
-    <Transition
-      :name="transitionName"
-      :duration="{ enter: 240, leave: 0 }"
-    >
-      <component :is="Component" :key="router.resolve(r).fullPath" />
+    <Transition :name="transitionName" :duration="{ enter: 240, leave: 0 }">
+      <component :is="Component" :key="r.matched[0]?.path ?? r.path" />
     </Transition>
   </RouterView>
 </template>

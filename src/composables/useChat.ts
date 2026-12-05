@@ -127,6 +127,7 @@ const listError = ref<string | null>(null)
 const fetched = ref(false)
 
 export function resetChat() {
+  clearChatCache()
   conversations.value = []
   loadingList.value = false
   listError.value = null
@@ -256,18 +257,20 @@ function getOrSetInFlight<T>(
   const entry = map.get(key)
   if (entry?.inFlight) return entry.inFlight
   if (isCacheValid(entry, ttl)) return Promise.resolve(entry!.data)
+  const revision = cacheRevision
   const p = factory()
   map.set(key, { data: entry?.data as T, timestamp: entry?.timestamp ?? 0, inFlight: p })
   p.then((data) => {
+    if (revision !== cacheRevision || map.get(key)?.inFlight !== p) return
     map.set(key, { data, timestamp: Date.now() })
-  }).catch((e) => {
+  }).catch((_e) => {
+    if (revision !== cacheRevision || map.get(key)?.inFlight !== p) return
     // 失败时不清缓存（保留上次成功的数据），但要清 inFlight
     if (entry) {
       map.set(key, { data: entry.data, timestamp: entry.timestamp })
     } else {
       map.delete(key)
     }
-    throw e
   })
   return p
 }
@@ -316,10 +319,11 @@ export async function waitMessagesInFlight(conversationId: string, maxMs = 800):
   }
 }
 
-/**
- * 清空所有聊天缓存
- */
+let cacheRevision = 0
+
+/** 清空所有聊天缓存，并让旧请求失效。 */
 export function clearChatCache(): void {
+  cacheRevision++
   messagesCache.clear()
   membersCache.clear()
   attachmentsCache.clear()
@@ -348,6 +352,7 @@ export function useChat() {
   // 拉取会话列表（包含最后一条消息 + 未读数）
   // -------------------------------------------------------------------
   const fetchConversations = async (options?: { skipCache?: boolean }): Promise<ChatConversation[]> => {
+    const revision = cacheRevision
     // skipCache: 强制重新拉
     if (options?.skipCache) {
       conversationsCache.delete('customer')
@@ -372,6 +377,7 @@ export function useChat() {
       // 反复切换会让 UI 闪 loading
       try {
         const data = await entry.inFlight
+        if (revision !== cacheRevision) return []
         mergeConversationsDiff(data)
         fetched.value = true
         return data
@@ -506,16 +512,18 @@ export function useChat() {
         }
         return rows
       } catch (e: any) {
+        if (revision !== cacheRevision) return []
         listError.value = e?.message ?? String(e)
         return []
       } finally {
-        loadingList.value = false
+        if (revision === cacheRevision) loadingList.value = false
       }
     })()
 
     conversationsCache.set(key, { data: conversations.value, timestamp: 0, inFlight: p })
     try {
       const rows = await p
+      if (revision !== cacheRevision) return []
       // diff 合并: 仅在数据有差异时才更新 reactive 数组,
       // 避免每次轮询触发 ChatConversationList 整个列表重渲染 → 闪烁
       mergeConversationsDiff(rows)
@@ -524,6 +532,7 @@ export function useChat() {
       conversationsCache.set(key, { data: rows, timestamp: Date.now() })
       return rows
     } catch {
+      if (revision !== cacheRevision) return []
       conversationsCache.delete(key)
       fetched.value = true
       return []
@@ -612,6 +621,7 @@ export function useChat() {
     status: ChatConversationStatus | 'all' = 'open',
     options?: { skipCache?: boolean },
   ): Promise<ChatConversation[]> => {
+    const revision = cacheRevision
     const key = `staff:${status}`
 
     // skipCache: 强制重新拉
@@ -635,6 +645,7 @@ export function useChat() {
       // 不动 loadingList: 第一个调用方已经在 p 内部设了 true
       try {
         const data = await entry.inFlight
+        if (revision !== cacheRevision) return []
         mergeConversationsDiff(data)
         fetched.value = true
         return data
@@ -755,23 +766,26 @@ export function useChat() {
             _usedFallback: true,
           })) as any[]
         } catch (fallbackErr: any) {
+          if (revision !== cacheRevision) return []
           listError.value = `${rpcErr?.message ?? 'RPC failed'} → ${fallbackErr?.message ?? 'fallback failed'}`
           return []
         }
       } finally {
-        loadingList.value = false
+        if (revision === cacheRevision) loadingList.value = false
       }
     })()
 
     conversationsCache.set(key, { data: conversations.value, timestamp: 0, inFlight: p })
     try {
       const out = await p
+      if (revision !== cacheRevision) return []
       // diff 合并避免闪烁 (见 fetchConversations)
       mergeConversationsDiff(out)
       fetched.value = true
       conversationsCache.set(key, { data: out, timestamp: Date.now() })
       return out
     } catch {
+      if (revision !== cacheRevision) return []
       conversationsCache.delete(key)
       fetched.value = true
       return []
@@ -954,7 +968,7 @@ export function useChat() {
     try {
       return await p
     } finally {
-      ensureConversationInFlight.delete(key)
+      if (ensureConversationInFlight.get(key) === p) ensureConversationInFlight.delete(key)
     }
   }
 
@@ -1143,6 +1157,7 @@ export function useChat() {
     messageIds: string[],
     options?: { skipCache?: boolean },
   ): Promise<Record<string, ChatMessageAttachment[]>> => {
+    const revision = cacheRevision
     if (messageIds.length === 0) return {}
 
     // 优先从缓存逐个获取
@@ -1172,6 +1187,7 @@ export function useChat() {
         .select('id, message_id, storage_path, mime, size_bytes, width, height')
         .in('message_id', missing)
       if (error) throw error
+      if (revision !== cacheRevision) return {}
       const fetched: Record<string, ChatMessageAttachment[]> = {}
       for (const row of (data ?? []) as any[]) {
         const att = row as ChatMessageAttachment
@@ -1194,7 +1210,7 @@ export function useChat() {
       const data = await p
       return { ...result, ...data }
     } finally {
-      attachmentsInFlight.delete(key)
+      if (attachmentsInFlight.get(key) === p) attachmentsInFlight.delete(key)
     }
   }
 
@@ -1205,6 +1221,7 @@ export function useChat() {
     messageIds: string[],
     options?: { skipCache?: boolean },
   ): Promise<Record<string, ChatMessageMetadata>> => {
+    const revision = cacheRevision
     if (messageIds.length === 0) return {}
 
     // 优先从缓存逐个获取
@@ -1234,6 +1251,7 @@ export function useChat() {
         .select('message_id, payload, updated_at')
         .in('message_id', missing)
       if (error) throw error
+      if (revision !== cacheRevision) return {}
       const fetched: Record<string, ChatMessageMetadata> = {}
       for (const row of (data ?? []) as any[]) {
         const meta = row as ChatMessageMetadata
@@ -1256,7 +1274,7 @@ export function useChat() {
       const data = await p
       return { ...out, ...data }
     } finally {
-      metadataInFlight.delete(key)
+      if (metadataInFlight.get(key) === p) metadataInFlight.delete(key)
     }
   }
 

@@ -7,6 +7,7 @@
     3. （组头可多绑主账号 → 写入 customer_group_mappings）
 -->
 <script setup lang="ts">
+import { confirmAction, notify } from '@/composables/useFeedback'
 import { ref, computed, onMounted } from 'vue'
 import { CheckCircle2, AlertTriangle, Send, Loader2, Layers, X, Link2, Edit3, Boxes } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
@@ -87,8 +88,7 @@ const groupedByCustomerGroup = computed<ProductGroupBucket[]>(() => {
 
 const allGroups = computed(() => groupedByCustomerGroup.value)
 
-const isGroupSelected = (g: ProductGroupBucket) =>
-  selectedGroupNames.value.has(g.group)
+const isGroupSelected = (g: ProductGroupBucket) => selectedGroupNames.value.has(g.group)
 
 const toggleGroup = (g: ProductGroupBucket) => {
   const s = new Set(selectedGroupNames.value)
@@ -104,9 +104,7 @@ const deselectAllGroups = () => {
   selectedGroupNames.value = new Set()
 }
 
-const allParents = computed(() =>
-  accounts.items.value.filter((a) => a.parent_id === null),
-)
+const allParents = computed(() => accounts.items.value.filter((a) => a.parent_id === null))
 
 /** 出现在商品里但还没配主账号的客户组 */
 const unmappedGroups = computed<string[]>(() => {
@@ -115,14 +113,18 @@ const unmappedGroups = computed<string[]>(() => {
   for (const g of groupedByCustomerGroup.value) {
     if (g.group !== '未分组') all.add(g.group)
   }
-  return Array.from(all).filter((g) => !mapped.has(g)).sort()
+  return Array.from(all)
+    .filter((g) => !mapped.has(g))
+    .sort()
 })
 
 /** 已勾客户组中、未绑账户的（会预警） */
 const selectedUnmappedGroups = computed<string[]>(() =>
   selectedGroupNames.value.size === 0
     ? []
-    : Array.from(selectedGroupNames.value).filter((g) => (groupToAccount.value[g]?.length ?? 0) === 0).sort(),
+    : Array.from(selectedGroupNames.value)
+        .filter((g) => (groupToAccount.value[g]?.length ?? 0) === 0)
+        .sort(),
 )
 
 /** 预计提交的行数 / 账户数（仅作顶部提示用） */
@@ -141,14 +143,8 @@ const expectedSummary = computed(() => {
 })
 
 const onInit = async () => {
-  await Promise.all([
-    products.fetchAll(),
-    accounts.fetchTree(),
-    mappings.fetchAll(),
-  ])
-  const { data, error } = await supabase
-    .from('stock_colors')
-    .select('product_id, stock_level, boxes')
+  await Promise.all([products.fetchAll(), accounts.fetchTree(), mappings.fetchAll()])
+  const { data, error } = await supabase.from('stock_colors').select('product_id, stock_level, boxes')
   if (!error && data) {
     const m = new Map<string, { l1: number; l2: number }>()
     for (const r of data as Array<{ product_id: string; stock_level: number; boxes: number }>) {
@@ -192,19 +188,22 @@ const onSubmitBindSelection = async ({ group, selection }: { group: string; sele
 
     const toUpsert = Array.from(wanted).filter((id) => !existingIds.has(id))
     if (toUpsert.length > 0) {
-      await mappings.bulkUpsert(toUpsert.map((account_id) => ({
-        customer_group: group,
-        account_id,
-        is_active: true,
-      })))
+      await mappings.bulkUpsert(
+        toUpsert.map((account_id) => ({
+          customer_group: group,
+          account_id,
+          is_active: true,
+        })),
+      )
     }
     const toRemove = existing.filter((m) => !wanted.has(m.account_id))
     for (const it of toRemove) await mappings.remove(it.id)
 
     await mappings.fetchAll()
     bindDialogOpen.value = false
+    notify.success(t('feedback.saved'))
   } catch (e) {
-    alert(e instanceof Error ? e.message : t('admin.assignPage.saveFail'))
+    notify.error(e instanceof Error ? e.message : t('admin.assignPage.saveFail'))
   } finally {
     savingBind.value = false
   }
@@ -215,13 +214,16 @@ const onSubmitBindSelection = async ({ group, selection }: { group: string; sele
  */
 const onSubmit = async () => {
   if (expectedSummary.value.rows === 0) return
-  if (!confirm(
-    t('admin.assignPage.targetSummary', {
-      accounts: expectedSummary.value.accounts,
-      rows: expectedSummary.value.rows,
-      groups: expectedSummary.value.groups,
-    }),
-  )) return
+  if (
+    !(await confirmAction({
+      title: t('admin.assignPage.targetSummary', {
+        accounts: expectedSummary.value.accounts,
+        rows: expectedSummary.value.rows,
+        groups: expectedSummary.value.groups,
+      }),
+    }))
+  )
+    return
   submitting.value = true
   try {
     const rows: Array<{
@@ -260,13 +262,14 @@ const onSubmit = async () => {
     }
 
     const count = await ap.bulkAssign(rows)
+    notify.success(t('feedback.saved'))
     result.value = {
       rows: count,
       accounts: expectedSummary.value.accounts,
       groups: expectedSummary.value.groups,
     }
   } catch (e: unknown) {
-    alert(e instanceof Error ? e.message : t('admin.assignPage.submitFail'))
+    notify.error(e instanceof Error ? e.message : t('admin.assignPage.submitFail'))
   } finally {
     submitting.value = false
   }
@@ -276,7 +279,9 @@ const onSubmit = async () => {
 <template>
   <div class="space-y-5">
     <!-- 顶部：渐变标题区 -->
-    <div class="relative overflow-hidden rounded-xl border bg-gradient-to-br from-primary/5 via-background to-emerald-50/40 px-5 py-4">
+    <div
+      class="relative overflow-hidden rounded-xl border bg-gradient-to-br from-primary/5 via-background to-emerald-50/40 px-5 py-4"
+    >
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex items-start gap-3">
           <div class="grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/20">
@@ -307,11 +312,17 @@ const onSubmit = async () => {
         </div>
       </div>
       <!-- 默认可见开关 -->
-      <div v-if="selectedGroupNames.size > 0" class="mt-3 flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground">
+      <div
+        v-if="selectedGroupNames.size > 0"
+        class="mt-3 flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground"
+      >
         <Checkbox v-model="defaultVisible" id="default-visible-toggle" />
         <label for="default-visible-toggle" class="cursor-pointer">{{ t('admin.assignPage.defaultVisible') }}</label>
         <span class="ml-auto inline-flex items-center gap-1 text-[11px]">
-          <span class="inline-block h-1.5 w-1.5 rounded-full" :class="defaultVisible ? 'bg-emerald-500' : 'bg-muted-foreground/50'" />
+          <span
+            class="inline-block h-1.5 w-1.5 rounded-full"
+            :class="defaultVisible ? 'bg-emerald-500' : 'bg-muted-foreground/50'"
+          />
           {{ defaultVisible ? t('admin.assignPage.toggleOn') : t('admin.assignPage.toggleOff') }}
         </span>
       </div>
@@ -329,7 +340,7 @@ const onSubmit = async () => {
       <div class="leading-relaxed">
         {{ t('admin.assignPage.warningUnbound', { n: selectedUnmappedGroups.length }) }}主账号（提交时这些组将被跳过）：
         <span class="font-mono">{{ selectedUnmappedGroups.slice(0, 6).join('、') }}</span>
-        <span v-if="selectedUnmappedGroups.length > 6"> 等</span>
+        <span v-if="selectedUnmappedGroups.length > 6">等</span>
         {{ t('admin.assignPage.warningHint') }}
       </div>
     </div>
@@ -343,7 +354,7 @@ const onSubmit = async () => {
       <div>
         {{ unmappedGroups.length }} 个客户组尚未绑定主账号：
         <span class="font-mono">{{ unmappedGroups.slice(0, 6).join('、') }}</span>
-        <span v-if="unmappedGroups.length > 6"> 等</span>
+        <span v-if="unmappedGroups.length > 6">等</span>
         {{ t('admin.assignPage.globalHint') }}
       </div>
     </div>
@@ -360,12 +371,16 @@ const onSubmit = async () => {
           <button
             class="rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             @click="selectAllGroups"
-          >{{ t('admin.assignPage.selectAll') }}</button>
+          >
+            {{ t('admin.assignPage.selectAll') }}
+          </button>
           <span class="text-muted-foreground/40">|</span>
           <button
             class="rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             @click="deselectAllGroups"
-          >{{ t('admin.assignPage.clear') }}</button>
+          >
+            {{ t('admin.assignPage.clear') }}
+          </button>
         </div>
       </CardHeader>
       <CardContent class="p-3">
@@ -379,21 +394,16 @@ const onSubmit = async () => {
             v-for="g in allGroups"
             :key="g.group"
             class="group relative flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden rounded-lg border bg-card px-3 py-2.5 transition-all hover:shadow-sm"
-            :class="isGroupSelected(g)
-              ? 'border-primary/40 bg-primary/5 shadow-sm shadow-primary/5'
-              : 'border-border hover:border-foreground/20'"
+            :class="
+              isGroupSelected(g)
+                ? 'border-primary/40 bg-primary/5 shadow-sm shadow-primary/5'
+                : 'border-border hover:border-foreground/20'
+            "
           >
             <!-- 已勾左侧色条 -->
-            <span
-              v-if="isGroupSelected(g)"
-              class="absolute inset-y-0 left-0 w-0.5 bg-primary"
-              aria-hidden="true"
-            />
+            <span v-if="isGroupSelected(g)" class="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden="true" />
 
-            <Checkbox
-              :model-value="isGroupSelected(g)"
-              @update:modelValue="toggleGroup(g)"
-            />
+            <Checkbox :model-value="isGroupSelected(g)" @update:modelValue="toggleGroup(g)" />
             <div class="flex min-w-0 flex-1 items-center gap-2">
               <span
                 class="truncate font-mono text-sm font-semibold"
@@ -401,10 +411,7 @@ const onSubmit = async () => {
               >
                 {{ g.group }}
               </span>
-              <Badge
-                :variant="isGroupSelected(g) ? 'default' : 'secondary'"
-                class="shrink-0 text-[10px]"
-              >
+              <Badge :variant="isGroupSelected(g) ? 'default' : 'secondary'" class="shrink-0 text-[10px]">
                 {{ g.productModels.length }} 型号
               </Badge>
             </div>
@@ -429,15 +436,14 @@ const onSubmit = async () => {
                 <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
                 {{ t('admin.assignPage.unbound') }}
               </span>
-              <Button
-                size="sm"
-                variant="outline"
-                class="h-7 gap-1 px-2 text-[11px]"
-                @click="openBindModal(g.group)"
-              >
+              <Button size="sm" variant="outline" class="h-7 gap-1 px-2 text-[11px]" @click="openBindModal(g.group)">
                 <Edit3 v-if="(groupToAccount[g.group]?.length ?? 0) > 0" class="h-3 w-3" />
                 <Link2 v-else class="h-3 w-3" />
-                {{ (groupToAccount[g.group]?.length ?? 0) > 0 ? t('admin.assignPage.bindAction') : t('admin.assignPage.bindAction') }}
+                {{
+                  (groupToAccount[g.group]?.length ?? 0) > 0
+                    ? t('admin.assignPage.bindAction')
+                    : t('admin.assignPage.bindAction')
+                }}
               </Button>
             </div>
           </div>
@@ -454,7 +460,9 @@ const onSubmit = async () => {
         <CheckCircle2 class="h-4 w-4" />
       </div>
       <div class="text-emerald-900">
-        {{ t('admin.assignPage.resultBound') }} <b class="font-semibold">{{ result.rows }}</b> {{ t('admin.assignPage.resultUnit') }}
+        {{ t('admin.assignPage.resultBound') }}
+        <b class="font-semibold">{{ result.rows }}</b>
+        {{ t('admin.assignPage.resultUnit') }}
         <span class="text-emerald-700/80">（{{ result.accounts }} 账户 × {{ result.groups }} 客户组）</span>
       </div>
     </div>

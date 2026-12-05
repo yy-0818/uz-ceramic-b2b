@@ -183,8 +183,13 @@ const error = ref<string | null>(null)
 /** Cache for sub-accounts keyed by parentId */
 const subCache = new Map<string, Account[]>()
 
+let cacheRevision = 0
+let treeRequest = 0
+
 /** 清除所有缓存（切换账号时调用） */
 export function resetAccounts() {
+  cacheRevision++
+  treeRequest++
   items.value = []
   loading.value = false
   error.value = null
@@ -194,8 +199,10 @@ export function resetAccounts() {
 export function useAccounts() {
   /** 拉所有父 + 子，按 parent 聚合 */
   const fetchTree = async (): Promise<{ parents: Account[]; subs: Account[] }> => {
+    const request = ++treeRequest
     loading.value = true
     const { data, error: e } = await supabase.from('accounts').select('*').order('created_at', { ascending: false })
+    if (request !== treeRequest) return { parents: [], subs: [] }
     if (e) {
       error.value = e.message
       loading.value = false
@@ -327,6 +334,7 @@ export function useAccounts() {
 
   /** 拉某父的子（按主联系置顶，其余按名升序；按 parentId 缓存） */
   const fetchSubAccounts = async (parentId: string): Promise<Account[]> => {
+    const revision = cacheRevision
     if (subCache.has(parentId)) return subCache.get(parentId)!
     const { data, error: e } = await supabase
       .from('accounts')
@@ -334,6 +342,7 @@ export function useAccounts() {
       .eq('parent_id', parentId)
       .order('is_main', { ascending: false })
       .order('account_name')
+    if (revision !== cacheRevision) return []
     if (e) {
       error.value = e.message
       return []
@@ -349,12 +358,14 @@ export function useAccounts() {
    * 只返回 status='active' 的（不拉已禁用的，避免替别人给停账户下订单）。
    */
   const listParents = async (): Promise<Account[]> => {
+    const revision = cacheRevision
     const { data, error: e } = await supabase
       .from('accounts')
       .select('*')
       .is('parent_id', null)
       .eq('status', 'active')
       .order('account_name')
+    if (revision !== cacheRevision) return []
     if (e) {
       error.value = e.message
       return []

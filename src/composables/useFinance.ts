@@ -29,9 +29,11 @@ const entries = ref<LedgerEntry[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const fetched = ref(false)
+let requestRevision = 0
 
 /** 清除所有缓存（切换账号时调用） */
 export function resetFinance() {
+  requestRevision++
   entries.value = []
   loading.value = false
   error.value = null
@@ -39,16 +41,21 @@ export function resetFinance() {
 }
 
 export function useFinance() {
-
   /** 拉某订单的流水 */
   const fetchByOrder = async (orderId: string) => {
+    const revision = ++requestRevision
     loading.value = true
     const { data, error: e } = await supabase
       .from('finance_ledger')
       .select('*, order:orders(order_no, status)')
       .eq('order_id', orderId)
       .order('recorded_at', { ascending: false })
-    if (e) { error.value = e.message; loading.value = false; return [] }
+    if (revision !== requestRevision) return []
+    if (e) {
+      error.value = e.message
+      loading.value = false
+      return []
+    }
     entries.value = (data ?? []) as LedgerEntry[]
     loading.value = false
     fetched.value = true
@@ -57,13 +64,19 @@ export function useFinance() {
 
   /** 拉某账户的流水 */
   const fetchByAccount = async (accountId: string) => {
+    const revision = ++requestRevision
     loading.value = true
     const { data, error: e } = await supabase
       .from('finance_ledger')
       .select('*, order:orders(order_no, status)')
       .eq('account_id', accountId)
       .order('recorded_at', { ascending: false })
-    if (e) { error.value = e.message; loading.value = false; return [] }
+    if (revision !== requestRevision) return []
+    if (e) {
+      error.value = e.message
+      loading.value = false
+      return []
+    }
     entries.value = (data ?? []) as LedgerEntry[]
     loading.value = false
     fetched.value = true

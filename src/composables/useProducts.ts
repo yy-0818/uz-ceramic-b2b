@@ -49,9 +49,11 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 /** True after first successful fetch; used to suppress skeleton on revisit */
 const fetched = ref(false)
+let requestRevision = 0
 
 /** 清除所有缓存（切换账号时调用） */
 export function resetProducts() {
+  requestRevision++
   items.value = []
   loading.value = false
   error.value = null
@@ -60,6 +62,7 @@ export function resetProducts() {
 
 export function useProducts() {
   const fetchAll = async () => {
+    const revision = ++requestRevision
     loading.value = true
     error.value = null
     const { data, error: e } = await supabase
@@ -67,7 +70,12 @@ export function useProducts() {
       .select('*')
       .order('category', { ascending: true })
       .order('model', { ascending: true })
-    if (e) { error.value = e.message; loading.value = false; return [] }
+    if (revision !== requestRevision) return []
+    if (e) {
+      error.value = e.message
+      loading.value = false
+      return []
+    }
     items.value = (data ?? []) as Product[]
     loading.value = false
     fetched.value = true
@@ -75,19 +83,24 @@ export function useProducts() {
   }
 
   /** 批量 upsert（按 model 唯一） */
-  const bulkUpsert = async (rows: Array<{
-    model: string
-    category: string
-    conversion_rate: number
-    remark: string | null
-  }>): Promise<Product[]> => {
+  const bulkUpsert = async (
+    rows: Array<{
+      model: string
+      category: string
+      conversion_rate: number
+      remark: string | null
+    }>,
+  ): Promise<Product[]> => {
     if (rows.length === 0) return []
     const { data, error: e } = await supabase
       .from('products')
-       
+
       .upsert(rows as any, { onConflict: 'model' })
       .select('*')
-    if (e) { error.value = e.message; throw e }
+    if (e) {
+      error.value = e.message
+      throw e
+    }
     return (data ?? []) as Product[]
   }
 
@@ -135,11 +148,11 @@ export function useProducts() {
       const CHUNK = 200
       for (let i = 0; i < upsertedIds.length; i += CHUNK) {
         const slice = upsertedIds.slice(i, i + CHUNK)
-        const { error: delErr } = await supabase
-          .from('stock_colors')
-          .delete()
-          .in('product_id', slice)
-        if (delErr) { error.value = delErr.message; throw delErr }
+        const { error: delErr } = await supabase.from('stock_colors').delete().in('product_id', slice)
+        if (delErr) {
+          error.value = delErr.message
+          throw delErr
+        }
         console.log('[import] step 2: deleted chunk', { from: i, to: i + slice.length })
       }
       console.log('[import] step 2 done: deleted old stock_colors', { count: upsertedIds.length })
@@ -175,10 +188,13 @@ export function useProducts() {
         const slice = colorRows.slice(i, i + CHUNK)
         const { error: cErr, data: cData } = await supabase
           .from('stock_colors')
-           
+
           .upsert(slice as any, { onConflict: 'product_id,color_code,stock_level' })
           .select('id')
-        if (cErr) { error.value = cErr.message; throw cErr }
+        if (cErr) {
+          error.value = cErr.message
+          throw cErr
+        }
         inserted += cData?.length ?? 0
         console.log('[import] step 3: inserted chunk', { from: i, to: i + slice.length, returned: cData?.length })
       }
@@ -214,9 +230,12 @@ export function useProducts() {
           const slice = apRows.slice(i, i + CHUNK)
           const { error: apErr } = await supabase
             .from('account_products')
-             
+
             .upsert(slice as any, { onConflict: 'account_id,product_id' })
-          if (apErr) { error.value = apErr.message; throw apErr }
+          if (apErr) {
+            error.value = apErr.message
+            throw apErr
+          }
         }
         whiteRows = apRows.length
         console.log('[import] step 4 done: account_products', { count: apRows.length })
@@ -232,12 +251,9 @@ export function useProducts() {
 
   /** 商品页用：拉取所有商品 + 色号（一次性 view 查询） */
   const fetchAllWithColors = async (): Promise<ProductWithColors[]> => {
-    const { data, error: e } = await supabase
-      .from('v_products_with_colors')
-      .select('*')
-    if (e) { error.value = e.message; throw e }
-    items.value = (data ?? []) as unknown as Product[]
-    fetched.value = true
+    const { data, error: e } = await supabase.from('v_products_with_colors').select('*')
+    if (e) throw e
+    // The view has a different shape from Product; callers own this snapshot.
     return (data ?? []) as unknown as ProductWithColors[]
   }
 
@@ -253,48 +269,45 @@ export function useProducts() {
     const { count: whiteCount, error: wErr } = await supabase
       .from('account_products')
       .select('*', { count: 'exact', head: true })
-    if (wErr) { error.value = wErr.message; throw wErr }
+    if (wErr) {
+      error.value = wErr.message
+      throw wErr
+    }
     if ((whiteCount ?? 0) > 0) {
-      const { data: whiteRows } = await supabase
-        .from('account_products')
-        .select('id')
+      const { data: whiteRows } = await supabase.from('account_products').select('id')
       const ids = (whiteRows ?? []).map((r: any) => r.id)
       for (let i = 0; i < ids.length; i += CHUNK) {
         const slice = ids.slice(i, i + CHUNK)
-        const { error: dErr } = await supabase
-          .from('account_products')
-          .delete()
-          .in('id', slice)
-        if (dErr) { error.value = dErr.message; throw dErr }
+        const { error: dErr } = await supabase.from('account_products').delete().in('id', slice)
+        if (dErr) {
+          error.value = dErr.message
+          throw dErr
+        }
       }
     }
 
     // 2. stock_colors（必须先于 products，因为外键依赖）
-    const { data: colorIds } = await supabase
-      .from('stock_colors')
-      .select('id')
+    const { data: colorIds } = await supabase.from('stock_colors').select('id')
     const cIds = (colorIds ?? []).map((r: any) => r.id)
     for (let i = 0; i < cIds.length; i += CHUNK) {
       const slice = cIds.slice(i, i + CHUNK)
-      const { error: cErr } = await supabase
-        .from('stock_colors')
-        .delete()
-        .in('id', slice)
-      if (cErr) { error.value = cErr.message; throw cErr }
+      const { error: cErr } = await supabase.from('stock_colors').delete().in('id', slice)
+      if (cErr) {
+        error.value = cErr.message
+        throw cErr
+      }
     }
 
     // 3. products
-    const { data: pRows } = await supabase
-      .from('products')
-      .select('id')
+    const { data: pRows } = await supabase.from('products').select('id')
     const pIds = (pRows ?? []).map((r: any) => r.id)
     for (let i = 0; i < pIds.length; i += CHUNK) {
       const slice = pIds.slice(i, i + CHUNK)
-      const { error: pErr } = await supabase
-        .from('products')
-        .delete()
-        .in('id', slice)
-      if (pErr) { error.value = pErr.message; throw pErr }
+      const { error: pErr } = await supabase.from('products').delete().in('id', slice)
+      if (pErr) {
+        error.value = pErr.message
+        throw pErr
+      }
     }
 
     items.value = []

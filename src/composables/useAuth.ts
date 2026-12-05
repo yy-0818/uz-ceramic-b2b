@@ -2,7 +2,7 @@
  * useAuth —— 全局身份与权限管理
  * 详细职责见 Phase 1，本文件为最终落地版
  */
-import { ref, computed, onMounted, onUnmounted, type Ref, type ComputedRef } from 'vue'
+import { ref, computed, onMounted, type Ref, type ComputedRef } from 'vue'
 import type { Session, User as AuthUser, Subscription } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import type { AccountType, UserRole } from '@/types/database'
@@ -13,11 +13,13 @@ import { resetAccounts } from './useAccounts'
 import { resetFinance } from './useFinance'
 import { resetCart } from './useCart'
 import { resetChat } from './useChat'
+import { resetOrderStatusCache } from './useOrderStatusCache'
+import { isCartPanelOpen } from './useFabState'
 import { setUserContext, reportError } from '@/lib/sentry'
 
 /**
  * 切换账号时，清空所有 composable 模块级单例缓存。
- * 在 signOut() 中调用（reload 后模块状态本来就是干净的，无需在 onAuthStateChange 里重复清理）。
+ * 所有身份变化（包括跨标签页登出）都通过同一个入口清理。
  */
 function clearAllCaches() {
   resetOrders()
@@ -27,6 +29,8 @@ function clearAllCaches() {
   resetFinance()
   resetCart()
   resetChat()
+  resetOrderStatusCache()
+  isCartPanelOpen.value = false
 }
 
 export interface Account {
@@ -95,132 +99,156 @@ const account: Ref<Account | null> = ref(null)
 const loading = ref(true)
 const error = ref<string | null>(null)
 
-let initialized = false
+// The subscription belongs to the application, not to any component using useAuth.
 let authSub: Subscription | null = null
+let authRevision = 0
+let identityKnown = false
+let sessionPromise: Promise<void> | null = null
+let profilePromise: Promise<void> | null = null
 
-export function useAuth() {
-  const init = async () => {
-    if (initialized) return
-    initialized = true
-
-    const { data } = await supabase.auth.getSession()
-    session.value = data.session
-    authUser.value = data.session?.user ?? null
-    if (authUser.value) await loadProfile(authUser.value.id)
-    loading.value = false
-
-    const { data: sub } = supabase.auth.onAuthStateChange(async (event, _s) => {
-      session.value = _s
-      authUser.value = _s?.user ?? null
-      // 关键: 仅在 SIGNED_OUT 时清 appUser + account
-      // TOKEN_REFRESHED / USER_UPDATED / INITIAL_SESSION 等事件不应清,
-      // 否则会触发整页"重加载"假象 (详见 navItems 重算 / ChatWindow v-if 卸载)
-      if (event === 'SIGNED_OUT') {
-        appUser.value = null
-        account.value = null
-      }
-      // 仅当 profile 还没加载或 auth uid 变了才重新 loadProfile
-      if (authUser.value && (!appUser.value || appUser.value.id !== authUser.value.id)) {
-        appUser.value = null
-        account.value = null
-        await loadProfile(authUser.value.id)
-      }
-    })
-    authSub = sub.subscription
-  }
-
-  const loadProfile = async (uid: string) => {
-    try {
-      // 1. 先尝试直接拿 users 行（内部员工路径）
-      let userRow = (await supabase.from('users').select('*').eq('id', uid).single()).data as AppUser | null
-
-      // 2. 拿不到 → 客户登录路径：accounts.user_id = uid
-      if (!userRow) {
-        const { data: accRow } = await supabase.from('accounts').select('*').eq('user_id', uid).single()
-        if (accRow) {
-          const a = accRow as any
-          account.value = a as Account
-          // 客户角色：is_main = true（自动主联系）；
-          // account_id = 父账号.id（无需 sub 选择 — 但保留下单时选子）
-          userRow = {
+async function loadProfile(uid: string, revision: number) {
+  try {
+    let userRow = (await supabase.from('users').select('*').eq('id', uid).single()).data as AppUser | null
+    let accountRow: Account | null = null
+    if (!userRow) {
+      const { data } = await supabase.from('accounts').select('*').eq('user_id', uid).single()
+      if (data) {
+        accountRow = data as Account
+        userRow = {
+          id: uid,
+          account_id: accountRow.id,
+          role: 'customer',
+          is_main: true,
+          full_name: accountRow.account_name,
+          phone: null,
+        }
+        // Preserve the account-backed customer's users row for chat membership.
+        if (revision !== authRevision) return
+        try {
+          await (supabase.from('users') as any).upsert({
             id: uid,
-            account_id: a.id,
+            account_id: accountRow.id,
             role: 'customer',
             is_main: true,
-            full_name: a.account_name,
-            phone: null,
-          } as AppUser
-          // 同步写 users 行（下次能直接命中）。upsert 避免重复。
-          try {
-            await (supabase.from('users') as any).upsert({
-              id: uid,
-              account_id: a.id,
-              role: 'customer',
-              is_main: true,
-              full_name: a.account_name,
-            })
-          } catch {
-            // 忽略：可能 RLS 拒绝，client 不能写 users（service_role 才能）
-            // 但最起码内存态可用
-          }
+            full_name: accountRow.account_name,
+          })
+        } catch {
+          /* Existing installations may reject this write through RLS. */
         }
       }
-
-      if (!userRow) {
-        throw new Error('未找到用户档案。请联系管理员。')
-      }
-      appUser.value = userRow
-      try {
-        localStorage.setItem('appUser', JSON.stringify(userRow))
-      } catch {}
-      // Sentry: 同步 user context（错误归属到具体人）
-      setUserContext({
-        id: uid,
-        role: userRow.role,
-      })
-
-      // 3. 拿父账号（兼容 customer 路径：acc 已经在前面拿到）
-      if (!account.value) {
-        const { data: accRow, error: aErr } = await supabase
-          .from('accounts')
-          .select('*')
-          .eq('id', (userRow as AppUser).account_id)
-          .single()
-        if (aErr) throw aErr
-        account.value = accRow as Account
-      }
-    } catch (e: unknown) {
-      error.value = e instanceof Error ? e.message : 'profile load failed'
-      // 业务错误：登录后 profile 缺失这种，应上报供管理员排查
-      reportError(e, { phase: 'loadProfile', uid })
     }
+    if (!userRow) throw new Error('未找到用户档案。请联系管理员。')
+    if (!accountRow) {
+      const { data, error: accountError } = await supabase
+        .from('accounts')
+        .select('*')
+        .eq('id', userRow.account_id)
+        .single()
+      if (accountError) throw accountError
+      accountRow = data as Account
+    }
+    // A request from the previous login must never restore that user's profile.
+    if (revision !== authRevision) return
+    appUser.value = userRow
+    account.value = accountRow
+    error.value = null
+    setUserContext({ id: uid, role: userRow.role })
+  } catch (e: unknown) {
+    if (revision !== authRevision) return
+    error.value = e instanceof Error ? e.message : 'profile load failed'
+    reportError(e, { phase: 'loadProfile', uid })
   }
+}
 
-  /** 初始化时尝试从 localStorage 读出上次角色，让 onMounted 中的路由守卫立刻可用 */
-  const cachedUser: AppUser | null = (() => {
-    try {
-      const raw = localStorage.getItem('appUser')
-      return raw ? (JSON.parse(raw) as AppUser) : null
-    } catch {
-      return null
-    }
-  })()
-  if (cachedUser && !appUser.value) appUser.value = cachedUser
+function syncSession(next: Session | null): Promise<void> {
+  const uid = next?.user.id ?? null
+  if (uid !== (authUser.value?.id ?? null)) {
+    authRevision++
+    if (identityKnown) clearAllCaches()
+    appUser.value = null
+    account.value = null
+    error.value = null
+    profilePromise = null
+    sessionPromise = null
+    setUserContext(null)
+  }
+  identityKnown = true
+  // Remove the legacy unverified role cache; profiles come from the active session.
+  try {
+    localStorage.removeItem('appUser')
+  } catch {
+    /* storage unavailable */
+  }
+  session.value = next
+  authUser.value = next?.user ?? null
+  if (!uid) {
+    loading.value = false
+    return Promise.resolve()
+  }
+  if (appUser.value?.id === uid) return Promise.resolve()
+  if (!profilePromise) {
+    loading.value = true
+    const revision = authRevision
+    // Supabase auth callbacks run under its auth lock. Defer SDK queries until
+    // the callback has returned; never await a profile query inside the callback.
+    profilePromise = new Promise<void>((resolve) => {
+      setTimeout(() => {
+        if (revision !== authRevision) {
+          resolve()
+          return
+        }
+        void loadProfile(uid, revision).finally(() => {
+          if (revision === authRevision) {
+            loading.value = false
+            profilePromise = null
+          }
+          resolve()
+        })
+      }, 0)
+    })
+  }
+  return profilePromise
+}
 
+/** Await identity and profile before resolving protected routes. */
+export function ensureAuth(): Promise<void> {
+  if (sessionPromise) return sessionPromise
+  if (!authSub) {
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      void syncSession(next)
+    })
+    authSub = data.subscription
+  }
+  const revision = authRevision
+  const pending = (async () => {
+    const { data, error: sessionError } = await supabase.auth.getSession()
+    if (sessionError) throw sessionError
+    if (revision === authRevision) await syncSession(data.session)
+    else if (profilePromise) await profilePromise
+  })().finally(() => {
+    if (sessionPromise === pending) sessionPromise = null
+  })
+  sessionPromise = pending
+  return pending
+}
+
+/** Read singleton state outside component setup (for example, in route guards). */
+export function getAuthState() {
+  return { session, authUser, appUser, account, loading, error }
+}
+
+export function useAuth() {
   const signIn = async (email: string, password: string) => {
     const { error: e } = await supabase.auth.signInWithPassword({ email, password })
     if (e) throw e
+    await ensureAuth()
+    if (!appUser.value) throw new Error(error.value ?? '未找到用户档案。请联系管理员。')
   }
 
   const signOut = async () => {
-    clearAllCaches()
-    setUserContext(null)
-    await supabase.auth.signOut()
-    appUser.value = null
-    account.value = null
-    try {
-      localStorage.removeItem('appUser')
-    } catch {}
+    const { error: signOutError } = await supabase.auth.signOut()
+    if (signOutError) throw signOutError
+    await syncSession(null)
   }
 
   /** 是否拥有指定权限（支持数组表示 AND 关系） */
@@ -236,10 +264,7 @@ export function useAuth() {
   const role: ComputedRef<UserRole | null> = computed(() => appUser.value?.role ?? null)
 
   onMounted(() => {
-    init()
-  })
-  onUnmounted(() => {
-    authSub?.unsubscribe()
+    void ensureAuth()
   })
 
   return {

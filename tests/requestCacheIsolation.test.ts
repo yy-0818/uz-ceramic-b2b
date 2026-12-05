@@ -1,0 +1,83 @@
+import { describe, expect, it, vi } from 'vitest'
+
+const requests = vi.hoisted(() => ({ query: vi.fn() }))
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    from: () => {
+      const pending = requests.query()
+      const chain: any = {
+        select: () => chain,
+        eq: () => chain,
+        order: () => chain,
+        then: (resolve: any, reject: any) => pending.then(resolve, reject),
+      }
+      return chain
+    },
+  },
+}))
+
+describe('singleton request isolation', () => {
+  it.each(['orders', 'products', 'accountProducts', 'finance', 'accounts'])(
+    'does not restore %s data from an old request after reset',
+    async (resource) => {
+      let finishOld!: (value: any) => void
+      requests.query
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            finishOld = resolve
+          }),
+        )
+        .mockResolvedValueOnce({ data: [{ id: 'new', parent_id: null }], error: null })
+      let read: () => Promise<unknown>
+      let reset: () => void
+      let rows: { value: any[] }
+      switch (resource) {
+        case 'orders': {
+          const { useOrders, resetOrders } = await import('@/composables/useOrders')
+          const api = useOrders()
+          read = api.fetchMine
+          reset = resetOrders
+          rows = api.items
+          break
+        }
+        case 'products': {
+          const { useProducts, resetProducts } = await import('@/composables/useProducts')
+          const api = useProducts()
+          read = api.fetchAll
+          reset = resetProducts
+          rows = api.items
+          break
+        }
+        case 'accountProducts': {
+          const { useAccountProducts, resetAccountProducts } = await import('@/composables/useAccountProducts')
+          const api = useAccountProducts()
+          read = api.fetchForCurrentAccount
+          reset = resetAccountProducts
+          rows = api.items
+          break
+        }
+        case 'finance': {
+          const { useFinance, resetFinance } = await import('@/composables/useFinance')
+          const api = useFinance()
+          read = () => api.fetchByAccount('account')
+          reset = resetFinance
+          rows = api.entries
+          break
+        }
+        default: {
+          const { useAccounts, resetAccounts } = await import('@/composables/useAccounts')
+          const api = useAccounts()
+          read = api.fetchTree
+          reset = resetAccounts
+          rows = api.items
+        }
+      }
+      const old = read()
+      reset()
+      await read()
+      finishOld({ data: [{ id: 'old', parent_id: null }], error: null })
+      await old
+      expect(rows.value.map((row) => row.id)).toEqual(['new'])
+    },
+  )
+})

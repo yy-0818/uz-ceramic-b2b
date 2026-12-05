@@ -1,0 +1,125 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { AlertCircle, CheckCircle2, KeyRound, Loader2 } from 'lucide-vue-next'
+import type { Subscription } from '@supabase/supabase-js'
+import { useI18n } from '@/lib/i18n'
+import { supabase } from '@/lib/supabase'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
+import Label from '@/components/ui/Label.vue'
+import Card from '@/components/ui/Card.vue'
+import CardContent from '@/components/ui/CardContent.vue'
+import CardHeader from '@/components/ui/CardHeader.vue'
+import CardTitle from '@/components/ui/CardTitle.vue'
+
+const { t } = useI18n()
+const router = useRouter()
+const checking = ref(true)
+const hasRecoverySession = ref(false)
+const completed = ref(false)
+const password = ref('')
+const passwordAgain = ref('')
+const submitting = ref(false)
+const errorMessage = ref<string | null>(null)
+let authSubscription: Subscription | null = null
+
+onMounted(async () => {
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY' && session) hasRecoverySession.value = true
+  })
+  authSubscription = data.subscription
+
+  const { data: sessionData, error } = await supabase.auth.getSession()
+  hasRecoverySession.value = !!sessionData.session
+  if (error) errorMessage.value = error.message
+  checking.value = false
+})
+
+onBeforeUnmount(() => authSubscription?.unsubscribe())
+
+const submit = async () => {
+  errorMessage.value = null
+  if (password.value.length < 8) {
+    errorMessage.value = t('auth.passwordTooShort')
+    return
+  }
+  if (password.value !== passwordAgain.value) {
+    errorMessage.value = t('auth.passwordMismatch')
+    return
+  }
+
+  submitting.value = true
+  try {
+    const { error } = await supabase.auth.updateUser({ password: password.value })
+    if (error) throw error
+    await supabase.auth.signOut()
+    completed.value = true
+    hasRecoverySession.value = false
+  } catch (error: unknown) {
+    errorMessage.value = error instanceof Error ? error.message : t('auth.passwordUpdateFailed')
+  } finally {
+    submitting.value = false
+  }
+}
+</script>
+
+<template>
+  <main
+    class="min-h-dvh w-full flex items-center justify-center bg-gradient-to-br from-slate-50 via-white to-slate-100 p-4"
+  >
+    <Card class="w-full max-w-md border-border/60 shadow-xl">
+      <CardHeader>
+        <CardTitle class="flex items-center gap-2">
+          <KeyRound class="h-5 w-5 text-primary" />
+          {{ t('auth.resetPasswordTitle') }}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div v-if="checking" class="py-5 text-center">
+          <Loader2 class="mx-auto h-7 w-7 animate-spin text-muted-foreground" />
+        </div>
+        <div v-else-if="completed" class="space-y-4 text-center">
+          <CheckCircle2 class="mx-auto h-10 w-10 text-emerald-600" />
+          <p class="text-sm text-muted-foreground">{{ t('auth.passwordUpdated') }}</p>
+          <Button class="w-full" @click="router.replace('/login')">{{ t('auth.backToLogin') }}</Button>
+        </div>
+        <div v-else-if="!hasRecoverySession" class="space-y-4 text-center">
+          <AlertCircle class="mx-auto h-10 w-10 text-destructive" />
+          <p class="text-sm text-muted-foreground">{{ t('auth.recoveryLinkInvalid') }}</p>
+          <Button class="w-full" variant="outline" @click="router.replace('/forgot-password')">
+            {{ t('auth.requestAnotherRecoveryEmail') }}
+          </Button>
+        </div>
+        <form v-else class="space-y-4" @submit.prevent="submit">
+          <p class="text-sm text-muted-foreground">{{ t('auth.resetPasswordDesc') }}</p>
+          <div class="space-y-2">
+            <Label for="new-password">{{ t('auth.newPassword') }}</Label>
+            <Input id="new-password" v-model="password" type="password" autocomplete="new-password" required />
+          </div>
+          <div class="space-y-2">
+            <Label for="new-password-again">{{ t('auth.confirmNewPassword') }}</Label>
+            <Input
+              id="new-password-again"
+              v-model="passwordAgain"
+              type="password"
+              autocomplete="new-password"
+              required
+            />
+          </div>
+          <p
+            v-if="errorMessage"
+            class="rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+            role="alert"
+          >
+            {{ errorMessage }}
+          </p>
+          <Button type="submit" class="w-full" :disabled="submitting">
+            <Loader2 v-if="submitting" class="mr-2 h-4 w-4 animate-spin" />
+            {{ submitting ? t('auth.savingPassword') : t('auth.saveNewPassword') }}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  </main>
+</template>

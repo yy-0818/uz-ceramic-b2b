@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -44,13 +45,7 @@ const errMsg = ref<string | null>(null)
 
 const handlePick = () => fileInput.value?.click()
 
-const onBack = () => {
-  if (window.history.state && (window.history.state as any).back) {
-    router.back()
-  } else {
-    router.push('/admin/accounts')
-  }
-}
+const onBack = usePageBack('/admin/accounts')
 
 const onFileSelected = async (e: Event) => {
   const f = (e.target as HTMLInputElement).files?.[0]
@@ -250,7 +245,7 @@ const completionHint = computed(() =>
       </Button>
       <div class="min-w-0 flex-1">
         <div class="flex items-baseline gap-2 flex-wrap">
-          <h1 class="text-base sm:text-lg font-bold leading-tight">客户档案库导入</h1>
+          <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">客户档案库导入</h1>
           <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">UziERP / Excel</span>
         </div>
         <p class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl">

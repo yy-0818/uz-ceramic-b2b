@@ -3,6 +3,7 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
@@ -64,19 +65,22 @@ const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString() : '—')
 
 const statusVariant = (s: string) => {
   switch (s) {
-    case 'pending':   return 'secondary'
-    case 'audited':   return 'default'
-    case 'accounted': return 'default'
-    case 'shipped':   return 'default'
-    case 'cancelled': return 'secondary'
-    default: return 'secondary'
+    case 'pending':
+      return 'secondary'
+    case 'audited':
+      return 'default'
+    case 'accounted':
+      return 'default'
+    case 'shipped':
+      return 'default'
+    case 'cancelled':
+      return 'secondary'
+    default:
+      return 'secondary'
   }
 }
 
-const goBack = () => {
-  if (window.history.state && (window.history.state as any).back) router.back()
-  else router.push('/catalog')
-}
+const goBack = usePageBack()
 
 // 各状态计数 — 仅展示"全部"总数；其他 chip 不再计数
 // 因为 items 是按 statusFilter 过滤后的，过滤后统计"待审核有几条"等于 items.length，
@@ -88,12 +92,13 @@ const totalCount = computed(() => {
 const filteredOrders = computed(() => {
   const q = keyword.value.trim().toLowerCase()
   if (!q) return ordersApi.items.value
-  return ordersApi.items.value.filter((o) =>
-    (o.order_no ?? '').toLowerCase().includes(q) ||
-    (o.account?.account_name ?? '').toLowerCase().includes(q) ||
-    (o.account?.company_name ?? '').toLowerCase().includes(q) ||
-    (o.sub_account?.account_name ?? '').toLowerCase().includes(q) ||
-    (o.status ?? '').toLowerCase().includes(q),
+  return ordersApi.items.value.filter(
+    (o) =>
+      (o.order_no ?? '').toLowerCase().includes(q) ||
+      (o.account?.account_name ?? '').toLowerCase().includes(q) ||
+      (o.account?.company_name ?? '').toLowerCase().includes(q) ||
+      (o.sub_account?.account_name ?? '').toLowerCase().includes(q) ||
+      (o.status ?? '').toLowerCase().includes(q),
   )
 })
 </script>
@@ -101,7 +106,9 @@ const filteredOrders = computed(() => {
 <template>
   <div class="space-y-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5">
+    <header
+      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
+    >
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -111,7 +118,7 @@ const filteredOrders = computed(() => {
         </Button>
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-base sm:text-lg font-bold leading-tight">
+            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
               {{ t('orders.title') }}
             </h1>
             <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">
@@ -122,13 +129,7 @@ const filteredOrders = computed(() => {
             查看历史订单与当前状态；点击行右侧图标查看详情。
           </p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          class="shrink-0"
-          :disabled="ordersApi.loading.value"
-          @click="refresh"
-        >
+        <Button size="sm" variant="outline" class="shrink-0" :disabled="ordersApi.loading.value" @click="refresh">
           <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
           <History v-else class="h-4 w-4" />
           <span class="hidden sm:inline ml-1">刷新</span>
@@ -159,7 +160,10 @@ const filteredOrders = computed(() => {
               size="sm"
               :variant="statusFilter === s ? 'default' : 'outline'"
               class="shrink-0"
-              @click="statusFilter = s; refresh()"
+              @click="
+                statusFilter = s
+                refresh()
+              "
             >
               {{ t(`orders.status.${s}`) }}
               <Badge
@@ -241,18 +245,16 @@ const filteredOrders = computed(() => {
             <TableEmpty v-else-if="ordersApi.items.value.length === 0">
               <div class="space-y-2 py-3 text-center">
                 <p class="text-sm">{{ t('orders.empty') }}</p>
-                <p
-                  v-if="ordersApi.error.value"
-                  class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed"
-                >
+                <p v-if="ordersApi.error.value" class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed">
                   {{ ordersApi.error.value }}
                 </p>
                 <p
                   v-if="!ordersApi.error.value && forceShowEmpty"
                   class="text-[11px] text-muted-foreground max-w-md mx-auto leading-relaxed"
                 >
-                  加载超时（>8s）。当前角色：<b>{{ appUser?.role ?? 'unknown' }}</b>。
-                  如应为 admin 但看到空列表，请检查 public.users 里该用户的 role 是否为 'admin'。
+                  加载超时（>8s）。当前角色：
+                  <b>{{ appUser?.role ?? 'unknown' }}</b>
+                  。 如应为 admin 但看到空列表，请检查 public.users 里该用户的 role 是否为 'admin'。
                 </p>
               </div>
             </TableEmpty>

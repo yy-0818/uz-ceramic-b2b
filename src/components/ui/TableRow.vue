@@ -4,7 +4,10 @@ import { cn } from '@/lib/utils'
 
 const props = defineProps<{ class?: string }>()
 const classes = computed(() =>
-  cn('[&_tr]:border-b transition-colors hover:bg-muted/50', props.class),
+  cn(
+    'border-b border-border/60 transition-colors duration-150 hover:bg-muted/50 data-[state=selected]:bg-primary/5',
+    props.class,
+  ),
 )
 </script>
 

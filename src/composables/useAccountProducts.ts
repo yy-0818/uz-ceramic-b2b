@@ -39,9 +39,11 @@ const items = ref<AccountProductRow[]>([])
 const loading = ref(false)
 const error = ref<string | null>(null)
 const fetched = ref(false)
+let requestRevision = 0
 
 /** 清除所有缓存（切换账号时调用） */
 export function resetAccountProducts() {
+  requestRevision++
   items.value = []
   loading.value = false
   error.value = null
@@ -49,16 +51,21 @@ export function resetAccountProducts() {
 }
 
 export function useAccountProducts() {
-
   /** 客户视角：拉自己（+ parent）可见的白名单 */
   const fetchForCurrentAccount = async () => {
+    const revision = ++requestRevision
     loading.value = true
     // RLS 已自动过滤；前端 select 关联产品信息
     const { data, error: e } = await supabase
       .from('account_products')
       .select('*, product:products(id, model, category, conversion_rate, remark)')
       .eq('is_visible', true)
-    if (e) { error.value = e.message; loading.value = false; return [] }
+    if (revision !== requestRevision) return []
+    if (e) {
+      error.value = e.message
+      loading.value = false
+      return []
+    }
     items.value = (data ?? []) as AccountProductRow[]
     loading.value = false
     fetched.value = true
@@ -67,12 +74,18 @@ export function useAccountProducts() {
 
   /** 后台：按账户查 */
   const fetchForAccount = async (accountId: string) => {
+    const revision = ++requestRevision
     loading.value = true
     const { data, error: e } = await supabase
       .from('account_products')
       .select('*, product:products(id, model, category, conversion_rate, remark)')
       .eq('account_id', accountId)
-    if (e) { error.value = e.message; loading.value = false; return [] }
+    if (revision !== requestRevision) return []
+    if (e) {
+      error.value = e.message
+      loading.value = false
+      return []
+    }
     items.value = (data ?? []) as AccountProductRow[]
     loading.value = false
     fetched.value = true
@@ -81,12 +94,18 @@ export function useAccountProducts() {
 
   /** 后台：按商品查账户（用于白名单反向） */
   const fetchForProduct = async (productId: string) => {
+    const revision = ++requestRevision
     loading.value = true
     const { data, error: e } = await supabase
       .from('account_products')
       .select('*, account:accounts(id, account_name, account_type)')
       .eq('product_id', productId)
-    if (e) { error.value = e.message; loading.value = false; return [] }
+    if (revision !== requestRevision) return []
+    if (e) {
+      error.value = e.message
+      loading.value = false
+      return []
+    }
     items.value = (data ?? []) as AccountProductRow[]
     loading.value = false
     fetched.value = true
@@ -106,9 +125,12 @@ export function useAccountProducts() {
     if (assignments.length === 0) return 0
     const { error: e, count } = await supabase
       .from('account_products')
-       
+
       .upsert(assignments as any, { onConflict: 'account_id,product_id', count: 'exact' })
-    if (e) { error.value = e.message; throw e }
+    if (e) {
+      error.value = e.message
+      throw e
+    }
     return count ?? assignments.length
   }
 
@@ -116,18 +138,25 @@ export function useAccountProducts() {
   const setVisible = async (accountId: string, productId: string, visible: boolean) => {
     const { error: e } = await supabase
       .from('account_products')
-      .upsert(
-         
-        { account_id: accountId, product_id: productId, is_visible: visible } as any,
-        { onConflict: 'account_id,product_id' },
-      )
-    if (e) { error.value = e.message; throw e }
+      .upsert({ account_id: accountId, product_id: productId, is_visible: visible } as any, {
+        onConflict: 'account_id,product_id',
+      })
+    if (e) {
+      error.value = e.message
+      throw e
+    }
   }
 
   return {
-    items, loading, error, fetched,
-    fetchForCurrentAccount, fetchForAccount, fetchForProduct,
-    bulkAssign, setVisible,
+    items,
+    loading,
+    error,
+    fetched,
+    fetchForCurrentAccount,
+    fetchForAccount,
+    fetchForProduct,
+    bulkAssign,
+    setVisible,
     $reset: resetAccountProducts,
   }
 }

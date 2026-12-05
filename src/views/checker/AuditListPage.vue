@@ -3,6 +3,8 @@
   开单员：审核待处理订单（改价 / 改量 / 通过）
 -->
 <script setup lang="ts">
+import { notify } from '@/composables/useFeedback'
+import { usePageBack } from '@/composables/usePageBack'
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
@@ -34,8 +36,7 @@ const refresh = async () => {
 
 onMounted(refresh)
 
-const fmt = (n: number) =>
-  new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' UZS'
+const fmt = (n: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' UZS'
 
 const fmtDate = (s: string) => new Date(s).toLocaleString()
 
@@ -50,42 +51,54 @@ const toggle = (id: string) => {
 const editingPrice = ref<Record<string, number>>({})
 const editingBoxes = ref<Record<string, number>>({})
 
+const pending = ref(new Set<string>())
+const runAction = async (key: string, action: () => Promise<unknown>) => {
+  if (pending.value.has(key)) return
+  pending.value = new Set([...pending.value, key])
+  try {
+    await action()
+    notify.success(t('feedback.saved'))
+    await refresh()
+  } catch (e) {
+    notify.error(e instanceof Error ? e.message : t('feedback.failed'))
+  } finally {
+    const next = new Set(pending.value)
+    next.delete(key)
+    pending.value = next
+  }
+}
+
 const onSavePrice = async (item: OrderItemRow) => {
   const v = editingPrice.value[item.id]
   if (v === undefined || Number.isNaN(v)) return
-  await ordersApi.updateItemPrice(item.id, Number(v))
-  await refresh()
+  await runAction(item.id, () => ordersApi.updateItemPrice(item.id, Number(v)))
 }
 
 const onSaveBoxes = async (item: OrderItemRow) => {
   const v = editingBoxes.value[item.id]
   if (v === undefined || v <= 0) return
-  await ordersApi.updateItemBoxes(item.id, Number(v))
-  await refresh()
+  await runAction(item.id, () => ordersApi.updateItemBoxes(item.id, Number(v)))
 }
 
 const onAudit = async (o: OrderRow) => {
   if ((o.items ?? []).some((i) => i.unit_price === null || Number(i.unit_price) <= 0)) {
-    alert(t('audit.priceRequired'))
+    notify.error(t('audit.priceRequired'))
     return
   }
-  await ordersApi.transition(o.id, 'audited')
-  await refresh()
+  await runAction(o.id, () => ordersApi.transition(o.id, 'audited'))
 }
 
-const totalAmount = (o: OrderRow) =>
-  (o.items ?? []).reduce((s, i) => s + Number(i.line_total ?? 0), 0)
+const totalAmount = (o: OrderRow) => (o.items ?? []).reduce((s, i) => s + Number(i.line_total ?? 0), 0)
 
-const goBack = () => {
-  if (window.history.state && (window.history.state as any).back) router.back()
-  else router.push('/')
-}
+const goBack = usePageBack()
 </script>
 
 <template>
   <div class="space-y-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5">
+    <header
+      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
+    >
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -95,7 +108,7 @@ const goBack = () => {
         </Button>
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-base sm:text-lg font-bold leading-tight">
+            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
               {{ t('audit.title') }}
             </h1>
             <Badge v-if="ordersApi.items.value.length > 0" variant="secondary" class="text-[10px] tabular-nums">
@@ -124,9 +137,7 @@ const goBack = () => {
           </div>
           <div class="min-w-0 flex-1">
             <p class="text-sm font-semibold leading-tight">待审核订单</p>
-            <p class="text-[11px] text-muted-foreground leading-snug">
-              展开行 → 改数量/单价 → 点"通过"提交审核
-            </p>
+            <p class="text-[11px] text-muted-foreground leading-snug">展开行 → 改数量/单价 → 点"通过"提交审核</p>
           </div>
         </div>
 
@@ -153,7 +164,12 @@ const goBack = () => {
                   <Button size="sm" variant="outline" @click="toggle(o.id)">
                     <Pencil class="h-3.5 w-3.5" />
                   </Button>
-                  <Button size="sm" class="shadow-md shadow-primary/20" @click="onAudit(o)">
+                  <Button
+                    size="sm"
+                    class="shadow-md shadow-primary/20"
+                    :loading="pending.has(o.id)"
+                    @click="onAudit(o)"
+                  >
                     <Check class="h-4 w-4 mr-1" />
                     {{ t('audit.pass') }}
                   </Button>
@@ -186,10 +202,10 @@ const goBack = () => {
                               <Input
                                 type="number"
                                 :model-value="editingBoxes[i.id] ?? i.boxes"
-                                @update:modelValue="(v) => editingBoxes[i.id] = Number(v)"
+                                @update:modelValue="(v) => (editingBoxes[i.id] = Number(v))"
                                 class="h-8 w-20"
                               />
-                              <Button size="sm" variant="ghost" @click="onSaveBoxes(i)">
+                              <Button size="sm" variant="ghost" :loading="pending.has(i.id)" @click="onSaveBoxes(i)">
                                 <Pencil class="h-3 w-3" />
                               </Button>
                             </div>
@@ -200,10 +216,10 @@ const goBack = () => {
                               <Input
                                 type="number"
                                 :model-value="editingPrice[i.id] ?? i.unit_price ?? ''"
-                                @update:modelValue="(v) => editingPrice[i.id] = Number(v)"
+                                @update:modelValue="(v) => (editingPrice[i.id] = Number(v))"
                                 class="h-8 w-28"
                               />
-                              <Button size="sm" variant="ghost" @click="onSavePrice(i)">
+                              <Button size="sm" variant="ghost" :loading="pending.has(i.id)" @click="onSavePrice(i)">
                                 <Pencil class="h-3 w-3" />
                               </Button>
                             </div>

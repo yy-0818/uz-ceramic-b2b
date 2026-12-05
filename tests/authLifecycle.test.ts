@@ -1,0 +1,149 @@
+/* eslint-disable vue/one-component-per-file -- Tests exercise lifecycles across multiple consumers. */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h, ref } from 'vue'
+
+const mocks = vi.hoisted(() => ({
+  currentSession: null as any,
+  listeners: [] as ((event: string, session: any) => void)[],
+  unsubscribe: vi.fn(),
+  reset: vi.fn(),
+  resetCart: vi.fn(),
+  profile: vi.fn(),
+}))
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    auth: {
+      getSession: async () => ({ data: { session: mocks.currentSession }, error: null }),
+      onAuthStateChange: (callback: any) => {
+        mocks.listeners.push(callback)
+        return { data: { subscription: { unsubscribe: mocks.unsubscribe } } }
+      },
+      signOut: async () => ({ error: null }),
+    },
+    from: (table: string) => ({
+      select: () => ({
+        eq: (field: string, id: string) => ({
+          single: async () =>
+            table === 'users'
+              ? mocks.profile(id)
+              : { data: { id: field === 'user_id' ? `account-${id}` : id, account_name: 'Account' }, error: null },
+        }),
+      }),
+    }),
+  },
+}))
+vi.mock('@/lib/sentry', () => ({ setUserContext: vi.fn(), reportError: vi.fn() }))
+vi.mock('@/composables/useOrders', () => ({ resetOrders: mocks.reset }))
+vi.mock('@/composables/useProducts', () => ({ resetProducts: mocks.reset }))
+vi.mock('@/composables/useAccountProducts', () => ({ resetAccountProducts: mocks.reset }))
+vi.mock('@/composables/useAccounts', () => ({ resetAccounts: mocks.reset }))
+vi.mock('@/composables/useFinance', () => ({ resetFinance: mocks.reset }))
+vi.mock('@/composables/useCart', () => ({ resetCart: mocks.resetCart }))
+vi.mock('@/composables/useChat', () => ({ resetChat: mocks.reset }))
+vi.mock('@/composables/useOrderStatusCache', () => ({ resetOrderStatusCache: mocks.reset }))
+
+const sessionFor = (id: string) => ({ user: { id } })
+const emit = (event: string, session: any) => {
+  mocks.currentSession = session
+  for (const callback of mocks.listeners) callback(event, session)
+}
+
+describe('shared auth lifecycle', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.clearAllMocks()
+    mocks.currentSession = sessionFor('first')
+    mocks.listeners = []
+    mocks.profile.mockImplementation(async (id: string) => ({
+      data: { id, role: 'admin', account_id: `account-${id}` },
+      error: null,
+    }))
+    vi.stubGlobal('localStorage', {
+      values: new Map<string, string>(),
+      getItem(key: string) {
+        return this.values.get(key) ?? null
+      },
+      setItem(key: string, value: string) {
+        this.values.set(key, value)
+      },
+      removeItem(key: string) {
+        this.values.delete(key)
+      },
+      clear() {
+        this.values.clear()
+      },
+    })
+    localStorage.clear()
+  })
+
+  it('keeps one auth listener after a consuming page unmounts and clears on external sign-out', async () => {
+    const { ensureAuth, getAuthState, useAuth } = await import('@/composables/useAuth')
+    await ensureAuth()
+    // Hydrating the same browser login must preserve its persisted cart.
+    expect(mocks.resetCart).not.toHaveBeenCalled()
+    const show = ref(true)
+    const child = defineComponent({
+      setup() {
+        useAuth()
+        return () => h('div')
+      },
+    })
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          useAuth()
+          return () => (show.value ? h(child) : h('span'))
+        },
+      }),
+    )
+    await flushPromises()
+    show.value = false
+    await flushPromises()
+    expect(mocks.unsubscribe).not.toHaveBeenCalled()
+    expect(mocks.listeners).toHaveLength(1)
+    const profile = getAuthState().appUser.value
+    emit('TOKEN_REFRESHED', sessionFor('first'))
+    await flushPromises()
+    expect(getAuthState().appUser.value).toBe(profile)
+    expect(mocks.resetCart).not.toHaveBeenCalled()
+    emit('SIGNED_OUT', null)
+    expect(getAuthState().appUser.value).toBeNull()
+    expect(getAuthState().account.value).toBeNull()
+    expect(mocks.resetCart).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
+  it('ignores a previous identity profile that finishes after an account switch', async () => {
+    let release!: (value: any) => void
+    mocks.profile.mockImplementation((id: string) =>
+      id === 'first'
+        ? new Promise((resolve) => {
+            release = resolve
+          })
+        : Promise.resolve({ data: { id, role: 'finance', account_id: `account-${id}` }, error: null }),
+    )
+    const { ensureAuth, getAuthState } = await import('@/composables/useAuth')
+    const initial = ensureAuth()
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+    emit('SIGNED_IN', sessionFor('second'))
+    // The original ensureAuth is still waiting for the old request.
+    release({ data: { id: 'first', role: 'admin', account_id: 'account-first' }, error: null })
+    await initial
+    await ensureAuth()
+    expect(getAuthState().appUser.value?.id).toBe('second')
+    expect(getAuthState().account.value?.id).toBe('account-second')
+    expect(mocks.resetCart).toHaveBeenCalledOnce()
+  })
+
+  it('loads an account-backed customer and ignores a persisted profile from another login', async () => {
+    localStorage.setItem('appUser', JSON.stringify({ id: 'old-admin', role: 'admin' }))
+    mocks.profile.mockResolvedValue({ data: null, error: null })
+    const { ensureAuth, getAuthState } = await import('@/composables/useAuth')
+    expect(getAuthState().appUser.value).toBeNull()
+    await ensureAuth()
+    expect(getAuthState().appUser.value?.role).toBe('customer')
+    expect(getAuthState().appUser.value?.id).toBe('first')
+    expect(localStorage.getItem('appUser')).toBeNull()
+  })
+})
