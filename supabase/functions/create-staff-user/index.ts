@@ -22,33 +22,16 @@
 //
 // @ts-nocheck
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { staffOriginAllowed } from '../_shared/staff-origin.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const ALLOWED_ORIGINS = [
-  '.vercel.app',
-  'localhost:5173',
-  'localhost:4173',
-  '127.0.0.1:5173',
-  '127.0.0.1:4173',
-]
-
 const STAFF_ROLES = ['admin', 'checker', 'warehouse', 'finance']
 const PASSWORD_MIN = 8
 const INTERNAL_ACCOUNT_ID = '00000000-0000-0000-0000-000000000000'
-
-function originAllowed(origin: string): boolean {
-  if (!origin) return false
-  try {
-    const u = new URL(origin)
-    return ALLOWED_ORIGINS.some((s) => u.host.endsWith(s))
-  } catch {
-    return false
-  }
-}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -59,7 +42,7 @@ Deno.serve(async (req) => {
   }
 
   const origin = req.headers.get('origin') ?? req.headers.get('referer') ?? ''
-  if (!originAllowed(origin)) {
+  if (!staffOriginAllowed(origin)) {
     return json({ error: 'forbidden origin', got: origin }, 403)
   }
 
@@ -145,22 +128,26 @@ Deno.serve(async (req) => {
     // 4. 显式写 public.users，覆盖 trigger 默认值
     //    - account_id = _internal 哨兵
     //    - is_main = false（员工不是主联系）
-    const { error: upsertErr } = await supabaseAdmin
-      .from('users')
-      .upsert({
+    const { error: upsertErr } = await supabaseAdmin.from('users').upsert(
+      {
         id: userId,
         account_id: INTERNAL_ACCOUNT_ID,
         role,
         is_main: false,
         full_name,
         phone: phone || null,
-      }, { onConflict: 'id' })
+      },
+      { onConflict: 'id' },
+    )
 
     if (upsertErr) {
-      return json({
-        error: `auth users created but profile upsert failed: ${upsertErr.message}`,
-        user_id: userId,
-      }, 500)
+      return json(
+        {
+          error: `auth users created but profile upsert failed: ${upsertErr.message}`,
+          user_id: userId,
+        },
+        500,
+      )
     }
 
     return json({ ok: true, user_id: userId, role })

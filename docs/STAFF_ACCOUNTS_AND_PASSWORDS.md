@@ -6,6 +6,14 @@
 
 第一个管理员需先按 `supabase/migrations/0009_seed.sql` 中记录的初始化流程建立；之后由管理员在员工账号管理页创建其他内部用户。
 
+创建账号的 `create-staff-user` Edge Function 支持 Vercel 部署，以及通过 HTTP/HTTPS 访问的本机地址 `localhost`、`127.0.0.1`、`[::1]`。本机端口不限，避免 Vite 在默认端口被占用后切换到 `5174` 等端口时出现 `403 forbidden origin`。此来源检查之外，函数仍要求有效的登录 JWT 和管理员角色。
+
+修改来源规则后需单独部署函数（不涉及数据库迁移）：
+
+```sh
+supabase functions deploy create-staff-user --project-ref olnawzjgfrbduzfithjj --use-api
+```
+
 ## 修改或重置员工密码
 
 - 管理员直接设置：在员工行点击钥匙图标，填写并确认新密码，然后点击“设置新密码”。
