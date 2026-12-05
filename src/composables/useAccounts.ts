@@ -44,6 +44,7 @@ export interface Account {
   contract_no: string | null
   contract_date: string | null
   uzi_erp_customer_id: string | null
+  uzi_erp_archived?: boolean
   balance: number
   status: AccountStatus
   is_main: boolean
@@ -198,7 +199,7 @@ export function resetAccounts() {
 
 export function useAccounts() {
   /** 拉所有父 + 子，按 parent 聚合 */
-  const fetchTree = async (): Promise<{ parents: Account[]; subs: Account[] }> => {
+  const fetchTree = async (includeArchived = false): Promise<{ parents: Account[]; subs: Account[] }> => {
     const request = ++treeRequest
     loading.value = true
     const { data, error: e } = await supabase.from('accounts').select('*').order('created_at', { ascending: false })
@@ -208,7 +209,7 @@ export function useAccounts() {
       loading.value = false
       return { parents: [], subs: [] }
     }
-    const all = (data ?? []) as Account[]
+    const all = ((data ?? []) as Account[]).filter((account) => includeArchived || !account.uzi_erp_archived)
     const parents = all.filter((a) => a.parent_id === null)
     const subs = all.filter((a) => a.parent_id !== null)
     items.value = all
@@ -340,6 +341,7 @@ export function useAccounts() {
       .from('accounts')
       .select('*')
       .eq('parent_id', parentId)
+      .eq('uzi_erp_archived', false)
       .order('is_main', { ascending: false })
       .order('account_name')
     if (revision !== cacheRevision) return []
@@ -350,6 +352,35 @@ export function useAccounts() {
     const result = (data ?? []) as Account[]
     subCache.set(parentId, result)
     return result
+  }
+
+  /**
+   * Apply a verified ERP snapshot atomically. The server re-reads ERP and checks
+   * the preview fingerprint before overwriting and archiving obsolete accounts.
+   */
+  const replaceFromUziErp = async (snapshot: string) => {
+    const { data, error: syncError } = await supabase.functions.invoke('uzi-erp-customers', {
+      body: { action: 'replace', snapshot },
+    })
+    if (syncError) {
+      const response = (syncError as { context?: Response }).context
+      const detail = response
+        ? await response
+            .clone()
+            .json()
+            .catch(() => null)
+        : null
+      throw new Error(detail?.error ?? syncError.message)
+    }
+    if (!data?.result) throw new Error('UziERP 同步未返回结果')
+    resetAccounts()
+    return data.result as {
+      parentsAdded: number
+      subsAdded: number
+      subsUpdated: number
+      accountsArchived: number
+      mappingsAdded: number
+    }
   }
 
   /**
@@ -561,6 +592,7 @@ export function useAccounts() {
   }
 
   return {
+    replaceFromUziErp,
     items,
     loading,
     error,

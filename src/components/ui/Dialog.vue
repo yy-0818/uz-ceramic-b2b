@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, useId, watch } from 'vue'
+import { inject, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { routeLocationKey } from 'vue-router'
 import {
   DialogRoot,
   DialogPortal,
@@ -28,7 +29,35 @@ const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 const { t } = useI18n()
 const id = `dialog-${useId()}`
 const returnFocus = ref<HTMLElement | null>(null)
+const viewportStyle = ref<Record<string, string>>({})
+const route = inject(routeLocationKey, null)
 const sizes = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' }
+
+const updateViewport = () => {
+  const viewport = window.visualViewport
+  viewportStyle.value = viewport ? { top: `${viewport.offsetTop}px`, height: `${viewport.height}px` } : {}
+}
+const stopViewport = () => {
+  window.visualViewport?.removeEventListener('resize', updateViewport)
+  window.visualViewport?.removeEventListener('scroll', updateViewport)
+}
+watch(
+  () => props.open,
+  (open) => {
+    stopViewport()
+    if (!open) return
+    updateViewport()
+    window.visualViewport?.addEventListener('resize', updateViewport)
+    window.visualViewport?.addEventListener('scroll', updateViewport)
+  },
+  { immediate: true },
+)
+onBeforeUnmount(stopViewport)
+if (route)
+  watch(
+    () => route.fullPath,
+    () => emit('update:open', false),
+  )
 
 watch(
   () => props.open,
@@ -46,6 +75,12 @@ const onDismiss = (event: Event) => {
   if (props.busy) event.preventDefault()
 }
 const onOpenAutoFocus = (event: Event) => {
+  // Opening a mobile form must not summon the keyboard and hide its actions.
+  if (window.matchMedia('(max-width: 639px)').matches) {
+    event.preventDefault()
+    document.getElementById(id)?.focus({ preventScroll: true })
+    return
+  }
   const input = document
     .getElementById(id)
     ?.querySelector<HTMLElement>(
@@ -67,15 +102,16 @@ const onCloseAutoFocus = (event: Event) => {
 <template>
   <DialogRoot :open="open" @update:open="updateOpen">
     <DialogPortal>
-      <DialogOverlay class="dialog-overlay fixed inset-0 z-[100] bg-slate-950/45 backdrop-blur-sm" />
+      <DialogOverlay class="dialog-overlay fixed inset-0 z-[100] bg-slate-950/45" />
       <div
-        class="dialog-positioner pointer-events-none fixed inset-0 z-[101] flex items-center justify-center p-3 sm:p-6"
+        :style="viewportStyle"
+        class="dialog-positioner pointer-events-none fixed inset-x-0 top-0 z-[101] flex h-dvh items-center justify-center p-3 sm:p-6"
       >
         <DialogContent
           :id="id"
           :class="
             cn(
-              'dialog-content pointer-events-auto relative flex max-h-[calc(100dvh-1.5rem)] w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border/80 bg-card text-foreground shadow-2xl sm:max-h-[calc(100dvh-3rem)]',
+              'dialog-content pointer-events-auto relative flex max-h-full w-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border/80 bg-card text-foreground shadow-2xl',
               sizes[size],
               props.class,
             )
@@ -86,8 +122,8 @@ const onCloseAutoFocus = (event: Event) => {
           @open-auto-focus="onOpenAutoFocus"
           @close-auto-focus="onCloseAutoFocus"
         >
-          <header class="shrink-0 border-b border-border/70 px-5 py-5 pr-14 sm:px-6 sm:pr-14">
-            <DialogTitle class="text-lg font-semibold tracking-tight">
+          <header class="shrink-0 border-b border-border/70 px-4 py-4 pr-14 sm:px-6 sm:py-5 sm:pr-14">
+            <DialogTitle class="break-words text-lg font-semibold tracking-tight">
               {{ title || t('common.dialogTitle') }}
             </DialogTitle>
             <DialogDescription
@@ -96,12 +132,12 @@ const onCloseAutoFocus = (event: Event) => {
               {{ description || title || t('common.dialogTitle') }}
             </DialogDescription>
           </header>
-          <div class="dialog-body min-h-0 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
+          <div class="dialog-body min-h-0 flex-auto overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
             <slot />
           </div>
           <footer
             v-if="$slots.footer"
-            class="dialog-footer shrink-0 border-t border-border/70 bg-muted/35 px-5 py-4 sm:px-6"
+            class="dialog-footer shrink-0 border-t border-border/70 bg-muted/35 px-4 py-3 sm:px-6 sm:py-4"
           >
             <slot name="footer" />
           </footer>
@@ -109,7 +145,7 @@ const onCloseAutoFocus = (event: Event) => {
             type="button"
             :disabled="busy"
             :aria-label="t('common.close')"
-            class="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35"
+            class="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35"
           >
             <X class="h-4 w-4" />
           </DialogClose>
@@ -142,6 +178,17 @@ const onCloseAutoFocus = (event: Event) => {
   gap: 0.5rem;
   padding-top: 1rem;
   border-top: 1px solid hsl(var(--border) / 0.7);
+}
+@media (max-width: 639px) {
+  .dialog-footer > div,
+  .dialog-actions {
+    flex-wrap: wrap;
+  }
+  .dialog-footer button,
+  .dialog-actions button {
+    min-height: 44px;
+    flex: 1 1 auto;
+  }
 }
 @keyframes dialog-overlay-in {
   from {

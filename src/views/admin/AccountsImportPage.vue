@@ -39,8 +39,15 @@ const invalidRows = ref<Array<{ raw: any; reason: string }>>([])
 const preview = ref<ImportPreview | null>(null)
 const fileName = ref<string>('')
 const sourceKind = ref<'excel' | 'uzi_erp' | null>(null)
+const erpSnapshot = ref('')
 const phase = ref<'idle' | 'parsed' | 'syncing' | 'importing' | 'done'>('idle')
-const result = ref<{ parentsAdded: number; subsAdded: number; subsUpdated: number; mappingsAdded: number } | null>(null)
+const result = ref<{
+  parentsAdded: number
+  subsAdded: number
+  subsUpdated: number
+  mappingsAdded: number
+  accountsArchived?: number
+} | null>(null)
 const errMsg = ref<string | null>(null)
 
 const handlePick = () => fileInput.value?.click()
@@ -93,7 +100,9 @@ const syncFromUziErp = async () => {
   try {
     const { data, error } = await supabase.functions.invoke('uzi-erp-customers', { body: {} })
     if (error) throw error
-    if (!Array.isArray(data?.customers)) throw new Error('UziERP 返回的数据格式不正确')
+    if (!Array.isArray(data?.customers) || !data.snapshot) throw new Error('UziERP 返回的数据格式不正确')
+    if (data.customers.length === 0) throw new Error('UziERP 客户库为空，未执行覆盖，请先检查来源数据')
+    erpSnapshot.value = data.snapshot
 
     const candidates: ExcelRow[] = []
     const invalid: Array<{ raw: any; reason: string }> = []
@@ -140,11 +149,18 @@ const summary = computed(() => {
 })
 
 const runImport = async () => {
-  if (!preview.value) return
+  if (!preview.value || phase.value === 'importing') return
+  if (sourceKind.value === 'uzi_erp' && invalidRows.value.length > 0) {
+    errMsg.value = 'UziERP 数据包含无效或重复客户，请修正来源数据后重新获取；未执行覆盖'
+    return
+  }
   phase.value = 'importing'
   errMsg.value = null
   try {
-    const r = await accounts.importFromExcel(preview.value)
+    const r =
+      sourceKind.value === 'uzi_erp'
+        ? await accounts.replaceFromUziErp(erpSnapshot.value)
+        : await accounts.importFromExcel(preview.value)
     result.value = r
     phase.value = 'done'
   } catch (e: any) {
@@ -162,6 +178,7 @@ const reset = () => {
   errMsg.value = null
   fileName.value = ''
   sourceKind.value = null
+  erpSnapshot.value = ''
 }
 
 /* ---------------- step 视觉辅助 ---------------- */
@@ -217,7 +234,7 @@ const phaseLabel = computed(() => {
 
 const completionHint = computed(() =>
   sourceKind.value === 'uzi_erp'
-    ? '重复同步按 UziERP 客户 ID 更新名称、税号、账户类型和状态；B2B 登录与库存权限保留。'
+    ? '已按 UziERP 覆盖客户资料及类别；多余账号已停用并默认隐藏，历史订单、登录关联与库存权限保留。'
     : '重复导入按类别和客户名称合并，仅同步税号、账户类型与状态，不覆盖账户名。',
 )
 </script>
@@ -500,6 +517,11 @@ const completionHint = computed(() =>
           </ul>
         </div>
 
+        <p v-if="sourceKind === 'uzi_erp' && phase !== 'done'" class="form-notice mt-4" role="note">
+          强制覆盖：以 UziERP 当前客户库为准更新名称、类别、税号、类型与状态。 类别改名按客户 ID
+          重新归类；多余账号将停用并默认隐藏，历史订单保留。
+          <span v-if="invalidRows.length">来源数据有无效或重复行，请先修正后再同步。</span>
+        </p>
         <!-- 操作：导入按钮 -->
         <div v-if="phase !== 'done'" class="flex justify-end gap-2 pt-4 mt-4 border-t">
           <Button variant="outline" @click="reset" :disabled="phase === 'importing' || phase === 'syncing'">
@@ -507,12 +529,22 @@ const completionHint = computed(() =>
           </Button>
           <Button
             @click="runImport"
-            :disabled="phase === 'importing' || preview.parents.length === 0"
+            :disabled="
+              phase === 'importing' ||
+              preview.parents.length === 0 ||
+              (sourceKind === 'uzi_erp' && invalidRows.length > 0)
+            "
             class="shadow-md shadow-primary/20"
           >
             <Loader2 v-if="phase === 'importing'" class="mr-2 h-4 w-4 animate-spin" />
             <ChevronRight v-else class="mr-1 h-4 w-4" />
-            {{ phase === 'importing' ? '导入中...' : `一键导入 ${summary.parents} 父 + ${summary.subs} 子` }}
+            {{
+              phase === 'importing'
+                ? '写入中…'
+                : sourceKind === 'uzi_erp'
+                  ? `确认覆盖同步 ${summary.subs} 个客户`
+                  : `一键导入 ${summary.parents} 父 + ${summary.subs} 子`
+            }}
           </Button>
         </div>
       </section>
@@ -555,6 +587,10 @@ const completionHint = computed(() =>
             <div class="rounded-md border bg-card px-3 py-2 min-w-[100px]">
               <p class="text-[10px] uppercase tracking-wider text-muted-foreground">客户组映射</p>
               <p class="text-lg font-bold tabular-nums mt-0.5">{{ result.mappingsAdded }}</p>
+            </div>
+            <div v-if="sourceKind === 'uzi_erp'" class="rounded-md border bg-card px-3 py-2 min-w-[100px]">
+              <p class="text-[10px] uppercase tracking-wider text-muted-foreground">多余账号停用隐藏</p>
+              <p class="text-lg font-bold tabular-nums mt-0.5">{{ result.accountsArchived ?? 0 }}</p>
             </div>
           </div>
           <div class="flex justify-center gap-2 pt-2">

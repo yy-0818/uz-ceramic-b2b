@@ -233,7 +233,7 @@ watch(
 
     <div class="flex-1 flex flex-col min-w-0">
       <header
-        class="sticky top-0 z-40 h-16 shrink-0 border-b border-border/70 flex items-center justify-between gap-3 px-4 md:px-7 bg-card/90 backdrop-blur-xl"
+        class="app-header sticky top-0 z-40 min-h-16 shrink-0 border-b border-border/70 flex items-center justify-between gap-2 px-3 md:px-7 bg-card/95"
       >
         <div class="flex items-center gap-2 min-w-0">
           <button
@@ -245,17 +245,19 @@ watch(
           >
             <ArrowLeft class="h-4 w-4" />
           </button>
-          <div class="md:hidden h-8 w-8 rounded-md bg-primary/10 text-primary flex items-center justify-center">
+          <div
+            class="hidden sm:flex md:hidden h-8 w-8 shrink-0 rounded-md bg-primary/10 text-primary items-center justify-center"
+          >
             <Factory class="h-4 w-4" />
           </div>
           <span class="text-sm font-medium truncate">{{ pageTitle }}</span>
           <Badge variant="secondary" class="hidden sm:inline-flex text-[10px]">{{ roleLabel }}</Badge>
         </div>
-        <div class="flex items-center gap-1">
+        <div class="flex shrink-0 items-center gap-1">
           <NotificationBell v-if="appUser" />
+          <LocaleMenu />
           <div class="hidden items-center gap-1 sm:flex">
             <ThemeToggle />
-            <LocaleMenu />
           </div>
           <Button
             size="sm"
@@ -269,7 +271,7 @@ watch(
           <Button
             size="icon"
             variant="ghost"
-            class="h-9 w-9"
+            class="hidden h-9 w-9 sm:inline-flex"
             :title="t('common.logout')"
             :aria-label="t('common.logout')"
             @click="onLogout"
@@ -279,7 +281,9 @@ watch(
         </div>
       </header>
 
-      <main class="flex-1 p-4 md:p-7 max-w-screen-2xl mx-auto w-full pb-24 md:pb-8">
+      <main
+        class="flex-1 min-w-0 p-3 sm:p-4 md:p-7 max-w-screen-2xl mx-auto w-full pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-8"
+      >
         <nav
           v-if="parentNavTo"
           :aria-label="t('nav.breadcrumb')"
@@ -294,7 +298,8 @@ watch(
 
       <!-- 移动端底部 nav：精简 4 个 + "更多" -->
       <nav
-        class="md:hidden fixed bottom-0 inset-x-0 border-t border-border/70 bg-card/95 backdrop-blur-xl z-20 pb-[env(safe-area-inset-bottom)]"
+        aria-label="Mobile navigation"
+        class="md:hidden fixed bottom-0 inset-x-0 border-t border-border/70 bg-card/95 z-40 pb-[env(safe-area-inset-bottom)]"
       >
         <div
           class="grid items-center h-14"
@@ -329,10 +334,10 @@ watch(
       <div v-if="overflowItems.length === 0" class="text-sm text-muted-foreground text-center py-4">
         {{ t('common.allInBar') }}
       </div>
-      <ul v-else class="space-y-1 max-h-[60vh] overflow-y-auto">
+      <ul v-else class="space-y-1">
         <li v-for="it in overflowItems" :key="it.to">
           <button
-            class="w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm transition text-left"
+            class="w-full min-h-11 flex items-center gap-3 px-3 py-2.5 rounded-md text-sm transition text-left"
             :class="isActive(it.to) ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'"
             @click="goAndClose(it.to)"
           >
@@ -347,10 +352,12 @@ watch(
           <strong>{{ roleLabel }}</strong>
           · {{ account?.account_name }}
         </p>
-        <!-- 移动端把语言/主题放进抽屉，避免挤底部 4 项 -->
-        <div class="flex items-center gap-2 md:hidden">
-          <LocaleMenu />
+        <div class="flex items-center justify-between gap-2 md:hidden">
           <ThemeToggle />
+          <Button variant="ghost" @click="onLogout">
+            <LogOut class="mr-2 h-4 w-4" />
+            {{ t('common.logout') }}
+          </Button>
         </div>
       </div>
     </Dialog>
@@ -359,3 +366,9 @@ watch(
     <ChatWindow v-if="appUser" fab-size="sm" />
   </div>
 </template>
+
+<style scoped>
+.app-header {
+  padding-top: env(safe-area-inset-top);
+}
+</style>

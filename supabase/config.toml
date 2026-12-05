@@ -30,7 +30,7 @@ verify_jwt = true
 [functions.change-own-password]
 verify_jwt = true
 
-# Read-only customer source from UziERP; the function also enforces B2B admin role.
+# Read/replace customer snapshots from UziERP; requires a B2B administrator.
 [functions.uzi-erp-customers]
 verify_jwt = true
 

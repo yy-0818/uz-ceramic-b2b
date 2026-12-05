@@ -13,6 +13,16 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
 
+  let request: { action?: string; snapshot?: string }
+  try {
+    request = await req.json()
+  } catch {
+    return json({ error: 'invalid json body' }, 400)
+  }
+  if (!request || (request.action && request.action !== 'replace')) {
+    return json({ error: 'invalid sync action' }, 400)
+  }
+
   const authHeader = req.headers.get('authorization') ?? ''
   const jwt = authHeader.replace(/^Bearer\s+/i, '')
   if (!jwt) return json({ error: 'missing authorization header' }, 401)
@@ -58,6 +68,7 @@ Deno.serve(async (req) => {
         limit: String(PAGE_SIZE),
       })
       const response = await fetch(`${parsedErpUrl.origin}/rest/v1/contract_customers?${query}`, {
+        signal: AbortSignal.timeout(15_000),
         headers: {
           apikey: erpServiceKey,
           Authorization: `Bearer ${erpServiceKey}`,
@@ -78,7 +89,20 @@ Deno.serve(async (req) => {
       if (batch.length < PAGE_SIZE) break
     }
 
-    return json({ customers, count: customers.length, retrieved_at: new Date().toISOString() })
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(customers)))
+    const snapshot = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+    if (request.action === 'replace') {
+      if (request.snapshot !== snapshot) {
+        return json({ error: 'UziERP 数据已变化，请重新获取并核对预览后再同步' }, 409)
+      }
+      const { data: result, error } = await b2bAdmin.rpc('replace_uzi_erp_customers', { p_customers: customers })
+      if (error) {
+        console.error('[uzi-erp-customers] replacement failed:', error.message)
+        return json({ error: `同步未写入，原数据已保留：${error.message}` }, 400)
+      }
+      return json({ result, count: customers.length, snapshot })
+    }
+    return json({ customers, count: customers.length, snapshot, retrieved_at: new Date().toISOString() })
   } catch (error) {
     console.error('[uzi-erp-customers] sync read failed:', error)
     return json({ error: 'Unable to read UziERP customer data' }, 502)

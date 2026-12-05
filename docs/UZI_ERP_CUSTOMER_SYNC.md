@@ -1,29 +1,25 @@
-# UziERP 客户数据同步
+# UziERP 客户覆盖同步
 
-B2B 后台的“客户档案库导入”页可以从 UziERP 拉取客户资料，预览后再导入到本项目的 `accounts`。数据源是 UziERP 合同模块的 `public.contract_customers`，而不是 ERP 的通用 `customers` 表：前者有原 Excel 导入所需的类别、税号、账户等级和启停状态。
+账号管理 → 上传档案库 → 从 UziERP 同步，先获取完整客户库并预览，再点击“确认覆盖同步”。同步重新读取 UziERP 并校验预览指纹；来源变化时要求重新预览，避免覆盖未核对的数据。
 
-字段映射如下：
+- UziERP 客户 ID 是稳定标识，名称和类别重置后仍更新原客户账号。
+- 覆盖客户名称、公司名称、税号、账户类型、状态及所属类别。
+- 整个旧类别能明确对应一个新类别时沿用父账号 ID；拆分类别或合并类别时按最新类别归类。
+- UziERP 当前不存在的父子账号停用并标记归档，管理页默认隐藏。勾选“显示 UziERP 同步停用的旧账号”可查看。
+- 不删除历史账号及订单关联，保留已有账号的登录关联、余额和库存权限；内部员工哨兵账号不参与覆盖。
+- 空客户库、无效数据、重复 ID 或同类同名客户会拒绝同步。全部写入在一个 PostgreSQL 事务中执行，失败时回滚。
+- Excel 备用导入仍使用原有合并流程。
 
-| UziERP `contract_customers` | B2B `accounts`        | 规则                                            |
-| --------------------------- | --------------------- | ----------------------------------------------- |
-| `id`                        | `uzi_erp_customer_id` | 稳定关联键，重复同步按此 ID 更新                |
-| `category`                  | 父账户 `account_name` | 按类别创建或复用父账户                          |
-| `customer_name`             | 子账户 `account_name` | ERP 客户名称                                    |
-| `tax_number`                | 子账户 `inn`          | `无`、`-`、`0` 转为 B2B 的空税号占位            |
-| `account_level`             | 子账户 `account_type` | 1/2/3 映射为 `1_public` / `2_cash` / `3_export` |
-| `is_active`                 | 子账户 `status`       | true → active，false → inactive                 |
+## 发布
 
-这是单向客户主数据同步：ERP 中已停用的客户会在 B2B 标记为停用；ERP 中已不存在的记录不会被自动删除。B2B 的登录用户、余额、库存权限、银行及合同法律信息仍由 B2B 维护。同步客户不会自动创建客户登录账号。
+来源表为 UziERP 的 `public.contract_customers`。B2B 项目的 Edge Function Secrets 需要设置 `UZI_ERP_SUPABASE_URL` 和 `UZI_ERP_SUPABASE_SERVICE_ROLE_KEY`；密钥只存于服务端。首次安装需先执行 `20261205000000_uzi_erp_customer_sync.sql`，建立稳定客户 ID 字段。
 
-## 部署
+先应用 `20261205000001_replace_uzi_erp_customers.sql`，然后部署 `uzi-erp-customers` Edge Function，最后发布前端。函数使用已有的 UziERP 服务端连接配置，浏览器不接触服务角色密钥。替换事务仅允许服务角色调用，Edge Function 验证 B2B 管理员后才执行。
 
-1. 在 B2B Supabase 项目执行 `supabase/migrations/20261205000000_uzi_erp_customer_sync.sql`。
-2. 在 **B2B Supabase 项目**的 Edge Function Secrets 中设置：
-   - `UZI_ERP_SUPABASE_URL`：UziERP Supabase 项目 URL。
-   - `UZI_ERP_SUPABASE_SERVICE_ROLE_KEY`：UziERP 项目的服务端密钥。
-3. 部署函数：`supabase functions deploy uzi-erp-customers`。函数只允许已登录的 B2B 管理员调用，并且只查询 `contract_customers` 的六个映射字段；ERP 密钥不会发送到浏览器。
-4. B2B 管理员打开“客户档案库导入”，点击“从 UziERP 同步”，检查预览，再确认导入。
+```sh
+supabase db push --dry-run
+supabase db push
+supabase functions deploy uzi-erp-customers --project-ref olnawzjgfrbduzfithjj --use-api
+```
 
-ERP 的 service role key 拥有 ERP 项目级别的高权限，只能保存在 B2B Edge Function Secrets，不能放进 `VITE_` 环境变量、前端代码或仓库。生产环境建议再为跨项目同步提供一个只读、限字段的 ERP 服务端接口，以进一步缩小该密钥的权限范围。
-
-首次同步时，未关联 ERP ID 的现有 B2B 子账户会按“父类别 + 客户名称”尝试关联，以避免重复创建。若同名账户已经关联到另一个 ERP ID，导入会停止并要求人工核对。父子账户外的 B2B 字段不会随 ERP 更新覆盖。
+发布只安装同步能力；客户资料覆盖在管理员核对预览并点击确认后执行。

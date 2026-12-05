@@ -75,6 +75,7 @@ const search = ref('')
 const expanded = ref<Record<string, boolean>>({})
 const typeFilter = ref<'all' | AccountType>('all')
 const statusFilter = ref<'all' | 'active' | 'inactive'>('all')
+const includeArchived = ref(false)
 const page = ref(1)
 const PAGE_SIZE = 12
 
@@ -250,7 +251,7 @@ const load = async () => {
   loading.value = true
   error.value = null
   try {
-    const { parents: ps, subs } = await acc.fetchTree()
+    const { parents: ps, subs } = await acc.fetchTree(includeArchived.value)
     parents.value = ps
     const map: Record<string, Account[]> = {}
     for (const s of subs) {
@@ -338,6 +339,10 @@ const pageRangeCollapsed = computed(() => {
 
 watch([search, typeFilter, statusFilter], () => {
   page.value = 1
+})
+watch(includeArchived, () => {
+  page.value = 1
+  void load()
 })
 watch(filteredParents, () => {
   page.value = 1
@@ -806,6 +811,10 @@ const goBack = usePageBack('/admin/import')
             <ChevronRight v-else class="h-4 w-4" />
           </Button>
         </div>
+        <label class="flex min-h-11 items-center gap-2 text-xs text-muted-foreground">
+          <input v-model="includeArchived" type="checkbox" />
+          显示 UziERP 同步停用的旧账号
+        </label>
         <div class="flex flex-wrap gap-1.5">
           <Button
             size="sm"

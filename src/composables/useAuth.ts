@@ -212,6 +212,15 @@ function syncSession(next: Session | null): Promise<void> {
 
 /** Await identity and profile before resolving protected routes. */
 export function ensureAuth(): Promise<void> {
+  // Route changes can use the identity already tracked by the auth listener.
+  // Re-entering getSession on every tap needlessly waits on token refresh locks.
+  if (
+    authSub &&
+    appUser.value?.id === authUser.value?.id &&
+    appUser.value &&
+    (session.value?.expires_at ?? 0) > Date.now() / 1000 + 30
+  )
+    return Promise.resolve()
   if (sessionPromise) return sessionPromise
   if (!authSub) {
     const { data } = supabase.auth.onAuthStateChange((_event, next) => {

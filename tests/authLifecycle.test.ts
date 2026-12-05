@@ -10,11 +10,12 @@ const mocks = vi.hoisted(() => ({
   reset: vi.fn(),
   resetCart: vi.fn(),
   profile: vi.fn(),
+  getSession: vi.fn(),
 }))
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
-      getSession: async () => ({ data: { session: mocks.currentSession }, error: null }),
+      getSession: mocks.getSession,
       onAuthStateChange: (callback: any) => {
         mocks.listeners.push(callback)
         return { data: { subscription: { unsubscribe: mocks.unsubscribe } } }
@@ -55,6 +56,7 @@ describe('shared auth lifecycle', () => {
     vi.clearAllMocks()
     mocks.currentSession = sessionFor('first')
     mocks.listeners = []
+    mocks.getSession.mockImplementation(async () => ({ data: { session: mocks.currentSession }, error: null }))
     mocks.profile.mockImplementation(async (id: string) => ({
       data: { id, role: 'admin', account_id: `account-${id}` },
       error: null,
@@ -145,5 +147,19 @@ describe('shared auth lifecycle', () => {
     expect(getAuthState().appUser.value?.role).toBe('customer')
     expect(getAuthState().appUser.value?.id).toBe('first')
     expect(localStorage.getItem('appUser')).toBeNull()
+  })
+
+  it('navigates with a current identity without waiting for another SDK session request', async () => {
+    mocks.currentSession = { ...sessionFor('first'), expires_at: Date.now() / 1000 + 3600 }
+    const { ensureAuth, getAuthState } = await import('@/composables/useAuth')
+    await ensureAuth()
+    mocks.getSession.mockClear()
+    await ensureAuth()
+    await ensureAuth()
+    expect(mocks.getSession).not.toHaveBeenCalled()
+    emit('SIGNED_OUT', null)
+    await ensureAuth()
+    expect(mocks.getSession).toHaveBeenCalledOnce()
+    expect(getAuthState().appUser.value).toBeNull()
   })
 })
