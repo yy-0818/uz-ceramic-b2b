@@ -303,7 +303,12 @@ watch(
       </header>
 
       <main
-        class="flex-1 min-w-0 p-3 sm:p-4 md:p-7 max-w-screen-2xl mx-auto w-full pb-[calc(10rem+env(safe-area-inset-bottom))] md:pb-8"
+        class="flex-1 min-w-0 p-3 sm:p-4 md:p-7 max-w-screen-2xl mx-auto w-full md:pb-8"
+        :class="
+          route.path === '/admin/accounts'
+            ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]'
+            : 'pb-[calc(10rem+env(safe-area-inset-bottom))]'
+        "
       >
         <nav
           v-if="parentNavTo"

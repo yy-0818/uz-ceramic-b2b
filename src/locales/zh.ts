@@ -1,6 +1,11 @@
 export default {
   externalCustomers: {
     description: '客户资料直接读取 UziERP，页面自动更新，无需导入或同步。',
+    categories: '客户分类',
+    categoryUnit: '个分类',
+    allCustomers: '全部客户',
+    customerGroupUnit: '个客户账户组',
+    noResults: '没有找到匹配的客户。请尝试其他搜索词。',
     updated: '最近读取：{time} · 每 30 秒自动刷新',
     count: '{parents} 个类别 · {customers} 个客户',
     retryHint: '请稍后重试；当前展示内容可能尚未更新。',

@@ -1,6 +1,11 @@
 export default {
   externalCustomers: {
     description: 'Данные клиентов поступают из UziERP автоматически, без ручного импорта.',
+    categories: 'Категории клиентов',
+    categoryUnit: 'категорий',
+    allCustomers: 'Все клиенты',
+    customerGroupUnit: 'групп клиентов',
+    noResults: 'Клиенты не найдены. Попробуйте изменить поисковый запрос.',
     updated: 'Получено: {time} · обновление каждые 30 с',
     count: '{parents} категорий · {customers} клиентов',
     retryHint: 'Повторите позже. Показанные данные могут быть устаревшими.',

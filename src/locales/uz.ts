@@ -1,6 +1,11 @@
 export default {
   externalCustomers: {
     description: 'Mijoz maʼlumotlari UziERP orqali avtomatik olinadi, qoʻlda import kerak emas.',
+    categories: 'Mijoz toifalari',
+    categoryUnit: 'toifa',
+    allCustomers: 'Barcha mijozlar',
+    customerGroupUnit: 'mijozlar guruhi',
+    noResults: 'Mos mijozlar topilmadi. Boshqa soʻz bilan qidiring.',
     updated: 'Olingan vaqt: {time} · har 30 soniyada yangilanadi',
     count: '{parents} toifa · {customers} mijoz',
     retryHint: 'Keyinroq qayta urinib koʻring. Koʻrsatilgan maʼlumotlar eskirgan boʻlishi mumkin.',
