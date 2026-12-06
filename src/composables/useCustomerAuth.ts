@@ -32,7 +32,9 @@ function generateToken(): string {
   const buf = new Uint8Array(22)
   crypto.getRandomValues(buf)
   return btoa(String.fromCharCode(...buf))
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
 }
 
 export function useCustomerAuth() {
@@ -92,17 +94,14 @@ export function useCustomerAuth() {
   /**
    * 验证 token，返回该 token 对应的 account_id（用于 Invite 页面）
    */
-  const validateInvite = async (token: string): Promise<{ accountId: string; expiresAt: string } | null> => {
-    const { data, error: e } = await supabase
-      .from('customer_invites')
-      .select('account_id, expires_at, used_at')
-      .eq('token', token)
-      .single()
-    if (e || !data) return null
-    const d = data as any
-    if (d.used_at) return null
-    if (new Date(d.expires_at) < new Date()) return null
-    return { accountId: d.account_id, expiresAt: d.expires_at }
+  const validateInvite = async (
+    token: string,
+  ): Promise<{ accountId: string; expiresAt: string; loginEmail: string } | null> => {
+    const { data, error: e } = await supabase.rpc('get_customer_invite_info' as never, { p_token: token } as never)
+    if (e) throw e
+    const info = data as { account_id: string; expires_at: string; login_email: string } | null
+    if (!info) return null
+    return { accountId: info.account_id, expiresAt: info.expires_at, loginEmail: info.login_email.trim() }
   }
 
   /**
@@ -158,7 +157,9 @@ export function useCustomerAuth() {
       if (!fnUrl) {
         throw new Error('重置密码功能未启用（缺 VITE_SUPABASE_FUNCTIONS_URL）')
       }
-      const { data: { session } } = await supabase.auth.getSession()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
       if (!session?.access_token) {
         throw new Error('需要登录管理员账号才能重置密码')
       }
@@ -166,7 +167,7 @@ export function useCustomerAuth() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`,
+          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({ parent_id: parentId }),
       })
@@ -192,7 +193,9 @@ export function useCustomerAuth() {
       if (!fnUrl) {
         throw new Error('绑定邮箱功能未启用')
       }
-      const { data: { session } } = await supabase.auth.getSession()
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
       if (!session?.access_token) {
         throw new Error('需要登录管理员账号')
       }
@@ -200,7 +203,7 @@ export function useCustomerAuth() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`,
+          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({ parent_id: parentId, email, password }),
       })
@@ -221,8 +224,13 @@ export function useCustomerAuth() {
   }
 
   return {
-    loading, error,
-    createInvite, validateInvite, completeInvite,
-    resetPassword, bindLoginEmail, signIn,
+    loading,
+    error,
+    createInvite,
+    validateInvite,
+    completeInvite,
+    resetPassword,
+    bindLoginEmail,
+    signIn,
   }
 }

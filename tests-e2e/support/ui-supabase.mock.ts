@@ -43,6 +43,7 @@ export const supabase = {
   from, channel, removeChannel: async () => {},
   functions: { invoke: async (name, { body }) => {
     window.__directoryCalls = (window.__directoryCalls || 0) + 1
+    window.__directoryActions = [...(window.__directoryActions || []), body.action]
     if (window.__directoryFailure) return { data: null, error: { message: '外部客户服务暂不可用' } }
     const accounts = records.accounts
       .filter(account => body.includeArchived || !account.uzi_erp_archived)

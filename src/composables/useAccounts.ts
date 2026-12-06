@@ -1,7 +1,7 @@
 /**
  * 客户目录直接读取 UziERP，本地仅维护身份关联、登录邮箱和主联系选择。
  * 同时发起的目录请求合并，之后每次读取都重新请求外部来源。
- * 历史导入解析器仅保留为纯数据转换工具，不提供写入或同步 API。
+ * 历史导入解析器仅保留为纯数据转换工具；身份关联仅由管理员显式同步。
  */
 import { ref } from 'vue'
 import { supabase } from '@/lib/supabase'
@@ -177,12 +177,12 @@ export function resetAccounts() {
 }
 
 export function useAccounts() {
-  const fetchTree = async (includeArchived = false): Promise<{ parents: Account[]; subs: Account[] }> => {
+  const fetchTree = async (includeArchived = false, sync = false): Promise<{ parents: Account[]; subs: Account[] }> => {
     const request = ++treeRequest
     loading.value = true
     error.value = null
     try {
-      const all = await readCustomerDirectory(includeArchived)
+      const all = await readCustomerDirectory(includeArchived, sync)
       if (request !== treeRequest) return { parents: [], subs: [] }
       items.value = all
       return {

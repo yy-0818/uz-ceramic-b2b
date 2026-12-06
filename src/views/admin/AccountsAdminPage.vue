@@ -7,7 +7,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from 'radix-vue'
-import { ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, RefreshCw, Search, Star } from 'lucide-vue-next'
+import { ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, RefreshCw, Search, Star, Link2 } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { customerDirectoryUpdatedAt } from '@/lib/customerDirectory'
 import { useAccounts, type Account } from '@/composables/useAccounts'
@@ -53,7 +53,8 @@ const stockTargets = ref<string[]>([])
 const tempPassword = ref<string | null>(null)
 const inviteResult = ref<{ url: string; loginEmail: string; expiresAt: string; token: string } | null>(null)
 const anyDialog = computed(() => loginOpen.value || stockOpen.value || inviteOpen.value || resetOpen.value)
-const categoryName = (parent: Account) => parent.uzi_erp_category_key || parent.account_name
+const categoryName = (parent: Account) =>
+  parent.source === 'uzi_erp' ? parent.account_name : parent.uzi_erp_category_key || parent.account_name
 const categories = computed(() => {
   const groups = new Map<string, number>()
   for (const parent of parents.value) {
@@ -90,12 +91,12 @@ const toggle = (id: string) => {
   else next.add(id)
   expanded.value = next
 }
-const load = async () => {
+const load = async (sync = false) => {
   if (loading.value) return
   loading.value = true
   error.value = null
   try {
-    const data = await accounts.fetchTree(includeArchived.value)
+    const data = await accounts.fetchTree(includeArchived.value, sync)
     parents.value = data.parents.sort((a, b) => a.account_name.localeCompare(b.account_name))
     subs.value = data.subs
     selected.value = selected.value.filter((id) =>
@@ -282,10 +283,22 @@ onBeforeUnmount(() => {
         <Button
           size="icon"
           variant="outline"
+          class="sm:w-auto sm:gap-2 sm:px-3"
+          :disabled="loading"
+          :aria-label="t('externalCustomers.syncLinks')"
+          :title="t('externalCustomers.syncLinks')"
+          @click="load(true)"
+        >
+          <Link2 class="h-4 w-4 shrink-0" />
+          <span class="hidden sm:inline">{{ t('externalCustomers.syncLinks') }}</span>
+        </Button>
+        <Button
+          size="icon"
+          variant="outline"
           :disabled="loading"
           :aria-label="t('common.refresh')"
           :title="t('common.refresh')"
-          @click="load"
+          @click="load()"
         >
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
         </Button>

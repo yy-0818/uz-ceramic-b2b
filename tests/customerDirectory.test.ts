@@ -54,4 +54,20 @@ describe('external directory request lifecycle', () => {
     invoke.mockResolvedValueOnce(result('recovered'))
     expect((await readCustomerDirectory())[0]?.id).toBe('recovered')
   })
+  it('keeps ordinary reads separate from explicit sync and ignores a late older response', async () => {
+    let finishRead!: (value: unknown) => void
+    invoke.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishRead = resolve
+        }),
+    )
+    const older = readCustomerDirectory()
+    invoke.mockResolvedValueOnce(result('synced'))
+    await readCustomerDirectory(false, true)
+    expect(invoke).toHaveBeenLastCalledWith('uzi-erp-customers', { body: { action: 'sync', includeArchived: false } })
+    finishRead(result('older'))
+    await older
+    expect(customerDirectory.value[0]?.id).toBe('synced')
+  })
 })

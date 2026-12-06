@@ -5,7 +5,9 @@ import type { Account } from '@/composables/useAccounts'
 export const customerDirectory = shallowRef<Account[]>([])
 export const customerDirectoryUpdatedAt = shallowRef<string | null>(null)
 let revision = 0
-const pending = new Map<boolean, Promise<Account[]>>()
+let requestSequence = 0
+let appliedSequence = 0
+const pending = new Map<string, Promise<Account[]>>()
 
 export function resetCustomerDirectory() {
   revision++
@@ -30,24 +32,29 @@ export async function invokeCustomerService<T>(body: Record<string, unknown>): P
 }
 
 /** Coalesce simultaneous requests only; each later read goes back to UziERP. */
-export function readCustomerDirectory(includeArchived = false): Promise<Account[]> {
-  const existing = pending.get(includeArchived)
+export function readCustomerDirectory(includeArchived = false, sync = false): Promise<Account[]> {
+  const key = `${includeArchived}:${sync}`
+  const existing = pending.get(key)
   if (existing) return existing
   const version = revision
+  const sequence = ++requestSequence
   const request = invokeCustomerService<{ accounts: Account[]; retrieved_at: string }>({
-    action: 'list',
+    action: sync ? 'sync' : 'list',
     includeArchived,
   })
     .then((data) => {
       if (version !== revision) return []
       if (!Array.isArray(data?.accounts)) throw new Error('外部客户资料格式错误')
-      customerDirectory.value = data.accounts
-      customerDirectoryUpdatedAt.value = data.retrieved_at
+      if (sequence >= appliedSequence) {
+        appliedSequence = sequence
+        customerDirectory.value = data.accounts
+        customerDirectoryUpdatedAt.value = data.retrieved_at
+      }
       return data.accounts
     })
     .finally(() => {
-      if (pending.get(includeArchived) === request) pending.delete(includeArchived)
+      if (pending.get(key) === request) pending.delete(key)
     })
-  pending.set(includeArchived, request)
+  pending.set(key, request)
   return request
 }

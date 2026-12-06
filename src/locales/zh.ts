@@ -1,6 +1,7 @@
 export default {
   externalCustomers: {
-    description: '客户资料直接读取 UziERP，页面自动更新，无需导入或同步。',
+    syncLinks: '同步客户关联',
+    description: '客户资料实时读取 UziERP；新增客户与分组关联由管理员同步。',
     categories: '客户分类',
     categoryUnit: '个分类',
     allCustomers: '全部客户',
@@ -12,7 +13,7 @@ export default {
     search: '搜索类别、客户名称或税号',
     showUnavailable: '显示外部已移除的历史账号',
     batchStock: '分配库存权限（已选 {n}）',
-    empty: '暂无客户资料，请在 UziERP 中维护客户。',
+    empty: '暂无已关联客户。新增客户后，请点击“同步客户关联”。',
     actions: '{name} 的操作',
     loginSettings: '编辑登录设置',
     readonlyHint: '客户名称、类别和状态由 UziERP 提供；此处仅设置订单平台登录邮箱。',

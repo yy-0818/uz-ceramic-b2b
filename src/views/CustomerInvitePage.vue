@@ -18,7 +18,6 @@ import CardContent from '@/components/ui/CardContent.vue'
 import { useCustomerAuth } from '@/composables/useCustomerAuth'
 import { useStockGroups } from '@/composables/useStockGroups'
 import { useI18n } from '@/lib/i18n'
-import { supabase } from '@/lib/supabase'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -54,9 +53,8 @@ onMounted(async () => {
     accountId.value = info.accountId
     expiresAt.value = info.expiresAt
 
-    const { data: parent } = await supabase.from('accounts').select('login_email').eq('id', info.accountId).single()
     parentName.value = t('invite.parentFallback')
-    loginEmail.value = (parent as any)?.login_email?.trim() ?? ''
+    loginEmail.value = info.loginEmail
     if (!loginEmail.value) {
       error.value = t('invite.errNoLoginEmail')
       step.value = 'error'

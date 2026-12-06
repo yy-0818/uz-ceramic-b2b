@@ -123,9 +123,15 @@ test('staff submission blocks duplicate actions and keeps API errors in the form
   expect(calls).toBe(1)
 })
 
-test('customer master attributes are read-only and manual synchronization is absent', async ({ page }) => {
+test('customer master attributes are read-only and identity sync is explicitly requested', async ({ page }) => {
   await page.goto('/admin/accounts')
-  await expect(page.getByRole('button', { name: /新建主账号|上传档案库|同步客户/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /新建主账号|上传档案库/ })).toHaveCount(0)
+  await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
+  expect(await page.evaluate(() => (window as any).__directoryActions)).not.toContain('sync')
+  await page.getByRole('button', { name: '同步客户关联', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => (window as any).__directoryActions.at(-1))).toBe('sync')
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => (window as any).__directoryActions.at(-1))).toBe('list')
   await page.locator('[data-row-menu]').first().click()
   await expect(page.getByRole('menuitem', { name: '停用', exact: true })).toHaveCount(0)
   await page.getByRole('menuitem', { name: '编辑登录设置', exact: true }).click()

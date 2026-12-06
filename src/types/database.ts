@@ -149,6 +149,7 @@ export interface Database {
           order_no: string
           account_id: string
           sub_account_id: string | null
+          uzi_erp_customer_id: string | null
           customer_snapshot: {
             account: { account_name: string; company_name: string }
             sub_account: { id: string; account_name: string; inn: string; uzi_erp_customer_id?: string } | null

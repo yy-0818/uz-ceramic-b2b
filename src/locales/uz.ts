@@ -1,6 +1,7 @@
 export default {
   externalCustomers: {
-    description: 'Mijoz maʼlumotlari UziERP orqali avtomatik olinadi, qoʻlda import kerak emas.',
+    syncLinks: 'Mijoz bog‘lanishlarini sinxronlash',
+    description: 'Mijoz maʼlumotlari UziERP dan olinadi; yangi mijoz bog‘lanishlarini administrator sinxronlaydi.',
     categories: 'Mijoz toifalari',
     categoryUnit: 'toifa',
     allCustomers: 'Barcha mijozlar',
@@ -12,7 +13,7 @@ export default {
     search: 'Toifa, mijoz nomi yoki STIR',
     showUnavailable: 'UziERP dan oʻchirilgan tarixiy hisoblarni koʻrsatish',
     batchStock: 'Ombor ruxsatlarini belgilash ({n})',
-    empty: 'Mijozlar yoʻq. UziERP orqali qoʻshing.',
+    empty: 'Bog‘langan mijozlar yo‘q. UziERP ga mijoz qo‘shib, bog‘lanishlarni sinxronlang.',
     actions: '{name} amallari',
     loginSettings: 'Kirish sozlamalari',
     readonlyHint: 'Nom, toifa va holat UziERP da boshqariladi. Bu yerda faqat kirish emaili sozlanadi.',

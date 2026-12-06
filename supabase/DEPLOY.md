@@ -1,5 +1,7 @@
 # 客户邀请 + 登录流程 · 部署手册
 
+> 2026-12-06 身份关联更新：先应用 `20261206000001_customer_identity_and_order_links.sql`，再部署 `complete-invite`、`uzi-erp-customers` 和前端。邀请页面已改用按 token 校验的 RPC，旧版匿名查询邀请表的页面需刷新。客户主数据维护及本次发布验收以 [UziERP 客户读取与身份关联](../docs/UZI_ERP_CUSTOMER_SYNC.md) 为准；下文的手动新建客户步骤属于旧流程。
+
 ## 1. 数据库迁移（按顺序）
 
 ```bash
@@ -33,7 +35,7 @@ Supabase Dashboard → Edge Functions → Secrets 确认：
 - `SUPABASE_URL`（自动注入）
 - `SUPABASE_SERVICE_ROLE_KEY`（自动注入）
 
-**不需要** `--no-verify-jwt`：3 个函数都有内置 JWT 校验（`reset-customer-password` / `bind-customer-email` 拒绝非 admin；`complete-invite` 公开但用 token 当凭证）。
+`complete-invite` 是公开邀请端点，使用 `supabase/config.toml` 中的 `verify_jwt = false`，由函数按邀请 token 校验；`reset-customer-password` / `bind-customer-email` 需要管理员 JWT。
 
 ## 3. 初始化 admin 账号
 

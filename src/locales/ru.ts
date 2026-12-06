@@ -1,6 +1,7 @@
 export default {
   externalCustomers: {
-    description: 'Данные клиентов поступают из UziERP автоматически, без ручного импорта.',
+    syncLinks: 'Синхронизировать связи',
+    description: 'Данные клиентов читаются из UziERP; связи новых клиентов синхронизирует администратор.',
     categories: 'Категории клиентов',
     categoryUnit: 'категорий',
     allCustomers: 'Все клиенты',
@@ -12,7 +13,7 @@ export default {
     search: 'Категория, клиент или ИНН',
     showUnavailable: 'Показать архивные записи, удалённые из UziERP',
     batchStock: 'Назначить доступ к складу ({n})',
-    empty: 'Клиентов нет. Добавьте их в UziERP.',
+    empty: 'Нет связанных клиентов. Добавьте их в UziERP и синхронизируйте связи.',
     actions: 'Действия: {name}',
     loginSettings: 'Настроить вход',
     readonlyHint: 'Название, категория и статус задаются в UziERP. Здесь настраивается только email для входа.',
