@@ -28,7 +28,7 @@ describe('role-aware routing', () => {
   })
 
   it.each([
-    ['admin', '/admin/import'],
+    ['admin', '/admin/products'],
     ['checker', '/audit'],
     ['finance', '/finance'],
     ['warehouse', '/warehouse'],
@@ -55,7 +55,7 @@ describe('role-aware routing', () => {
     auth.uid = 'admin'
     auth.role = 'admin'
     await router.push('/admin')
-    expect(router.currentRoute.value.path).toBe('/admin/import')
+    expect(router.currentRoute.value.path).toBe('/admin/products')
   })
 
   it('allows explicit catalog access for admins and keeps recovery routes public', async () => {

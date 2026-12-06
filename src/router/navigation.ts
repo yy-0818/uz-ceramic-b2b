@@ -3,7 +3,7 @@ import type { UserRole } from '@/types/database'
 export function homeByRole(role?: UserRole | null): string {
   switch (role) {
     case 'admin':
-      return '/admin/import'
+      return '/admin/products'
     case 'checker':
       return '/audit'
     case 'finance':

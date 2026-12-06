@@ -572,7 +572,7 @@ const onModelQty = (
         >
           <p class="font-medium text-foreground">{{ t('customer.catalog.emptyNoProducts') }}</p>
           <p class="mt-1">
-            <span v-html="t('customer.catalog.emptyNoProductsHint', { path: '/admin/import' })"></span>
+            {{ t('customer.catalog.emptyNoProductsHint') }}
           </p>
         </div>
         <!-- admin：有商品 → admin 视角下理论上能看到全部 -->

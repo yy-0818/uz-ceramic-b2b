@@ -11,7 +11,6 @@ import {
   LogOut,
   Factory,
   Package,
-  Upload,
   Filter,
   FileText,
   ClipboardCheck,
@@ -52,7 +51,6 @@ const navItems = computed<NavItem[]>(() => {
     items.push({ name: t('nav.orders'), to: '/orders', icon: FileText })
   }
   if (isAdmin.value) {
-    items.push({ name: t('nav.import'), to: '/admin/import', icon: Upload })
     items.push({ name: t('nav.allProducts'), to: '/admin/products', icon: Database })
     items.push({ name: t('nav.assign'), to: '/admin/assign', icon: Filter })
     items.push({ name: t('nav.accounts'), to: '/admin/accounts', icon: Users })
@@ -91,7 +89,7 @@ const navItems = computed<NavItem[]>(() => {
 // 移动端：底部固定 4 项 = catalog/orders + 当前角色最高频入口 + "更多"
 // 这样在 admin 视角下也能露出核心 + 抽屉。
 const MOBILE_PRIMARY: Record<string, string[]> = {
-  admin: ['/admin/import', '/admin/products', '/admin/accounts', '/chat'],
+  admin: ['/admin/products', '/admin/accounts', '/chat'],
   customer: ['/catalog', '/orders', '/chat'],
   fin_customer: ['/catalog', '/orders', '/chat'],
   checker: ['/audit', '/chat'],

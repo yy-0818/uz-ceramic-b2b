@@ -165,7 +165,7 @@ const onPickImage = (productId: string) => {
   fileInput.value?.click()
 }
 
-const goBack = usePageBack('/admin/import')
+const goBack = usePageBack('/catalog')
 
 // ===== 批量导入 =====
 const bulkDialogOpen = ref(false)

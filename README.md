@@ -9,11 +9,10 @@
 - TailwindCSS + 类 Shadcn-vue 组件库
 - Supabase (PostgreSQL + Auth + RLS)
 - Vue-i18n (俄语 / 乌兹别克语 / 中文)
-- PapaParse（CSV 解析）
 
 ## 当前进度
 - ✅ Phase 1：基建 + 多主体权限 + 登录页
-- ✅ Phase 2：商品导入（CSV） + 库存白名单分配 + 客户盲价列表
+- ✅ Phase 2：流水账库存同步 + 库存白名单分配 + 客户商品目录
 - ✅ Phase 3：订单流转 + 状态机 + 财务记账 + 仓库发货
 - ⏳ Phase 4：报表 / 通知（计划）
 
@@ -88,8 +87,8 @@ supabase functions deploy bind-customer-email
 - 字段本地化：俄语 р/с、МФО、ИНН、Директор
 
 ### 库存白名单（核心解耦）
-- CSV 的"客户组"（共 30+ 个，如 B客户、S客户、A中鹏）≠ 账户
-- 流程：上传 CSV → 后台手动把客户组映射到账户 → 勾选账户+商品 → 批量 upsert
+- 流水账库存组（如 B客户、S客户、A中鹏）通过映射关联订单平台主账户。
+- 商品、等级和色号箱数从流水账同步。管理员在库存分配页管理客户可见范围。同步方式见 [流水账库存同步](docs/LEDGER_INVENTORY_SYNC.md)。
 - 真正可见性由 `account_products.is_visible` + RLS 共同决定
 
 ### 盲价列表
@@ -102,7 +101,7 @@ supabase functions deploy bind-customer-email
 src/
 ├── assets/             # Tailwind 入口
 ├── components/ui/      # 类 Shadcn-vue 组件
-├── composables/        # useAuth, useCart, useInventoryCsv, useProducts, useAccountProducts, useAccounts
+├── composables/        # useAuth, useCart, useProducts, useAccountProducts, useAccounts
 ├── directives/         # v-permission
 ├── lib/                # supabase client, i18n, utils
 ├── locales/            # ru.ts, uz.ts, zh.ts

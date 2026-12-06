@@ -68,7 +68,7 @@ const selectNone = () => {
     "
   >
     <p v-if="serverError" role="alert" class="form-error mb-4">{{ serverError }}</p>
-    <div v-if="isEmpty" class="text-sm text-muted-foreground">还没有库存组 —— 请先在"库存表上传"页面导入库存表</div>
+    <div v-if="isEmpty" class="text-sm text-muted-foreground">暂无已同步的库存组</div>
     <div v-else class="space-y-2">
       <div class="flex items-center justify-between">
         <p class="text-xs text-muted-foreground">
@@ -88,7 +88,7 @@ const selectNone = () => {
       <div class="flex flex-wrap gap-2 max-h-80 overflow-y-auto border rounded-md p-3">
         <button
           v-for="g in stockGroups"
-          :key="g.id"
+          :key="g.code"
           type="button"
           class="text-sm px-2.5 py-1 rounded-md border transition"
           :class="

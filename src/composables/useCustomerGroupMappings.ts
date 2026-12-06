@@ -2,9 +2,9 @@
  * useCustomerGroupMappings —— 客户组 → 主账号 映射管理
  *
  * 业务逻辑：
- *   - 工厂 CSV 第 1 列 = "客户组"（如 S客户、A中鹏，共 34 个）
+ *   - 流水账库存组（如 S客户、A中鹏）
  *   - 管理员手动把客户组"拉取"到主账号（1_public / 2_cash / 3_export）
- *   - 映射完成后，导入库存时会自动写入 account_products 白名单
+ *   - 客户目录按启用的库存组映射过滤可见商品
  *   - 1 个客户组可映射到多个主账号
  */
 import { ref } from 'vue'

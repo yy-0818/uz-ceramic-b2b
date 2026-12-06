@@ -45,7 +45,7 @@ const routes: RouteRecordRaw[] = [
     path: '/',
     component: () => import('@/views/layout/AppLayout.vue'),
     children: [
-      { path: 'admin', redirect: '/admin/import' },
+      { path: 'admin', redirect: '/admin/products' },
 
       // 客户
       {
@@ -88,12 +88,6 @@ const routes: RouteRecordRaw[] = [
       },
 
       // 后台
-      {
-        path: 'admin/import',
-        name: 'admin.import',
-        component: () => import('@/views/admin/ProductImportPage.vue'),
-        meta: { title: 'nav.import', roles: ['admin'] },
-      },
       {
         path: 'admin/products',
         name: 'admin.products',
