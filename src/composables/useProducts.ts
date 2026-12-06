@@ -38,6 +38,7 @@ export interface ProductWithColors {
   remark: string | null
   image_url: string | null
   display_order: number
+  conversion_rate_level2?: number | null
   total_boxes_level1: number
   total_boxes_level2: number
   colors: Array<{ color_code: string; stock_level: number; boxes: number }>
@@ -251,10 +252,22 @@ export function useProducts() {
 
   /** 商品页用：拉取所有商品 + 色号（一次性 view 查询） */
   const fetchAllWithColors = async (): Promise<ProductWithColors[]> => {
-    const { data, error: e } = await supabase.from('v_products_with_colors').select('*')
-    if (e) throw e
-    // The view has a different shape from Product; callers own this snapshot.
-    return (data ?? []) as unknown as ProductWithColors[]
+    const products: ProductWithColors[] = []
+    const pageSize = 500
+    let cursor = '00000000-0000-0000-0000-000000000000'
+    while (true) {
+      const { data, error: e } = await supabase
+        .from('v_products_with_colors')
+        .select('*')
+        .gt('product_id', cursor)
+        .order('product_id')
+        .limit(pageSize)
+      if (e) throw e
+      const page = (data ?? []) as unknown as ProductWithColors[]
+      if (!page.length) return products
+      products.push(...page)
+      cursor = page[page.length - 1].product_id
+    }
   }
 
   /**

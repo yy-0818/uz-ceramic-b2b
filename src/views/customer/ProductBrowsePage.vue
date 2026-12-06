@@ -49,14 +49,18 @@ let refreshInFlight: Promise<void> | null = null
 defineOptions({ name: 'ProductBrowsePage' })
 const productsApi = useProducts()
 const cart = useCart()
-const { isAdmin } = useAuth()
+const { isAdmin, role } = useAuth()
 type CartRow = CartItem
+
+function boxArea(product: ProductWithColors, level: number) {
+  return level === 2 ? (product.conversion_rate_level2 ?? product.conversion_rate) : product.conversion_rate
+}
 
 const allProducts = ref<ProductWithColors[]>([])
 
 const loadProducts = async () => {
-  // admin 视角：直接拉全部商品
-  if (isAdmin.value) {
+  // 客户目录由数据库按登录账号过滤。
+  if (isAdmin.value || role.value === 'customer' || role.value === 'fin_customer') {
     allProducts.value = await productsApi.fetchAllWithColors()
     visibleProducts.value = allProducts.value.map((p) => ({
       account_id: '',
@@ -88,13 +92,23 @@ const loadProducts = async () => {
     allProducts.value = []
     return
   }
-  // 2. 拉这些组的所有 product
-  const { data: prods, error: productsError } = await supabase.from('products').select('*').in('stock_group', myGroups)
-  if (productsError) throw productsError
-  // 3. 拉全量带色号（view）
+  const allowedIds = new Set<string>()
+  let cursor = '00000000-0000-0000-0000-000000000000'
+  while (true) {
+    const { data, error: productsError } = await supabase
+      .from('products')
+      .select('id')
+      .in('stock_group', myGroups)
+      .gt('id', cursor)
+      .order('id')
+      .limit(500)
+    if (productsError) throw productsError
+    const page = (data ?? []) as { id: string }[]
+    if (!page.length) break
+    for (const product of page) allowedIds.add(product.id)
+    cursor = page[page.length - 1].id
+  }
   allProducts.value = await productsApi.fetchAllWithColors()
-  // 4. 把可白名单的产品按 AccountProductRow 装（合成）
-  const allowedIds = new Set((prods ?? []).map((p: any) => p.id))
   const allowedFull = allProducts.value.filter((p) => allowedIds.has(p.product_id))
   visibleProducts.value = allowedFull.map((p) => ({
     account_id: '',
@@ -796,7 +810,7 @@ const onModelQty = (
               </span>
             </div>
             <p class="mt-0.5 text-[10px] text-muted-foreground">
-              ≈ {{ fmtM2(c.boxes * selectedModel.conversion_rate) }}
+              ≈ {{ fmtM2(c.boxes * boxArea(selectedModel, c.stock_level)) }}
             </p>
             <div class="mt-2 flex items-center gap-1">
               <Button
@@ -817,7 +831,7 @@ const onModelQty = (
                   onModelQty(
                     selectedModel.product_id,
                     selectedModel.model,
-                    selectedModel.conversion_rate,
+                    boxArea(selectedModel, c.stock_level),
                     c.color_code,
                     c.stock_level,
                     -1,
@@ -853,7 +867,7 @@ const onModelQty = (
                   commitModelDraft(
                     selectedModel.product_id,
                     selectedModel.model,
-                    selectedModel.conversion_rate,
+                    boxArea(selectedModel, c.stock_level),
                     c.color_code,
                     c.stock_level,
                     c.boxes,
@@ -863,7 +877,7 @@ const onModelQty = (
                   commitModelDraft(
                     selectedModel.product_id,
                     selectedModel.model,
-                    selectedModel.conversion_rate,
+                    boxArea(selectedModel, c.stock_level),
                     c.color_code,
                     c.stock_level,
                     c.boxes,
@@ -888,7 +902,7 @@ const onModelQty = (
                   onModelQty(
                     selectedModel.product_id,
                     selectedModel.model,
-                    selectedModel.conversion_rate,
+                    boxArea(selectedModel, c.stock_level),
                     c.color_code,
                     c.stock_level,
                     1,
