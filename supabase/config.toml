@@ -37,3 +37,6 @@ verify_jwt = true
 # reset-staff-password：admin 重置员工密码, admin 已登录态调用, 带 admin JWT
 [functions.reset-staff-password]
 verify_jwt = true
+
+[functions.sync-ledger-inventory]
+verify_jwt = false

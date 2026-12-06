@@ -10,6 +10,6 @@ B2B 使用流水账 Supabase 的 `ledger.stock_summary()` 作为库存来源。�
 2. 在服务端环境配置 `LEDGER_SUPABASE_URL`、`LEDGER_SUPABASE_ANON_KEY`、`LEDGER_INVENTORY_EMAIL`、`LEDGER_INVENTORY_PASSWORD`。流水账账号需要能读取成品库库存。
 3. 在同一服务端环境配置 `B2B_SUPABASE_URL`、`B2B_SUPABASE_SERVICE_ROLE_KEY`。凭据放在服务器或本机私密环境中。
 4. 在仓库目录运行 `node scripts/sync-ledger-inventory.mjs` 查看读取结果。首次发布前在测试环境验证分类、色号和可见范围。
-5. 运行 `node scripts/sync-ledger-inventory.mjs --write` 发布这次库存。每次发布完整替换 B2B 的 `stock_colors` 库存快照，商品和客户可见配置继续复用。
+5. 运行 `node scripts/sync-ledger-inventory.mjs --write` 发布这次库存。每次发布在一个事务内更新有变化的库存明细，并清理已从快照消失的明细。商品和客户可见配置继续复用。
 
-同步可以由服务端定时任务调用。数据时效取决于最近一次成功同步。订单发货和流水账出库目前仍是各自的流程，平台没有建立跨系统锁库存或自动生成流水账销售单。原有账户库存扣减触发器继续使用账户分配库存。
+生产环境的 Supabase Cron 每 5 分钟调用 `sync-ledger-inventory` Edge Function。函数凭据配置在 B2B Edge Function Secrets，调用令牌和 URL 配置在 Vault 的 `ledger_inventory_cron_token` 和 `ledger_inventory_sync_url`。流水账使用专用的只读销售板块账号。查看 `public.ledger_inventory_sync_state.fetched_at` 可确认最近一次成功更新，失败会保留上次成功的库存快照。订单发货和流水账出库目前仍是各自的流程，平台没有建立跨系统锁库存或自动生成流水账销售单。原有账户库存扣减触发器继续使用账户分配库存。
