@@ -161,8 +161,13 @@ const refresh = () => {
 }
 
 // onActivated also runs on the initial mount: one request per visit.
-onActivated(refresh)
+const catalogActive = ref(true)
+onActivated(() => {
+  catalogActive.value = true
+  void refresh()
+})
 onDeactivated(() => {
+  catalogActive.value = false
   cartDetailOpen.value = false
   filtersOpen.value = false
   isCartPanelOpen.value = false
@@ -400,6 +405,15 @@ const cartTotalBoxes = computed(() => cart.totalBoxes())
 const cartTotalM2 = computed(() => cart.totalM2())
 const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 const cartItemsCount = computed(() => cart.items.value.length)
+const cartImages = computed(() => {
+  const cartProductIds = new Set(cart.items.value.map((item) => item.product_id))
+  const visibleIds = new Set(visibleProducts.value.map((row) => row.product_id))
+  return new Map(
+    allProducts.value
+      .filter((product) => cartProductIds.has(product.product_id) && visibleIds.has(product.product_id))
+      .map((product) => [product.product_id, product.image_url ?? product.image_urls?.[0]]),
+  )
+})
 
 watch(cartItemsCount, (n) => {
   if (n === 0) cartDetailOpen.value = false
@@ -500,16 +514,17 @@ const onLineBtn = (item: CartRow, delta: number) => {
           </p>
         </div>
         <Button
-          v-if="cartHasItems"
           type="button"
-          class="h-11 shrink-0 gap-1.5 rounded-full px-3 md:fixed md:bottom-6 md:right-4 md:z-30 md:gap-2 md:px-4 md:shadow-lg"
+          class="h-11 max-w-[65%] shrink-0 gap-2 rounded-lg px-3 shadow-sm md:px-4"
           :aria-label="t('common.cart')"
           :aria-expanded="cartDetailOpen"
           @click="cartDetailOpen = true"
         >
           <ShoppingCart class="h-4 w-4 shrink-0" />
-          <span class="tabular-nums">{{ cartTotalBoxes }} {{ t('customer.catalog.box') }}</span>
-          <span class="hidden text-xs tabular-nums md:inline">· {{ fmtM2(cartTotalM2) }}</span>
+          <span class="truncate font-semibold">{{ t('common.cart') }}</span>
+          <span class="shrink-0 rounded bg-primary-foreground/15 px-1.5 py-0.5 text-xs tabular-nums">
+            {{ cartTotalBoxes }} {{ t('customer.catalog.box') }}
+          </span>
         </Button>
       </div>
       <div v-if="view !== 'colors'" class="flex items-center gap-2">
@@ -686,28 +701,34 @@ const onLineBtn = (item: CartRow, delta: number) => {
           style="content-visibility: auto; contain-intrinsic-size: auto 280px"
           @click="openModel(p)"
         >
-          <!-- 图片区 -->
-          <div class="relative aspect-[4/3] w-full overflow-hidden bg-muted">
-            <ProductImage :url="p.image_url" :urls="p.image_urls" :model="p.model" variant="list" />
-            <!-- 角标：型号分类 -->
-            <Badge
-              class="absolute left-1.5 top-1.5 bg-background/85 px-1.5 py-0.5 text-[10px] text-foreground backdrop-blur"
-            >
-              {{ p.category }}
-            </Badge>
-          </div>
-
-          <!-- 信息区 -->
-          <CardContent class="space-y-1 p-2.5">
-            <p class="font-mono text-sm font-semibold leading-tight" :title="p.model">
-              <button
-                type="button"
-                class="block w-full break-all text-left focus-visible:outline-primary"
-                @click.stop="openModel(p)"
+          <ProductImage
+            :url="p.image_url"
+            :urls="p.image_urls"
+            :model="p.model"
+            variant="list"
+            media-class="aspect-[4/3] !h-auto"
+            caption-class="px-2.5 pt-1.5"
+          >
+            <template #badge>
+              <Badge
+                class="absolute left-1.5 top-1.5 bg-background/85 px-1.5 py-0.5 text-[10px] text-foreground backdrop-blur"
               >
-                {{ p.model }}
-              </button>
-            </p>
+                {{ p.category }}
+              </Badge>
+            </template>
+            <template #caption>
+              <p class="min-w-0 flex-1 font-mono text-sm font-semibold leading-tight" :title="p.model">
+                <button
+                  type="button"
+                  class="block w-full truncate text-left focus-visible:outline-primary"
+                  @click.stop="openModel(p)"
+                >
+                  {{ p.model }}
+                </button>
+              </p>
+            </template>
+          </ProductImage>
+          <CardContent class="space-y-1 px-2.5 pb-2.5 pt-1">
             <p v-if="p.remark" class="line-clamp-1 text-[11px] text-muted-foreground" :title="p.remark">
               {{ p.remark }}
             </p>
@@ -734,49 +755,38 @@ const onLineBtn = (item: CartRow, delta: number) => {
     <div v-else-if="view === 'colors' && selectedModel">
       <!-- Hero：型号大图 + 信息 -->
       <Card class="overflow-hidden">
-        <div class="relative">
-          <!-- 大图 / 占位 -->
-          <div
-            class="aspect-[2/1] w-full overflow-hidden bg-gradient-to-br from-muted via-muted/60 to-primary/5 sm:aspect-[2.5/1]"
-          >
-            <ProductImage
-              :key="selectedModel.product_id"
-              :url="selectedModel.image_url"
-              :urls="selectedModel.image_urls"
-              :model="selectedModel.model"
-              variant="detail"
-              :lazy="false"
-              zoomable
-            />
-          </div>
-          <!-- 角标 -->
-          <Badge class="absolute left-3 top-3 bg-background/90 px-2 py-0.5 text-xs backdrop-blur">
-            {{ selectedModel.category }}
-          </Badge>
-        </div>
-
-        <CardContent class="space-y-2 p-4">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
+        <ProductImage
+          :key="selectedModel.product_id"
+          :url="selectedModel.image_url"
+          :urls="selectedModel.image_urls"
+          :model="selectedModel.model"
+          variant="detail"
+          :lazy="false"
+          zoomable
+          media-class="aspect-[2/1] !h-auto sm:aspect-[2.5/1]"
+          caption-class="p-4"
+        >
+          <template #badge>
+            <Badge class="absolute left-3 top-3 bg-background/90 px-2 py-0.5 text-xs backdrop-blur">
+              {{ selectedModel.category }}
+            </Badge>
+          </template>
+          <template #caption>
+            <div class="min-w-0 flex-1">
               <h2 class="truncate font-mono text-xl font-semibold leading-tight" :title="selectedModel.model">
                 {{ selectedModel.model }}
               </h2>
-              <p v-if="selectedModel.remark" class="mt-0.5 text-xs text-muted-foreground">
-                {{ selectedModel.remark }}
-              </p>
+              <p v-if="selectedModel.remark" class="mt-0.5 text-xs text-muted-foreground">{{ selectedModel.remark }}</p>
             </div>
-            <Badge variant="secondary" class="shrink-0">
-              {{ colorsInModel.length }} {{ t('customer.catalog.colorsUnit') }}
-            </Badge>
-          </div>
-        </CardContent>
+          </template>
+        </ProductImage>
       </Card>
 
       <Card v-if="colorsInModel.length === 0" class="mt-3 p-5 text-center text-sm text-muted-foreground">
         {{ t('customer.catalog.noColors') }}
       </Card>
       <Card v-else class="mt-3 p-4 sm:p-5">
-        <form class="space-y-4" @submit.prevent="addSpecification">
+        <form id="catalog-specification" class="space-y-4" @submit.prevent="addSpecification">
           <h3 class="text-base font-semibold">{{ t('orderingUi.choose') }}</h3>
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="grid gap-1.5 text-sm font-medium">
@@ -800,7 +810,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
             <span>{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</span>
             <span v-if="inCart" class="text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</span>
           </div>
-          <div class="grid items-end gap-3 sm:grid-cols-[minmax(7rem,10rem)_1fr_auto]">
+          <div class="grid items-end gap-3 sm:grid-cols-[minmax(7rem,10rem)_1fr]">
             <label class="grid gap-1.5 text-sm font-medium">
               {{ t('customer.cart.qty') }} ({{ t('customer.catalog.box') }})
               <Input
@@ -818,10 +828,6 @@ const onLineBtn = (item: CartRow, delta: number) => {
               <span class="text-muted-foreground">{{ t('orderingUi.subtotal') }}</span>
               <strong class="tabular-nums">{{ fmtM2(canAdd ? enteredBoxes * conversionRate : 0) }}</strong>
             </p>
-            <Button type="submit" :disabled="!canAdd" class="min-h-11 gap-2">
-              <ShoppingCart class="h-4 w-4" />
-              {{ t('orderingUi.add') }}
-            </Button>
           </div>
           <p v-if="remaining > 0 && !canAdd" class="text-sm text-destructive">
             {{ t('orderingUi.quantityRange', { n: remaining }) }}
@@ -833,31 +839,52 @@ const onLineBtn = (item: CartRow, delta: number) => {
       </Card>
     </div>
 
+    <Teleport to="body">
+      <Button
+        v-if="catalogActive && view === 'colors' && selectedModel && colorsInModel.length"
+        type="submit"
+        form="catalog-specification"
+        :disabled="!canAdd"
+        class="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-4 z-30 h-11 gap-2 rounded-full px-4 shadow-lg md:bottom-6 md:left-auto md:right-4"
+      >
+        <ShoppingCart class="h-4 w-4" />
+        {{ t('orderingUi.add') }}
+      </Button>
+    </Teleport>
+
     <Dialog
       v-model:open="cartDetailOpen"
       :title="t('customer.cart.title')"
       size="lg"
-      class="self-end sm:ml-auto sm:self-auto"
+      class="self-end md:self-auto"
+      focus-content
     >
       <!-- 明细列表（可滚动） -->
-      <div>
-        <ul class="space-y-1.5">
+      <p v-if="!cartHasItems" class="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
+        {{ t('customer.cart.empty') }}
+      </p>
+      <div v-else>
+        <ul class="space-y-2">
           <li
             v-for="c in cart.items.value"
             :key="cart.keyOf(c)"
-            class="flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2.5 sm:flex-nowrap"
+            class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-lg border bg-card p-2 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:gap-x-3 sm:p-3"
           >
-            <!-- 信息 -->
-            <div class="min-w-0 grow basis-full sm:basis-auto">
+            <div class="h-11 w-11 overflow-hidden rounded-md border bg-muted sm:h-12 sm:w-12">
+              <ProductImage :url="cartImages.get(c.product_id)" :model="c.model" compact />
+            </div>
+            <div class="min-w-0">
               <p class="font-mono text-sm font-semibold truncate" :title="c.model">{{ c.model }}</p>
               <p class="text-[11px] text-muted-foreground mt-0.5">
-                <span class="font-mono">{{ c.color_code }}</span>
+                <span class="font-mono">{{ c.color_code || t('orderingUi.noColor') }}</span>
                 · L{{ c.stock_level }} · {{ c.conversion_rate }} м²/ящ · ≈
                 {{ fmtM2(c.boxes * c.conversion_rate) }}
               </p>
             </div>
             <!-- 步进器：[-] [input] [+]，中间是可直接键入的数量框 -->
-            <div class="flex items-center gap-1.5 shrink-0">
+            <div
+              class="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center justify-end gap-1 sm:col-span-1 sm:col-start-auto sm:row-start-auto"
+            >
               <button
                 type="button"
                 class="grid h-11 w-11 place-items-center rounded-md border bg-background hover:bg-muted transition active:scale-95 disabled:opacity-40 disabled:hover:bg-background"
@@ -874,7 +901,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
                 :max="stockForColor(c.product_id, c.color_code, c.stock_level)"
                 :value="draftOf(c.product_id, c.color_code, c.stock_level, c.boxes)"
                 :aria-label="t('customer.cart.qty')"
-                class="h-11 w-16 rounded-md border bg-background text-center font-mono text-base font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-primary/40"
+                class="h-11 w-12 min-w-0 rounded-md sm:w-16 border bg-background text-center font-mono text-base font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-primary/40"
                 @input="setDraft(c.product_id, c.color_code, c.stock_level, ($event.target as HTMLInputElement).value)"
                 @blur="commitLineDraft(c)"
                 @keydown.enter.prevent="
@@ -898,7 +925,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
             <!-- 移除 -->
             <button
               type="button"
-              class="grid h-11 w-11 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition active:scale-95 shrink-0"
+              class="col-start-3 row-start-1 grid h-11 w-11 place-items-center rounded-md sm:col-start-auto sm:row-start-auto text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition active:scale-95 shrink-0"
               :aria-label="t('customer.cart.remove')"
               @click="cart.remove(c.product_id, c.color_code, c.stock_level)"
             >
@@ -909,7 +936,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
       </div>
 
       <!-- 底部汇总 + 去结算 -->
-      <template #footer>
+      <template v-if="cartHasItems" #footer>
         <div class="space-y-2">
           <div class="flex items-center justify-between text-sm">
             <span class="text-muted-foreground">{{ t('customer.cart.totalBoxes') }}</span>

@@ -21,6 +21,7 @@ const props = withDefaults(
     description?: string
     class?: string
     busy?: boolean
+    focusContent?: boolean
     size?: 'sm' | 'md' | 'lg' | 'xl'
   }>(),
   { busy: false, size: 'md' },
@@ -76,7 +77,7 @@ const onDismiss = (event: Event) => {
 }
 const onOpenAutoFocus = (event: Event) => {
   // Opening a mobile form must not summon the keyboard and hide its actions.
-  if (window.matchMedia('(max-width: 639px)').matches) {
+  if (props.focusContent || window.matchMedia('(max-width: 639px)').matches) {
     event.preventDefault()
     document.getElementById(id)?.focus({ preventScroll: true })
     return

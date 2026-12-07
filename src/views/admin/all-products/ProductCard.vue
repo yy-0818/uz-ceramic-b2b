@@ -87,20 +87,31 @@ const attachmentState = () => {
     class="overflow-hidden hover:shadow-md transition flex flex-col"
     style="content-visibility: auto; contain-intrinsic-size: 0 380px"
   >
-    <!-- 顶部：图缩略 -->
-    <div class="relative aspect-[4/3] sm:aspect-[16/10] bg-muted/40 overflow-hidden">
-      <ProductImage
-        v-if="product.image_url && !isUploading()"
-        :url="product.image_url"
-        :urls="product.image_urls"
-        :model="product.model"
-        variant="list"
-        zoomable
-      />
-
+    <ProductImage
+      v-if="product.image_url && !isUploading()"
+      :url="product.image_url"
+      :urls="product.image_urls"
+      :model="product.model"
+      variant="list"
+      media-class="aspect-[4/3] !h-auto sm:aspect-[16/10]"
+      caption-class="px-2 pt-2 sm:px-3 sm:pt-3"
+      zoomable
+    >
+      <template #badge>
+        <Badge variant="secondary" class="absolute top-2 right-2 text-[10px] backdrop-blur bg-background/80">
+          {{ product.category }}
+        </Badge>
+      </template>
+      <template #caption>
+        <p class="min-w-0 truncate font-mono text-xs font-semibold sm:text-sm" :title="product.model">
+          {{ product.model }}
+        </p>
+      </template>
+    </ProductImage>
+    <div v-else class="relative aspect-[4/3] sm:aspect-[16/10] bg-muted/40 overflow-hidden">
       <!-- 加载中 -->
       <div
-        v-else-if="status() === 'uploading'"
+        v-if="status() === 'uploading'"
         class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/60 text-muted-foreground"
       >
         <Loader2 class="h-6 w-6 animate-spin text-primary" />
@@ -134,8 +145,13 @@ const attachmentState = () => {
     </div>
 
     <!-- 中部：标题 + 备注 -->
-    <div class="px-2 sm:px-3 pt-2 sm:pt-3 pb-1.5 sm:pb-2">
-      <p class="font-mono font-semibold text-xs sm:text-sm truncate">{{ product.model }}</p>
+    <div class="px-2 pb-1.5 sm:px-3 sm:pb-2">
+      <p
+        v-if="!product.image_url || isUploading()"
+        class="truncate pt-2 font-mono text-xs font-semibold sm:pt-3 sm:text-sm"
+      >
+        {{ product.model }}
+      </p>
       <p class="text-[10px] sm:text-[11px] text-muted-foreground truncate min-h-[12px] sm:min-h-[14px]">
         {{ product.remark || '—' }}
       </p>

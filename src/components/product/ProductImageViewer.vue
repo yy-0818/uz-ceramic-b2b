@@ -12,6 +12,7 @@ const { t } = useI18n()
 const scale = ref(1)
 const loading = ref(true)
 const failed = ref(false)
+const retryCount = ref(0)
 const viewport = ref<HTMLElement | null>(null)
 const gallery = computed(() => productImageGallery(props.url, props.urls))
 const selected = ref(props.url)
@@ -33,9 +34,12 @@ watch(
     scale.value = 1
     failed.value = false
     loading.value = true
+    drag = null
+    viewport.value?.scrollTo?.(0, 0)
   },
 )
 function retry() {
+  retryCount.value++
   failed.value = false
   loading.value = true
 }
@@ -65,42 +69,10 @@ function move(event: PointerEvent) {
     :title="model"
     :description="t('productMedia.viewerHint')"
     size="xl"
+    focus-content
+    class="[&_.dialog-body]:p-2.5 sm:[&_.dialog-body]:p-4"
     @update:open="emit('update:open', $event)"
   >
-    <div v-if="gallery.length > 1" class="mb-3 flex items-center justify-center gap-3">
-      <Button variant="outline" size="icon" :aria-label="t('productMedia.previous')" @click="step(-1)">
-        <ChevronLeft class="h-4 w-4" />
-      </Button>
-      <span class="text-sm tabular-nums">{{ gallery.indexOf(selected) + 1 }} / {{ gallery.length }}</span>
-      <Button variant="outline" size="icon" :aria-label="t('productMedia.next')" @click="step(1)">
-        <ChevronRight class="h-4 w-4" />
-      </Button>
-    </div>
-    <div class="mb-3 flex items-center justify-center gap-2">
-      <Button
-        variant="outline"
-        size="icon"
-        :disabled="scale <= 1 || failed"
-        :aria-label="t('productMedia.zoomOut')"
-        @click="zoom(scale - 0.5)"
-      >
-        <ZoomOut class="h-4 w-4" />
-      </Button>
-      <span class="w-12 text-center text-sm tabular-nums" aria-live="polite">{{ Math.round(scale * 100) }}%</span>
-      <Button
-        variant="outline"
-        size="icon"
-        :disabled="scale >= 3 || failed"
-        :aria-label="t('productMedia.zoomIn')"
-        @click="zoom(scale + 0.5)"
-      >
-        <ZoomIn class="h-4 w-4" />
-      </Button>
-      <Button variant="outline" :disabled="scale === 1" @click="zoom(1)">
-        <RotateCcw class="mr-1 h-4 w-4" />
-        {{ t('productMedia.fit') }}
-      </Button>
-    </div>
     <div
       v-if="loading && !failed"
       role="status"
@@ -129,9 +101,12 @@ function move(event: PointerEvent) {
       @pointercancel="drag = null"
       @lostpointercapture="drag = null"
       @dblclick="zoom(scale === 1 ? 2 : 1)"
+      @keydown.left="scale === 1 && gallery.length > 1 && step(-1)"
+      @keydown.right="scale === 1 && gallery.length > 1 && step(1)"
     >
       <img
         v-if="open"
+        :key="retryCount"
         :src="source ?? undefined"
         :alt="model"
         decoding="async"
@@ -142,5 +117,62 @@ function move(event: PointerEvent) {
         @error="onImageError"
       />
     </div>
+    <template #footer>
+      <div class="flex items-center justify-center gap-2">
+        <div v-if="gallery.length > 1" class="flex shrink-0 items-center rounded-lg border bg-card">
+          <Button
+            variant="ghost"
+            size="icon"
+            class="w-8 sm:w-10"
+            :aria-label="t('productMedia.previous')"
+            @click="step(-1)"
+          >
+            <ChevronLeft class="h-4 w-4" />
+          </Button>
+          <span class="min-w-8 text-center text-xs tabular-nums" aria-live="polite">
+            {{ gallery.indexOf(selected) + 1 }}/{{ gallery.length }}
+          </span>
+          <Button variant="ghost" size="icon" class="w-8 sm:w-10" :aria-label="t('productMedia.next')" @click="step(1)">
+            <ChevronRight class="h-4 w-4" />
+          </Button>
+        </div>
+        <div class="flex shrink-0 items-center rounded-lg border bg-card">
+          <Button
+            variant="ghost"
+            size="icon"
+            class="w-8 sm:w-10"
+            :disabled="scale <= 1 || failed"
+            :aria-label="t('productMedia.zoomOut')"
+            @click="zoom(scale - 0.5)"
+          >
+            <ZoomOut class="h-4 w-4" />
+          </Button>
+          <span class="w-9 text-center text-xs tabular-nums sm:w-12" aria-live="polite">
+            {{ Math.round(scale * 100) }}%
+          </span>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="w-8 sm:w-10"
+            :disabled="scale >= 3 || failed"
+            :aria-label="t('productMedia.zoomIn')"
+            @click="zoom(scale + 0.5)"
+          >
+            <ZoomIn class="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="w-8 sm:w-10"
+            :disabled="scale === 1"
+            :title="t('productMedia.fit')"
+            :aria-label="t('productMedia.fit')"
+            @click="zoom(1)"
+          >
+            <RotateCcw class="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+    </template>
   </Dialog>
 </template>

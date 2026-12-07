@@ -14,6 +14,8 @@ const props = withDefaults(
     zoomable?: boolean
     lazy?: boolean
     compact?: boolean
+    mediaClass?: string
+    captionClass?: string
   }>(),
   { variant: 'list', zoomable: false, lazy: true },
 )
@@ -52,82 +54,92 @@ onDeactivated(() => {
 <template>
   <div
     ref="root"
-    class="relative h-full w-full bg-muted/30"
+    class="relative"
+    :class="{ 'h-full w-full': !mediaClass }"
     @mouseenter="hovering = true"
     @mouseleave="hovering = false"
     @focusin="focused = true"
     @focusout="focused = !!root?.contains($event.relatedTarget as Node)"
   >
-    <template v-if="loaded || !lazy">
-      <img
-        v-for="(url, position) in gallery"
-        :key="url"
-        :src="productImageUrl(url, variant) ?? undefined"
-        :alt="model"
-        loading="eager"
-        decoding="async"
-        :aria-hidden="position !== index"
-        draggable="false"
-        class="absolute inset-0 h-full w-full object-contain"
-        :class="position === index && !failed.has(url) ? 'visible' : 'invisible'"
-        @error="failed.add(url)"
-      />
-    </template>
-    <div
-      v-if="!current || failed.has(current)"
-      class="flex h-full w-full flex-col items-center justify-center gap-1 text-muted-foreground/60"
-      :class="{ 'min-h-16': !compact }"
-    >
-      <ImageOff :class="compact ? 'h-5 w-5' : 'h-7 w-7'" />
-      <span :class="compact ? 'sr-only' : 'text-xs'">
-        {{ t(current ? 'productMedia.loadFailed' : 'customer.catalog.noImage') }}
-      </span>
+    <div class="relative h-full w-full overflow-hidden bg-muted/30" :class="mediaClass">
+      <template v-if="loaded || !lazy">
+        <img
+          v-for="(url, position) in gallery"
+          :key="url"
+          :src="productImageUrl(url, variant) ?? undefined"
+          :alt="model"
+          loading="eager"
+          decoding="async"
+          :aria-hidden="position !== index"
+          draggable="false"
+          class="absolute inset-0 h-full w-full object-contain"
+          :class="position === index && !failed.has(url) ? 'visible' : 'invisible'"
+          @error="failed.add(url)"
+        />
+      </template>
+      <div
+        v-if="!current || failed.has(current)"
+        class="flex h-full w-full flex-col items-center justify-center gap-1 text-muted-foreground/60"
+        :class="{ 'min-h-16': !compact }"
+      >
+        <ImageOff :class="compact ? 'h-5 w-5' : 'h-7 w-7'" />
+        <span :class="compact ? 'sr-only' : 'text-xs'">
+          {{ t(current ? 'productMedia.loadFailed' : 'customer.catalog.noImage') }}
+        </span>
+      </div>
+      <button
+        v-if="zoomable && current && !failed.has(current)"
+        type="button"
+        :aria-label="t('productMedia.enlarge', { model })"
+        class="absolute inset-0 flex items-end justify-end rounded-sm p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+        @click.stop="open = true"
+      >
+        <span
+          class="flex items-center gap-1 rounded-full bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur"
+          :class="count > 1 && !$slots.caption ? 'mb-9' : ''"
+        >
+          <ZoomIn class="h-4 w-4" />
+          {{ t('productMedia.viewLarge') }}
+        </span>
+      </button>
+      <slot name="badge" />
     </div>
-    <button
-      v-if="zoomable && current && !failed.has(current)"
-      type="button"
-      :aria-label="t('productMedia.enlarge', { model })"
-      class="absolute inset-0 flex items-end justify-end rounded-sm p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-      @click.stop="open = true"
-    >
-      <span
-        class="flex items-center gap-1 rounded-full bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur"
-        :class="count > 1 ? 'mb-9' : ''"
-      >
-        <ZoomIn class="h-4 w-4" />
-        {{ t('productMedia.viewLarge') }}
-      </span>
-    </button>
     <div
-      v-if="count > 1"
-      class="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full bg-background/90 p-1 shadow-sm"
-      @click.stop
+      v-if="$slots.caption || count > 1"
+      :class="
+        $slots.caption
+          ? ['flex min-w-0 items-center justify-between gap-1.5', captionClass]
+          : 'absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background/90 p-1 shadow-sm'
+      "
     >
-      <button
-        type="button"
-        class="grid h-8 w-8 place-items-center rounded-full hover:bg-muted"
-        :aria-label="t('productMedia.previous')"
-        @click="step(-1)"
-      >
-        <ChevronLeft class="h-4 w-4" />
-      </button>
-      <span class="min-w-10 text-center text-xs tabular-nums">{{ index + 1 }} / {{ count }}</span>
-      <button
-        type="button"
-        class="grid h-8 w-8 place-items-center rounded-full hover:bg-muted"
-        :aria-label="t('productMedia.next')"
-        @click="step(1)"
-      >
-        <ChevronRight class="h-4 w-4" />
-      </button>
-      <button
-        type="button"
-        class="grid h-8 w-8 place-items-center rounded-full hover:bg-muted"
-        :aria-label="t(stopped ? 'productMedia.play' : 'productMedia.pause')"
-        @click="stopped = !stopped"
-      >
-        <component :is="stopped ? Play : Pause" class="h-3 w-3" />
-      </button>
+      <slot name="caption" />
+      <div v-if="count > 1" class="flex shrink-0 items-center rounded-md bg-muted/60 text-muted-foreground" @click.stop>
+        <button
+          type="button"
+          class="grid h-8 w-6 place-items-center rounded-md hover:bg-muted hover:text-foreground"
+          :aria-label="t('productMedia.previous')"
+          @click="step(-1)"
+        >
+          <ChevronLeft class="h-3.5 w-3.5" />
+        </button>
+        <span class="px-0.5 text-center text-[10px] tabular-nums">{{ index + 1 }}/{{ count }}</span>
+        <button
+          type="button"
+          class="grid h-8 w-6 place-items-center rounded-md hover:bg-muted hover:text-foreground"
+          :aria-label="t('productMedia.next')"
+          @click="step(1)"
+        >
+          <ChevronRight class="h-3.5 w-3.5" />
+        </button>
+        <button
+          type="button"
+          class="grid h-8 w-6 place-items-center rounded-md hover:bg-muted hover:text-foreground"
+          :aria-label="t(stopped ? 'productMedia.play' : 'productMedia.pause')"
+          @click="stopped = !stopped"
+        >
+          <component :is="stopped ? Play : Pause" class="h-3 w-3" />
+        </button>
+      </div>
     </div>
     <Viewer v-if="open && current" v-model:open="open" :url="current" :urls="gallery" :model="model" />
   </div>
