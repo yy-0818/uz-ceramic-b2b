@@ -18,22 +18,40 @@ describe('production catalog matching', () => {
     expect(catalogImageMatches(['A12F0048.jpg'], products)).toHaveLength(0)
     expect(catalogImageMatches(['A12F004.jpg'], products).map((m) => m.productId)).toEqual(['three'])
   })
-  it('rejects ambiguous factory numbers and leaves aliases for review', () => {
+  it('rejects ambiguous factory numbers and directly matches filename aliases', () => {
     expect(
       catalogImageMatches(['010400001369.jpg'], [...products, { id: 'other', model: '12J010400001369' }]),
     ).toHaveLength(0)
     const plan = planProductImageLinks([asset('a', ['A12F004=Y12F902.jpg'])], products)
     expect(plan.find((p) => p.productId === 'three')?.status).toBe('ready')
-    expect(plan.find((p) => p.productId === 'five')?.status).toBe('alias_requires_review')
+    expect(plan.find((p) => p.productId === 'five')?.status).toBe('ready')
   })
-  it('prefers the exact filename, blocks equal-ranked candidates, preserves existing images', () => {
+  it('keeps the exact filename first and includes every design in the gallery', () => {
     const assets = [asset('exact', ['A12F004.jpg']), asset('other', ['A12F004-设计.jpg'])]
     expect(planProductImageLinks(assets, products).find((p) => p.productId === 'three')?.assetId).toBe('exact')
     assets.push(asset('duplicate', ['folder/A12F004.jpg']))
-    expect(planProductImageLinks(assets, products).find((p) => p.productId === 'three')?.status).toBe('ambiguous_image')
+    expect(planProductImageLinks(assets, products).find((p) => p.productId === 'three')?.assetIds).toEqual([
+      'exact',
+      'duplicate',
+      'other',
+    ])
     expect(planProductImageLinks(assets, [{ id: 'three', model: 'A12F004', image_url: 'current.jpg' }])[0].status).toBe(
       'preserve_existing',
     )
+  })
+  it('expands generated galleries while preserving the primary and unrelated manual images', () => {
+    const id = 'a'.repeat(64)
+    const url = `https://cdn/assets/v1/${id}/detail.webp`
+    const assets = [asset(id, ['A12F004.jpg']), asset('b'.repeat(64), ['A12F004-纹理.jpg'])]
+    const plan = planProductImageLinks(assets, [{ id: 'three', model: 'A12F004', image_url: url }], {
+      expandGallery: true,
+    })
+    expect(plan[0]).toMatchObject({ status: 'ready', assetId: id, assetIds: [id, 'b'.repeat(64)] })
+    expect(
+      planProductImageLinks(assets, [{ id: 'three', model: 'A12F004', image_url: 'manual.jpg' }], {
+        expandGallery: true,
+      })[0].status,
+    ).toBe('preserve_existing')
   })
   it('blocks Unicode model collisions', () => {
     const plan = planProductImageLinks(

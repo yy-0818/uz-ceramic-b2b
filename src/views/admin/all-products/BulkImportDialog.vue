@@ -148,7 +148,7 @@ function download() {
   <Dialog
     :open="open"
     title="批量导入商品图"
-    description="先预览并确认商品型号，再上传图片。重复候选默认不选择，已有主图默认保留。"
+    description="先预览并确认商品型号，再上传图片。同一型号的多张图片将组成轮播图库，已有图库默认保留。"
     :busy="busy"
     size="xl"
     @update:open="emit('update:open', $event)"
@@ -208,7 +208,7 @@ function download() {
         <p class="rounded-lg bg-muted/40 p-3 text-xs leading-relaxed">
           {{ prepared ? '已包含三种尺寸展示图。' : '上传时会自动生成三种尺寸展示图，动图使用第一帧。' }}已选择
           {{ selectedCount }} /
-          {{ rows.length }} 张主图。一个型号有多张候选时，请只选择一张；多个型号共用同图时，以逗号分隔填写。
+          {{ rows.length }} 张图片。同一型号可以选择多张组成轮播；多个型号共用同图时，以逗号分隔填写。
         </p>
         <div class="max-h-[45dvh] space-y-3 overflow-auto pr-1">
           <div
@@ -234,7 +234,7 @@ function download() {
               <div class="min-w-0 flex-1 space-y-2">
                 <p class="truncate text-xs" :title="row.filename">{{ row.filename }}</p>
                 <p v-if="row.conflicts?.length" class="text-xs text-amber-700">
-                  其他图片包也包含这些型号的候选图，请确认主图后再选择：{{ row.conflicts.join(', ') }}
+                  其他图片包也包含这些型号，跨包图片请合并到同一批导入以保留完整图库：{{ row.conflicts.join(', ') }}
                 </p>
                 <Input
                   v-model="row.models"
@@ -253,16 +253,14 @@ function download() {
                 <p v-else-if="!row.models" class="text-xs text-amber-700">
                   未匹配，填写型号后可选择导入。原图与展示图保留在本地。
                 </p>
-                <p v-else-if="!row.include" class="text-xs text-muted-foreground">
-                  未选择；如存在重复候选，请确认主图后勾选。
-                </p>
+                <p v-else-if="!row.include" class="text-xs text-muted-foreground">未选择；勾选后加入对应商品图库。</p>
               </div>
             </div>
           </div>
         </div>
         <label class="flex items-center gap-2 text-sm">
           <input v-model="replace" type="checkbox" :disabled="busy" />
-          替换已有主图（当前选择涉及 {{ existingCount }} 个已有图片的商品）
+          替换已有图库（当前选择涉及 {{ existingCount }} 个已有图片的商品）
         </label>
         <p v-if="resolution.errors.size" role="alert" class="text-sm text-destructive">
           有 {{ resolution.errors.size }} 项匹配冲突，请修改型号或取消选择。
@@ -282,7 +280,7 @@ function download() {
           <li v-for="(entry, index) in result.files" :key="index" class="space-y-1 p-3 text-xs">
             <p class="truncate font-medium">{{ entry.model || entry.filename }}</p>
             <p :class="entry.status === 'error' ? 'text-destructive' : 'text-muted-foreground'">
-              {{ entry.status === 'ok' ? '已关联商品主图' : entry.message }}
+              {{ entry.status === 'ok' ? '已关联商品图库' : entry.message }}
             </p>
           </li>
         </ul>
@@ -301,7 +299,7 @@ function download() {
           :disabled="busy || !selectedCount || !!resolution.errors.size"
           @click="upload"
         >
-          确认上传 {{ selectedCount }} 张主图
+          确认上传 {{ selectedCount }} 张图片
         </Button>
         <Button variant="outline" :disabled="busy" @click="emit('update:open', false)">
           {{ result ? '完成' : '关闭' }}

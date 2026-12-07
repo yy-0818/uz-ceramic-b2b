@@ -15,10 +15,11 @@ import {
   type ProductImageFiles,
 } from '@/lib/productImages'
 
-const api = vi.hoisted(() => ({ upload: vi.fn(), attach: vi.fn(), single: vi.fn() }))
+const api = vi.hoisted(() => ({ upload: vi.fn(), attach: vi.fn(), gallery: vi.fn(), single: vi.fn() }))
 vi.mock('@/composables/useProductImage', () => ({
   uploadProductImageSet: api.upload,
   attachProductImage: api.attach,
+  attachProductGallery: api.gallery,
   uploadProductImage: api.single,
 }))
 const models = new Map([
@@ -112,34 +113,40 @@ describe('product image matching and preview', () => {
     })
     await expect(prepareProductImageImport(forged, models)).rejects.toThrow('路径')
   })
-  it('leaves duplicate main-image candidates unchecked and blocks manual collisions', async () => {
-    const plan = await prepareProductImageImport(await legacy(['one/A12F004.webp', 'two/A12F004.webp']), models)
-    expect(plan.rows.every((r) => !r.include)).toBe(true)
-    for (const row of plan.rows) row.include = true
-    expect(resolveImageImport(plan.rows, models).errors.size).toBe(2)
-    await expect(uploadPreparedProductImages(plan.rows, models, new Set(), false)).rejects.toThrow('冲突')
-    expect(api.upload).not.toHaveBeenCalled()
+  it('selects multiple candidates and links them together after all uploads complete', async () => {
+    const plan = await prepareProductImageImport(await bundle(), models)
+    const first = plan.rows[0]
+    const rows = [first, { ...first, key: 'second', filename: 'second.webp' }]
+    expect(resolveImageImport(rows, models).errors.size).toBe(0)
+    api.upload.mockResolvedValueOnce('first-url').mockResolvedValueOnce('second-url')
+    expect((await uploadPreparedProductImages(rows, models, new Set(), false)).ok).toBe(2)
+    expect(api.gallery).toHaveBeenCalledWith('p1', ['first-url', 'second-url'])
+    expect(api.attach).not.toHaveBeenCalled()
   })
-  it('keeps cross-package model conflicts unchecked until an explicit main image choice', async () => {
+  it('includes cross-package candidates in the confirmed batch', async () => {
     const file = await bundle(undefined, (manifest) => {
       manifest.assets[0].conflicting_models = ['A12F004']
     })
     const plan = await prepareProductImageImport(file, models)
-    expect(plan.rows[0]).toMatchObject({ models: 'A12F004', include: false, conflicts: ['A12F004'] })
-    expect((await uploadPreparedProductImages(plan.rows, models, new Set(), false)).skipped).toBe(1)
-    expect(api.upload).not.toHaveBeenCalled()
-    plan.rows[0].include = true
+    expect(plan.rows[0]).toMatchObject({ include: true, conflicts: ['A12F004'] })
     expect((await uploadPreparedProductImages(plan.rows, models, new Set(), false)).ok).toBe(1)
   })
-  it('requires confirmation before sharing one asset between aliases', async () => {
+  it('directly matches filename aliases and reuses the same asset', async () => {
     const plan = await prepareProductImageImport(await bundle('A12F004=Y12F902.jpg'), models)
-    expect(resolveImageImport(plan.rows, models).errors.size).toBe(1)
-    plan.rows[0].confirmed = true
+    expect(resolveImageImport(plan.rows, models).errors.size).toBe(0)
     const result = await uploadPreparedProductImages(plan.rows, models, new Set(), false)
     expect(result.ok).toBe(2)
     expect(api.upload).toHaveBeenCalledTimes(1)
     expect(api.attach).toHaveBeenCalledWith('p1', 'detail-url')
     expect(api.attach).toHaveBeenCalledWith('p2', 'detail-url')
+  })
+  it('does not publish an incomplete gallery if any slide upload fails', async () => {
+    const plan = await prepareProductImageImport(await bundle(), models)
+    const rows = [plan.rows[0], { ...plan.rows[0], key: 'second', filename: 'second.webp' }]
+    api.upload.mockResolvedValueOnce('one').mockRejectedValueOnce(new Error('storage unavailable'))
+    expect((await uploadPreparedProductImages(rows, models, new Set(), false)).error).toBe(2)
+    expect(api.attach).not.toHaveBeenCalled()
+    expect(api.gallery).not.toHaveBeenCalled()
   })
   it('preserves existing images by default and allows explicit replacement', async () => {
     const plan = await prepareProductImageImport(await bundle(), models)

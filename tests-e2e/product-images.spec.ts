@@ -100,7 +100,7 @@ test('prepared imports preview without uploading and publish three variants afte
     .setInputFiles({ name: 'products.zip', mimeType: 'application/zip', buffer: await packageBuffer() })
   await expect(dialog.getByRole('textbox', { name: /商品型号/ })).toHaveValue('A12F004')
   expect(await page.evaluate(() => (window as any).__imageUploads ?? [])).toEqual([])
-  await dialog.getByRole('checkbox', { name: /替换已有主图/ }).check()
+  await dialog.getByRole('checkbox', { name: /替换已有图库/ }).check()
   await dialog.getByRole('button', { name: /确认上传/ }).click()
   await expect(dialog.getByRole('status')).toContainText('成功 1')
   const uploads = await page.evaluate(() => (window as any).__imageUploads as string[])
@@ -117,4 +117,63 @@ test('single uploads generate all three WebP sizes in the browser', async ({ pag
     .setInputFiles({ name: 'A12F004.webp', mimeType: 'image/webp', buffer: webp })
   await expect.poll(async () => page.evaluate(() => ((window as any).__imageUploads ?? []).length)).toBe(3)
   await expect(page.getByText('已上传', { exact: true })).toBeVisible()
+})
+
+test('visible galleries load all small slides together, pause, and only zoom the selected slide', async ({ page }) => {
+  const otherBase = `https://images.example/assets/v1/${'b'.repeat(64)}`
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: mock.replace(
+        `image_url: '${base}/detail.webp'`,
+        `image_url: '${base}/detail.webp', image_urls: ['${base}/detail.webp', '${otherBase}/detail.webp']`,
+      ),
+    }),
+  )
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().startsWith('https://images.example/')) requests.push(request.url())
+  })
+  await page.goto('/catalog')
+  await page.getByText('12F', { exact: true }).click()
+  await expect.poll(() => requests.includes(`${otherBase}/list.webp`)).toBe(true)
+  expect(requests).toContain(`${base}/list.webp`)
+  expect(requests.some((url) => /detail|zoom/.test(url))).toBe(false)
+  await page.getByRole('button', { name: '下一张图片' }).click()
+  await expect(page.locator(`img[src="${otherBase}/list.webp"]`)).toBeVisible()
+  await page.getByText('A12F004', { exact: true }).click()
+  await expect.poll(() => requests.includes(`${otherBase}/detail.webp`)).toBe(true)
+  await page.getByRole('button', { name: '下一张图片' }).click()
+  await page.getByRole('button', { name: '放大查看 A12F004' }).click()
+  await expect(page.getByRole('dialog').locator(`img[src="${otherBase}/zoom.webp"]`)).toBeVisible()
+  expect(requests).not.toContain(`${base}/zoom.webp`)
+  await page.getByRole('dialog').getByRole('button', { name: '上一张图片' }).click()
+  await expect(page.getByRole('dialog').locator(`img[src="${base}/zoom.webp"]`)).toBeVisible()
+})
+
+test('catalog pages cap mounted cards and defer offscreen image requests', async ({ page }) => {
+  const pagedMock = mock.replace(
+    'products: [product], v_products_with_colors: [product]',
+    `products: [product], v_products_with_colors: Array.from({ length: 60 }, (_, i) => ({ ...product,
+      product_id: 'product-' + String(i).padStart(3, '0'), model: 'A12F' + String(i).padStart(3, '0'),
+      image_url: 'https://images.example/assets/v1/' + i.toString(16).padStart(64, '0') + '/detail.webp',
+    }))`,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: pagedMock }),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().startsWith('https://images.example/')) requests.push(request.url())
+  })
+  await page.goto('/catalog')
+  await page.getByText('12F', { exact: true }).click()
+  await expect(page.locator('p[title^="A12F"]')).toHaveCount(48)
+  await expect(page.locator('img').first()).toBeVisible()
+  expect(requests).not.toContain(`https://images.example/assets/v1/${(40).toString(16).padStart(64, '0')}/list.webp`)
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(page.locator('p[title^="A12F"]')).toHaveCount(12)
+  await expect(page.getByText('A12F048', { exact: true })).toBeAttached()
 })

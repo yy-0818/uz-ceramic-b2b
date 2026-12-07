@@ -74,6 +74,7 @@ export interface Database {
           category: string
           conversion_rate: number
           remark: string | null
+          image_urls?: string[]
           image_url: string | null
           display_order: number
           created_at: string
@@ -84,6 +85,7 @@ export interface Database {
           category: string
           conversion_rate: number
           remark?: string | null
+          image_urls?: string[]
           image_url?: string | null
           display_order?: number
         }

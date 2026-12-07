@@ -1,5 +1,13 @@
 export default {
   productMedia: {
+    previous: 'Предыдущее изображение',
+    next: 'Следующее изображение',
+    pause: 'Остановить слайд-шоу',
+    play: 'Запустить слайд-шоу',
+    pages: 'Страницы товаров',
+    previousPage: 'Назад',
+    nextPage: 'Далее',
+
     enlarge: 'Увеличить {model}',
     viewLarge: 'Увеличить',
     viewerHint:

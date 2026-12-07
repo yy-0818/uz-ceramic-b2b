@@ -49,9 +49,14 @@ export async function uploadProductImageSet(
 }
 
 export async function attachProductImage(productId: string, url: string | null): Promise<void> {
+  return attachProductGallery(productId, url ? [url] : [])
+}
+
+export async function attachProductGallery(productId: string, urls: string[]): Promise<void> {
+  const unique = [...new Set(urls)]
   const { error } = await (supabase as SupabaseClient)
     .from('products')
-    .update({ image_url: url })
+    .update({ image_url: unique[0] ?? null, image_urls: unique })
     .eq('id', productId)
     .select('id')
     .single()

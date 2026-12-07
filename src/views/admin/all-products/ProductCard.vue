@@ -92,6 +92,7 @@ const attachmentState = () => {
       <ProductImage
         v-if="product.image_url && !isUploading()"
         :url="product.image_url"
+        :urls="product.image_urls"
         :model="product.model"
         variant="list"
         zoomable

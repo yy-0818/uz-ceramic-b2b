@@ -48,7 +48,8 @@ export async function inspectManifest(root) {
 
 async function main() {
   const args = process.argv.slice(2)
-  if (args.some((x) => !['--apply', '--verify'].includes(x))) throw new Error('Use --apply and/or --verify')
+  if (args.some((x) => !['--apply', '--verify', '--gallery'].includes(x)))
+    throw new Error('Use --apply, --verify, and/or --gallery')
   try {
     loadEnvFile('.env')
   } catch (e) {
@@ -81,7 +82,9 @@ async function main() {
   const products = []
   let cursor = '00000000-0000-0000-0000-000000000000'
   while (true) {
-    const r = await request(`/rest/v1/products?select=id,model,image_url&order=id&limit=500&id=gt.${cursor}`)
+    const r = await request(
+      `/rest/v1/products?select=id,model,image_url,image_urls,updated_at&order=id&limit=500&id=gt.${cursor}`,
+    )
     const page = await r.json()
     if (!page.length) break
     products.push(...page)
@@ -97,7 +100,7 @@ async function main() {
     throw new Error('Product bucket does not permit public WebP display')
   }
   const { manifest, tasks } = await inspectManifest(root)
-  const links = planProductImageLinks(manifest.assets, products)
+  const links = planProductImageLinks(manifest.assets, products, { expandGallery: args.includes('--gallery') })
   const stats = links.reduce((counts, row) => ({ ...counts, [row.status]: (counts[row.status] ?? 0) + 1 }), {})
   const plan = {
     project: PROJECT,
@@ -207,8 +210,12 @@ async function main() {
   await save(resolve(root, 'production-upload-errors.json'), failures)
   if (failures.length) throw new Error(`Object transfer failed for ${failures.length} files; checkpoint retained`)
   if (!verifyOnly) {
-    // Back up prior values before the first change; updates are conditional on model and image_url=null.
-    const backup = resolve(root, 'production-image-backup.json')
+    let linkedThisRun = 0
+    // Back up prior values; optimistic updates check the model, prior URL and updated_at.
+    const backup = resolve(
+      root,
+      args.includes('--gallery') ? 'production-gallery-backup.json' : 'production-image-backup.json',
+    )
     try {
       await writeFile(backup, JSON.stringify({ project: PROJECT, at: new Date().toISOString(), products }, null, 2), {
         flag: 'wx',
@@ -217,25 +224,41 @@ async function main() {
       if (e.code !== 'EEXIST') throw e
     }
     for (const link of links.filter((l) => l.status === 'ready')) {
-      const paths = VARIANTS.map((key) => `assets/v1/${link.assetId}/${key}.webp`)
+      const paths = link.assetIds.flatMap((id) => VARIANTS.map((key) => `assets/v1/${id}/${key}.webp`))
       if (paths.some((p) => !state.objects[p])) throw new Error('Cannot link incomplete asset')
-      const imageUrl = origin + `/storage/v1/object/public/product-images/assets/v1/${link.assetId}/detail.webp`
+      const imageUrls = link.assetIds.map(
+        (id) => origin + `/storage/v1/object/public/product-images/assets/v1/${id}/detail.webp`,
+      )
+      const imageUrl = imageUrls[0]
+      const product = products.find((p) => p.id === link.productId)
+      if (product.image_url === imageUrl && JSON.stringify(product.image_urls) === JSON.stringify(imageUrls)) {
+        state.links[link.productId] = { model: link.model, image_url: imageUrl, image_urls: imageUrls }
+        continue
+      }
       const query = new URLSearchParams({
         id: `eq.${link.productId}`,
         model: `eq.${link.model}`,
-        image_url: 'is.null',
-        select: 'id,model,image_url',
+        image_url: link.previousUrl ? `eq.${link.previousUrl}` : 'is.null',
+        updated_at: `eq.${product.updated_at}`,
+        select: 'id,model,image_url,image_urls',
       })
       const response = await request('/rest/v1/products?' + query, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
-        body: JSON.stringify({ image_url: imageUrl }),
+        body: JSON.stringify({ image_url: imageUrl, image_urls: imageUrls }),
       })
       const rows = await response.json()
       if (rows.length) {
-        state.links[link.productId] = { model: link.model, image_url: imageUrl }
+        state.links[link.productId] = { model: link.model, image_url: imageUrl, image_urls: imageUrls }
         await checkpoint()
+      } else {
+        throw new Error(`Product changed during publication: ${link.model}; re-run to review the current plan`)
       }
+      linkedThisRun++
+      if (linkedThisRun % 100 === 0)
+        console.log(
+          JSON.stringify({ stage: 'link', completed: linkedThisRun, linked: Object.keys(state.links).length }),
+        )
     }
     state.completed_at = new Date().toISOString()
     await checkpoint()

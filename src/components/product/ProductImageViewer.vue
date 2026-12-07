@@ -1,22 +1,34 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ZoomIn, ZoomOut, RotateCcw, Loader2 } from 'lucide-vue-next'
+import { ZoomIn, ZoomOut, RotateCcw, Loader2, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import { useI18n } from '@/lib/i18n'
-import { productImageUrl } from '@/lib/productImages'
+import { productImageGallery, productImageUrl } from '@/lib/productImages'
 
-const props = defineProps<{ open: boolean; url: string; model: string }>()
+const props = defineProps<{ open: boolean; url: string; urls?: string[]; model: string }>()
 const emit = defineEmits<{ 'update:open': [boolean] }>()
 const { t } = useI18n()
 const scale = ref(1)
 const loading = ref(true)
 const failed = ref(false)
 const viewport = ref<HTMLElement | null>(null)
-const source = computed(() => productImageUrl(props.url, 'zoom'))
+const gallery = computed(() => productImageGallery(props.url, props.urls))
+const selected = ref(props.url)
+const source = computed(() => productImageUrl(selected.value, 'zoom'))
+function step(delta: number) {
+  const index = gallery.value.indexOf(selected.value)
+  selected.value = gallery.value[(index + delta + gallery.value.length) % gallery.value.length]
+}
+watch(
+  () => props.url,
+  (url) => {
+    selected.value = url
+  },
+)
 let drag: { x: number; y: number; left: number; top: number } | null = null
 watch(
-  () => [props.open, props.url],
+  () => [props.open, selected.value],
   () => {
     scale.value = 1
     failed.value = false
@@ -55,6 +67,15 @@ function move(event: PointerEvent) {
     size="xl"
     @update:open="emit('update:open', $event)"
   >
+    <div v-if="gallery.length > 1" class="mb-3 flex items-center justify-center gap-3">
+      <Button variant="outline" size="icon" :aria-label="t('productMedia.previous')" @click="step(-1)">
+        <ChevronLeft class="h-4 w-4" />
+      </Button>
+      <span class="text-sm tabular-nums">{{ gallery.indexOf(selected) + 1 }} / {{ gallery.length }}</span>
+      <Button variant="outline" size="icon" :aria-label="t('productMedia.next')" @click="step(1)">
+        <ChevronRight class="h-4 w-4" />
+      </Button>
+    </div>
     <div class="mb-3 flex items-center justify-center gap-2">
       <Button
         variant="outline"

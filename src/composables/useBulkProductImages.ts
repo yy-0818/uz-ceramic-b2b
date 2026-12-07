@@ -1,7 +1,8 @@
 import JSZip, { type JSZipObject } from 'jszip'
 import { catalogImageMatches } from '@/lib/productImageMatching.mjs'
-import { attachProductImage, uploadProductImage, uploadProductImageSet } from './useProductImage'
+import { attachProductImage, attachProductGallery, uploadProductImageSet } from './useProductImage'
 import {
+  createProductImageFiles,
   IMAGE_VARIANTS,
   MAX_IMAGE_BYTES,
   modelCandidates,
@@ -72,7 +73,6 @@ function entrySize(entry: JSZipObject): number {
 function suggest(rows: ImageImportRow[], models: Map<string, string>) {
   const index = productModelIndex(models)
   const names = new Map([...models].map(([name, id]) => [id, name]))
-  const owners = new Map<string, ImageImportRow[]>()
   for (const row of rows) {
     const matches = catalogImageMatches(
       row.sourcePaths ?? [row.filename],
@@ -86,13 +86,8 @@ function suggest(rows: ImageImportRow[], models: Map<string, string>) {
     ]
     row.models = ids.map((id) => names.get(id)!).join(', ')
     row.multiple = ids.length > 1
-    row.confirmed = !row.multiple
-    row.include = ids.length > 0 && !row.conflicts?.length
-    for (const id of ids) owners.set(id, [...(owners.get(id) ?? []), row])
-  }
-  // Never let traversal order choose a main image for duplicate model candidates.
-  for (const candidates of owners.values()) {
-    if (candidates.length > 1) for (const row of candidates) row.include = false
+    row.confirmed = true
+    row.include = ids.length > 0
   }
 }
 
@@ -206,7 +201,6 @@ export function resolveImageImport(rows: ImageImportRow[], models: Map<string, s
   const index = productModelIndex(models)
   const errors = new Map<string, string>()
   const selections = new Map<string, string[]>()
-  const owner = new Map<string, string>()
   for (const row of rows) {
     if (!row.include) continue
     const names = [
@@ -228,14 +222,6 @@ export function resolveImageImport(rows: ImageImportRow[], models: Map<string, s
       else ids.push(matches[0])
     }
     if (ids.length > 1 && !row.confirmed) errors.set(row.key, '请确认多个型号共用这张图片')
-    for (const id of ids) {
-      const prior = owner.get(id)
-      if (prior) {
-        errors.set(prior, '同一商品选中了多张主图，请保留一张')
-        errors.set(row.key, '同一商品选中了多张主图，请保留一张')
-      }
-      owner.set(id, row.key)
-    }
     selections.set(row.key, ids)
   }
   return { errors, selections }
@@ -266,53 +252,29 @@ export async function uploadPreparedProductImages(
       message: row.models ? '未选择导入' : '待关联型号，图片保留在本地包中',
     })
   }
+  // Upload each selected asset once, then atomically attach every slide for a product.
+  // This avoids workers racing to overwrite a gallery and keeps partial sets unpublished.
+  const uploaded = new Map<string, string>()
+  const uploadErrors = new Map<string, string>()
   let cursor = 0
   await Promise.all(
     Array.from({ length: Math.min(3, selected.length) }, async () => {
       while (cursor < selected.length) {
         const row = selected[cursor++]
+        const targets = selections.get(row.key)!.filter((id) => replace || !existingImages.has(id))
+        if (!targets.length) {
+          done++
+          continue
+        }
         pending.add(row.filename)
         emit('uploading')
-        const ids = selections.get(row.key)!
-        const targets = ids.filter((id) => replace || !existingImages.has(id))
-        for (const id of ids.filter((id) => !targets.includes(id)))
-          results.push({
-            filename: row.filename,
-            model: names.get(id)!,
-            productId: id,
-            status: 'skipped',
-            message: '保留已有主图',
-          })
         try {
-          let url: string | undefined
-          if (targets.length) {
-            url = row.files
-              ? await uploadProductImageSet(row.files)
-              : await uploadProductImage(targets[0], row.original!)
-          }
-          for (const [index, id] of targets.entries()) {
-            try {
-              if (row.files || index > 0) await attachProductImage(id, url!)
-              results.push({ filename: row.filename, model: names.get(id)!, productId: id, status: 'ok', message: url })
-            } catch (e) {
-              results.push({
-                filename: row.filename,
-                model: names.get(id)!,
-                productId: id,
-                status: 'error',
-                message: e instanceof Error ? e.message : String(e),
-              })
-            }
-          }
-        } catch (e) {
-          for (const id of targets)
-            results.push({
-              filename: row.filename,
-              model: names.get(id)!,
-              productId: id,
-              status: 'error',
-              message: e instanceof Error ? e.message : String(e),
-            })
+          uploaded.set(
+            row.key,
+            await uploadProductImageSet(row.files ?? (await createProductImageFiles(row.original!))),
+          )
+        } catch (error) {
+          uploadErrors.set(row.key, error instanceof Error ? error.message : String(error))
         } finally {
           done++
           pending.delete(row.filename)
@@ -321,6 +283,48 @@ export async function uploadPreparedProductImages(
       }
     }),
   )
+  const groups = new Map<string, ImageImportRow[]>()
+  for (const row of selected)
+    for (const id of selections.get(row.key)!) {
+      groups.set(id, [...(groups.get(id) ?? []), row])
+    }
+  for (const [id, gallery] of groups) {
+    if (!replace && existingImages.has(id)) {
+      for (const row of gallery)
+        results.push({
+          filename: row.filename,
+          model: names.get(id)!,
+          productId: id,
+          status: 'skipped',
+          message: '保留已有图库',
+        })
+      continue
+    }
+    try {
+      const failed = gallery.find((row) => uploadErrors.has(row.key))
+      if (failed) throw new Error(uploadErrors.get(failed.key))
+      const urls = [...new Set(gallery.map((row) => uploaded.get(row.key)!))]
+      if (urls.length === 1) await attachProductImage(id, urls[0])
+      else await attachProductGallery(id, urls)
+      for (const row of gallery)
+        results.push({
+          filename: row.filename,
+          model: names.get(id)!,
+          productId: id,
+          status: 'ok',
+          message: uploaded.get(row.key),
+        })
+    } catch (error) {
+      for (const row of gallery)
+        results.push({
+          filename: row.filename,
+          model: names.get(id)!,
+          productId: id,
+          status: 'error',
+          message: error instanceof Error ? error.message : String(error),
+        })
+    }
+  }
   emit('done')
   return {
     total: results.length,

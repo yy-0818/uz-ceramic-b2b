@@ -54,7 +54,7 @@ export function catalogImageMatches(paths, products) {
   return [...matches.values()]
 }
 
-export function planProductImageLinks(assets, products) {
+export function planProductImageLinks(assets, products, { expandGallery = false } = {}) {
   const normalized = new Map()
   for (const product of products) {
     const key = normalizeModel(product.model)
@@ -72,20 +72,29 @@ export function planProductImageLinks(assets, products) {
     }
   }
   return products.map((product) => {
-    const candidates = choices.get(product.id) ?? []
-    const bestRank = Math.min(...candidates.map((c) => c.rank))
-    const best = candidates.filter((c) => c.rank === bestRank)
+    const candidates = (choices.get(product.id) ?? []).sort(
+      (a, b) => a.rank - b.rank || a.source.localeCompare(b.source) || a.assetId.localeCompare(b.assetId),
+    )
+    // A catalog model can have multiple designs and filename aliases. Keep every matched asset.
+    const assetIds = [...new Set(candidates.map((candidate) => candidate.assetId))]
+    const currentId = product.image_url?.match(/\/assets\/v1\/([a-f0-9]{64})\/detail\.webp$/)?.[1]
+    const managedImage = expandGallery && currentId && assetIds.includes(currentId)
+    if (managedImage) {
+      assetIds.splice(assetIds.indexOf(currentId), 1)
+      assetIds.unshift(currentId)
+    }
     let status = 'unmatched'
-    if (product.image_url) status = 'preserve_existing'
+    if (product.image_url && !managedImage) status = 'preserve_existing'
     else if ((normalized.get(normalizeModel(product.model))?.length ?? 0) !== 1) status = 'ambiguous_model'
-    else if (best.length > 1) status = 'ambiguous_image'
-    else if (best.length === 1) status = bestRank < 3 ? 'ready' : 'alias_requires_review'
+    else if (assetIds.length) status = 'ready'
     return {
       productId: product.id,
       model: product.model,
       previousUrl: product.image_url ?? null,
+      previousUrls: product.image_urls ?? [],
       status,
-      assetId: status === 'ready' ? best[0].assetId : null,
+      assetId: status === 'ready' ? assetIds[0] : null,
+      assetIds: status === 'ready' ? assetIds : [],
       candidates,
     }
   })

@@ -1,5 +1,13 @@
 export default {
   productMedia: {
+    previous: '上一张图片',
+    next: '下一张图片',
+    pause: '暂停轮播',
+    play: '播放轮播',
+    pages: '商品分页',
+    previousPage: '上一页',
+    nextPage: '下一页',
+
     enlarge: '放大查看 {model}',
     viewLarge: '查看大图',
     viewerHint: '使用按钮或双击放大，放大后可拖动查看纹理。',

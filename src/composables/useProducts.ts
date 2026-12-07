@@ -15,6 +15,7 @@ export interface Product {
   category: string
   conversion_rate: number
   remark: string | null
+  image_urls?: string[]
   image_url: string | null
   display_order: number
   /** 流水账商品库存组 */
@@ -36,6 +37,7 @@ export interface ProductWithColors {
   category: string
   conversion_rate: number
   remark: string | null
+  image_urls?: string[]
   image_url: string | null
   display_order: number
   conversion_rate_level2?: number | null
@@ -99,6 +101,7 @@ export function useProducts() {
       const page = (data ?? []) as unknown as ProductWithColors[]
       if (!page.length) return products
       products.push(...page)
+      if (page.length < pageSize) return products
       cursor = page[page.length - 1].product_id
     }
   }

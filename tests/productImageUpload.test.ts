@@ -60,8 +60,12 @@ describe('immutable product image publication', () => {
   })
   it('detaches a product without deleting assets shared by other products', async () => {
     await removeProductImage('p1')
-    expect(api.update).toHaveBeenCalledWith({ image_url: null })
+    expect(api.update).toHaveBeenCalledWith({ image_url: null, image_urls: [] })
     expect(api.remove).not.toHaveBeenCalled()
+  })
+  it('replacing a gallery with one image clears the previous slides', async () => {
+    await attachProductImage('p1', 'new.jpg')
+    expect(api.update).toHaveBeenCalledWith({ image_url: 'new.jpg', image_urls: ['new.jpg'] })
   })
   it('does not report success when a product disappeared or RLS denies the update', async () => {
     api.single.mockResolvedValue({ error: new Error('no rows') })

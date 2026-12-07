@@ -19,6 +19,7 @@ import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
 import CategoryCardSkeleton from '@/components/ui/CategoryCardSkeleton.vue'
 import ModelCardSkeleton from '@/components/ui/ModelCardSkeleton.vue'
+import ProductPagination from '@/components/product/ProductPagination.vue'
 import ProductImage from '@/components/product/ProductImage.vue'
 
 import type { AccountProductRow } from '@/composables/useAccountProducts'
@@ -268,6 +269,25 @@ const modelsInCategory = computed(() => {
     }))
     .sort((a, b) => a.model.localeCompare(b.model))
 })
+
+const modelPage = ref(1)
+const modelPageSize = 48
+const pagedModels = computed(() =>
+  modelsInCategory.value.slice((modelPage.value - 1) * modelPageSize, modelPage.value * modelPageSize),
+)
+watch(
+  [selectedCategory, search],
+  () => {
+    modelPage.value = 1
+  },
+  { flush: 'sync' },
+)
+watch(
+  () => modelsInCategory.value.length,
+  (total) => {
+    modelPage.value = Math.min(modelPage.value, Math.max(1, Math.ceil(total / modelPageSize)))
+  },
+)
 
 // 第 3 级：当前选中型号的所有色号
 const colorsInModel = computed(() => {
@@ -655,14 +675,15 @@ const onModelQty = (
       </div>
       <div v-else class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
         <Card
-          v-for="p in modelsInCategory"
+          v-for="p in pagedModels"
           :key="p.product_id"
           class="group cursor-pointer overflow-hidden transition-all hover:border-primary/40 hover:shadow-md hover:shadow-primary/5 active:scale-[0.98]"
+          style="content-visibility: auto; contain-intrinsic-size: auto 280px"
           @click="openModel(p)"
         >
           <!-- 图片区 -->
           <div class="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-muted to-muted/40">
-            <ProductImage :url="p.image_url" :model="p.model" variant="list" />
+            <ProductImage :url="p.image_url" :urls="p.image_urls" :model="p.model" variant="list" />
             <!-- 角标：型号分类 -->
             <Badge
               class="absolute left-1.5 top-1.5 bg-background/85 px-1.5 py-0.5 text-[10px] text-foreground backdrop-blur"
@@ -695,6 +716,7 @@ const onModelQty = (
           </CardContent>
         </Card>
       </div>
+      <ProductPagination v-model:page="modelPage" :total="modelsInCategory.length" :page-size="modelPageSize" />
     </div>
 
     <!-- 第 3 级：型号详情（hero + 色号卡片） -->
@@ -709,6 +731,7 @@ const onModelQty = (
             <ProductImage
               :key="selectedModel.product_id"
               :url="selectedModel.image_url"
+              :urls="selectedModel.image_urls"
               :model="selectedModel.model"
               variant="detail"
               :lazy="false"

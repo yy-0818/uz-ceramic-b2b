@@ -9,7 +9,7 @@
 <script setup lang="ts">
 import { confirmAction } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { Search, RefreshCw, Image as ImageIcon, Database, X, ArrowLeft, Package } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
@@ -25,6 +25,7 @@ import ProductCardSkeleton from '@/components/ui/ProductCardSkeleton.vue'
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
 import { uploadProductImage, removeProductImage } from '@/composables/useProductImage'
 
+import ProductPagination from '@/components/product/ProductPagination.vue'
 import ProductCard, { type UploadState } from './all-products/ProductCard.vue'
 import BulkImportDialog from './all-products/BulkImportDialog.vue'
 
@@ -82,6 +83,23 @@ const filtered = computed(() => {
   })
 })
 
+const page = ref(1)
+const pageSize = 48
+const pagedProducts = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+watch(
+  [search, categoryFilter, onlyWithStock],
+  () => {
+    page.value = 1
+  },
+  { flush: 'sync' },
+)
+watch(
+  () => filtered.value.length,
+  (total) => {
+    page.value = Math.min(page.value, Math.max(1, Math.ceil(total / pageSize)))
+  },
+)
+
 // Single-pass summary: one loop, three counters
 const summary = computed(() => {
   let withImage = 0
@@ -111,7 +129,10 @@ const performUpload = async (productId: string, file: File) => {
       uploads.value = new Map(uploads.value)
     }
     const target = items.value.find((p) => p.product_id === productId)
-    if (target) target.image_url = url
+    if (target) {
+      target.image_url = url
+      target.image_urls = [url]
+    }
     setTimeout(() => {
       if (uploads.value.get(productId)?.status === 'done') {
         uploads.value.delete(productId)
@@ -146,7 +167,10 @@ const onRemove = async (productId: string) => {
   try {
     await removeProductImage(productId)
     const target = items.value.find((p) => p.product_id === productId)
-    if (target) target.image_url = null
+    if (target) {
+      target.image_url = null
+      target.image_urls = []
+    }
     uploads.value.delete(productId)
     uploads.value = new Map(uploads.value)
   } catch (e: any) {
@@ -335,7 +359,7 @@ const onBulkDone = async () => {
       class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3"
     >
       <ProductCard
-        v-for="p in filtered"
+        v-for="p in pagedProducts"
         :key="p.product_id"
         :product="p"
         :upload-state="statusFor(p.product_id)"
@@ -353,6 +377,8 @@ const onBulkDone = async () => {
         {{ t('admin.products.allEmpty') }}
       </CardContent>
     </Card>
+
+    <ProductPagination v-model:page="page" :total="filtered.length" :page-size="pageSize" />
 
     <!-- 批量导入 dialog -->
     <BulkImportDialog

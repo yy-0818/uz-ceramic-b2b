@@ -10,6 +10,11 @@ export function productImageUrl(url: string | null | undefined, variant: ImageVa
   return url.replace(/(\/assets\/v1\/[a-f0-9]{64}\/)(?:list|detail|zoom)\.webp(?=[?#]|$)/, `$1${variant}.webp`)
 }
 
+/** Primary image first, stable ordering, no duplicate requests for shared assets. */
+export function productImageGallery(url: string | null | undefined, urls?: string[] | null): string[] {
+  return [...new Set([url, ...(urls ?? [])].filter((value): value is string => !!value))]
+}
+
 export async function sha256(data: ArrayBuffer): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), (b) =>
     b.toString(16).padStart(2, '0'),

@@ -1,5 +1,13 @@
 export default {
   productMedia: {
+    previous: 'Oldingi rasm',
+    next: 'Keyingi rasm',
+    pause: 'Slayd-shouni to‘xtatish',
+    play: 'Slayd-shouni boshlash',
+    pages: 'Mahsulot sahifalari',
+    previousPage: 'Oldingi sahifa',
+    nextPage: 'Keyingi sahifa',
+
     enlarge: '{model} rasmini kattalashtirish',
     viewLarge: 'Kattalashtirish',
     viewerHint:
