@@ -35,6 +35,7 @@ import { useOrders, resetOrders } from '@/composables/useOrders'
 import { useAuth } from '@/composables/useAuth'
 import { useAccounts, type Account } from '@/composables/useAccounts'
 import { useProducts } from '@/composables/useProducts'
+import { productImageUrl } from '@/lib/productImages'
 import { useOrderAttachments, isBrowserRenderable } from '@/composables/useOrderAttachments'
 
 import CheckoutSummary from './CheckoutSummary.vue'
@@ -203,7 +204,7 @@ onMounted(() => {
  */
 const productImageMap = computed(() => {
   const m = new Map<string, string | null>()
-  for (const p of products.items.value) m.set(p.id, p.image_url ?? null)
+  for (const p of products.items.value) m.set(p.id, productImageUrl(p.image_url, 'list'))
   return m
 })
 

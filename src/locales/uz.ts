@@ -1,4 +1,16 @@
 export default {
+  productMedia: {
+    enlarge: '{model} rasmini kattalashtirish',
+    viewLarge: 'Kattalashtirish',
+    viewerHint:
+      'Tugmalar yoki ikki marta bosish orqali kattalashtiring. Teksturani ko‘rish uchun kattalashtirilgan rasmni suring.',
+    zoomIn: 'Kattalashtirish',
+    zoomOut: 'Kichraytirish',
+    fit: 'Oynaga moslash',
+    loading: 'Rasm yuklanmoqda…',
+    loadFailed: 'Rasmni yuklab bo‘lmadi',
+    retry: 'Qayta urinish',
+  },
   externalCustomers: {
     syncLinks: 'Mijoz bog‘lanishlarini sinxronlash',
     description: 'Mijoz maʼlumotlari UziERP dan olinadi; yangi mijoz bog‘lanishlarini administrator sinxronlaydi.',

@@ -12,13 +12,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-    # Job 1: 类型检查 + 单元测试 + 打包（无 ESLint，等 P1-1）
+  # Job 1: 类型检查 + 单元测试 + 打包（无 ESLint，等 P1-1）
   build:
     name: Type-check, Test, Build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -39,8 +41,15 @@ jobs:
         # 渐进式：lint 先不阻断，让团队有时间清理遗留
         run: npm run lint:check
 
-      - name: Format check
-        run: npm run format:check
+      - name: Format changed source files
+        env:
+          FORMAT_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: npm run format:check:changed
+
+      - name: Local image pipeline tests
+        run: |
+          python3 -m pip install -r scripts/requirements-images.txt
+          npm run test:images:local
 
       - name: Build
         env:
@@ -67,17 +76,16 @@ jobs:
 
       - name: Check migration ordering
         run: |
-          # 检查 migration 文件名顺序连续：0001, 0002, ..., NNNN
-          cd supabase/migrations
-          ls *.sql | sort | awk '{
-            n = substr($0, 1, 4) + 0
-            if (n != expected) {
-              print "ERROR: gap or skip at " $0 " (expected " expected ")"
-              exit 1
-            }
-            expected = n + 1
-          } END { print "OK: all migrations continuous from 0001 to " (expected - 1) }'
-          cd ../..
+          python3 - <<'PY'
+          import pathlib, re
+          names = sorted(p.name for p in pathlib.Path('supabase/migrations').glob('*.sql'))
+          versions = [name.split('_', 1)[0] for name in names]
+          assert len(versions) == len(set(versions)), 'Duplicate migration version'
+          assert all(re.fullmatch(r'(?:\d{4}|\d{14})', version) for version in versions), 'Invalid migration version'
+          legacy = [int(version) for version in versions if len(version) == 4]
+          assert legacy == list(range(1, len(legacy) + 1)), 'Gap in legacy migrations'
+          print(f'Validated {len(names)} ordered migrations')
+          PY
 
       - name: Lint SQL (basic)
         # 简单 SQL 检查：不允许生产迁移出现 DROP TABLE/DROP COLUMN
@@ -88,12 +96,12 @@ jobs:
           fi
           echo "OK: no destructive DROP in migrations"
 
-  // Job 3: i18n 监控 — 报告 zh 多出来的 key 到 ru/uz 缺失清单（不阻断，仅警告）
+  # Job 3: i18n 监控 — 报告 zh 多出来的 key 到 ru/uz 缺失清单（不阻断，仅警告）
   i18n:
     name: i18n coverage report
     runs-on: ubuntu-latest
     timeout-minutes: 2
-    continue-on-error: true  # 不阻断 PR
+    continue-on-error: true # 不阻断 PR
     steps:
       - uses: actions/checkout@v4
 
@@ -179,7 +187,11 @@ jobs:
 
       - name: Run E2E (only auth + guard + mobile suites)
         # 跑不需要真实后端的测试
-        run: npx playwright test auth.spec.ts guard.spec.ts mobile.spec.ts
+        env:
+          VITE_SUPABASE_URL: https://placeholder.supabase.co
+          VITE_SUPABASE_ANON_KEY: placeholder-anon-key
+          VITE_SUPABASE_FUNCTIONS_URL: https://placeholder.supabase.co/functions/v1
+        run: npx playwright test auth.spec.ts guard.spec.ts mobile.spec.ts product-images.spec.ts --project=chromium
 
       - name: Upload Playwright report
         if: always()

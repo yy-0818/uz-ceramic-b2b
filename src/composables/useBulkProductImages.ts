@@ -1,35 +1,53 @@
-/**
- * useBulkProductImages —— 批量上传商品图（zip 包）
- *
- * 设计选择:
- *   - 不用 edge function. Deno 那边跑 JSZip + 走 storage API 反而复杂.
- *   - 复用现有 uploadProductImage(). 同一 RLS / 同一路径 / 同一 storage 桶.
- *   - JSZip 在浏览器里解压 < 1s, 然后逐张并发上传 (3 并发).
- *   - 单张失败不影响其他. 错误聚合在最后返回.
- *
- * zip 包约束:
- *   - 文件名 (去扩展名) = product.model, 例如 A12P001.png
- *     model 匹配 products.model 查 product_id, 再走单图上传.
- *   - 支持 png / jpg / jpeg / webp / gif.
- *   - 跳过非图片 + __MACOSX 等 macOS 资源文件.
- *   - 不支持嵌套子目录 (扁平化路径).
- *
- * 进度粒度: 4 个阶段
- *   1. parsing  (解压)
- *   2. matching (model -> product_id 映射)
- *   3. uploading (并发上传)
- *   4. done
- */
-import JSZip from 'jszip'
-import { uploadProductImage } from './useProductImage'
+import JSZip, { type JSZipObject } from 'jszip'
+import { catalogImageMatches } from '@/lib/productImageMatching.mjs'
+import { attachProductImage, uploadProductImage, uploadProductImageSet } from './useProductImage'
+import {
+  IMAGE_VARIANTS,
+  MAX_IMAGE_BYTES,
+  modelCandidates,
+  normalizeProductModel,
+  productImageAssetId,
+  productImageDimensions,
+  IMAGE_EDGES,
+  productModelIndex,
+  sha256,
+  type ProductImageFiles,
+} from '@/lib/productImages'
 
-const ALLOWED_EXT = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif'])
-const CONCURRENCY = 3
-const MAX_FILES = 200
-const MAX_TOTAL_BYTES = 200 * 1024 * 1024  // 200 MB
+const MAX_TOTAL_BYTES = 200 * 1024 * 1024
+const ALLOWED = new Map([
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['png', 'image/png'],
+  ['webp', 'image/webp'],
+  ['gif', 'image/gif'],
+])
 
+export interface ImageImportRow {
+  key: string
+  filename: string
+  suggestedModels: string[]
+  models: string
+  include: boolean
+  multiple: boolean
+  confirmed: boolean
+  conflicts?: string[]
+  sourcePaths?: string[]
+  files?: ProductImageFiles
+  original?: File
+}
+export interface PreparedImageImport {
+  rows: ImageImportRow[]
+  prepared: boolean
+}
 export type BulkPhase = 'idle' | 'parsing' | 'matching' | 'uploading' | 'done'
-
+export interface BulkProgress {
+  phase: BulkPhase
+  total: number
+  done: number
+  inFlight: string[]
+  error: string | null
+}
 export interface BulkFileResult {
   filename: string
   model: string | null
@@ -37,7 +55,6 @@ export interface BulkFileResult {
   status: 'ok' | 'skipped' | 'unmatched' | 'error'
   message?: string
 }
-
 export interface BulkResult {
   total: number
   ok: number
@@ -47,173 +64,266 @@ export interface BulkResult {
   files: BulkFileResult[]
 }
 
-export interface BulkProgress {
-  phase: BulkPhase
-  total: number
-  done: number
-  /** 当前并发槽里的文件名 */
-  inFlight: string[]
-  /** 最近一次报错 (整批) */
-  error: string | null
+function entrySize(entry: JSZipObject): number {
+  // JSZip exposes decompressed size in its compressed-object metadata.
+  return (entry as unknown as { _data: { uncompressedSize: number } })._data.uncompressedSize
 }
 
-/**
- * 跑批量上传
- *
- * @param zipFile   admin 选的 .zip
- * @param modelToProductId  商品 model -> product_id 映射表
- *                          调用方从 useProducts.fetchAllWithColors() 拼出来
- * @param onProgress  阶段 / 进度回调 (用于 UI 进度条)
- */
-export async function bulkUploadProductImages(
-  zipFile: File,
-  modelToProductId: Map<string, string>,
-  onProgress?: (p: BulkProgress) => void,
-): Promise<BulkResult> {
-  const emit = (p: Partial<BulkProgress>) =>
-    onProgress?.({
-      phase: 'idle',
-      total: 0,
-      done: 0,
-      inFlight: [],
-      error: null,
-      ...p,
-    } as BulkProgress)
-
-  if (zipFile.size > MAX_TOTAL_BYTES) {
-    throw new Error(`zip 包过大: ${(zipFile.size / 1024 / 1024).toFixed(1)} MB（上限 200 MB）`)
+function suggest(rows: ImageImportRow[], models: Map<string, string>) {
+  const index = productModelIndex(models)
+  const names = new Map([...models].map(([name, id]) => [id, name]))
+  const owners = new Map<string, ImageImportRow[]>()
+  for (const row of rows) {
+    const matches = catalogImageMatches(
+      row.sourcePaths ?? [row.filename],
+      [...models].map(([model, id]) => ({ model, id })),
+    )
+    const ids = [
+      ...new Set([
+        ...matches.map((m) => m.productId),
+        ...row.suggestedModels.flatMap((name) => index.get(normalizeProductModel(name)) ?? []),
+      ]),
+    ]
+    row.models = ids.map((id) => names.get(id)!).join(', ')
+    row.multiple = ids.length > 1
+    row.confirmed = !row.multiple
+    row.include = ids.length > 0 && !row.conflicts?.length
+    for (const id of ids) owners.set(id, [...(owners.get(id) ?? []), row])
   }
-
-  // Phase 1: 解压
-  emit({ phase: 'parsing' })
-  let zip: JSZip
-  try {
-    zip = await JSZip.loadAsync(zipFile)
-  } catch (e: any) {
-    throw new Error(`解压失败: ${e?.message ?? String(e)}`)
+  // Never let traversal order choose a main image for duplicate model candidates.
+  for (const candidates of owners.values()) {
+    if (candidates.length > 1) for (const row of candidates) row.include = false
   }
+}
 
-  // 过滤出图片文件
-  const entries = Object.values(zip.files).filter((e) => {
-    if (e.dir) return false
-    // 跳过 macOS 资源目录
-    if (e.name.includes('__MACOSX/')) return false
-    const ext = e.name.split('.').pop()?.toLowerCase() ?? ''
-    return ALLOWED_EXT.has(ext)
-  })
-
-  if (entries.length === 0) {
-    throw new Error('zip 包里没有图片文件（png/jpg/jpeg/webp/gif）')
+/** Validate and preview locally. This function never writes to storage or the database. */
+export async function prepareProductImageImport(file: File, models: Map<string, string>): Promise<PreparedImageImport> {
+  if (file.size > MAX_TOTAL_BYTES) throw new Error('ZIP 超过 200 MB，请使用本地工具分批生成展示图包')
+  const zip = await JSZip.loadAsync(await file.arrayBuffer())
+  const entries = Object.values(zip.files).filter((e) => !e.dir)
+  if (
+    entries.length > 650 ||
+    entries.some((e) => !Number.isFinite(entrySize(e))) ||
+    entries.reduce((sum, e) => sum + entrySize(e), 0) > MAX_TOTAL_BYTES
+  ) {
+    throw new Error('ZIP 解压后超过 200 MB 或文件数过多，请拆分后重试')
   }
-  if (entries.length > MAX_FILES) {
-    throw new Error(`文件数过多: ${entries.length}（上限 ${MAX_FILES} 张）`)
-  }
-
-  // Phase 2: model 匹配
-  emit({ phase: 'matching', total: entries.length })
-  const tasks: Array<{
-    filename: string
-    model: string
-    productId: string | null
-    entry: JSZip.JSZipObject
-  }> = []
-  for (const entry of entries) {
-    const filename = entry.name.split('/').pop() ?? entry.name
-    // 去扩展名
-    const model = filename.replace(/\.[^.]+$/, '').trim()
-    const productId = modelToProductId.get(model) ?? null
-    tasks.push({ filename, model, productId, entry })
-  }
-
-  const unmatchedTasks = tasks.filter((t) => !t.productId)
-  const matchedTasks = tasks.filter((t) => t.productId)
-
-  // Phase 3: 并发上传 (matched tasks)
-  emit({
-    phase: 'uploading',
-    total: matchedTasks.length,
-    done: 0,
-    inFlight: [],
-  })
-
-  const results: BulkFileResult[] = []
-  let done = 0
-
-  // 给 unmatched 也填结果
-  for (const t of unmatchedTasks) {
-    results.push({
-      filename: t.filename,
-      model: t.model,
-      productId: null,
-      status: 'unmatched',
-      message: `未在 products 表里找到 model = "${t.model}" 的商品`,
-    })
-  }
-
-  // 简单的并发池
-  let cursor = 0
-  const inFlight = new Set<string>()
-  const updateEmit = () =>
-    emit({
-      phase: 'uploading',
-      total: matchedTasks.length,
-      done,
-      inFlight: Array.from(inFlight),
-    })
-
-  const worker = async () => {
-    while (cursor < matchedTasks.length) {
-      const idx = cursor++
-      const t = matchedTasks[idx]
-      inFlight.add(t.filename)
-      updateEmit()
-      try {
-        const blob = await t.entry.async('blob')
-        const file = new File([blob], t.filename, {
-          type: blob.type || `image/${t.filename.split('.').pop()}`,
-        })
-        const url = await uploadProductImage(t.productId!, file)
-        results.push({
-          filename: t.filename,
-          model: t.model,
-          productId: t.productId,
-          status: 'ok',
-          message: url,
-        })
-      } catch (e: any) {
-        results.push({
-          filename: t.filename,
-          model: t.model,
-          productId: t.productId,
-          status: 'error',
-          message: e?.message ?? String(e),
-        })
-      } finally {
-        inFlight.delete(t.filename)
-        done++
-        updateEmit()
+  const manifestEntry = zip.file('product-images.json')
+  const rows: ImageImportRow[] = []
+  if (manifestEntry) {
+    if (entrySize(manifestEntry) > 2 * 1024 * 1024) throw new Error('图片清单过大')
+    const manifest = JSON.parse(await manifestEntry.async('string'))
+    if (
+      manifest.version !== 1 ||
+      !Array.isArray(manifest.assets) ||
+      !manifest.assets.length ||
+      manifest.assets.length > 200
+    ) {
+      throw new Error('不支持的展示图清单，请重新生成图片包')
+    }
+    const seen = new Set<string>()
+    for (const asset of manifest.assets) {
+      if (
+        typeof asset.id !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(asset.id) ||
+        seen.has(asset.id) ||
+        !Array.isArray(asset.sources) ||
+        !asset.sources.length ||
+        asset.sources.length > 5000 ||
+        asset.sources.some((s: { path?: unknown }) => typeof s?.path !== 'string')
+      )
+        throw new Error('图片资产清单无效或重复')
+      seen.add(asset.id)
+      const files = {} as ProductImageFiles
+      for (const key of IMAGE_VARIANTS) {
+        const metadata = asset.variants?.[key]
+        const expected = `assets/v1/${asset.id}/${key}.webp`
+        if (metadata?.path !== expected || !/^[a-f0-9]{64}$/.test(metadata?.sha256))
+          throw new Error('展示图路径或校验值无效')
+        const entry = zip.file(expected)
+        if (!entry || entrySize(entry) > MAX_IMAGE_BYTES || entrySize(entry) !== metadata.bytes)
+          throw new Error('展示图缺失或超过 5 MB')
+        const bytes = await entry.async('arraybuffer')
+        const signature = new TextDecoder('ascii').decode(bytes.slice(0, 12))
+        if (
+          !signature.startsWith('RIFF') ||
+          signature.slice(8) !== 'WEBP' ||
+          (await sha256(bytes)) !== metadata.sha256
+        ) {
+          throw new Error(`展示图校验失败: ${key}`)
+        }
+        files[key] = new File([bytes], `${key}.webp`, { type: 'image/webp' })
+        const [width, height] = await productImageDimensions(files[key])
+        if (!width || !height || Math.max(width, height) > IMAGE_EDGES[key]) {
+          throw new Error(`展示图尺寸超出限制: ${key}`)
+        }
       }
+      if ((await productImageAssetId(files)) !== asset.id) throw new Error('图片资产哈希不一致')
+      const sources = asset.sources as { path: string }[]
+      rows.push({
+        key: asset.id,
+        conflicts: Array.isArray(asset.conflicting_models)
+          ? asset.conflicting_models.filter((v: unknown) => typeof v === 'string')
+          : [],
+        filename: sources.map((s) => s.path).join(' / '),
+        sourcePaths: sources.map((s) => s.path),
+        suggestedModels: [...new Set(sources.flatMap((s) => modelCandidates(s.path)))],
+        models: '',
+        include: false,
+        multiple: false,
+        confirmed: false,
+        files,
+      })
+    }
+  } else {
+    const images = entries.filter(
+      (e) =>
+        !e.name.includes('__MACOSX/') &&
+        !e.name.split('/').pop()?.startsWith('._') &&
+        ALLOWED.has(e.name.split('.').pop()?.toLowerCase() ?? ''),
+    )
+    if (!images.length || images.length > 200) throw new Error('每批需要 1–200 张图片')
+    for (const entry of images) {
+      if (entrySize(entry) > 20 * 1024 * 1024) throw new Error('包含超过 20 MB 的原图，请先在本地生成展示图包')
+      const type = ALLOWED.get(entry.name.split('.').pop()!.toLowerCase())!
+      rows.push({
+        key: entry.name,
+        filename: entry.name,
+        suggestedModels: modelCandidates(entry.name),
+        models: '',
+        include: false,
+        multiple: false,
+        confirmed: true,
+        original: new File([await entry.async('arraybuffer')], entry.name.split('/').pop()!, { type }),
+      })
     }
   }
+  suggest(rows, models)
+  return { rows, prepared: !!manifestEntry }
+}
 
-  await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, matchedTasks.length) }, () => worker()),
-  )
-
-  // Phase 4: done
-  emit({ phase: 'done', total: matchedTasks.length, done: matchedTasks.length, inFlight: [] })
-
-  // 排序: ok 在前, 然后 unmatched, 然后 error
-  const order: Record<BulkFileResult['status'], number> = {
-    ok: 0,
-    unmatched: 1,
-    error: 2,
-    skipped: 3,
+export function resolveImageImport(rows: ImageImportRow[], models: Map<string, string>) {
+  const index = productModelIndex(models)
+  const errors = new Map<string, string>()
+  const selections = new Map<string, string[]>()
+  const owner = new Map<string, string>()
+  for (const row of rows) {
+    if (!row.include) continue
+    const names = [
+      ...new Set(
+        row.models
+          .split(/[,，;；\n]+/)
+          .map(normalizeProductModel)
+          .filter(Boolean),
+      ),
+    ]
+    if (!names.length) {
+      errors.set(row.key, '请填写商品型号')
+      continue
+    }
+    const ids: string[] = []
+    for (const name of names) {
+      const matches = index.get(name) ?? []
+      if (matches.length !== 1) errors.set(row.key, `型号不存在或不唯一: ${name}`)
+      else ids.push(matches[0])
+    }
+    if (ids.length > 1 && !row.confirmed) errors.set(row.key, '请确认多个型号共用这张图片')
+    for (const id of ids) {
+      const prior = owner.get(id)
+      if (prior) {
+        errors.set(prior, '同一商品选中了多张主图，请保留一张')
+        errors.set(row.key, '同一商品选中了多张主图，请保留一张')
+      }
+      owner.set(id, row.key)
+    }
+    selections.set(row.key, ids)
   }
-  results.sort((a, b) => order[a.status] - order[b.status] || a.filename.localeCompare(b.filename))
+  return { errors, selections }
+}
 
+export async function uploadPreparedProductImages(
+  rows: ImageImportRow[],
+  models: Map<string, string>,
+  existingImages: Set<string>,
+  replace: boolean,
+  onProgress?: (progress: BulkProgress) => void,
+): Promise<BulkResult> {
+  const { errors, selections } = resolveImageImport(rows, models)
+  if (errors.size) throw new Error('请先解决图片匹配冲突')
+  const results: BulkFileResult[] = []
+  const names = new Map([...models].map(([name, id]) => [id, name]))
+  const selected = rows.filter((r) => r.include)
+  let done = 0
+  const pending = new Set<string>()
+  const emit = (phase: BulkPhase) =>
+    onProgress?.({ phase, total: selected.length, done, inFlight: [...pending], error: null })
+  for (const row of rows.filter((r) => !r.include)) {
+    results.push({
+      filename: row.filename,
+      model: null,
+      productId: null,
+      status: row.models ? 'skipped' : 'unmatched',
+      message: row.models ? '未选择导入' : '待关联型号，图片保留在本地包中',
+    })
+  }
+  let cursor = 0
+  await Promise.all(
+    Array.from({ length: Math.min(3, selected.length) }, async () => {
+      while (cursor < selected.length) {
+        const row = selected[cursor++]
+        pending.add(row.filename)
+        emit('uploading')
+        const ids = selections.get(row.key)!
+        const targets = ids.filter((id) => replace || !existingImages.has(id))
+        for (const id of ids.filter((id) => !targets.includes(id)))
+          results.push({
+            filename: row.filename,
+            model: names.get(id)!,
+            productId: id,
+            status: 'skipped',
+            message: '保留已有主图',
+          })
+        try {
+          let url: string | undefined
+          if (targets.length) {
+            url = row.files
+              ? await uploadProductImageSet(row.files)
+              : await uploadProductImage(targets[0], row.original!)
+          }
+          for (const [index, id] of targets.entries()) {
+            try {
+              if (row.files || index > 0) await attachProductImage(id, url!)
+              results.push({ filename: row.filename, model: names.get(id)!, productId: id, status: 'ok', message: url })
+            } catch (e) {
+              results.push({
+                filename: row.filename,
+                model: names.get(id)!,
+                productId: id,
+                status: 'error',
+                message: e instanceof Error ? e.message : String(e),
+              })
+            }
+          }
+        } catch (e) {
+          for (const id of targets)
+            results.push({
+              filename: row.filename,
+              model: names.get(id)!,
+              productId: id,
+              status: 'error',
+              message: e instanceof Error ? e.message : String(e),
+            })
+        } finally {
+          done++
+          pending.delete(row.filename)
+          emit('uploading')
+        }
+      }
+    }),
+  )
+  emit('done')
   return {
-    total: entries.length,
+    total: results.length,
     ok: results.filter((r) => r.status === 'ok').length,
     unmatched: results.filter((r) => r.status === 'unmatched').length,
     error: results.filter((r) => r.status === 'error').length,

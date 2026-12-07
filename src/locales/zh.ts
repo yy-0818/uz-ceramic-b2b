@@ -1,4 +1,15 @@
 export default {
+  productMedia: {
+    enlarge: '放大查看 {model}',
+    viewLarge: '查看大图',
+    viewerHint: '使用按钮或双击放大，放大后可拖动查看纹理。',
+    zoomIn: '放大',
+    zoomOut: '缩小',
+    fit: '适应窗口',
+    loading: '正在加载大图…',
+    loadFailed: '图片加载失败',
+    retry: '重试',
+  },
   externalCustomers: {
     syncLinks: '同步客户关联',
     description: '客户资料实时读取 UziERP；新增客户与分组关联由管理员同步。',

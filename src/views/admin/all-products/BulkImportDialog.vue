@@ -1,171 +1,146 @@
-<!--
-  all-products/BulkImportDialog.vue
-  Modal: 批量导入商品图册
-
-  - 拖拽 / 选择 zip 文件
-  - 进度条 (解压 -> 匹配 -> 上传)
-  - 结果列表 (ok / unmatched / error)
-  - 完成后刷新父页面 items
--->
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
-import { Upload, FileArchive, CheckCircle2, AlertTriangle, Loader2, RefreshCw, Download } from 'lucide-vue-next'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { FileArchive, AlertTriangle, Loader2, Download } from 'lucide-vue-next'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
-import { useI18n } from '@/lib/i18n'
-import { bulkUploadProductImages, type BulkProgress, type BulkResult } from '@/composables/useBulkProductImages'
+import Input from '@/components/ui/Input.vue'
+import {
+  prepareProductImageImport,
+  resolveImageImport,
+  uploadPreparedProductImages,
+  type ImageImportRow,
+  type BulkResult,
+  type BulkProgress,
+} from '@/composables/useBulkProductImages'
+import { fmtFileSize } from '@/composables/useProductImage'
 
 const props = defineProps<{
   open: boolean
   modelToProductId: Map<string, string>
+  existingImageProductIds: Set<string>
 }>()
-const emit = defineEmits<{
-  'update:open': [v: boolean]
-  done: [result: BulkResult]
-}>()
-
-const { t } = useI18n()
-
+const emit = defineEmits<{ 'update:open': [boolean]; done: [BulkResult] }>()
 const fileInput = ref<HTMLInputElement | null>(null)
-const dragOver = ref(false)
 const zipFile = ref<File | null>(null)
-const progress = ref<BulkProgress>({
-  phase: 'idle',
-  total: 0,
-  done: 0,
-  inFlight: [],
-  error: null,
-})
+const rows = ref<ImageImportRow[]>([])
+const thumbnails = ref(new Map<string, string>())
+const error = ref('')
+const parsing = ref(false)
+const uploading = ref(false)
+const prepared = ref(false)
+const replace = ref(false)
 const result = ref<BulkResult | null>(null)
-const running = computed(
-  () =>
-    progress.value.phase === 'parsing' || progress.value.phase === 'matching' || progress.value.phase === 'uploading',
+const progress = ref<BulkProgress | null>(null)
+const busy = computed(() => parsing.value || uploading.value)
+const resolution = computed(() => resolveImageImport(rows.value, props.modelToProductId))
+const selectedCount = computed(() => rows.value.filter((r) => r.include).length)
+const needsSharedConfirmation = (row: ImageImportRow) =>
+  row.models.split(/[,，;；\n]+/).filter((m) => m.trim()).length > 1
+const existingCount = computed(
+  () => [...resolution.value.selections.values()].flat().filter((id) => props.existingImageProductIds.has(id)).length,
 )
 
-const onClose = () => {
-  if (running.value) return // 进行中拒绝关闭
-  emit('update:open', false)
+function release() {
+  for (const url of thumbnails.value.values()) URL.revokeObjectURL(url)
+  thumbnails.value.clear()
 }
-
-const onPickFile = () => fileInput.value?.click()
-const onFileChange = async (e: Event) => {
-  const f = (e.target as HTMLInputElement).files?.[0]
-  if (f) await startWith(f)
-  if (fileInput.value) fileInput.value.value = ''
-}
-
-const onDrop = async (e: DragEvent) => {
-  e.preventDefault()
-  dragOver.value = false
-  const f = e.dataTransfer?.files?.[0]
-  if (f) await startWith(f)
-}
-
-const startWith = async (f: File) => {
-  if (!f.name.toLowerCase().endsWith('.zip')) {
-    progress.value = { ...progress.value, error: '请选择 .zip 文件' }
-    return
-  }
-  zipFile.value = f
-  result.value = null
-  progress.value = {
-    phase: 'parsing',
-    total: 0,
-    done: 0,
-    inFlight: [],
-    error: null,
-  }
-  try {
-    const r = await bulkUploadProductImages(f, props.modelToProductId, (p) => {
-      progress.value = p
-    })
-    result.value = r
-    emit('done', r)
-  } catch (e: any) {
-    progress.value = { ...progress.value, error: e?.message ?? String(e) }
-  }
-}
-
-const reset = () => {
+function reset() {
+  release()
+  rows.value = []
   zipFile.value = null
   result.value = null
-  progress.value = {
-    phase: 'idle',
-    total: 0,
-    done: 0,
-    inFlight: [],
-    error: null,
-  }
+  progress.value = null
+  error.value = ''
+  replace.value = false
+  if (fileInput.value) fileInput.value.value = ''
 }
-
 watch(
   () => props.open,
-  (v) => {
-    if (!v) {
-      // 关闭时清状态 (running 时由 onClose 拒绝, 不会走这里)
-      reset()
-    }
+  (open) => {
+    if (!open && !busy.value) reset()
   },
 )
-
-const percent = computed(() => {
-  const p = progress.value
-  if (p.phase === 'parsing') return 5
-  if (p.phase === 'matching') return 15
-  if (p.phase === 'uploading') {
-    return p.total === 0 ? 15 : 15 + Math.round((p.done / p.total) * 80)
-  }
-  if (p.phase === 'done') return 100
-  return 0
+let disposed = false
+onBeforeUnmount(() => {
+  disposed = true
+  release()
 })
-
-const fmtSize = (n: number) => {
-  if (n < 1024) return `${n} B`
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`
-  return `${(n / 1024 / 1024).toFixed(1)} MB`
+async function select(file: File) {
+  if (busy.value) return
+  reset()
+  if (!file.name.toLowerCase().endsWith('.zip')) {
+    error.value = '请选择 ZIP 文件'
+    return
+  }
+  parsing.value = true
+  zipFile.value = file
+  try {
+    const imported = await prepareProductImageImport(file, props.modelToProductId)
+    if (disposed || !props.open) return
+    rows.value = imported.rows
+    prepared.value = imported.prepared
+    for (const row of rows.value) thumbnails.value.set(row.key, URL.createObjectURL(row.files?.list ?? row.original!))
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    parsing.value = false
+  }
 }
-
-const phaseLabel = computed(() => {
-  switch (progress.value.phase) {
-    case 'idle':
-      return '选择 zip 包'
-    case 'parsing':
-      return '解压中…'
-    case 'matching':
-      return '匹配商品…'
-    case 'uploading': {
-      const p = progress.value
-      return `上传中 (${p.done} / ${p.total})`
-    }
-    case 'done':
-      return '完成'
+async function upload() {
+  if (busy.value || !selectedCount.value || resolution.value.errors.size) return
+  uploading.value = true
+  error.value = ''
+  try {
+    result.value = await uploadPreparedProductImages(
+      rows.value,
+      props.modelToProductId,
+      props.existingImageProductIds,
+      replace.value,
+      (p) => {
+        progress.value = p
+      },
+    )
+    emit('done', result.value)
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    uploading.value = false
   }
-})
-
-const downloadSample = () => {
-  // 给一个简单的命名说明, 让用户知道 zip 内文件怎么命名
-  const examples =
-    props.modelToProductId.size > 0 ? Array.from(props.modelToProductId.keys()).slice(0, 10) : ['A12P001', 'B15F002']
-  const txt = `商品图批量导入说明
-
-zip 包内容要求:
-  1. 扁平结构 (不要嵌套子目录)
-  2. 文件名 (不含扩展名) 必须 = 商品 model, 例如:
-${examples.map((m) => `     ${m}.png`).join('\n')}
-  3. 支持 png / jpg / jpeg / webp / gif
-  4. 单个 zip 最多 200 张, 200 MB
-  5. 未匹配的 model 会显示在结果里, 不会被上传
-
-匹配规则: 文件名去扩展名后, 在 products.model 里查 product_id。
-找不到的就是 "unmatched", 用户可自行排查后重传。
-`
-  const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' })
+}
+function retry() {
+  const failed = result.value?.files.filter((f) => f.status === 'error') ?? []
+  for (const row of rows.value) {
+    row.models = failed
+      .filter((f) => f.filename === row.filename)
+      .map((f) => f.model)
+      .filter(Boolean)
+      .join(', ')
+    row.include = !!row.models
+    row.confirmed = true
+  }
+  result.value = null
+  progress.value = null
+}
+function download() {
+  const blob = new Blob(
+    [
+      JSON.stringify(
+        {
+          mappings: rows.value.map(({ key, filename, models, include }) => ({ key, filename, models, include })),
+          result: result.value,
+        },
+        null,
+        2,
+      ),
+    ],
+    { type: 'application/json' },
+  )
   const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'README-商品图批量导入.txt'
-  a.click()
-  URL.revokeObjectURL(url)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'product-image-matching.json'
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 </script>
 
@@ -173,130 +148,163 @@ ${examples.map((m) => `     ${m}.png`).join('\n')}
   <Dialog
     :open="open"
     title="批量导入商品图"
-    description="上传图片压缩包，按文件名自动匹配商品型号。"
-    :busy="running"
-    size="lg"
-    @update:open="
-      (open) => {
-        if (!open) onClose()
-      }
-    "
+    description="先预览并确认商品型号，再上传图片。重复候选默认不选择，已有主图默认保留。"
+    :busy="busy"
+    size="xl"
+    @update:open="emit('update:open', $event)"
   >
-    <!-- 进度条 -->
-    <div v-if="running || progress.phase === 'done'" class="pb-4 mb-4 border-b bg-muted/5">
-      <div class="flex items-center justify-between text-[11px] text-muted-foreground mb-1.5">
-        <span class="font-medium">{{ phaseLabel }}</span>
-        <span class="tabular-nums">{{ percent }}%</span>
-      </div>
-      <div class="h-1.5 rounded-full bg-muted overflow-hidden">
-        <div class="h-full bg-primary transition-all duration-300" :style="{ width: percent + '%' }" />
-      </div>
-      <p v-if="progress.inFlight.length > 0" class="text-[10px] text-muted-foreground mt-1.5 truncate">
-        <Loader2 class="inline h-3 w-3 animate-spin mr-0.5 -mt-0.5" />
-        正在上传: {{ progress.inFlight.join(', ') }}
+    <input
+      ref="fileInput"
+      type="file"
+      accept=".zip"
+      class="sr-only"
+      aria-label="选择商品图片包"
+      @change="
+        (e) => {
+          const file = (e.target as HTMLInputElement).files?.[0]
+          if (file) select(file)
+        }
+      "
+    />
+    <div
+      v-if="error"
+      role="alert"
+      class="mb-4 flex items-start gap-2 rounded-lg bg-destructive/10 p-3 text-sm text-destructive"
+    >
+      <AlertTriangle class="h-4 w-4 shrink-0" />
+      {{ error }}
+    </div>
+    <button
+      v-if="!zipFile"
+      type="button"
+      class="w-full rounded-xl border-2 border-dashed p-8 text-center hover:bg-muted/30"
+      @click="fileInput?.click()"
+      @dragover.prevent
+      @drop.prevent="
+        (e) => {
+          const file = e.dataTransfer?.files[0]
+          if (file) select(file)
+        }
+      "
+    >
+      <FileArchive class="mx-auto mb-3 h-10 w-10 text-muted-foreground" />
+      <span class="block font-medium">选择或拖入展示图 ZIP 包</span>
+      <span class="mt-2 block text-xs leading-relaxed text-muted-foreground">
+        支持本地工具生成的列表 / 详情 / 放大图包，也支持按型号命名的普通图片包。每包最多 200
+        个商品图资产，压缩前后均不超过 200 MB。
+      </span>
+    </button>
+    <div v-else class="space-y-4">
+      <p class="flex items-center gap-2 text-sm">
+        <FileArchive class="h-5 w-5 text-primary" />
+        <span class="truncate">{{ zipFile.name }}</span>
+        <span class="shrink-0 text-xs text-muted-foreground">{{ fmtFileSize(zipFile.size) }}</span>
       </p>
-    </div>
-
-    <!-- 错误条 -->
-    <div v-if="progress.error" class="pb-4 mb-4 border-b">
-      <div
-        class="flex items-start gap-2 border border-destructive/30 bg-destructive/5 text-destructive rounded-md p-2.5 text-xs"
-      >
-        <AlertTriangle class="h-4 w-4 shrink-0 mt-0.5" />
-        <span class="font-mono">{{ progress.error }}</span>
-      </div>
-    </div>
-
-    <!-- 主区 -->
-    <div class="space-y-4">
-      <!-- 上传区 -->
-      <div
-        v-if="!zipFile && !result"
-        class="border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition"
-        :class="dragOver ? 'border-primary bg-primary/5' : 'border-border bg-muted/10 hover:bg-muted/20'"
-        @click="onPickFile"
-        @dragover.prevent="dragOver = true"
-        @dragleave="dragOver = false"
-        @drop="onDrop"
-      >
-        <FileArchive class="h-10 w-10 text-muted-foreground mx-auto mb-3 opacity-60" />
-        <p class="text-sm font-medium">点击选择 zip 包 或拖拽到此</p>
-        <p class="text-[11px] text-muted-foreground mt-1.5 leading-relaxed">
-          扁平结构, 文件名 = 商品 model
-          <br />
-          上限 200 张 / 200 MB, 支持 png/jpg/jpeg/webp/gif
+      <p v-if="parsing" role="status" class="flex items-center gap-2 py-8 text-sm">
+        <Loader2 class="h-5 w-5 animate-spin" />
+        正在校验图片和匹配商品型号…
+      </p>
+      <template v-else-if="rows.length && !result">
+        <p class="rounded-lg bg-muted/40 p-3 text-xs leading-relaxed">
+          {{ prepared ? '已包含三种尺寸展示图。' : '上传时会自动生成三种尺寸展示图，动图使用第一帧。' }}已选择
+          {{ selectedCount }} /
+          {{ rows.length }} 张主图。一个型号有多张候选时，请只选择一张；多个型号共用同图时，以逗号分隔填写。
         </p>
-        <button
-          type="button"
-          class="mt-3 inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
-          @click.stop="downloadSample"
-        >
-          <Download class="h-3 w-3" />
-          下载命名说明
-        </button>
-      </div>
-
-      <!-- 已选文件 -->
-      <div v-else-if="zipFile && !result" class="border rounded-xl p-4 flex items-center gap-3">
-        <FileArchive class="h-8 w-8 text-primary shrink-0" />
-        <div class="min-w-0 flex-1">
-          <p class="text-sm font-medium truncate">{{ zipFile.name }}</p>
-          <p class="text-[11px] text-muted-foreground">{{ fmtSize(zipFile.size) }}</p>
+        <div class="max-h-[45dvh] space-y-3 overflow-auto pr-1">
+          <div
+            v-for="row in rows"
+            :key="row.key"
+            class="rounded-xl border p-3"
+            :class="row.include ? 'border-primary/40' : 'opacity-75'"
+          >
+            <div class="flex items-start gap-3">
+              <input
+                v-model="row.include"
+                type="checkbox"
+                class="mt-5 h-4 w-4 shrink-0"
+                :disabled="busy"
+                :aria-label="`选择 ${row.filename}`"
+              />
+              <img
+                :src="thumbnails.get(row.key)"
+                alt="图片匹配预览"
+                class="h-16 w-20 shrink-0 rounded bg-muted object-contain"
+                loading="lazy"
+              />
+              <div class="min-w-0 flex-1 space-y-2">
+                <p class="truncate text-xs" :title="row.filename">{{ row.filename }}</p>
+                <p v-if="row.conflicts?.length" class="text-xs text-amber-700">
+                  其他图片包也包含这些型号的候选图，请确认主图后再选择：{{ row.conflicts.join(', ') }}
+                </p>
+                <Input
+                  v-model="row.models"
+                  :disabled="busy"
+                  :aria-label="`商品型号 ${row.filename}`"
+                  placeholder="填写准确型号；留空则暂不关联"
+                  @update:model-value="row.confirmed = false"
+                />
+                <label v-if="needsSharedConfirmation(row)" class="flex items-center gap-2 text-xs">
+                  <input v-model="row.confirmed" type="checkbox" :disabled="busy" />
+                  确认这些型号共用这张图片
+                </label>
+                <p v-if="resolution.errors.has(row.key)" role="alert" class="text-xs text-destructive">
+                  {{ resolution.errors.get(row.key) }}
+                </p>
+                <p v-else-if="!row.models" class="text-xs text-amber-700">
+                  未匹配，填写型号后可选择导入。原图与展示图保留在本地。
+                </p>
+                <p v-else-if="!row.include" class="text-xs text-muted-foreground">
+                  未选择；如存在重复候选，请确认主图后勾选。
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
+        <label class="flex items-center gap-2 text-sm">
+          <input v-model="replace" type="checkbox" :disabled="busy" />
+          替换已有主图（当前选择涉及 {{ existingCount }} 个已有图片的商品）
+        </label>
+        <p v-if="resolution.errors.size" role="alert" class="text-sm text-destructive">
+          有 {{ resolution.errors.size }} 项匹配冲突，请修改型号或取消选择。
+        </p>
+      </template>
+      <div v-if="uploading && progress" role="status" class="space-y-2">
+        <p class="text-sm">正在上传 {{ progress.done }} / {{ progress.total }}</p>
+        <progress class="h-2 w-full" :value="progress.done" :max="progress.total || 1" />
+        <p class="truncate text-xs text-muted-foreground">{{ progress.inFlight.join(' · ') }}</p>
       </div>
-
-      <!-- 结果 -->
       <div v-if="result" class="space-y-3">
-        <!-- 汇总 chips -->
-        <div class="grid grid-cols-3 gap-2">
-          <div class="rounded-lg border bg-emerald-50 px-3 py-2">
-            <p class="text-[10px] uppercase tracking-wider text-emerald-700">成功</p>
-            <p class="text-xl font-bold tabular-nums mt-0.5 text-emerald-900">{{ result.ok }}</p>
-          </div>
-          <div class="rounded-lg border bg-amber-50 px-3 py-2">
-            <p class="text-[10px] uppercase tracking-wider text-amber-700">未匹配</p>
-            <p class="text-xl font-bold tabular-nums mt-0.5 text-amber-900">{{ result.unmatched }}</p>
-          </div>
-          <div class="rounded-lg border bg-rose-50 px-3 py-2">
-            <p class="text-[10px] uppercase tracking-wider text-rose-700">失败</p>
-            <p class="text-xl font-bold tabular-nums mt-0.5 text-rose-900">{{ result.error }}</p>
-          </div>
-        </div>
-
-        <!-- 详细列表 -->
-        <div class="border rounded-xl overflow-hidden">
-          <div class="bg-muted/20 px-3 py-2 text-[11px] font-medium border-b flex items-center justify-between">
-            <span>明细 ({{ result.files.length }})</span>
-            <span class="text-muted-foreground text-[10px]">按状态分组</span>
-          </div>
-          <ul class="divide-y max-h-64 overflow-y-auto">
-            <li v-for="f in result.files" :key="f.filename" class="px-3 py-2 text-[11px] flex items-center gap-2">
-              <span class="shrink-0">
-                <CheckCircle2 v-if="f.status === 'ok'" class="h-3.5 w-3.5 text-emerald-600" />
-                <AlertTriangle v-else-if="f.status === 'unmatched'" class="h-3.5 w-3.5 text-amber-600" />
-                <AlertTriangle v-else class="h-3.5 w-3.5 text-rose-600" />
-              </span>
-              <span class="font-mono truncate flex-1" :title="f.filename">{{ f.filename }}</span>
-              <span v-if="f.status !== 'ok'" class="text-muted-foreground truncate max-w-[40%]" :title="f.message">
-                {{ f.message }}
-              </span>
-            </li>
-          </ul>
-        </div>
+        <p role="status" class="rounded-lg bg-muted/40 p-3 text-sm">
+          成功 {{ result.ok }} · 保留 / 跳过 {{ result.skipped }} · 待匹配 {{ result.unmatched }} · 失败
+          {{ result.error }}
+        </p>
+        <ul class="max-h-72 divide-y overflow-auto rounded-lg border">
+          <li v-for="(entry, index) in result.files" :key="index" class="space-y-1 p-3 text-xs">
+            <p class="truncate font-medium">{{ entry.model || entry.filename }}</p>
+            <p :class="entry.status === 'error' ? 'text-destructive' : 'text-muted-foreground'">
+              {{ entry.status === 'ok' ? '已关联商品主图' : entry.message }}
+            </p>
+          </li>
+        </ul>
       </div>
     </div>
-
     <template #footer>
-      <div class="flex flex-wrap items-center justify-end gap-2">
-        <Button v-if="!result && !running" variant="outline" @click="onClose">取消</Button>
-        <Button v-if="!result && zipFile && !running" variant="outline" @click="reset">
-          <RefreshCw class="h-3.5 w-3.5 mr-1" />
-          重选
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button v-if="rows.length" variant="outline" :disabled="busy" @click="download">
+          <Download class="mr-1 h-4 w-4" />
+          导出匹配结果
         </Button>
-        <Button v-if="result" variant="outline" @click="reset">再传一个</Button>
-        <Button v-if="result" @click="onClose">
-          <CheckCircle2 class="h-3.5 w-3.5 mr-1" />
-          完成
+        <Button v-if="zipFile" variant="outline" :disabled="busy" @click="reset">选择其他包</Button>
+        <Button v-if="result?.error" variant="outline" @click="retry">仅重试失败项</Button>
+        <Button
+          v-if="rows.length && !result"
+          :disabled="busy || !selectedCount || !!resolution.errors.size"
+          @click="upload"
+        >
+          确认上传 {{ selectedCount }} 张主图
+        </Button>
+        <Button variant="outline" :disabled="busy" @click="emit('update:open', false)">
+          {{ result ? '完成' : '关闭' }}
         </Button>
       </div>
     </template>

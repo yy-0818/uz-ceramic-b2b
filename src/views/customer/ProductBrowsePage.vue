@@ -8,20 +8,7 @@
 -->
 <script setup lang="ts">
 import { ref, computed, onActivated, onDeactivated, watch, reactive, nextTick } from 'vue'
-import {
-  Search,
-  Plus,
-  Minus,
-  ChevronLeft,
-  Package,
-  ImageOff,
-  Box,
-  Tag,
-  Hash,
-  ShoppingCart,
-  Trash2,
-  X,
-} from 'lucide-vue-next'
+import { Search, Plus, Minus, ChevronLeft, Package, Box, Tag, Hash, ShoppingCart, Trash2, X } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { useRouter } from 'vue-router'
 
@@ -32,6 +19,7 @@ import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
 import CategoryCardSkeleton from '@/components/ui/CategoryCardSkeleton.vue'
 import ModelCardSkeleton from '@/components/ui/ModelCardSkeleton.vue'
+import ProductImage from '@/components/product/ProductImage.vue'
 
 import type { AccountProductRow } from '@/composables/useAccountProducts'
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
@@ -674,19 +662,7 @@ const onModelQty = (
         >
           <!-- 图片区 -->
           <div class="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-muted to-muted/40">
-            <img
-              v-if="p.image_url"
-              :src="p.image_url"
-              :alt="p.model"
-              class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-              loading="lazy"
-            />
-            <div v-else class="flex h-full w-full items-center justify-center">
-              <div class="flex flex-col items-center gap-1 text-muted-foreground/50">
-                <Package class="h-7 w-7" />
-                <span class="text-[10px]">{{ t('customer.catalog.noImage') }}</span>
-              </div>
-            </div>
+            <ProductImage :url="p.image_url" :model="p.model" variant="list" />
             <!-- 角标：型号分类 -->
             <Badge
               class="absolute left-1.5 top-1.5 bg-background/85 px-1.5 py-0.5 text-[10px] text-foreground backdrop-blur"
@@ -730,18 +706,14 @@ const onModelQty = (
           <div
             class="aspect-[2/1] w-full overflow-hidden bg-gradient-to-br from-muted via-muted/60 to-primary/5 sm:aspect-[2.5/1]"
           >
-            <img
-              v-if="selectedModel.image_url"
-              :src="selectedModel.image_url"
-              :alt="selectedModel.model"
-              class="h-full w-full object-cover"
+            <ProductImage
+              :key="selectedModel.product_id"
+              :url="selectedModel.image_url"
+              :model="selectedModel.model"
+              variant="detail"
+              :lazy="false"
+              zoomable
             />
-            <div v-else class="flex h-full w-full items-center justify-center">
-              <div class="flex flex-col items-center gap-2 text-muted-foreground/40">
-                <ImageOff class="h-12 w-12" />
-                <span class="text-xs">{{ t('customer.catalog.noModelImage') }}</span>
-              </div>
-            </div>
           </div>
           <!-- 角标 -->
           <Badge class="absolute left-3 top-3 bg-background/90 px-2 py-0.5 text-xs backdrop-blur">

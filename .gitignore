@@ -23,3 +23,7 @@ test-results/
 # Local documentation
 /docs/
 
+# Local Python image processing
+__pycache__/
+*.py[cod]
+

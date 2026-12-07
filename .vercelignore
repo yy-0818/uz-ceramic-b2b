@@ -1,0 +1,9 @@
+docs/
+node_modules/
+.git/
+.env
+.env.*
+playwright-report/
+test-results/
+__pycache__/
+*.zip

@@ -98,7 +98,6 @@ const performUpload = async (productId: string, file: File) => {
   uploads.value = new Map(uploads.value)
   try {
     const url = await uploadProductImage(productId, file, {
-      simulateProgress: true,
       onProgress: (p) => {
         const cur = uploads.value.get(productId)
         if (!cur) return
@@ -174,6 +173,7 @@ const modelToProductId = computed(() => {
   for (const p of items.value) m.set(p.model, p.product_id)
   return m
 })
+const existingImageProductIds = computed(() => new Set(items.value.filter((p) => p.image_url).map((p) => p.product_id)))
 const openBulkImport = () => {
   if (items.value.length === 0) {
     error.value = '商品列表为空, 请先刷新页面'
@@ -313,7 +313,13 @@ const onBulkDone = async () => {
     </div>
 
     <!-- 上传 input（隐藏） -->
-    <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="onFileSelected" />
+    <input
+      ref="fileInput"
+      type="file"
+      accept="image/jpeg,image/png,image/webp,image/gif"
+      class="hidden"
+      @change="onFileSelected"
+    />
 
     <!-- 加载中 -->
     <div
@@ -349,6 +355,11 @@ const onBulkDone = async () => {
     </Card>
 
     <!-- 批量导入 dialog -->
-    <BulkImportDialog v-model:open="bulkDialogOpen" :model-to-product-id="modelToProductId" @done="onBulkDone" />
+    <BulkImportDialog
+      v-model:open="bulkDialogOpen"
+      :model-to-product-id="modelToProductId"
+      :existing-image-product-ids="existingImageProductIds"
+      @done="onBulkDone"
+    />
   </div>
 </template>
