@@ -7,18 +7,30 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
-import { ref, computed, onActivated, onDeactivated, watch, reactive, nextTick } from 'vue'
-import { Search, Plus, Minus, ChevronLeft, Package, Box, Tag, Hash, ShoppingCart, Trash2, X } from 'lucide-vue-next'
+import { ref, computed, onActivated, onDeactivated, watch, reactive } from 'vue'
+import {
+  Search,
+  Plus,
+  Minus,
+  ChevronLeft,
+  Package,
+  Box,
+  Tag,
+  Hash,
+  ShoppingCart,
+  Trash2,
+  SlidersHorizontal,
+} from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { useRouter } from 'vue-router'
 
+import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
 import CategoryCardSkeleton from '@/components/ui/CategoryCardSkeleton.vue'
-import ModelCardSkeleton from '@/components/ui/ModelCardSkeleton.vue'
 import ProductPagination from '@/components/product/ProductPagination.vue'
 import ProductImage from '@/components/product/ProductImage.vue'
 
@@ -128,7 +140,7 @@ const refresh = () => {
         selectedModel.value = visibleProducts.value.some((p) => p.product_id === id)
           ? (allProducts.value.find((p) => p.product_id === id) ?? null)
           : null
-        if (!selectedModel.value) view.value = 'models'
+        if (!selectedModel.value) view.value = selectedCategory.value ? 'models' : 'categories'
       }
       if (
         selectedCategory.value &&
@@ -152,6 +164,7 @@ const refresh = () => {
 onActivated(refresh)
 onDeactivated(() => {
   cartDetailOpen.value = false
+  filtersOpen.value = false
   isCartPanelOpen.value = false
 })
 
@@ -160,6 +173,14 @@ const view = ref<'categories' | 'models' | 'colors'>('categories')
 const selectedCategory = ref<string>('')
 const selectedModel = ref<ProductWithColors | null>(null)
 const search = ref('')
+const showUnavailable = ref(false)
+const filtersOpen = ref(false)
+const query = computed(() => search.value.trim().toLowerCase())
+const showModels = computed(
+  () =>
+    view.value === 'models' ||
+    (view.value === 'categories' && visibleProducts.value.length > 0 && Boolean(query.value)),
+)
 const cartDetailOpen = ref(false) // 详情面板是否展开（FAB 直接触发）
 
 // 第 1 级：分类列表（按白名单聚合：型号数 / 箱数 / 色号数）
@@ -169,7 +190,7 @@ const categoriesWithCount = computed(() => {
   const fullMap = new Map<string, ProductWithColors>()
   for (const p of allProducts.value) fullMap.set(p.product_id, p)
   for (const row of visibleProducts.value) {
-    if (!row.product) continue
+    if (!row.product || (!showUnavailable.value && row.stock_level_1 + row.stock_level_2 <= 0)) continue
     const cat = row.product.category
     const full = fullMap.get(row.product.id)
     let agg = map.get(cat)
@@ -244,17 +265,17 @@ const paletteFor = (cat: string) => {
 }
 
 // 第 2 级：选定分类下的型号列表（join 色号视图）
-const modelsInCategory = computed(() => {
-  if (!selectedCategory.value) return []
+const matchingModels = computed(() => {
   const apMap = new Map<string, number>() // product_id -> stock_level_1 + stock_level_2
   for (const row of visibleProducts.value) {
     if (!row.product) continue
-    if (row.product.category !== selectedCategory.value) continue
+    if (!query.value && row.product.category !== selectedCategory.value) continue
+    if (!showUnavailable.value && row.stock_level_1 + row.stock_level_2 <= 0) continue
     apMap.set(row.product.id, row.stock_level_1 + row.stock_level_2)
   }
-  const q = search.value.trim().toLowerCase()
+  const q = query.value
   return allProducts.value
-    .filter((p) => p.category === selectedCategory.value && apMap.has(p.product_id))
+    .filter((p) => apMap.has(p.product_id))
     .filter((p) => {
       if (!q) return true
       return (
@@ -267,33 +288,81 @@ const modelsInCategory = computed(() => {
       ...p,
       availableBoxes: apMap.get(p.product_id) ?? 0,
     }))
-    .sort((a, b) => a.model.localeCompare(b.model))
+    .sort(
+      (a, b) =>
+        Number(b.model.toLowerCase() === q) - Number(a.model.toLowerCase() === q) || a.model.localeCompare(b.model),
+    )
 })
 
 const modelPage = ref(1)
 const modelPageSize = 48
 const pagedModels = computed(() =>
-  modelsInCategory.value.slice((modelPage.value - 1) * modelPageSize, modelPage.value * modelPageSize),
+  matchingModels.value.slice((modelPage.value - 1) * modelPageSize, modelPage.value * modelPageSize),
 )
 watch(
-  [selectedCategory, search],
+  [selectedCategory, query, showUnavailable],
   () => {
     modelPage.value = 1
   },
   { flush: 'sync' },
 )
 watch(
-  () => modelsInCategory.value.length,
+  () => matchingModels.value.length,
   (total) => {
     modelPage.value = Math.min(modelPage.value, Math.max(1, Math.ceil(total / modelPageSize)))
   },
 )
 
-// 第 3 级：当前选中型号的所有色号
-const colorsInModel = computed(() => {
-  if (!selectedModel.value) return []
-  return (selectedModel.value.colors ?? []).filter((c) => c.boxes > 0)
+const colorsInModel = computed(() => (selectedModel.value?.colors ?? []).filter((color) => color.boxes > 0))
+const grades = computed(() => [...new Set(colorsInModel.value.map((color) => color.stock_level))].sort())
+const grade = ref<number>()
+const colorCode = ref<string>()
+const quantity = ref<number | string>(1)
+const addedBoxes = ref(0)
+const gradeColors = computed(() => colorsInModel.value.filter((color) => color.stock_level === grade.value))
+const specification = computed(() => gradeColors.value.find((color) => color.color_code === colorCode.value))
+const inCart = computed(() => {
+  const option = specification.value
+  return selectedModel.value && option
+    ? cart.qtyOfColor(selectedModel.value.product_id, option.color_code, option.stock_level)
+    : 0
 })
+const remaining = computed(() => Math.max(0, (specification.value?.boxes ?? 0) - inCart.value))
+const conversionRate = computed(() =>
+  selectedModel.value && specification.value ? boxArea(selectedModel.value, specification.value.stock_level) : 0,
+)
+const enteredBoxes = computed(() => Number(quantity.value))
+const canAdd = computed(
+  () => Number.isInteger(enteredBoxes.value) && enteredBoxes.value > 0 && enteredBoxes.value <= remaining.value,
+)
+
+watch(grades, (options) => {
+  if (grade.value === undefined || !options.includes(grade.value)) grade.value = options[0]
+})
+watch(gradeColors, (options) => {
+  if (!options.some((option) => option.color_code === colorCode.value)) colorCode.value = options[0]?.color_code
+})
+watch([grade, colorCode], () => {
+  quantity.value = 1
+  addedBoxes.value = 0
+})
+
+const addSpecification = () => {
+  const model = selectedModel.value
+  const option = specification.value
+  if (!model || !option || !canAdd.value) return
+  const boxes = enteredBoxes.value
+  cart.setQty(
+    model.product_id,
+    model.model,
+    conversionRate.value,
+    inCart.value + boxes,
+    option.color_code,
+    option.stock_level,
+  )
+  addedBoxes.value = boxes
+  quantity.value = 1
+}
 
 const openCategory = (cat: string) => {
   selectedCategory.value = cat
@@ -302,6 +371,10 @@ const openCategory = (cat: string) => {
 }
 
 const openModel = (p: ProductWithColors) => {
+  grade.value = undefined
+  colorCode.value = undefined
+  quantity.value = 1
+  addedBoxes.value = 0
   selectedModel.value = p
   view.value = 'colors'
 }
@@ -309,25 +382,16 @@ const openModel = (p: ProductWithColors) => {
 const back = () => {
   if (view.value === 'colors') {
     selectedModel.value = null
-    view.value = 'models'
+    view.value = selectedCategory.value ? 'models' : 'categories'
   } else if (view.value === 'models') {
     selectedCategory.value = ''
+    search.value = ''
     view.value = 'categories'
   }
 }
 
-// 路由跳转前先把购物车抽屉关掉：抽屉是 fixed 定位 + z-50，
-// 若开着就路由切换，Transition leave 动画跑 200ms，期间抽屉仍浮在
-// 新页面之上，会让用户感觉"点了但没反应"。先关再 push 顺手解决。
-const goCheckout = async () => {
-  // 1. 先关抽屉 (避免抽屉 leave (180ms) 与 page-transition leave 重叠)
+const goCheckout = () => {
   cartDetailOpen.value = false
-  // 2. 等一帧 + drawer leave 时长,确保抽屉已经在视觉上离场
-  await new Promise((r) => setTimeout(r, 220))
-  // 3. 跳转到 checkout (此时 page-transition leave 已被配置为 0ms,
-  //    见 PageTransition.vue, 不再与 router 争抢时机)
-  // 注意: 路由表里 checkout 用的是相对路径 path: 'checkout',
-  // 全路径是 /checkout, 不是 /customer/checkout.
   router.push('/checkout')
 }
 
@@ -337,24 +401,6 @@ const cartTotalM2 = computed(() => cart.totalM2())
 const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 const cartItemsCount = computed(() => cart.items.value.length)
 
-// 全局统计：白名单里有多少型号 / 多少箱 / 多少色号
-const totalModels = computed(() => visibleProducts.value.filter((r) => r.product).length)
-const totalBoxes = computed(() => visibleProducts.value.reduce((s, r) => s + r.stock_level_1 + r.stock_level_2, 0))
-const totalColors = computed(() => {
-  const fullMap = new Map<string, ProductWithColors>()
-  for (const p of allProducts.value) fullMap.set(p.product_id, p)
-  const set = new Set<string>()
-  for (const row of visibleProducts.value) {
-    if (!row.product) continue
-    const full = fullMap.get(row.product.id)
-    for (const c of full?.colors ?? []) {
-      if (c.boxes > 0) set.add(`${row.product.id}:${c.color_code}`)
-    }
-  }
-  return set.size
-})
-
-// 购物车清空后，关闭详情面板（避免空列表浮在屏上）。
 watch(cartItemsCount, (n) => {
   if (n === 0) cartDetailOpen.value = false
 })
@@ -370,23 +416,11 @@ watch(cartDetailOpen, (open) => {
   }
 })
 
-// 切换 selectedModel 时清掉所有草稿：旧 product_id 的草稿已不被任何
-// input 引用，留着只是内存垃圾，并且如果用户后退到旧 model 也不会
-// 看到陈旧输入。
-watch(
-  () => selectedModel.value?.product_id,
-  (id, prev) => {
-    if (!id && !prev) return
-    const toCheck = new Set<string>()
-    if (prev) for (const k of lineDrafts.keys()) if (k.startsWith(prev + '::')) toCheck.add(k)
-    if (id) for (const k of lineDrafts.keys()) if (k.startsWith(id + '::')) toCheck.add(k)
-    for (const k of toCheck) clearDraft(k)
-  },
-)
-
 // 在详情面板里调整单条数量：超过该色号可用箱数则限制。
 const onLineQty = (item: CartRow, delta: number) => {
-  const next = Math.max(0, item.boxes + delta)
+  const current = cart.qtyOfColor(item.product_id, item.color_code, item.stock_level)
+  const next = Math.max(0, current + delta)
+  if (delta > 0 && next > stockForColor(item.product_id, item.color_code, item.stock_level)) return
   if (next === 0) cart.remove(item.product_id, item.color_code, item.stock_level)
   else cart.setQty(item.product_id, item.model, item.conversion_rate, next, item.color_code, item.stock_level)
 }
@@ -398,12 +432,6 @@ const stockForColor = (productId: string, colorCode: string, stockLevel: number)
   if (!full) return 0
   const c = (full.colors ?? []).find((x) => x.color_code === colorCode && x.stock_level === stockLevel)
   return c?.boxes ?? 0
-}
-
-// 聚合读：整商品的总库存（用于详情面板的 max 兜底 / 上限提示）
-const stockFor = (productId: string) => {
-  const full = allProducts.value.find((p) => p.product_id === productId)
-  return full ? full.total_boxes_level1 + full.total_boxes_level2 : 0
 }
 
 /** 用 (product, color, level) 生成的草稿 key */
@@ -422,9 +450,6 @@ const setDraft = (productId: string, colorCode: string, stockLevel: number, valu
 }
 
 const clearDraft = (k: ColorKey) => lineDrafts.delete(k)
-const clearDraftForColor = (productId: string, colorCode: string, stockLevel: number) =>
-  lineDrafts.delete(draftKey(productId, colorCode, stockLevel))
-
 /** 详情面板里某行（cart item）的草稿提交 */
 const commitLineDraft = (item: CartRow) => {
   const k = draftKey(item.product_id, item.color_code, item.stock_level)
@@ -446,116 +471,71 @@ const onLineBtn = (item: CartRow, delta: number) => {
   if (lineDrafts.has(k)) commitLineDraft(item)
   onLineQty(item, delta)
 }
-
-// 模型/色号视图的草稿提交：输入上限是该色号的可用箱数（参数传入），
-// 且当前购物车值用 cart.qtyOfColor 读，不依赖 items 对象。
-const commitModelDraft = (
-  productId: string,
-  model: string,
-  conversionRate: number,
-  colorCode: string,
-  stockLevel: number,
-  maxBoxes: number,
-) => {
-  const k = draftKey(productId, colorCode, stockLevel)
-  const raw = lineDrafts.get(k)
-  clearDraft(k)
-  if (raw === undefined) return
-  let n = parseInt(raw, 10)
-  if (!Number.isFinite(n) || n < 0) n = 0
-  if (n > maxBoxes) n = maxBoxes
-  const cur = cart.qtyOfColor(productId, colorCode, stockLevel)
-  if (n === cur) return
-  if (n === 0) cart.remove(productId, colorCode, stockLevel)
-  else cart.setQty(productId, model, conversionRate, n, colorCode, stockLevel)
-}
-
-// 模型视图的 -/+：先 flush 草稿，再 ±1。
-const onModelQty = (
-  productId: string,
-  model: string,
-  conversionRate: number,
-  colorCode: string,
-  stockLevel: number,
-  delta: number,
-) => {
-  const k = draftKey(productId, colorCode, stockLevel)
-  if (lineDrafts.has(k)) {
-    commitModelDraft(
-      productId,
-      model,
-      conversionRate,
-      colorCode,
-      stockLevel,
-      stockForColor(productId, colorCode, stockLevel),
-    )
-  }
-  const cur = cart.qtyOfColor(productId, colorCode, stockLevel)
-  const next = Math.max(0, cur + delta)
-  if (next === 0) cart.remove(productId, colorCode, stockLevel)
-  else cart.setQty(productId, model, conversionRate, next, colorCode, stockLevel)
-}
 </script>
 
 <template>
   <div class="space-y-3 pb-24">
-    <!-- ===================== 顶部 hero（sticky）===================== -->
-    <header class="sticky top-0 z-10">
-      <div
-        class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 py-3 sm:py-4 shadow-sm"
-      >
-        <div class="pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full bg-primary/10 blur-xl" />
-        <div class="pointer-events-none absolute -right-4 top-1/2 h-16 w-16 rounded-full bg-primary/5" />
-
-        <!-- Row 1：返回 + 标题 + 副标题 -->
-        <div class="relative flex items-center gap-2">
-          <Button v-if="view !== 'categories'" size="icon" variant="ghost" class="h-8 w-8 shrink-0 -ml-1" @click="back">
-            <ChevronLeft class="h-5 w-5" />
-          </Button>
-          <div class="min-w-0 flex-1">
-            <h1 class="text-sm sm:text-base font-bold leading-tight truncate">
-              <span v-if="view === 'categories'">{{ t('customer.catalog.title') }}</span>
-              <span v-else-if="view === 'models'">{{ selectedCategory }}</span>
-              <span v-else class="font-mono">{{ selectedModel?.model }}</span>
-            </h1>
-            <p class="text-[10px] sm:text-xs text-muted-foreground leading-snug truncate">
-              <span v-if="view === 'categories'">{{ t('customer.catalog.subtitle') }}</span>
-              <span v-else-if="view === 'models'">
-                {{ modelsInCategory.length }} {{ t('customer.catalog.modelsUnit') }}
-              </span>
-              <span v-else>{{ selectedModel?.category }} · {{ selectedModel?.conversion_rate }} м²/ящ</span>
-            </p>
-          </div>
-        </div>
-
-        <!-- 统计条（仅 categories 视图） -->
-        <div
-          v-if="view === 'categories'"
-          class="relative grid grid-cols-3 gap-px bg-border/50 rounded-lg overflow-hidden mt-2"
+    <header class="sticky top-16 z-10 space-y-2 rounded-xl border bg-card p-2.5 shadow-sm sm:p-3">
+      <div class="flex items-center gap-2">
+        <Button
+          v-if="view !== 'categories'"
+          size="icon"
+          variant="ghost"
+          :aria-label="t('catalogUi.back')"
+          class="shrink-0"
+          @click="back"
         >
-          <div class="bg-card px-3 py-2 text-center">
-            <p class="font-mono text-base font-bold leading-none">{{ totalModels }}</p>
-            <p class="text-[10px] text-muted-foreground mt-0.5 leading-tight">{{ t('customer.catalog.modelsUnit') }}</p>
-          </div>
-          <div class="bg-card px-3 py-2 text-center border-x border-border/50">
-            <p class="font-mono text-base font-bold leading-none text-emerald-600 dark:text-emerald-400">
-              {{ totalBoxes.toLocaleString() }}
-            </p>
-            <p class="text-[10px] text-muted-foreground mt-0.5 leading-tight">{{ t('customer.catalog.box') }}</p>
-          </div>
-          <div class="bg-card px-3 py-2 text-center">
-            <p class="font-mono text-base font-bold leading-none text-blue-600 dark:text-blue-400">{{ totalColors }}</p>
-            <p class="text-[10px] text-muted-foreground mt-0.5 leading-tight">{{ t('customer.catalog.colorsUnit') }}</p>
-          </div>
+          <ChevronLeft class="h-5 w-5" />
+        </Button>
+        <div class="min-w-0 flex-1">
+          <h1 class="truncate text-base font-semibold">
+            <span v-if="view === 'colors'" class="font-mono">{{ selectedModel?.model }}</span>
+            <span v-else-if="query">{{ t('catalogUi.searchResults') }}</span>
+            <span v-else>{{ selectedCategory || t('customer.catalog.title') }}</span>
+          </h1>
+          <p class="text-xs text-muted-foreground" aria-live="polite">
+            <span v-if="view === 'colors'">{{ selectedModel?.category }}</span>
+            <span v-else-if="showModels">{{ matchingModels.length }} {{ t('customer.catalog.modelsUnit') }}</span>
+            <span v-else>{{ t('customer.catalog.subtitle') }}</span>
+          </p>
         </div>
       </div>
+      <div v-if="view !== 'colors'" class="flex items-center gap-2">
+        <div class="relative min-w-0 flex-1">
+          <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            v-model="search"
+            type="search"
+            :aria-label="t('catalogUi.searchAll')"
+            :placeholder="t('catalogUi.searchAll')"
+            class="h-11 pl-9 text-base sm:h-9 sm:text-sm"
+          />
+        </div>
+        <Button
+          variant="outline"
+          class="h-11 gap-1.5 sm:hidden"
+          :aria-expanded="filtersOpen"
+          @click="filtersOpen = true"
+        >
+          <SlidersHorizontal class="h-4 w-4" />
+          {{ t('catalogUi.filters') }}
+          <span v-if="showUnavailable">1</span>
+        </Button>
+        <label class="hidden min-h-9 cursor-pointer items-center gap-2 text-sm sm:flex">
+          <input v-model="showUnavailable" type="checkbox" class="h-4 w-4 accent-primary" />
+          {{ t('catalogUi.showUnavailable') }}
+        </label>
+      </div>
     </header>
-
-    <!-- 搜索（仅 models 视图需要） -->
-    <div v-if="view === 'models'" class="relative">
-      <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-      <Input v-model="search" :placeholder="t('customer.catalog.search')" class="pl-9 h-10" />
-    </div>
+    <Dialog v-model:open="filtersOpen" :title="t('catalogUi.filters')" class="self-end sm:self-auto">
+      <label class="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+        <input v-model="showUnavailable" type="checkbox" class="h-5 w-5 accent-primary" />
+        {{ t('catalogUi.showUnavailable') }}
+      </label>
+      <template #footer>
+        <Button class="min-h-11 w-full" @click="filtersOpen = false">{{ t('catalogUi.done') }}</Button>
+      </template>
+    </Dialog>
 
     <div v-if="refreshError" role="alert" class="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
       {{ refreshError }}
@@ -570,12 +550,16 @@ const onModelQty = (
     </div>
 
     <!-- 第 1 级：分类网格 -->
-    <div v-else-if="view === 'categories'">
+    <div v-else-if="view === 'categories' && !showModels">
       <!-- 智能空状态：区分"全库空" vs "白名单空" vs "分类未映射" -->
       <div v-if="categoriesWithCount.length === 0" class="space-y-3 py-10">
+        <div v-if="visibleProducts.length > 0 && !showUnavailable" class="text-center">
+          <p class="mb-3 text-sm text-muted-foreground">{{ t('catalogUi.noAvailable') }}</p>
+          <Button variant="outline" @click="showUnavailable = true">{{ t('catalogUi.showUnavailable') }}</Button>
+        </div>
         <!-- admin：库里压根没商品 -->
         <div
-          v-if="isAdmin && allProducts.length === 0"
+          v-else-if="isAdmin && allProducts.length === 0"
           class="text-center text-sm text-muted-foreground border border-dashed rounded-lg p-6"
         >
           <p class="font-medium text-foreground">{{ t('customer.catalog.emptyNoProducts') }}</p>
@@ -663,15 +647,24 @@ const onModelQty = (
     </div>
 
     <!-- 第 2 级：型号卡片网格（含图片） -->
-    <div v-else-if="view === 'models'">
+    <div v-else-if="showModels">
       <!-- 空状态：搜索无果 -->
-      <div v-if="modelsInCategory.length === 0" class="py-12 text-center">
+      <div v-if="matchingModels.length === 0" class="py-12 text-center">
         <div class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
           <Search class="h-5 w-5" />
         </div>
         <p class="text-sm text-muted-foreground">
-          {{ search ? t('customer.catalog.searchNotFound', { q: search }) : t('customer.catalog.empty') }}
+          {{
+            showUnavailable && query
+              ? t('customer.catalog.searchNotFound', { q: search.trim() })
+              : showUnavailable
+                ? t('customer.catalog.empty')
+                : t('catalogUi.noAvailable')
+          }}
         </p>
+        <Button v-if="!showUnavailable" variant="outline" class="mt-3" @click="showUnavailable = true">
+          {{ t('catalogUi.showUnavailable') }}
+        </Button>
       </div>
       <div v-else class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
         <Card
@@ -682,7 +675,7 @@ const onModelQty = (
           @click="openModel(p)"
         >
           <!-- 图片区 -->
-          <div class="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-muted to-muted/40">
+          <div class="relative aspect-[4/3] w-full overflow-hidden bg-muted">
             <ProductImage :url="p.image_url" :urls="p.image_urls" :model="p.model" variant="list" />
             <!-- 角标：型号分类 -->
             <Badge
@@ -694,8 +687,14 @@ const onModelQty = (
 
           <!-- 信息区 -->
           <CardContent class="space-y-1 p-2.5">
-            <p class="truncate font-mono text-sm font-semibold leading-tight" :title="p.model">
-              {{ p.model }}
+            <p class="font-mono text-sm font-semibold leading-tight" :title="p.model">
+              <button
+                type="button"
+                class="block w-full break-all text-left focus-visible:outline-primary"
+                @click.stop="openModel(p)"
+              >
+                {{ p.model }}
+              </button>
             </p>
             <p v-if="p.remark" class="line-clamp-1 text-[11px] text-muted-foreground" :title="p.remark">
               {{ p.remark }}
@@ -710,13 +709,13 @@ const onModelQty = (
                 :class="p.availableBoxes > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground'"
               >
                 <Box class="h-3 w-3" />
-                {{ p.availableBoxes }}
+                {{ p.availableBoxes > 0 ? p.availableBoxes.toLocaleString() : t('catalogUi.unavailable') }}
               </span>
             </div>
           </CardContent>
         </Card>
       </div>
-      <ProductPagination v-model:page="modelPage" :total="modelsInCategory.length" :page-size="modelPageSize" />
+      <ProductPagination v-model:page="modelPage" :total="matchingModels.length" :page-size="modelPageSize" />
     </div>
 
     <!-- 第 3 级：型号详情（hero + 色号卡片） -->
@@ -758,323 +757,177 @@ const onModelQty = (
               {{ colorsInModel.length }} {{ t('customer.catalog.colorsUnit') }}
             </Badge>
           </div>
-          <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-            <span class="inline-flex items-center gap-1 text-muted-foreground">
-              <Box class="h-3.5 w-3.5" />
-              {{ t('customer.catalog.totalBoxes') }}:
-              <b class="font-mono text-foreground">
-                {{ selectedModel.total_boxes_level1 + selectedModel.total_boxes_level2 }}
-              </b>
-            </span>
-            <span class="inline-flex items-center gap-1 text-muted-foreground">
-              <Hash class="h-3.5 w-3.5" />
-              {{ selectedModel.conversion_rate }} м²/ящ
-            </span>
-          </div>
         </CardContent>
       </Card>
 
-      <!-- 色号网格 -->
-      <div
-        v-if="colorsInModel.length === 0"
-        class="mt-4 rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground"
-      >
+      <Card v-if="colorsInModel.length === 0" class="mt-3 p-5 text-center text-sm text-muted-foreground">
         {{ t('customer.catalog.noColors') }}
-      </div>
-      <div v-else class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <Card
-          v-for="c in colorsInModel"
-          :key="c.color_code + c.stock_level"
-          class="overflow-hidden transition-all hover:border-primary/40 hover:shadow-sm"
-          :class="
-            cart.qtyOfColor(selectedModel.product_id, c.color_code, c.stock_level) > 0
-              ? 'border-primary/40 bg-primary/5'
-              : ''
-          "
-        >
-          <CardContent class="p-2.5">
-            <div class="flex items-start justify-between gap-1">
-              <div class="min-w-0">
-                <span class="font-mono text-base font-bold">{{ c.color_code }}</span>
-                <Badge variant="outline" class="ml-1.5 h-4 px-1 text-[9px]">L{{ c.stock_level }}</Badge>
-              </div>
-              <span
-                class="shrink-0 rounded-full bg-emerald-50 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-emerald-700"
-              >
-                {{ c.boxes }} {{ t('customer.catalog.box') }}
-              </span>
-            </div>
-            <p class="mt-0.5 text-[10px] text-muted-foreground">
-              ≈ {{ fmtM2(c.boxes * boxArea(selectedModel, c.stock_level)) }}
+      </Card>
+      <Card v-else class="mt-3 p-4 sm:p-5">
+        <form class="space-y-4" @submit.prevent="addSpecification">
+          <h3 class="text-base font-semibold">{{ t('orderingUi.choose') }}</h3>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="grid gap-1.5 text-sm font-medium">
+              {{ t('orderingUi.grade') }}
+              <select v-model="grade" class="min-h-11 rounded-md border bg-background px-3 text-base">
+                <option v-for="level in grades" :key="level" :value="level">L{{ level }}</option>
+              </select>
+            </label>
+            <label class="grid gap-1.5 text-sm font-medium">
+              {{ t('orderingUi.color') }}
+              <select v-model="colorCode" class="min-h-11 rounded-md border bg-background px-3 text-base">
+                <option v-for="option in gradeColors" :key="option.color_code" :value="option.color_code">
+                  {{ option.color_code || t('orderingUi.noColor') }} ·
+                  {{ t('orderingUi.available', { n: option.boxes }) }}
+                </option>
+              </select>
+            </label>
+          </div>
+          <div v-if="specification" class="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+            <span class="font-medium">{{ t('orderingUi.available', { n: specification.boxes }) }}</span>
+            <span>{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</span>
+            <span v-if="inCart" class="text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</span>
+          </div>
+          <div class="grid items-end gap-3 sm:grid-cols-[minmax(7rem,10rem)_1fr_auto]">
+            <label class="grid gap-1.5 text-sm font-medium">
+              {{ t('customer.cart.qty') }} ({{ t('customer.catalog.box') }})
+              <Input
+                v-model="quantity"
+                type="number"
+                inputmode="numeric"
+                min="1"
+                :max="remaining"
+                step="1"
+                :disabled="remaining === 0"
+                class="h-11 text-base"
+              />
+            </label>
+            <p class="flex items-center justify-between gap-2 text-sm sm:min-h-11 sm:justify-start">
+              <span class="text-muted-foreground">{{ t('orderingUi.subtotal') }}</span>
+              <strong class="tabular-nums">{{ fmtM2(canAdd ? enteredBoxes * conversionRate : 0) }}</strong>
             </p>
-            <div class="mt-2 flex items-center gap-1">
-              <Button
-                size="icon"
-                variant="outline"
-                class="h-7 w-7"
-                :disabled="
-                  Number(
-                    draftOf(
-                      selectedModel.product_id,
-                      c.color_code,
-                      c.stock_level,
-                      cart.qtyOfColor(selectedModel.product_id, c.color_code, c.stock_level),
-                    ),
-                  ) === 0
-                "
-                @click="
-                  onModelQty(
-                    selectedModel.product_id,
-                    selectedModel.model,
-                    boxArea(selectedModel, c.stock_level),
-                    c.color_code,
-                    c.stock_level,
-                    -1,
-                  )
-                "
+            <Button type="submit" :disabled="!canAdd" class="min-h-11 gap-2">
+              <ShoppingCart class="h-4 w-4" />
+              {{ t('orderingUi.add') }}
+            </Button>
+          </div>
+          <p v-if="remaining > 0 && !canAdd" class="text-sm text-destructive">
+            {{ t('orderingUi.quantityRange', { n: remaining }) }}
+          </p>
+          <p v-if="addedBoxes" role="status" class="text-sm font-medium text-primary">
+            {{ t('orderingUi.added', { n: addedBoxes }) }}
+          </p>
+        </form>
+      </Card>
+    </div>
+
+    <Button
+      v-if="cartHasItems"
+      type="button"
+      class="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-3 right-20 z-30 flex min-h-12 justify-between gap-2 rounded-xl px-3 shadow-lg md:bottom-6 md:left-auto md:right-4 md:px-4"
+      :aria-label="t('common.cart')"
+      :aria-expanded="cartDetailOpen"
+      @click="cartDetailOpen = true"
+    >
+      <span class="inline-flex min-w-0 items-center gap-2">
+        <ShoppingCart class="h-4 w-4 shrink-0" />
+        <span class="truncate">{{ t('common.cart') }}</span>
+      </span>
+      <span class="shrink-0 text-xs tabular-nums">
+        {{ cartTotalBoxes }} {{ t('customer.catalog.box') }} · {{ fmtM2(cartTotalM2) }}
+      </span>
+    </Button>
+    <Dialog
+      v-model:open="cartDetailOpen"
+      :title="t('customer.cart.title')"
+      size="lg"
+      class="self-end sm:ml-auto sm:self-auto"
+    >
+      <!-- 明细列表（可滚动） -->
+      <div>
+        <ul class="space-y-1.5">
+          <li
+            v-for="c in cart.items.value"
+            :key="cart.keyOf(c)"
+            class="flex flex-wrap items-center gap-2 rounded-lg border bg-card px-3 py-2.5 sm:flex-nowrap"
+          >
+            <!-- 信息 -->
+            <div class="min-w-0 grow basis-full sm:basis-auto">
+              <p class="font-mono text-sm font-semibold truncate" :title="c.model">{{ c.model }}</p>
+              <p class="text-[11px] text-muted-foreground mt-0.5">
+                <span class="font-mono">{{ c.color_code }}</span>
+                · L{{ c.stock_level }} · {{ c.conversion_rate }} м²/ящ · ≈
+                {{ fmtM2(c.boxes * c.conversion_rate) }}
+              </p>
+            </div>
+            <!-- 步进器：[-] [input] [+]，中间是可直接键入的数量框 -->
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                class="grid h-11 w-11 place-items-center rounded-md border bg-background hover:bg-muted transition active:scale-95 disabled:opacity-40 disabled:hover:bg-background"
+                :disabled="draftOf(c.product_id, c.color_code, c.stock_level, c.boxes) === '0'"
+                :aria-label="t('common.decrease')"
+                @click="onLineBtn(c, -1)"
               >
                 <Minus class="h-3.5 w-3.5" />
-              </Button>
+              </button>
               <input
                 type="number"
                 inputmode="numeric"
                 min="0"
-                :max="c.boxes"
-                :value="
-                  draftOf(
-                    selectedModel.product_id,
-                    c.color_code,
-                    c.stock_level,
-                    cart.qtyOfColor(selectedModel.product_id, c.color_code, c.stock_level),
-                  )
-                "
+                :max="stockForColor(c.product_id, c.color_code, c.stock_level)"
+                :value="draftOf(c.product_id, c.color_code, c.stock_level, c.boxes)"
                 :aria-label="t('customer.cart.qty')"
-                class="h-7 w-full rounded-md border bg-background text-center font-mono text-sm font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-primary/40"
-                @input="
-                  setDraft(
-                    selectedModel.product_id,
-                    c.color_code,
-                    c.stock_level,
-                    ($event.target as HTMLInputElement).value,
-                  )
-                "
-                @blur="
-                  commitModelDraft(
-                    selectedModel.product_id,
-                    selectedModel.model,
-                    boxArea(selectedModel, c.stock_level),
-                    c.color_code,
-                    c.stock_level,
-                    c.boxes,
-                  )
-                "
+                class="h-11 w-16 rounded-md border bg-background text-center font-mono text-base font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-primary/40"
+                @input="setDraft(c.product_id, c.color_code, c.stock_level, ($event.target as HTMLInputElement).value)"
+                @blur="commitLineDraft(c)"
                 @keydown.enter.prevent="
-                  commitModelDraft(
-                    selectedModel.product_id,
-                    selectedModel.model,
-                    boxArea(selectedModel, c.stock_level),
-                    c.color_code,
-                    c.stock_level,
-                    c.boxes,
-                  )
+                  commitLineDraft(c)
                   ;($event.target as HTMLInputElement).blur()
                 "
               />
-              <Button
-                size="icon"
-                class="h-7 w-7"
+              <button
+                type="button"
+                class="grid h-11 w-11 place-items-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition active:scale-95 disabled:opacity-40"
                 :disabled="
-                  Number(
-                    draftOf(
-                      selectedModel.product_id,
-                      c.color_code,
-                      c.stock_level,
-                      cart.qtyOfColor(selectedModel.product_id, c.color_code, c.stock_level),
-                    ),
-                  ) >= c.boxes
+                  Number(draftOf(c.product_id, c.color_code, c.stock_level, c.boxes)) >=
+                  stockForColor(c.product_id, c.color_code, c.stock_level)
                 "
-                @click="
-                  onModelQty(
-                    selectedModel.product_id,
-                    selectedModel.model,
-                    boxArea(selectedModel, c.stock_level),
-                    c.color_code,
-                    c.stock_level,
-                    1,
-                  )
-                "
+                :aria-label="t('common.increase')"
+                @click="onLineBtn(c, 1)"
               >
                 <Plus class="h-3.5 w-3.5" />
-              </Button>
+              </button>
             </div>
-          </CardContent>
-        </Card>
+            <!-- 移除 -->
+            <button
+              type="button"
+              class="grid h-11 w-11 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition active:scale-95 shrink-0"
+              :aria-label="t('customer.cart.remove')"
+              @click="cart.remove(c.product_id, c.color_code, c.stock_level)"
+            >
+              <Trash2 class="h-3.5 w-3.5" />
+            </button>
+          </li>
+        </ul>
       </div>
-    </div>
 
-    <!--
-      购物车 FAB + 详情面板（catalog 专属）
-
-      状态机：
-        cart empty                → 全部不渲染
-        cart has items, panel off → FAB 在右下角（带箱数角标）
-        cart has items, panel on  → 详情面板从屏外滑入（位于 FAB 上方），
-                                    显示购物车明细（每行 -/+ 调整 + 删除），
-                                    底部带汇总和去结算
-
-      点 FAB → 详情面板打开；点面板 ✕ / 遮罩 / 清空购物车 → 关闭。
-    -->
-    <template v-if="cartHasItems">
-      <!-- 遮罩：详情面板打开时浮起 -->
-      <Transition
-        enter-active-class="transition-opacity duration-200 ease-out"
-        leave-active-class="transition-opacity duration-150 ease-in"
-        enter-from-class="opacity-0"
-        leave-to-class="opacity-0"
-      >
-        <div
-          v-if="cartDetailOpen"
-          class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px]"
-          aria-hidden="true"
-          @click="cartDetailOpen = false"
-        />
-      </Transition>
-
-      <!-- FAB：右下角圆形按钮（带箱数角标）。点击直接展开详情面板。 -->
-      <button
-        type="button"
-        class="fixed right-4 bottom-14 md:bottom-6 z-30 h-11 w-11 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center hover:bg-primary/90 transition active:scale-95"
-        :class="cartDetailOpen ? 'opacity-0 scale-75 pointer-events-none' : 'opacity-100 scale-100'"
-        :aria-label="t('common.cart')"
-        @click="cartDetailOpen = true"
-      >
-        <ShoppingCart class="h-5 w-5 transition-transform" />
-        <span
-          class="absolute -top-1 -right-1 h-5 min-w-5 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] flex items-center justify-center font-mono font-semibold"
-        >
-          {{ cartItemsCount }}
-        </span>
-      </button>
-
-      <!-- 详情面板：从屏外滑入，位于 FAB 上方 -->
-      <Transition
-        enter-active-class="transition-all duration-260 ease-out"
-        leave-active-class="transition-all duration-180 ease-in"
-        enter-from-class="translate-y-full opacity-0"
-        leave-to-class="translate-y-full opacity-0"
-      >
-        <div v-if="cartDetailOpen" class="fixed inset-x-0 bottom-14 md:bottom-4 z-50 px-4 pointer-events-none">
-          <div
-            class="mx-auto max-w-screen-md bg-background rounded-2xl shadow-2xl ring-1 ring-black/5 dark:ring-white/10 overflow-hidden flex flex-col pointer-events-auto"
-            style="max-height: min(70vh, 36rem)"
-          >
-            <!-- 顶部把手 + 标题 + 关闭 -->
-            <div class="shrink-0 relative">
-              <div class="absolute left-1/2 -translate-x-1/2 top-1.5 h-1 w-10 rounded-full bg-muted-foreground/30" />
-              <div class="flex items-center justify-between px-4 pt-3 pb-2">
-                <p class="text-sm font-semibold">
-                  {{ t('customer.cart.title') }}
-                  <span class="text-muted-foreground font-normal">· {{ cartItemsCount }}</span>
-                </p>
-                <button
-                  type="button"
-                  class="grid h-7 w-7 place-items-center rounded-md hover:bg-muted transition"
-                  :aria-label="t('common.close')"
-                  @click="cartDetailOpen = false"
-                >
-                  <X class="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-
-            <!-- 明细列表（可滚动） -->
-            <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-2">
-              <ul class="space-y-1.5">
-                <li
-                  v-for="c in cart.items.value"
-                  :key="cart.keyOf(c)"
-                  class="flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5"
-                >
-                  <!-- 信息 -->
-                  <div class="min-w-0 flex-1">
-                    <p class="font-mono text-sm font-semibold truncate" :title="c.model">{{ c.model }}</p>
-                    <p class="text-[11px] text-muted-foreground mt-0.5">
-                      <span class="font-mono">{{ c.color_code }}</span>
-                      · L{{ c.stock_level }} · {{ c.conversion_rate }} м²/ящ · ≈
-                      {{ fmtM2(c.boxes * c.conversion_rate) }}
-                    </p>
-                  </div>
-                  <!-- 步进器：[-] [input] [+]，中间是可直接键入的数量框 -->
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      class="grid h-7 w-7 place-items-center rounded-md border bg-background hover:bg-muted transition active:scale-95 disabled:opacity-40 disabled:hover:bg-background"
-                      :disabled="draftOf(c.product_id, c.color_code, c.stock_level, c.boxes) === '0'"
-                      :aria-label="t('common.decrease')"
-                      @click="onLineBtn(c, -1)"
-                    >
-                      <Minus class="h-3.5 w-3.5" />
-                    </button>
-                    <input
-                      type="number"
-                      inputmode="numeric"
-                      min="0"
-                      :max="stockForColor(c.product_id, c.color_code, c.stock_level)"
-                      :value="draftOf(c.product_id, c.color_code, c.stock_level, c.boxes)"
-                      :aria-label="t('customer.cart.qty')"
-                      class="h-7 w-12 rounded-md border bg-background text-center font-mono text-sm font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-primary/40"
-                      @input="
-                        setDraft(c.product_id, c.color_code, c.stock_level, ($event.target as HTMLInputElement).value)
-                      "
-                      @blur="commitLineDraft(c)"
-                      @keydown.enter.prevent="
-                        commitLineDraft(c)
-                        ;($event.target as HTMLInputElement).blur()
-                      "
-                    />
-                    <button
-                      type="button"
-                      class="grid h-7 w-7 place-items-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition active:scale-95 disabled:opacity-40"
-                      :disabled="
-                        Number(draftOf(c.product_id, c.color_code, c.stock_level, c.boxes)) >=
-                        stockForColor(c.product_id, c.color_code, c.stock_level)
-                      "
-                      :aria-label="t('common.increase')"
-                      @click="onLineBtn(c, 1)"
-                    >
-                      <Plus class="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <!-- 移除 -->
-                  <button
-                    type="button"
-                    class="grid h-7 w-7 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition active:scale-95 shrink-0"
-                    :aria-label="t('customer.cart.remove')"
-                    @click="cart.remove(c.product_id, c.color_code, c.stock_level)"
-                  >
-                    <Trash2 class="h-3.5 w-3.5" />
-                  </button>
-                </li>
-              </ul>
-            </div>
-
-            <!-- 底部汇总 + 去结算 -->
-            <div class="shrink-0 border-t bg-muted/30 px-4 py-3 space-y-2">
-              <div class="flex items-center justify-between text-sm">
-                <span class="text-muted-foreground">{{ t('customer.cart.totalBoxes') }}</span>
-                <span class="font-mono font-semibold">{{ cartTotalBoxes }}</span>
-              </div>
-              <div class="flex items-center justify-between text-sm">
-                <span class="text-muted-foreground">{{ t('customer.cart.totalM2') }}</span>
-                <span class="font-mono font-semibold">{{ fmtM2(cartTotalM2) }}</span>
-              </div>
-              <Button class="w-full h-11 font-medium" @click="goCheckout">
-                {{ t('customer.cart.checkoutBtn') }}
-              </Button>
-            </div>
+      <!-- 底部汇总 + 去结算 -->
+      <template #footer>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between text-sm">
+            <span class="text-muted-foreground">{{ t('customer.cart.totalBoxes') }}</span>
+            <span class="font-mono font-semibold">{{ cartTotalBoxes }}</span>
           </div>
+          <div class="flex items-center justify-between text-sm">
+            <span class="text-muted-foreground">{{ t('customer.cart.totalM2') }}</span>
+            <span class="font-mono font-semibold">{{ fmtM2(cartTotalM2) }}</span>
+          </div>
+          <Button class="w-full h-11 font-medium" @click="goCheckout">
+            {{ t('customer.cart.checkoutBtn') }}
+          </Button>
         </div>
-      </Transition>
-    </template>
+      </template>
+    </Dialog>
   </div>
 </template>

@@ -85,7 +85,7 @@ test('catalog loads small, detail and zoom images only as needed; viewer works o
   expect(await viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
   await dialog.getByRole('button', { name: '适应窗口' }).click()
   await expect(dialog).toContainText('100%')
-  await page.screenshot({ path: 'docs/product-image-audit/viewer-mobile.png', fullPage: true })
+  await page.screenshot({ path: test.info().outputPath('viewer-mobile.png'), fullPage: true })
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
   await expect(page.getByRole('button', { name: '放大查看 A12F004' })).toBeFocused()
@@ -111,6 +111,7 @@ test('prepared imports preview without uploading and publish three variants afte
 
 test('single uploads generate all three WebP sizes in the browser', async ({ page }) => {
   await page.goto('/admin/products')
+  await page.getByRole('button', { name: /A12F004/ }).click()
   await page.getByRole('button', { name: '替换', exact: true }).click()
   await page
     .locator('input[type=file][accept^="image/jpeg"]')

@@ -1,25 +1,26 @@
-<!--
-  src/views/admin/AllProductsPage.vue
-  admin 视角：所有商品 — 独立 Card 列表（每张占整行）
-
-  - 走 v_products_with_colors view（绕过 account_products 白名单）
-  - 搜索 + 按分类 / 仅显示有库存筛选
-  - 每张 Card 由 ./all-products/ProductCard 子组件渲染
--->
 <script setup lang="ts">
 import { confirmAction } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted, watch } from 'vue'
-import { Search, RefreshCw, Image as ImageIcon, Database, X, ArrowLeft, Package } from 'lucide-vue-next'
-import { useRouter } from 'vue-router'
+import {
+  Search,
+  RefreshCw,
+  Image as ImageIcon,
+  Database,
+  ArrowLeft,
+  List,
+  LayoutGrid,
+  SlidersHorizontal,
+  ChevronRight,
+} from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 import Input from '@/components/ui/Input.vue'
-import Badge from '@/components/ui/Badge.vue'
-import Checkbox from '@/components/ui/Checkbox.vue'
+import Dialog from '@/components/ui/Dialog.vue'
+import ProductImage from '@/components/product/ProductImage.vue'
 import ProductCardSkeleton from '@/components/ui/ProductCardSkeleton.vue'
 
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
@@ -30,7 +31,6 @@ import ProductCard, { type UploadState } from './all-products/ProductCard.vue'
 import BulkImportDialog from './all-products/BulkImportDialog.vue'
 
 const { t } = useI18n()
-const router = useRouter()
 const productsApi = useProducts()
 
 const items = ref<ProductWithColors[]>([])
@@ -39,6 +39,14 @@ const error = ref<string | null>(null)
 const search = ref('')
 const categoryFilter = ref<string>('all')
 const onlyWithStock = ref(false)
+const missingImage = ref(false)
+const filtersOpen = ref(false)
+const layout = ref<'list' | 'gallery'>('list')
+const detailId = ref<string | null>(null)
+const detail = computed(() => items.value.find((product) => product.product_id === detailId.value))
+const filterCount = computed(
+  () => Number(categoryFilter.value !== 'all') + Number(onlyWithStock.value) + Number(missingImage.value),
+)
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploadTargetId = ref<string | null>(null)
 const uploadErr = ref<string | null>(null)
@@ -71,9 +79,10 @@ const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
   const cat = categoryFilter.value
   const stock = onlyWithStock.value
-  return items.value.filter((p) => {
+  const results = items.value.filter((p) => {
     if (cat !== 'all' && p.category !== cat) return false
-    if (stock && p.total_boxes_level1 + p.total_boxes_level2 === 0) return false
+    if (stock && p.total_boxes_level1 + p.total_boxes_level2 <= 0) return false
+    if (missingImage.value && p.image_url) return false
     if (!q) return true
     return (
       p.model.toLowerCase().includes(q) ||
@@ -81,13 +90,14 @@ const filtered = computed(() => {
       p.category.toLowerCase().includes(q)
     )
   })
+  return q ? results.sort((a, b) => Number(b.model.toLowerCase() === q) - Number(a.model.toLowerCase() === q)) : results
 })
 
 const page = ref(1)
 const pageSize = 48
 const pagedProducts = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
 watch(
-  [search, categoryFilter, onlyWithStock],
+  [search, categoryFilter, onlyWithStock, missingImage],
   () => {
     page.value = 1
   },
@@ -100,18 +110,8 @@ watch(
   },
 )
 
-// Single-pass summary: one loop, three counters
-const summary = computed(() => {
-  let withImage = 0
-  let withStock = 0
-  for (const p of items.value) {
-    if (p.image_url) withImage++
-    if (p.total_boxes_level1 + p.total_boxes_level2 > 0) withStock++
-  }
-  return { total: items.value.length, withImage, withStock }
-})
-
 const performUpload = async (productId: string, file: File) => {
+  uploadErr.value = null
   uploads.value.set(productId, { productId, file, percent: 0, status: 'uploading' })
   uploads.value = new Map(uploads.value)
   try {
@@ -213,114 +213,126 @@ const onBulkDone = async () => {
 
 <template>
   <div class="space-y-4">
-    <!-- ===================== 顶部 hero（sticky） ===================== -->
-    <header class="sticky top-14 z-20">
-      <!--
-        mobile 优先: 不用 flex-wrap 做行布局, 改用 grid + 显式行,
-        避免 chip / select / 复选框在窄屏被压扁或溢出
-      -->
-      <div
-        class="rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 py-4 sm:px-6 sm:py-5 shadow-sm relative overflow-hidden"
-      >
-        <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
-        <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
-
-        <!-- Row 1: 返回 + 标题 + 刷新 -->
-        <div class="relative flex items-center gap-2">
-          <Button size="icon" variant="ghost" class="h-8 w-8 shrink-0 -ml-1" @click="goBack">
-            <ArrowLeft class="h-4 w-4" />
+    <header class="sticky top-16 z-20 space-y-2 rounded-xl border bg-card p-2.5 shadow-sm sm:p-3">
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <Button size="icon" variant="ghost" :aria-label="t('catalogUi.back')" class="shrink-0" @click="goBack">
+          <ArrowLeft class="h-4 w-4" />
+        </Button>
+        <div class="min-w-0 flex-1">
+          <h1 class="truncate text-sm font-semibold sm:text-base">{{ t('admin.products.title') }}</h1>
+          <p class="text-xs tabular-nums text-muted-foreground" aria-live="polite">
+            {{ filtered.length.toLocaleString() }} / {{ items.length.toLocaleString() }}
+          </p>
+        </div>
+        <div class="flex rounded-lg border bg-muted/40 p-0.5">
+          <Button
+            size="sm"
+            variant="ghost"
+            :class="layout === 'list' ? 'h-9 px-2 sm:gap-1.5 bg-card shadow-sm' : 'h-9 px-2 sm:gap-1.5'"
+            :aria-pressed="layout === 'list'"
+            :aria-label="t('catalogUi.list')"
+            @click="layout = 'list'"
+          >
+            <List class="h-4 w-4" />
+            <span class="hidden lg:inline">{{ t('catalogUi.list') }}</span>
           </Button>
-          <div class="min-w-0 flex-1">
-            <div class="flex items-baseline gap-2 flex-wrap">
-              <h1 class="text-base sm:text-lg font-bold leading-tight truncate">
-                {{ t('admin.products.title') }}
-              </h1>
-              <span class="text-[10px] font-semibold tracking-wider text-primary uppercase whitespace-nowrap">
-                {{ summary.total }} 商品
-              </span>
-            </div>
-            <p class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl hidden sm:block">
-              全量商品图册；点击卡片右上角上传商品图，支持按分类 / 库存过滤。
-            </p>
-          </div>
-          <Button size="sm" variant="outline" class="shrink-0" @click="load" :disabled="loading">
-            <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
-            <span class="hidden sm:inline ml-1">刷新</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            :class="layout === 'gallery' ? 'h-9 px-2 sm:gap-1.5 bg-card shadow-sm' : 'h-9 px-2 sm:gap-1.5'"
+            :aria-pressed="layout === 'gallery'"
+            :aria-label="t('catalogUi.gallery')"
+            @click="layout = 'gallery'"
+          >
+            <LayoutGrid class="h-4 w-4" />
+            <span class="hidden lg:inline">{{ t('catalogUi.gallery') }}</span>
           </Button>
         </div>
-
-        <!-- Row 2: 统计 chips (横向滚动容器, mobile 不溢出) -->
-        <div class="relative mt-3 -mx-4 sm:mx-0">
-          <div class="flex gap-2 overflow-x-auto px-4 sm:px-0 scrollbar-none">
-            <div class="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs shrink-0">
-              <span class="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              <span class="text-muted-foreground whitespace-nowrap">{{ t('admin.productsAll.withImage') }}</span>
-              <Badge variant="secondary" class="text-[10px] tabular-nums ml-0.5">
-                {{ summary.withImage }}
-              </Badge>
-            </div>
-            <div class="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs shrink-0">
-              <span class="inline-block h-1.5 w-1.5 rounded-full bg-sky-500" />
-              <span class="text-muted-foreground whitespace-nowrap">{{ t('admin.productsAll.withStock') }}</span>
-              <Badge variant="secondary" class="text-[10px] tabular-nums ml-0.5">
-                {{ summary.withStock }}
-              </Badge>
-            </div>
-            <div
-              v-if="filtered.length !== items.length"
-              class="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs shrink-0"
-            >
-              <span class="inline-block h-1.5 w-1.5 rounded-full bg-amber-500" />
-              <span class="text-muted-foreground whitespace-nowrap">已过滤</span>
-              <Badge variant="secondary" class="text-[10px] tabular-nums ml-0.5">
-                {{ filtered.length }}
-              </Badge>
-            </div>
-            <div
-              class="inline-flex items-center gap-1.5 rounded-full border border-dashed border-primary/40 bg-primary/5 px-2.5 py-1 text-xs shrink-0"
-            >
-              <span class="inline-block h-1.5 w-1.5 rounded-full bg-primary" />
-              <button type="button" class="text-primary whitespace-nowrap font-medium" @click="openBulkImport">
-                批量导入图册
-              </button>
-            </div>
-          </div>
+        <Button
+          size="icon"
+          variant="ghost"
+          :aria-label="t('admin.productsAll.refresh')"
+          :disabled="loading"
+          @click="load"
+        >
+          <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
+        </Button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="relative min-w-0 flex-1">
+          <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            v-model="search"
+            type="search"
+            :aria-label="t('admin.productsAll.searchPh')"
+            :placeholder="t('admin.productsAll.searchPh')"
+            class="h-11 pl-9 text-base sm:h-9 sm:text-sm"
+          />
         </div>
-
-        <!-- Row 3: 搜索 + 分类 + 复选框 (mobile 用 2 列 grid) -->
-        <div class="relative mt-3 grid grid-cols-1 sm:flex sm:flex-wrap sm:items-center gap-2">
-          <div class="relative min-w-0 sm:flex-1">
-            <Search
-              class="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none"
-            />
-            <Input
-              v-model="search"
-              :placeholder="t('admin.productsAll.searchPh')"
-              class="pl-8 pr-8 w-full h-9 text-sm"
-            />
-            <button
-              v-if="search"
-              type="button"
-              class="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              @click="search = ''"
-            >
-              <X class="h-3.5 w-3.5" />
-            </button>
-          </div>
+        <Button
+          variant="outline"
+          class="h-11 gap-1.5 lg:hidden"
+          :aria-expanded="filtersOpen"
+          @click="filtersOpen = true"
+        >
+          <SlidersHorizontal class="h-4 w-4" />
+          {{ t('catalogUi.filters') }}
+          <span v-if="filterCount">{{ filterCount }}</span>
+        </Button>
+        <div class="hidden items-center gap-2 lg:flex">
           <select
             v-model="categoryFilter"
-            class="h-9 rounded-md border bg-background px-2 text-sm w-full sm:w-auto sm:shrink-0"
+            :aria-label="t('customer.catalog.classification')"
+            class="h-9 rounded-md border bg-background px-2 text-sm"
           >
             <option value="all">{{ t('admin.productsAll.allCategory') }}</option>
-            <option v-for="c in categories" :key="c" :value="c">{{ c }}</option>
+            <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
           </select>
-          <label class="flex items-center gap-1.5 text-xs cursor-pointer select-none shrink-0 sm:ml-auto">
-            <Checkbox :checked="onlyWithStock" @update:checked="onlyWithStock = $event" />
-            <span class="whitespace-nowrap">{{ t('admin.productsAll.onlyWithStock') }}</span>
-          </label>
+          <Button
+            size="sm"
+            :variant="onlyWithStock ? 'secondary' : 'outline'"
+            :aria-pressed="onlyWithStock"
+            @click="onlyWithStock = !onlyWithStock"
+          >
+            {{ t('admin.productsAll.withStock') }}
+          </Button>
+          <Button
+            size="sm"
+            :variant="missingImage ? 'secondary' : 'outline'"
+            :aria-pressed="missingImage"
+            @click="missingImage = !missingImage"
+          >
+            {{ t('catalogUi.missingImage') }}
+          </Button>
         </div>
       </div>
     </header>
+    <div class="flex justify-end">
+      <Button size="sm" variant="outline" @click="openBulkImport">{{ t('catalogUi.bulkImport') }}</Button>
+    </div>
+
+    <Dialog v-model:open="filtersOpen" :title="t('catalogUi.filters')" class="self-end sm:self-auto">
+      <div class="space-y-3">
+        <label class="block space-y-1 text-sm font-medium">
+          <span>{{ t('customer.catalog.classification') }}</span>
+          <select v-model="categoryFilter" class="block h-11 w-full rounded-md border bg-background px-2 text-base">
+            <option value="all">{{ t('admin.productsAll.allCategory') }}</option>
+            <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
+          </select>
+        </label>
+        <label class="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+          <input v-model="onlyWithStock" type="checkbox" class="h-5 w-5 accent-primary" />
+          {{ t('admin.productsAll.onlyWithStock') }}
+        </label>
+        <label class="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+          <input v-model="missingImage" type="checkbox" class="h-5 w-5 accent-primary" />
+          {{ t('catalogUi.missingImage') }}
+        </label>
+      </div>
+      <template #footer>
+        <Button class="min-h-11 w-full" @click="filtersOpen = false">{{ t('catalogUi.done') }}</Button>
+      </template>
+    </Dialog>
 
     <!-- 错误条 -->
     <div
@@ -348,15 +360,15 @@ const onBulkDone = async () => {
     <!-- 加载中 -->
     <div
       v-if="loading && items.length === 0"
-      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3"
+      class="grid grid-cols-1 lg:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3"
     >
       <ProductCardSkeleton v-for="i in 8" :key="i" />
     </div>
 
     <!-- 列表 -->
     <div
-      v-else-if="filtered.length > 0"
-      class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3"
+      v-else-if="filtered.length > 0 && layout === 'gallery'"
+      class="grid grid-cols-1 lg:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3"
     >
       <ProductCard
         v-for="p in pagedProducts"
@@ -370,6 +382,65 @@ const onBulkDone = async () => {
       />
     </div>
 
+    <ul v-else-if="filtered.length > 0" class="divide-y overflow-hidden rounded-xl border bg-card">
+      <li
+        aria-hidden="true"
+        class="hidden grid-cols-[minmax(0,1fr)_7rem_7rem_9rem] gap-3 bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground lg:grid"
+      >
+        <span>{{ t('admin.products.title') }}</span>
+        <span class="text-right">{{ t('catalogUi.firstStock') }}</span>
+        <span class="text-right">{{ t('catalogUi.secondStock') }}</span>
+        <span>{{ t('catalogUi.imageStatus') }}</span>
+      </li>
+      <li
+        v-for="product in pagedProducts"
+        :key="product.product_id"
+        class="flex min-w-0 items-center gap-2 px-2 py-1.5 lg:grid lg:grid-cols-[minmax(0,1fr)_7rem_7rem_9rem] lg:gap-3 lg:px-3"
+      >
+        <button
+          type="button"
+          class="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left hover:text-primary"
+          @click="detailId = product.product_id"
+        >
+          <span class="h-10 w-10 shrink-0 overflow-hidden rounded border bg-muted">
+            <ProductImage v-if="product.image_url" :url="product.image_url" :model="product.model" variant="list" />
+            <span v-else class="grid h-full place-items-center text-muted-foreground">
+              <ImageIcon class="h-4 w-4" />
+            </span>
+          </span>
+          <span class="min-w-0">
+            <span class="block break-all font-mono text-sm font-semibold">{{ product.model }}</span>
+            <span class="block text-xs text-muted-foreground">{{ product.category }}</span>
+          </span>
+          <ChevronRight class="hidden h-4 w-4 shrink-0 lg:block" />
+        </button>
+        <div class="flex shrink-0 flex-col gap-1 text-right text-xs tabular-nums lg:contents">
+          <span class="text-right">
+            <span class="text-muted-foreground lg:sr-only">{{ t('catalogUi.firstStock') }}</span>
+            {{ product.total_boxes_level1.toLocaleString() }}
+          </span>
+          <span class="text-right">
+            <span class="text-muted-foreground lg:sr-only">{{ t('catalogUi.secondStock') }}</span>
+            {{ product.total_boxes_level2.toLocaleString() }}
+          </span>
+        </div>
+        <div class="hidden min-w-0 items-center gap-1.5 text-xs lg:flex">
+          <span v-if="statusFor(product.product_id)?.status === 'uploading'">
+            {{ t('admin.products.image.uploading') }}
+          </span>
+          <span v-else-if="statusFor(product.product_id)?.status === 'error'" class="text-destructive">
+            {{ t('admin.products.image.fail') }}
+          </span>
+          <span v-else-if="product.image_url" class="text-muted-foreground">
+            {{ t('admin.productsAll.withImage') }}
+          </span>
+          <Button v-else size="sm" variant="ghost" @click="onPickImage(product.product_id)">
+            {{ t('catalogUi.upload') }}
+          </Button>
+        </div>
+      </li>
+    </ul>
+
     <!-- 空 -->
     <Card v-else>
       <CardContent class="py-10 text-center text-sm text-muted-foreground">
@@ -377,6 +448,23 @@ const onBulkDone = async () => {
         {{ t('admin.products.allEmpty') }}
       </CardContent>
     </Card>
+
+    <Dialog
+      :open="Boolean(detail)"
+      :title="detail?.model"
+      class="self-end sm:self-auto"
+      @update:open="!$event && (detailId = null)"
+    >
+      <ProductCard
+        v-if="detail"
+        :product="detail"
+        :upload-state="statusFor(detail.product_id)"
+        @pick="onPickImage(detail.product_id)"
+        @retry="(file: File) => onRetry(detail!.product_id, file)"
+        @clear-upload="onClearUpload(detail.product_id)"
+        @remove="onRemove(detail.product_id)"
+      />
+    </Dialog>
 
     <ProductPagination v-model:page="page" :total="filtered.length" :page-size="pageSize" />
 

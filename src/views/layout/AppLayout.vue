@@ -390,7 +390,11 @@ watch(
     </Dialog>
 
     <!-- 全局聊天浮窗 (OrderDetailPage / 其他页面右下角悬浮) -->
-    <ChatWindow v-if="appUser" fab-size="sm" />
+    <ChatWindow
+      v-if="appUser"
+      fab-size="sm"
+      :position="route.path === '/checkout' ? { bottom: 'calc(9rem + env(safe-area-inset-bottom))' } : undefined"
+    />
   </div>
 </template>
 

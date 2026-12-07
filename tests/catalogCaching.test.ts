@@ -11,7 +11,11 @@ vi.mock('@/composables/useAuth', async () => {
   const { ref } = await import('vue')
   return { useAuth: () => ({ isAdmin: ref(true) }) }
 })
-vi.mock('@/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('@/lib/i18n', () => ({
+  useI18n: () => ({
+    t: (key: string, values?: Record<string, unknown>) => [key, ...Object.values(values ?? {})].join(' '),
+  }),
+}))
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
 const product = (boxes: number) => ({

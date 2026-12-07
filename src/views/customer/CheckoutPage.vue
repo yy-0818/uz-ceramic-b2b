@@ -19,7 +19,7 @@
 -->
 <script setup lang="ts">
 import { usePageBack } from '@/composables/usePageBack'
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { ArrowLeft, CheckCircle2, Circle, Package, Receipt } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { notify } from '@/composables/useFeedback'
@@ -30,7 +30,7 @@ import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 
-import { useCart } from '@/composables/useCart'
+import { useCart, type CartItem } from '@/composables/useCart'
 import { useOrders, resetOrders } from '@/composables/useOrders'
 import { useAuth } from '@/composables/useAuth'
 import { useAccounts, type Account } from '@/composables/useAccounts'
@@ -64,6 +64,55 @@ const isOnBehalf = computed(() => role.value !== null && !['customer', 'fin_cust
 const remark = ref('')
 const submitting = ref(false)
 const errMsg = ref<string | null>(null)
+
+const stockNotice = ref<HTMLElement | null>(null)
+const checkingStock = ref(false)
+const stockCheckFailed = ref(false)
+const stockByLine = ref<Map<string, number>>()
+const stockIssues = computed(() => {
+  const issues = new Map<string, number>()
+  if (!stockByLine.value) return issues
+  for (const item of cart.items.value) {
+    const key = cart.keyOf(item)
+    const available = stockByLine.value.get(key) ?? 0
+    if (item.boxes > available) issues.set(key, available)
+  }
+  return issues
+})
+
+const checkStock = async () => {
+  checkingStock.value = true
+  stockCheckFailed.value = false
+  try {
+    const rows = await products.fetchStockForProducts(cart.items.value.map((item) => item.product_id))
+    const latest = new Map<string, number>()
+    for (const row of rows) {
+      for (const color of row.colors ?? []) {
+        if (color.stock_level !== 1 && color.stock_level !== 2) continue
+        const key = cart.keyOf({
+          product_id: row.product_id,
+          color_code: color.color_code,
+          stock_level: color.stock_level,
+        })
+        latest.set(key, Math.max(0, color.boxes))
+      }
+    }
+    stockByLine.value = latest
+    return stockIssues.value.size === 0
+  } catch {
+    stockCheckFailed.value = true
+    return false
+  } finally {
+    checkingStock.value = false
+  }
+}
+
+const acceptStock = (item: CartItem) => {
+  const available = stockIssues.value.get(cart.keyOf(item))
+  if (available === undefined) return
+  if (available === 0) cart.remove(item.product_id, item.color_code, item.stock_level)
+  else cart.setQty(item.product_id, item.model, item.conversion_rate, available, item.color_code, item.stock_level)
+}
 
 /** 代客下单：可选的父账号列表 */
 const parents = ref<Account[]>([])
@@ -181,6 +230,7 @@ watch(customerDirectory, (directory) => {
 })
 
 onMounted(() => {
+  if (cart.items.value.length) void checkStock()
   // 商品图片缓存是模块级单例，通常 catalog 进来时已经 fetch。
   // 但 deep-link 进 checkout 时未必拉过，做一次保险。
   if (!products.fetched.value && !products.loading.value) {
@@ -226,7 +276,14 @@ const totalBoxes = computed(() => cart.totalBoxes())
 const totalM2 = computed(() => cart.totalM2())
 const itemsCount = computed(() => cart.items.value.length)
 
-const canSubmit = computed(() => itemsCount.value > 0 && !!parentAccountId.value && !!subId.value)
+const canSubmit = computed(
+  () =>
+    itemsCount.value > 0 &&
+    !!parentAccountId.value &&
+    !!subId.value &&
+    !checkingStock.value &&
+    stockIssues.value.size === 0,
+)
 
 // 文件输入引用
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -322,6 +379,7 @@ const fmtSize = (n: number) => {
 }
 
 const onSubmit = async () => {
+  if (submitting.value || checkingStock.value || stockIssues.value.size > 0) return
   if (!parentAccountId.value) {
     errMsg.value = isOnBehalf.value ? '请先选择要代下单的客户账号。' : '当前账号尚未关联客户，请联系管理员。'
     return
@@ -334,6 +392,11 @@ const onSubmit = async () => {
   errMsg.value = null
   let createdOrderId: string | null = null
   try {
+    if (!(await checkStock())) {
+      await nextTick()
+      stockNotice.value?.scrollIntoView({ block: 'center' })
+      return
+    }
     const order = await orders.submit(
       parentAccountId.value,
       cart.items.value.map((c) => ({
@@ -530,6 +593,26 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
             </h2>
           </div>
 
+          <p v-if="checkingStock" role="status" class="mb-3 text-sm text-muted-foreground">
+            {{ t('orderingUi.checking') }}
+          </p>
+          <div
+            v-if="stockIssues.size || stockCheckFailed"
+            ref="stockNotice"
+            role="alert"
+            class="mb-3 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p v-if="stockIssues.size">{{ t('orderingUi.stockChanged') }}</p>
+                <p v-if="stockCheckFailed">{{ t('orderingUi.checkFailed') }}</p>
+              </div>
+              <Button size="sm" variant="outline" :disabled="checkingStock || submitting" @click="checkStock">
+                {{ t('common.refresh') }}
+              </Button>
+            </div>
+          </div>
+
           <!--
             商品列表 — 紧凑单行布局，每张卡：
               [缩略图 48px]  型号 (粗)              总额 м²
@@ -542,8 +625,8 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
           <ul class="divide-y divide-border/40 border border-border/40 rounded-lg overflow-hidden bg-card">
             <li
               v-for="i in cart.items.value"
-              :key="i.product_id"
-              class="flex items-center gap-3 px-3 py-2.5 hover:bg-muted/30 transition"
+              :key="cart.keyOf(i)"
+              class="flex flex-wrap items-center gap-3 px-3 py-2.5 hover:bg-muted/30 transition"
             >
               <!-- ============ 缩略图（48×48） ============ -->
               <div
@@ -590,6 +673,21 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                 <p class="text-[10px] text-muted-foreground tabular-nums leading-tight mt-0.5">
                   {{ i.boxes }} × {{ i.conversion_rate.toFixed(2) }}
                 </p>
+              </div>
+              <div
+                v-if="stockIssues.has(cart.keyOf(i))"
+                class="flex w-full flex-wrap items-center justify-between gap-2 rounded-md bg-destructive/5 px-3 py-2"
+              >
+                <p class="text-sm text-destructive">
+                  {{ t('orderingUi.stockLine', { requested: i.boxes, available: stockIssues.get(cart.keyOf(i)) }) }}
+                </p>
+                <Button size="sm" variant="outline" class="min-h-10" :disabled="checkingStock" @click="acceptStock(i)">
+                  {{
+                    stockIssues.get(cart.keyOf(i))
+                      ? t('orderingUi.useAvailable', { n: stockIssues.get(cart.keyOf(i)) })
+                      : t('orderingUi.removeLine')
+                  }}
+                </Button>
               </div>
             </li>
           </ul>
@@ -1192,7 +1290,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
     </Card>
 
     <!-- ============ 右侧：结算面板（桌面） ============ -->
-    <aside class="lg:sticky lg:top-4 lg:self-start space-y-3">
+    <aside class="lg:sticky lg:top-16 lg:self-start space-y-3">
       <Card class="overflow-hidden">
         <CardContent class="p-0">
           <!-- header：与小卡片保持同语言 -->
@@ -1271,7 +1369,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
           </div>
 
           <!-- 提交按钮 -->
-          <div class="px-5 pb-5">
+          <div class="hidden px-5 pb-5 lg:block">
             <Button
               class="w-full h-11 text-sm font-semibold shadow-md shadow-primary/20"
               size="lg"
@@ -1292,7 +1390,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
 
     <!-- ============ 移动端底部固定摘要条 ============ -->
     <div
-      class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur border-t shadow-[0_-2px_8px_rgba(0,0,0,0.06)]"
+      class="lg:hidden fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur border-t shadow-[0_-2px_8px_rgba(0,0,0,0.06)]"
     >
       <div class="px-3 py-2.5 flex items-center gap-2.5">
         <div class="flex-1 min-w-0">

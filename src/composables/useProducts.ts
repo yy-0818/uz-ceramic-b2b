@@ -106,6 +106,20 @@ export function useProducts() {
     }
   }
 
+  const fetchStockForProducts = async (productIds: string[]) => {
+    const ids = [...new Set(productIds)]
+    const products: Pick<ProductWithColors, 'product_id' | 'colors'>[] = []
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const { data, error } = await supabase
+        .from('v_products_with_colors')
+        .select('product_id, colors')
+        .in('product_id', ids.slice(offset, offset + 100))
+      if (error) throw new Error(error.message)
+      products.push(...((data ?? []) as typeof products))
+    }
+    return products
+  }
+
   return {
     items,
     loading,
@@ -113,6 +127,7 @@ export function useProducts() {
     fetched,
     fetchAll,
     fetchAllWithColors,
+    fetchStockForProducts,
     $reset: resetProducts,
   }
 }
