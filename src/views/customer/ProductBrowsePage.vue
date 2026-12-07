@@ -475,7 +475,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
 
 <template>
   <div class="space-y-3 pb-24">
-    <header class="sticky top-16 z-10 space-y-2 rounded-xl border bg-card p-2.5 shadow-sm sm:p-3">
+    <header class="sticky top-16 z-20 space-y-2 rounded-xl border bg-card p-2.5 shadow-sm sm:p-3">
       <div class="flex items-center gap-2">
         <Button
           v-if="view !== 'categories'"
@@ -499,6 +499,18 @@ const onLineBtn = (item: CartRow, delta: number) => {
             <span v-else>{{ t('customer.catalog.subtitle') }}</span>
           </p>
         </div>
+        <Button
+          v-if="cartHasItems"
+          type="button"
+          class="h-11 shrink-0 gap-1.5 rounded-full px-3 md:fixed md:bottom-6 md:right-4 md:z-30 md:gap-2 md:px-4 md:shadow-lg"
+          :aria-label="t('common.cart')"
+          :aria-expanded="cartDetailOpen"
+          @click="cartDetailOpen = true"
+        >
+          <ShoppingCart class="h-4 w-4 shrink-0" />
+          <span class="tabular-nums">{{ cartTotalBoxes }} {{ t('customer.catalog.box') }}</span>
+          <span class="hidden text-xs tabular-nums md:inline">· {{ fmtM2(cartTotalM2) }}</span>
+        </Button>
       </div>
       <div v-if="view !== 'colors'" class="flex items-center gap-2">
         <div class="relative min-w-0 flex-1">
@@ -821,22 +833,6 @@ const onLineBtn = (item: CartRow, delta: number) => {
       </Card>
     </div>
 
-    <Button
-      v-if="cartHasItems"
-      type="button"
-      class="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-3 right-20 z-30 flex min-h-12 justify-between gap-2 rounded-xl px-3 shadow-lg md:bottom-6 md:left-auto md:right-4 md:px-4"
-      :aria-label="t('common.cart')"
-      :aria-expanded="cartDetailOpen"
-      @click="cartDetailOpen = true"
-    >
-      <span class="inline-flex min-w-0 items-center gap-2">
-        <ShoppingCart class="h-4 w-4 shrink-0" />
-        <span class="truncate">{{ t('common.cart') }}</span>
-      </span>
-      <span class="shrink-0 text-xs tabular-nums">
-        {{ cartTotalBoxes }} {{ t('customer.catalog.box') }} · {{ fmtM2(cartTotalM2) }}
-      </span>
-    </Button>
     <Dialog
       v-model:open="cartDetailOpen"
       :title="t('customer.cart.title')"

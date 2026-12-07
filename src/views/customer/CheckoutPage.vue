@@ -35,7 +35,7 @@ import { useOrders, resetOrders } from '@/composables/useOrders'
 import { useAuth } from '@/composables/useAuth'
 import { useAccounts, type Account } from '@/composables/useAccounts'
 import { useProducts } from '@/composables/useProducts'
-import { productImageUrl } from '@/lib/productImages'
+import ProductImage from '@/components/product/ProductImage.vue'
 import { useOrderAttachments, isBrowserRenderable } from '@/composables/useOrderAttachments'
 
 import CheckoutSummary from './CheckoutSummary.vue'
@@ -59,12 +59,13 @@ const products = useProducts()
  * - customer：parentAccountId = account.parent_id ?? account.id，走自己那条线
  * - 其余角色：parentAccountId 必为空，必须先选 parent，下面的 picker 才出现
  */
-const isOnBehalf = computed(() => role.value !== null && !['customer', 'fin_customer'].includes(role.value))
+const isOnBehalf = computed(() => role.value === 'admin' || role.value === 'checker')
 
 const remark = ref('')
 const submitting = ref(false)
 const errMsg = ref<string | null>(null)
 
+const productImageMap = ref(new Map<string, string | null>())
 const stockNotice = ref<HTMLElement | null>(null)
 const checkingStock = ref(false)
 const stockCheckFailed = ref(false)
@@ -84,7 +85,7 @@ const checkStock = async () => {
   checkingStock.value = true
   stockCheckFailed.value = false
   try {
-    const rows = await products.fetchStockForProducts(cart.items.value.map((item) => item.product_id))
+    const rows = await products.fetchCheckoutProducts(cart.items.value.map((item) => item.product_id))
     const latest = new Map<string, number>()
     for (const row of rows) {
       for (const color of row.colors ?? []) {
@@ -97,6 +98,7 @@ const checkStock = async () => {
         latest.set(key, Math.max(0, color.boxes))
       }
     }
+    productImageMap.value = new Map(rows.map((row) => [row.product_id, row.image_url]))
     stockByLine.value = latest
     return stockIssues.value.size === 0
   } catch {
@@ -177,9 +179,11 @@ const loadSubs = async (parentId: string) => {
   try {
     const rows = await accs.fetchSubAccounts(parentId)
     if (parentAccountId.value !== parentId) return
-    subs.value = rows
-    const main = subs.value.find((s) => s.is_main)
-    subId.value = main?.id ?? subs.value[0]?.id ?? ''
+    subs.value = rows.filter((row) => row.parent_id === parentId && row.status === 'active')
+    if (isOnBehalf.value) {
+      const main = subs.value.find((sub) => sub.is_main)
+      subId.value = main?.id ?? subs.value[0]?.id ?? ''
+    }
   } catch (cause) {
     if (parentAccountId.value !== parentId) return
     subs.value = []
@@ -206,20 +210,17 @@ const loadParents = async () => {
   }
 }
 
-/**
- * 代客模式下，切换父账号时同时清空 sub 选中状态，等新 sub 加载完后再选默认。
- * customer 模式不挂这个 watcher（parent 是固定的）。
- */
 watch(
-  () => parentAccountId.value,
+  parentAccountId,
   (id) => {
     subId.value = ''
     subs.value = []
-    subsLoaded.value = false
-    subSearch.value = '' // 切换父客户后，子账号搜索词归零
+    subsLoaded.value = !id
+    subSearch.value = ''
     if (id) void loadSubs(id)
     else loadingSubs.value = false
   },
+  { immediate: true },
 )
 
 watch(customerDirectory, (directory) => {
@@ -231,45 +232,8 @@ watch(customerDirectory, (directory) => {
 
 onMounted(() => {
   if (cart.items.value.length) void checkStock()
-  // 商品图片缓存是模块级单例，通常 catalog 进来时已经 fetch。
-  // 但 deep-link 进 checkout 时未必拉过，做一次保险。
-  if (!products.fetched.value && !products.loading.value) {
-    products.fetchAll().catch(() => {
-      /* 网络失败展示首字母占位即可 */
-    })
-  }
-  if (isOnBehalf.value) {
-    // 代客模式：只拉 parents，由上面 watcher 拉 subs
-    loadParents()
-    return
-  }
-  // 客户模式：直接走自己父账号
-  if (parentAccountId.value) loadSubs(parentAccountId.value)
+  if (isOnBehalf.value) void loadParents()
 })
-
-/**
- * 商品缩略图查表：product_id → image_url
- * - 从 useProducts() 模块级单例直接拿 items，零额外请求（catalog 已 fetch）
- * - 没图片或加载失败时由模板的 <ProductThumb> 组件用首字母占位回退
- */
-const productImageMap = computed(() => {
-  const m = new Map<string, string | null>()
-  for (const p of products.items.value) m.set(p.id, productImageUrl(p.image_url, 'list'))
-  return m
-})
-
-/**
- * 商品缩略图组件：
- * - 有 url 时渲染 <img>，onerror 切回字母占位
- * - 无 url 或加载失败时显示渐变背景 + 大写首字符（如 "A" for "Apex 6003"）
- */
-const initialOf = (s: string) => (s.trim()[0] ?? '?').toUpperCase()
-const colorFromModel = (s: string) => {
-  // 用 model 字符串前 3 字符哈希成 HSL 色相，保证首字母占位色稳定
-  let h = 0
-  for (let i = 0; i < Math.min(s.length, 8); i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
-  return h % 360
-}
 
 const fmtM2 = (n: number) => `${n.toFixed(2)} м²`
 const totalBoxes = computed(() => cart.totalBoxes())
@@ -632,23 +596,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
               <div
                 class="relative shrink-0 h-11 w-11 sm:h-12 sm:w-12 rounded-md overflow-hidden bg-muted/40 ring-1 ring-border/50"
               >
-                <img
-                  v-if="productImageMap.get(i.product_id)"
-                  :src="productImageMap.get(i.product_id)!"
-                  :alt="i.model"
-                  class="absolute inset-0 h-full w-full object-cover"
-                  loading="lazy"
-                  @error="($event.target as HTMLImageElement).style.display = 'none'"
-                />
-                <div
-                  class="absolute inset-0 flex items-center justify-center font-mono font-bold text-base sm:text-lg text-white"
-                  :style="{
-                    background: `linear-gradient(135deg, hsl(${colorFromModel(i.model)}, 55%, 45%), hsl(${(colorFromModel(i.model) + 40) % 360}, 65%, 35%))`,
-                  }"
-                  aria-hidden="true"
-                >
-                  {{ initialOf(i.model) }}
-                </div>
+                <ProductImage :url="productImageMap.get(i.product_id)" :model="i.model" compact />
               </div>
 
               <!-- ============ 主体 ============ -->
@@ -1009,6 +957,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                 v-for="s in subs"
                 :key="s.id"
                 type="button"
+                :aria-pressed="subId === s.id"
                 class="text-left rounded-lg border-2 p-2.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 :class="
                   subId === s.id

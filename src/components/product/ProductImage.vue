@@ -13,6 +13,7 @@ const props = withDefaults(
     variant?: ImageVariant
     zoomable?: boolean
     lazy?: boolean
+    compact?: boolean
   }>(),
   { variant: 'list', zoomable: false, lazy: true },
 )
@@ -74,10 +75,13 @@ onDeactivated(() => {
     </template>
     <div
       v-if="!current || failed.has(current)"
-      class="flex h-full min-h-16 w-full flex-col items-center justify-center gap-1 text-muted-foreground/60"
+      class="flex h-full w-full flex-col items-center justify-center gap-1 text-muted-foreground/60"
+      :class="{ 'min-h-16': !compact }"
     >
-      <ImageOff class="h-7 w-7" />
-      <span class="text-xs">{{ t(current ? 'productMedia.loadFailed' : 'customer.catalog.noImage') }}</span>
+      <ImageOff :class="compact ? 'h-5 w-5' : 'h-7 w-7'" />
+      <span :class="compact ? 'sr-only' : 'text-xs'">
+        {{ t(current ? 'productMedia.loadFailed' : 'customer.catalog.noImage') }}
+      </span>
     </div>
     <button
       v-if="zoomable && current && !failed.has(current)"
