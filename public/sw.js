@@ -3,19 +3,18 @@
  *
  * 策略：
  *   - HTML（/）：network-first（让用户看到最新版本，离线时降级到 cache）
- *   - 静态资源（/_assets/*, /icon-*.svg, /manifest.webmanifest）：
+ *   - 静态资源（/assets/, 图标与 manifest）：
  *       cache-first（命中即返回）
- *   - API（*/rest/*, */auth/*, */functions/*）：永远不缓存
+ *   - API（/rest/, /auth/, /functions/）：永远不缓存
  *
  * 注意：
  *   - 部署新版本时 SW 检测到 hash 改变，会自动更新
  *   - 用户刷新页面后拿到新 assets
  */
-const SW_VERSION = 'v1'
+const SW_VERSION = 'v2'
 const STATIC_CACHE = `static-${SW_VERSION}`
 const HTML_CACHE = `html-${SW_VERSION}`
 
-const STATIC_HOSTS = [self.location.host]
 const ALLOW_STATIC = /\/icon-.*\.svg$|^\/manifest\.webmanifest$|^\/favicon/
 
 // 静态资源 → cache-first
@@ -25,7 +24,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url)
   // 只处理同源
-  if (url.host !== self.location.host) return
+  if (url.origin !== self.location.origin) return
   // 不缓存 API
   if (url.pathname.includes('/rest/') || url.pathname.includes('/auth/') || url.pathname.includes('/functions/')) return
 
@@ -35,8 +34,7 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // 其它（同源 GET）：尝试网络，失败 → 缓存（SPA 主页面都是 '/'）
-  event.respondWith(networkFirst(HTML_CACHE, req))
+  if (req.mode === 'navigate') event.respondWith(networkFirst(HTML_CACHE, req))
 })
 
 async function cacheFirst(cacheName, req) {
@@ -45,7 +43,10 @@ async function cacheFirst(cacheName, req) {
   if (hit) return hit
   try {
     const resp = await fetch(req)
-    if (resp.ok && req.method === 'GET') cache.put(req, resp.clone())
+    const isBundle = new URL(req.url).pathname.startsWith('/assets/')
+    const isHtml = /^text\/html\b/i.test(resp.headers.get('content-type') ?? '')
+    if (isBundle && isHtml) return new Response('Asset not found', { status: 404 })
+    if (resp.ok) await cache.put(req, resp.clone())
     return resp
   } catch (e) {
     return new Response('Offline', { status: 503 })
@@ -55,10 +56,10 @@ async function cacheFirst(cacheName, req) {
 async function networkFirst(cacheName, req) {
   const cache = await caches.open(cacheName)
   try {
-    const resp = await fetch(req)
-    if (resp.ok && req.method === 'GET') {
+    const resp = await fetch(req, { cache: 'no-cache' })
+    if (resp.ok) {
       // 只缓存首页的 HTML（其它路由的 HTML 实际都一样）
-      if (req.mode === 'navigate') cache.put('/', resp.clone())
+      await cache.put('/', resp.clone())
     }
     return resp
   } catch (e) {
@@ -85,7 +86,9 @@ self.addEventListener('activate', (event) => {
       // 清理旧版本 cache
       const keys = await caches.keys()
       await Promise.all(
-        keys.filter((k) => !k.endsWith(`-${SW_VERSION}`)).map((k) => caches.delete(k)),
+        keys
+          .filter((k) => /^(static|html)-v\d+$/.test(k) && k !== STATIC_CACHE && k !== HTML_CACHE)
+          .map((k) => caches.delete(k)),
       )
       await self.clients.claim()
     })(),

@@ -703,14 +703,10 @@ export default {
     passwordMismatch: 'Пароли не совпадают',
     createFail: 'Не удалось создать',
     resetTitle: 'Сброс пароля сотрудника',
-    resetDesc: 'Задайте новый пароль или создайте временный для сотрудника.',
-    resetNewPassword: 'Новый пароль',
-    resetConfirmPassword: 'Повторите пароль',
-    setPassword: 'Сохранить новый пароль',
+    resetDesc:
+      'После создания временного пароля старый пароль перестанет действовать. Передайте временный пароль сотруднику лично.',
+    resetMissingPassword: 'Сервис не вернул временный пароль. Проверьте результат сброса.',
     generateTemporaryPassword: 'Создать временный пароль',
-    passwordUpdated: 'Пароль сотрудника изменён.',
-    resetPasswordMismatch: 'Пароли не совпадают.',
-    resetPasswordTooShort: 'Пароль должен содержать не менее 8 символов.',
     field: {
       email: 'Email для входа',
       password: 'Начальный пароль',

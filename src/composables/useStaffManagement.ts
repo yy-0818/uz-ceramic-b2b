@@ -36,10 +36,7 @@ interface UseStaffManagement {
   error: Ref<string | null>
   fetchMembers(): Promise<void>
   createMember(input: CreateMemberInput): Promise<{ ok: boolean; userId?: string; error?: string }>
-  resetPassword(
-    userId: string,
-    newPassword?: string,
-  ): Promise<{ ok: boolean; tempPassword?: string; email?: string; error?: string }>
+  resetPassword(userId: string): Promise<{ ok: boolean; tempPassword?: string; email?: string; error?: string }>
   roles: typeof STAFF_ROLES
 }
 
@@ -137,7 +134,6 @@ export function useStaffManagement(): UseStaffManagement {
   /** Admin 重置员工密码：调 reset-staff-password edge function, 拿到 temp password */
   const resetPassword = async (
     userId: string,
-    newPassword?: string,
   ): Promise<{ ok: boolean; tempPassword?: string; email?: string; error?: string }> => {
     error.value = null
     try {
@@ -154,7 +150,7 @@ export function useStaffManagement(): UseStaffManagement {
           Authorization: `Bearer ${accessToken}`,
           apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
         },
-        body: JSON.stringify({ user_id: userId, ...(newPassword ? { new_password: newPassword } : {}) }),
+        body: JSON.stringify({ user_id: userId }),
       })
       const result = await resp.json().catch(() => ({}))
       if (!resp.ok) {

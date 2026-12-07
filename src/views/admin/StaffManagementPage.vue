@@ -52,9 +52,6 @@ const dialogError = ref<string | null>(null)
 const resetTarget = ref<StaffMember | null>(null)
 const resetTempPassword = ref<string | null>(null)
 const resetEmail = ref<string | null>(null)
-const resetCompleted = ref(false)
-const resetCustomPassword = ref('')
-const resetCustomPassword2 = ref('')
 const resetLoading = ref(false)
 const resetCopied = ref(false)
 const resetDialogError = ref<string | null>(null)
@@ -148,9 +145,6 @@ const openResetDialog = (m: StaffMember) => {
   resetTarget.value = m
   resetTempPassword.value = null
   resetEmail.value = null
-  resetCompleted.value = false
-  resetCustomPassword.value = ''
-  resetCustomPassword2.value = ''
   resetCopied.value = false
   resetDialogError.value = null
 }
@@ -159,37 +153,23 @@ const closeResetDialog = () => {
   resetTarget.value = null
   resetTempPassword.value = null
   resetEmail.value = null
-  resetCompleted.value = false
-  resetCustomPassword.value = ''
-  resetCustomPassword2.value = ''
   resetLoading.value = false
   resetCopied.value = false
   resetDialogError.value = null
 }
 
-const onResetPassword = async (newPassword?: string) => {
+const onResetPassword = async () => {
   if (!resetTarget.value || resetLoading.value) return
   resetDialogError.value = null
-  if (newPassword !== undefined && newPassword.length < 8) {
-    resetDialogError.value = t('staff.resetPasswordTooShort')
-    return
-  }
-  if (newPassword !== undefined && newPassword !== resetCustomPassword2.value) {
-    resetDialogError.value = t('staff.resetPasswordMismatch')
-    return
-  }
   resetLoading.value = true
-  const r = await resetPassword(resetTarget.value.id, newPassword)
+  const result = await resetPassword(resetTarget.value.id)
   resetLoading.value = false
-  if (r.ok && r.tempPassword) {
-    resetTempPassword.value = r.tempPassword
-    resetEmail.value = r.email ?? null
-  } else if (r.ok) {
-    resetEmail.value = r.email ?? null
-    resetCompleted.value = true
+  if (result.ok && result.tempPassword) {
+    resetTempPassword.value = result.tempPassword
+    resetEmail.value = result.email ?? null
   } else {
-    reportIfInteresting(new Error(r.error ?? '重置失败'), { phase: 'resetStaffPassword' })
-    resetDialogError.value = r.error ?? '重置失败'
+    resetDialogError.value = result.error ?? t('staff.resetMissingPassword')
+    reportIfInteresting(new Error(resetDialogError.value), { phase: 'resetStaffPassword' })
   }
 }
 
@@ -409,38 +389,9 @@ const copyTempPassword = async () => {
     >
       <div class="space-y-5">
         <p v-if="resetDialogError" role="alert" class="form-error">{{ resetDialogError }}</p>
-        <template v-if="!resetTempPassword && !resetCompleted">
-          <p class="text-sm leading-relaxed text-muted-foreground">{{ t('staff.resetDesc') }}</p>
-          <div class="field-group">
-            <Label for="staff-reset-password">{{ t('staff.resetNewPassword') }}</Label>
-            <Input
-              id="staff-reset-password"
-              v-model="resetCustomPassword"
-              type="password"
-              autocomplete="new-password"
-              minlength="8"
-              :disabled="resetLoading"
-            />
-          </div>
-          <div class="field-group">
-            <Label for="staff-reset-password-again">{{ t('staff.resetConfirmPassword') }}</Label>
-            <Input
-              id="staff-reset-password-again"
-              v-model="resetCustomPassword2"
-              type="password"
-              autocomplete="new-password"
-              minlength="8"
-              :disabled="resetLoading"
-            />
-          </div>
-        </template>
-        <template v-else-if="resetCompleted">
-          <div role="status" class="form-success flex items-center gap-2">
-            <Check class="h-4 w-4" />
-            {{ t('staff.passwordUpdated') }}
-          </div>
-          <p v-if="resetEmail" class="text-sm text-muted-foreground">{{ resetEmail }}</p>
-        </template>
+        <p v-if="!resetTempPassword" class="text-sm leading-relaxed text-muted-foreground">
+          {{ t('staff.resetDesc') }}
+        </p>
         <template v-else>
           <p class="form-notice">{{ t('staff.temporaryPasswordNotice') }}</p>
           <p v-if="resetEmail" class="flex items-center gap-2 text-sm text-muted-foreground">
@@ -463,15 +414,8 @@ const copyTempPassword = async () => {
         </template>
       </div>
       <template #footer>
-        <div v-if="!resetTempPassword && !resetCompleted" class="flex flex-wrap justify-end gap-2">
+        <div v-if="!resetTempPassword" class="flex flex-wrap justify-end gap-2">
           <Button variant="outline" :disabled="resetLoading" @click="closeResetDialog">{{ t('common.cancel') }}</Button>
-          <Button
-            variant="outline"
-            :disabled="resetLoading || resetCustomPassword.length < 8 || resetCustomPassword !== resetCustomPassword2"
-            @click="onResetPassword(resetCustomPassword)"
-          >
-            {{ t('staff.setPassword') }}
-          </Button>
           <Button :loading="resetLoading" @click="onResetPassword()">{{ t('staff.generateTemporaryPassword') }}</Button>
         </div>
         <div v-else class="flex justify-end">

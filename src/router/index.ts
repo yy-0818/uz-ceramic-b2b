@@ -206,6 +206,27 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
 
 export const router = createAppRouter()
 
+// A running tab may reference a route chunk replaced by a later deployment.
+router.onError((error: unknown, to) => {
+  if (
+    !(error instanceof Error) ||
+    !/dynamically imported module|importing a module script failed|error loading dynamically imported module|unable to preload css/i.test(
+      error.message,
+    )
+  )
+    return
+  if (!navigator.onLine) return
+  const key = 'app:route-chunk-retry'
+  try {
+    const lastRetry = Number(sessionStorage.getItem(key) ?? 0)
+    if (Date.now() - lastRetry < 30_000) return
+    sessionStorage.setItem(key, String(Date.now()))
+  } catch {
+    return
+  }
+  window.location.replace(router.resolve(to.fullPath).href)
+})
+
 // Recovery links may use the Site URL (`/`) instead of the password form.
 supabase.auth.onAuthStateChange((event) => {
   if (event === 'PASSWORD_RECOVERY') {

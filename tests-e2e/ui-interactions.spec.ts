@@ -90,6 +90,36 @@ test('mobile staff forms scroll within the viewport and reset dialog renders', a
   await page.screenshot({ path: '/tmp/uz-ceramic-staff-reset-mobile.png' })
 })
 
+test('staff reset sends only the staff ID and reveals the generated password', async ({ page }) => {
+  let submitted: unknown
+  await page.route('**/reset-staff-password', async (route) => {
+    submitted = route.request().postDataJSON()
+    await route.fulfill({ json: { temp_password: 'Mock-password-123', email: 'checker@example.test' } })
+  })
+  await page.goto('/admin/staff')
+  await page.getByRole('button', { name: /重置员工密码.*Dilshod/ }).click()
+  const dialog = page.getByRole('dialog', { name: '重置员工密码' })
+  await expect(dialog.locator('input[type="password"]')).toHaveCount(0)
+  await dialog.getByRole('button', { name: '生成临时密码' }).click()
+  await expect(dialog.getByRole('textbox')).toHaveValue('Mock-password-123')
+  expect(submitted).toEqual({ user_id: 'checker-1' })
+})
+
+test('a missing route chunk reloads the target URL once and recovers', async ({ page }) => {
+  let documentRequests = 0
+  page.on('request', (request) => {
+    if (request.resourceType() === 'document' && new URL(request.url()).pathname === '/admin/staff') documentRequests++
+  })
+  await page.route(/\/src\/views\/layout\/AppLayout\.vue(?:\?.*)?$/, async (route) => {
+    if (documentRequests < 2) await route.abort('failed')
+    else await route.continue()
+  })
+  await page.goto('/admin/staff')
+  await expect(page.getByRole('button', { name: '新建员工', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/admin\/staff$/)
+  expect(documentRequests).toBe(2)
+})
+
 test('staff submission blocks duplicate actions and keeps API errors in the form', async ({ page }) => {
   let release!: () => void
   const pending = new Promise<void>((resolve) => {
