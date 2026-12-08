@@ -27,6 +27,7 @@ import { useProducts, type ProductWithColors } from '@/composables/useProducts'
 import { uploadProductImage, removeProductImage } from '@/composables/useProductImage'
 
 import ProductPagination from '@/components/product/ProductPagination.vue'
+import CatalogProductCard from '@/components/product/CatalogProductCard.vue'
 import ProductCard, { type UploadState } from './all-products/ProductCard.vue'
 import BulkImportDialog from './all-products/BulkImportDialog.vue'
 
@@ -358,27 +359,21 @@ const onBulkDone = async () => {
     />
 
     <!-- 加载中 -->
-    <div
-      v-if="loading && items.length === 0"
-      class="grid grid-cols-1 lg:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3"
-    >
+    <div v-if="loading && items.length === 0" class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
       <ProductCardSkeleton v-for="i in 8" :key="i" />
     </div>
 
     <!-- 列表 -->
     <div
       v-else-if="filtered.length > 0 && layout === 'gallery'"
-      class="grid grid-cols-1 lg:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3"
+      class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4"
     >
-      <ProductCard
+      <CatalogProductCard
         v-for="p in pagedProducts"
         :key="p.product_id"
-        :product="p"
-        :upload-state="statusFor(p.product_id)"
-        @pick="onPickImage(p.product_id)"
-        @retry="(file: File) => onRetry(p.product_id, file)"
-        @clear-upload="onClearUpload(p.product_id)"
-        @remove="onRemove(p.product_id)"
+        :p="p"
+        :available-boxes="p.total_boxes_level1 + p.total_boxes_level2"
+        @open="detailId = p.product_id"
       />
     </div>
 
