@@ -7,6 +7,7 @@
  *   - 新建：模态框填写邮箱 + 初始密码 + 角色 + 姓名
  *   - 禁用/启用：留接口，迁移 0026 后接入
  */
+import Select from '@/components/ui/Select.vue'
 import { ref, onMounted, computed } from 'vue'
 import {
   Plus,
@@ -309,9 +310,13 @@ const copyTempPassword = async () => {
           </div>
           <div class="field-group">
             <Label for="staff-role">{{ t('staff.field.role') }} *</Label>
-            <select id="staff-role" v-model="form.role" class="select-control" :disabled="submitting">
-              <option v-for="role in roles" :key="role" :value="role">{{ t(`staff.role.${role}`) }}</option>
-            </select>
+            <Select
+              id="staff-role"
+              v-model="form.role"
+              :disabled="submitting"
+              class="w-full"
+              :options="roles.map((role) => ({ value: role, label: t(`staff.role.${role}`) }))"
+            />
           </div>
           <div class="field-group">
             <Label for="staff-email">{{ t('staff.field.email') }} *</Label>

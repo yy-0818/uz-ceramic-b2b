@@ -7,6 +7,7 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
 import { ref, computed, onActivated, onDeactivated, watch, reactive } from 'vue'
 import {
   Search,
@@ -746,18 +747,24 @@ const onLineBtn = (item: CartRow, delta: number) => {
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="grid gap-1.5 text-sm font-medium">
               {{ t('orderingUi.grade') }}
-              <select v-model="grade" class="min-h-11 rounded-md border bg-background px-3 text-base">
-                <option v-for="level in grades" :key="level" :value="level">L{{ level }}</option>
-              </select>
+              <Select
+                v-model="grade"
+                :aria-label="t('orderingUi.grade')"
+                :options="grades.map((level) => ({ value: level, label: `L${level}` }))"
+              />
             </label>
             <label class="grid gap-1.5 text-sm font-medium">
               {{ t('orderingUi.color') }}
-              <select v-model="colorCode" class="min-h-11 rounded-md border bg-background px-3 text-base">
-                <option v-for="option in gradeColors" :key="option.color_code" :value="option.color_code">
-                  {{ option.color_code || t('orderingUi.noColor') }} ·
-                  {{ t('orderingUi.available', { n: option.boxes }) }}
-                </option>
-              </select>
+              <Select
+                v-model="colorCode"
+                :aria-label="t('orderingUi.color')"
+                :options="
+                  gradeColors.map((option) => ({
+                    value: option.color_code,
+                    label: `${option.color_code || t('orderingUi.noColor')} · ${t('orderingUi.available', { n: option.boxes })}`,
+                  }))
+                "
+              />
             </label>
           </div>
           <div v-if="specification" class="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-muted/50 px-3 py-2 text-sm">

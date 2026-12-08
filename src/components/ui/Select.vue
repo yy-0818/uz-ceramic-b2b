@@ -1,0 +1,69 @@
+<script setup lang="ts" generic="Value extends string | number">
+import { Check, ChevronDown } from 'lucide-vue-next'
+import {
+  SelectContent,
+  SelectIcon,
+  SelectItem,
+  SelectItemIndicator,
+  SelectItemText,
+  SelectPortal,
+  SelectRoot,
+  SelectTrigger,
+  SelectValue,
+  SelectViewport,
+} from 'radix-vue'
+import { cn } from '@/lib/utils'
+
+defineOptions({ inheritAttrs: false })
+const props = defineProps<{
+  options: readonly { value: Value; label: string; disabled?: boolean }[]
+  disabled?: boolean
+  class?: string
+}>()
+const model = defineModel<Value>()
+// Radix reserves the empty string for clearing the selection.
+const encode = (value: Value) => JSON.stringify(value)
+const select = (key: string) => {
+  const option = props.options.find(({ value }) => encode(value) === key)
+  if (option) model.value = option.value
+}
+</script>
+
+<template>
+  <SelectRoot :model-value="model === undefined ? '' : encode(model)" :disabled="disabled" @update:model-value="select">
+    <SelectTrigger
+      v-bind="$attrs"
+      :class="
+        cn(
+          'inline-flex h-11 min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-left text-sm text-foreground shadow-sm transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50',
+          props.class,
+        )
+      "
+    >
+      <span class="min-w-0 flex-1 truncate"><SelectValue /></span>
+      <SelectIcon as-child><ChevronDown class="h-4 w-4 shrink-0 text-muted-foreground" /></SelectIcon>
+    </SelectTrigger>
+    <SelectPortal>
+      <SelectContent
+        position="popper"
+        align="start"
+        :side-offset="5"
+        :collision-padding="12"
+        class="z-[120] max-h-[min(20rem,var(--radix-select-content-available-height))] w-max min-w-[var(--radix-select-trigger-width)] max-w-[var(--radix-select-content-available-width)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl"
+      >
+        <SelectViewport class="p-1">
+          <SelectItem
+            v-for="option in options"
+            :key="encode(option.value)"
+            :value="encode(option.value)"
+            :disabled="option.disabled"
+            class="relative flex min-h-10 cursor-default select-none items-center rounded-md py-2 pl-3 pr-9 text-sm outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:font-semibold sm:min-h-9"
+          >
+            <SelectItemText>{{ option.label }}</SelectItemText>
+            <SelectItemIndicator class="absolute right-3 text-primary"><Check class="h-4 w-4" /></SelectItemIndicator>
+          </SelectItem>
+        </SelectViewport>
+      </SelectContent>
+    </SelectPortal>
+  </SelectRoot>
+</template>

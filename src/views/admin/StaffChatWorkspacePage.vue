@@ -10,6 +10,7 @@
     三步导航: 客户分组 → 会话列表 → ChatPanel
 -->
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
 import { confirmAction } from '@/composables/useFeedback'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import {
@@ -494,12 +495,18 @@ const titleOf = (c: ChatConversation) => {
         {{ t('chat.reopenConversation') }}
       </Button>
       <div class="flex items-center gap-1">
-        <select v-model="batchAssignTo" class="text-xs rounded-md border border-input bg-background px-2 py-1.5">
-          <option value="">{{ t('chat.assignTo') }}</option>
-          <option v-for="s in staffOptions" :key="s.id" :value="s.id">
-            {{ s.full_name ?? s.id.slice(0, 8) }} · {{ s.role }}
-          </option>
-        </select>
+        <Select
+          v-model="batchAssignTo"
+          :aria-label="t('chat.assignTo')"
+          class="h-9 max-w-52 text-xs"
+          :options="[
+            { value: '', label: t('chat.assignTo') },
+            ...staffOptions.map((staff) => ({
+              value: staff.id,
+              label: `${staff.full_name ?? staff.id.slice(0, 8)} · ${staff.role}`,
+            })),
+          ]"
+        />
         <Button size="sm" :disabled="!batchAssignTo" @click="onBatchReassign">
           {{ t('chat.assignSelf') }}
         </Button>

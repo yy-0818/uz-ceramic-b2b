@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
 import { confirmAction } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted, watch } from 'vue'
@@ -76,6 +77,11 @@ const categories = computed(() => {
   for (const p of items.value) set.add(p.category)
   return Array.from(set).sort()
 })
+
+const categoryOptions = computed(() => [
+  { value: 'all', label: t('admin.productsAll.allCategory') },
+  ...categories.value.map((category) => ({ value: category, label: category })),
+])
 
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -293,14 +299,12 @@ const onBulkDone = async () => {
           <span v-if="filterCount">{{ filterCount }}</span>
         </Button>
         <div class="hidden items-center gap-2 lg:flex">
-          <select
+          <Select
             v-model="categoryFilter"
             :aria-label="t('customer.catalog.classification')"
-            class="h-9 rounded-md border bg-background px-2 text-sm"
-          >
-            <option value="all">{{ t('admin.productsAll.allCategory') }}</option>
-            <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
-          </select>
+            class="h-9 max-w-48"
+            :options="categoryOptions"
+          />
           <Button
             size="sm"
             :variant="onlyWithStock ? 'secondary' : 'outline'"
@@ -325,10 +329,12 @@ const onBulkDone = async () => {
       <div class="space-y-3">
         <label class="block space-y-1 text-sm font-medium">
           <span>{{ t('customer.catalog.classification') }}</span>
-          <select v-model="categoryFilter" class="block h-11 w-full rounded-md border bg-background px-2 text-base">
-            <option value="all">{{ t('admin.productsAll.allCategory') }}</option>
-            <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
-          </select>
+          <Select
+            v-model="categoryFilter"
+            :aria-label="t('customer.catalog.classification')"
+            class="w-full"
+            :options="categoryOptions"
+          />
         </label>
         <label class="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
           <input v-model="onlyWithStock" type="checkbox" class="h-5 w-5 accent-primary" />

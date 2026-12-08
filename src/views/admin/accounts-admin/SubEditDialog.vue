@@ -6,6 +6,7 @@
                      :loading="loading" @submit="onSubmit" />
 -->
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
 import { ref, watch } from 'vue'
 import { Loader2, Star } from 'lucide-vue-next'
 
@@ -144,10 +145,16 @@ const onSubmit = () => {
         </div>
         <div>
           <Label for="sub-status">状态</Label>
-          <select id="sub-status" v-model="form.status" :disabled="loading" class="select-control">
-            <option value="active">可用</option>
-            <option value="inactive">停用</option>
-          </select>
+          <Select
+            id="sub-status"
+            v-model="form.status"
+            :disabled="loading"
+            class="w-full"
+            :options="[
+              { value: 'active', label: '可用' },
+              { value: 'inactive', label: '停用' },
+            ]"
+          />
         </div>
       </div>
       <label class="flex items-center gap-2 text-sm cursor-pointer">
