@@ -7,7 +7,6 @@ import {
   Search,
   RefreshCw,
   Upload,
-  Image as ImageIcon,
   Database,
   ArrowLeft,
   List,
@@ -392,64 +391,69 @@ const onBulkDone = async () => {
       />
     </div>
 
-    <ul v-else-if="filtered.length > 0" class="divide-y overflow-hidden rounded-xl border bg-card">
-      <li
-        aria-hidden="true"
-        class="hidden grid-cols-[minmax(0,1fr)_7rem_7rem_9rem] gap-3 bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground lg:grid"
-      >
-        <span>{{ t('admin.products.title') }}</span>
-        <span class="text-right">{{ t('catalogUi.firstStock') }}</span>
-        <span class="text-right">{{ t('catalogUi.secondStock') }}</span>
-        <span>{{ t('catalogUi.imageStatus') }}</span>
-      </li>
-      <li
-        v-for="product in pagedProducts"
-        :key="product.product_id"
-        class="flex min-w-0 items-center gap-2 px-2 py-1.5 lg:grid lg:grid-cols-[minmax(0,1fr)_7rem_7rem_9rem] lg:gap-3 lg:px-3"
-      >
-        <button
-          type="button"
-          class="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left hover:text-primary"
-          @click="detailId = product.product_id"
+    <div v-else-if="filtered.length > 0" class="overflow-hidden rounded-xl border bg-card">
+      <div aria-hidden="true" class="catalog-list-row border-b bg-muted/50 text-xs font-medium text-muted-foreground">
+        <div class="catalog-list-cells px-2.5 py-2 lg:px-3">
+          <span class="truncate">{{ t('admin.products.title') }}</span>
+          <span class="text-right leading-tight">{{ t('catalogUi.firstStock') }}</span>
+          <span class="text-right leading-tight">{{ t('catalogUi.secondStock') }}</span>
+          <span></span>
+        </div>
+        <span class="hidden self-center pr-3 text-right lg:block">{{ t('catalogUi.imageStatus') }}</span>
+      </div>
+      <ul class="divide-y">
+        <li
+          v-for="product in pagedProducts"
+          :key="product.product_id"
+          class="catalog-list-row transition-colors hover:bg-muted/30 focus-within:bg-muted/30"
         >
-          <span class="h-10 w-10 shrink-0 overflow-hidden rounded border bg-muted">
-            <ProductImage v-if="product.image_url" :url="product.image_url" :model="product.model" variant="list" />
-            <span v-else class="grid h-full place-items-center text-muted-foreground">
-              <ImageIcon class="h-4 w-4" />
+          <button
+            type="button"
+            class="catalog-list-cells w-full min-w-0 px-2.5 py-2 text-left focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary lg:px-3"
+            @click="detailId = product.product_id"
+          >
+            <span class="flex min-w-0 items-center gap-2 lg:gap-3">
+              <span class="h-10 w-10 shrink-0 overflow-hidden rounded-md border bg-muted lg:h-11 lg:w-11">
+                <ProductImage :url="product.image_url ?? product.image_urls?.[0]" :model="product.model" compact />
+              </span>
+              <span class="min-w-0">
+                <span class="block break-words font-mono text-sm font-semibold leading-tight">{{ product.model }}</span>
+                <span class="mt-0.5 block truncate text-xs text-muted-foreground">{{ product.category }}</span>
+              </span>
             </span>
-          </span>
-          <span class="min-w-0">
-            <span class="block break-all font-mono text-sm font-semibold">{{ product.model }}</span>
-            <span class="block text-xs text-muted-foreground">{{ product.category }}</span>
-          </span>
-          <ChevronRight class="hidden h-4 w-4 shrink-0 lg:block" />
-        </button>
-        <div class="flex shrink-0 flex-col gap-1 text-right text-xs tabular-nums lg:contents">
-          <span class="text-right">
-            <span class="text-muted-foreground lg:sr-only">{{ t('catalogUi.firstStock') }}</span>
-            {{ product.total_boxes_level1.toLocaleString() }}
-          </span>
-          <span class="text-right">
-            <span class="text-muted-foreground lg:sr-only">{{ t('catalogUi.secondStock') }}</span>
-            {{ product.total_boxes_level2.toLocaleString() }}
-          </span>
-        </div>
-        <div class="hidden min-w-0 items-center gap-1.5 text-xs lg:flex">
-          <span v-if="statusFor(product.product_id)?.status === 'uploading'">
-            {{ t('admin.products.image.uploading') }}
-          </span>
-          <span v-else-if="statusFor(product.product_id)?.status === 'error'" class="text-destructive">
-            {{ t('admin.products.image.fail') }}
-          </span>
-          <span v-else-if="product.image_url" class="text-muted-foreground">
-            {{ t('admin.productsAll.withImage') }}
-          </span>
-          <Button v-else size="sm" variant="ghost" @click="onPickImage(product.product_id)">
-            {{ t('catalogUi.upload') }}
-          </Button>
-        </div>
-      </li>
-    </ul>
+            <span
+              class="text-right text-xs tabular-nums lg:text-sm"
+              :class="product.total_boxes_level1 ? 'font-semibold' : 'text-muted-foreground'"
+            >
+              <span class="sr-only">{{ t('catalogUi.firstStock') }}</span>
+              {{ product.total_boxes_level1.toLocaleString() }}
+            </span>
+            <span
+              class="text-right text-xs tabular-nums lg:text-sm"
+              :class="product.total_boxes_level2 ? 'font-semibold' : 'text-muted-foreground'"
+            >
+              <span class="sr-only">{{ t('catalogUi.secondStock') }}</span>
+              {{ product.total_boxes_level2.toLocaleString() }}
+            </span>
+            <ChevronRight aria-hidden="true" class="h-3.5 w-3.5 text-muted-foreground" />
+          </button>
+          <div class="hidden min-w-0 items-center justify-end pr-3 text-xs lg:flex">
+            <span v-if="statusFor(product.product_id)?.status === 'uploading'">
+              {{ t('admin.products.image.uploading') }}
+            </span>
+            <span v-else-if="statusFor(product.product_id)?.status === 'error'" class="text-destructive">
+              {{ t('admin.products.image.fail') }}
+            </span>
+            <span v-else-if="product.image_url" class="text-muted-foreground">
+              {{ t('admin.productsAll.withImage') }}
+            </span>
+            <Button v-else size="sm" variant="ghost" @click="onPickImage(product.product_id)">
+              {{ t('catalogUi.upload') }}
+            </Button>
+          </div>
+        </li>
+      </ul>
+    </div>
 
     <!-- 空 -->
     <Card v-else>
@@ -487,3 +491,24 @@ const onBulkDone = async () => {
     />
   </div>
 </template>
+
+<style scoped>
+.catalog-list-cells {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, clamp(3rem, 15vw, 3.75rem)) 0.875rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+@media (min-width: 1024px) {
+  .catalog-list-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 9rem;
+  }
+
+  .catalog-list-cells {
+    grid-template-columns: minmax(0, 1fr) repeat(2, 7rem) 0.875rem;
+    gap: 0.75rem;
+  }
+}
+</style>

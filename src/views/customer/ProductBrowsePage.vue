@@ -163,13 +163,10 @@ const refresh = () => {
 }
 
 // onActivated also runs on the initial mount: one request per visit.
-const catalogActive = ref(true)
 onActivated(() => {
-  catalogActive.value = true
   void refresh()
 })
 onDeactivated(() => {
-  catalogActive.value = false
   cartDetailOpen.value = false
   filtersOpen.value = false
   isCartPanelOpen.value = false
@@ -490,7 +487,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
 </script>
 
 <template>
-  <div class="space-y-3 pb-24">
+  <div class="space-y-3 pb-6 sm:pb-8">
     <header class="sticky top-16 z-20 space-y-2 rounded-xl border bg-card p-2.5 shadow-sm sm:p-3">
       <div class="flex items-center gap-2">
         <Button
@@ -772,7 +769,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
             <span>{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</span>
             <span v-if="inCart" class="text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</span>
           </div>
-          <div class="grid items-end gap-3 sm:grid-cols-[minmax(7rem,10rem)_1fr]">
+          <div class="grid items-end gap-3 sm:grid-cols-[minmax(7rem,10rem)_1fr_auto]">
             <label class="grid gap-1.5 text-sm font-medium">
               {{ t('customer.cart.qty') }} ({{ t('customer.catalog.box') }})
               <Input
@@ -790,6 +787,10 @@ const onLineBtn = (item: CartRow, delta: number) => {
               <span class="text-muted-foreground">{{ t('orderingUi.subtotal') }}</span>
               <strong class="tabular-nums">{{ fmtM2(canAdd ? enteredBoxes * conversionRate : 0) }}</strong>
             </p>
+            <Button type="submit" :disabled="!canAdd" class="h-11 w-full gap-2 sm:w-auto">
+              <ShoppingCart class="h-4 w-4" />
+              {{ t('orderingUi.add') }}
+            </Button>
           </div>
           <p v-if="remaining > 0 && !canAdd" class="text-sm text-destructive">
             {{ t('orderingUi.quantityRange', { n: remaining }) }}
@@ -800,19 +801,6 @@ const onLineBtn = (item: CartRow, delta: number) => {
         </form>
       </Card>
     </div>
-
-    <Teleport to="body">
-      <Button
-        v-if="catalogActive && view === 'colors' && selectedModel && colorsInModel.length"
-        type="submit"
-        form="catalog-specification"
-        :disabled="!canAdd"
-        class="fixed bottom-[calc(4rem+env(safe-area-inset-bottom))] left-4 z-30 h-11 gap-2 rounded-full px-4 shadow-lg md:bottom-6 md:left-auto md:right-4"
-      >
-        <ShoppingCart class="h-4 w-4" />
-        {{ t('orderingUi.add') }}
-      </Button>
-    </Teleport>
 
     <Dialog
       v-model:open="cartDetailOpen"

@@ -40,7 +40,9 @@ const select = (key: string) => {
         )
       "
     >
-      <span class="min-w-0 flex-1 truncate"><SelectValue /></span>
+      <span class="min-w-0 flex-1 truncate">
+        <SelectValue>{{ options.find(({ value }) => value === model)?.label }}</SelectValue>
+      </span>
       <SelectIcon as-child><ChevronDown class="h-4 w-4 shrink-0 text-muted-foreground" /></SelectIcon>
     </SelectTrigger>
     <SelectPortal>

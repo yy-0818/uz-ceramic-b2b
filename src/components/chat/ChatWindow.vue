@@ -4,7 +4,8 @@
   用法: 在 AppLayout 装一份:
     <ChatWindow />
   行为:
-    - 默认收起: 1 个圆形按钮, 右下角悬浮
+    - 默认收起: 贴右侧的窄型 FAB, 点击后展开聊天面板
+    - 面板从右侧滑入并完成 FAB 形变动画
     - 当前 route 是 /orders/:id 时, 点击展开自动打开该订单的会话
     - 任意页面手动传入 :account-id :subject-order-id 锁定 context
     - 监听 route 变化, context 跟随变化时自动重新打开
@@ -34,6 +35,8 @@ const fabBottom = computed(() => {
   return props.fabSize === 'md' ? '112px' : '108px'
 })
 
+const fabRight = computed(() => props.position?.right ?? '0px')
+
 const { t } = useI18n()
 const chat = useChat()
 const { account, appUser } = useAuth()
@@ -45,7 +48,6 @@ const subjectOrderId = ref<string | null>(props.subjectOrderId ?? null)
 const accountId = ref<string | null>(props.accountId ?? null)
 const currentPath = ref(typeof window !== 'undefined' ? window.location.pathname : '/')
 let poll: number | undefined
-const routeObserver: any = null
 
 const hideFloat = computed(() => {
   const p = currentPath.value
@@ -115,10 +117,6 @@ watch(
 )
 
 let lastRoutePath = ''
-
-const onPopState = () => {
-  // 不监听 popstate, 用 timer 轮询 path 变化
-}
 
 onMounted(async () => {
   // 仅在 conversations 完全没拉过时拉一次 (chat.conversations.value.length === 0)
@@ -227,70 +225,128 @@ const onShare = async () => {
 
 <template>
   <!-- 工作台 / 客户 chat 整页时浮窗不显示 -->
-  <template v-if="false" />
-  <div
-    v-if="open"
-    class="fixed z-40 shadow-xl rounded-2xl overflow-hidden bg-background border flex flex-col"
-    :style="{
-      bottom: fabBottom,
-      right: position?.right ?? '16px',
-      width: 'min(360px, calc(100vw - 32px))',
-      height: minimized ? '48px' : 'min(540px, calc(100dvh - 120px))',
-      transition: 'height 200ms ease',
-    }"
-  >
-    <div class="h-12 px-3 border-b flex items-center gap-2 bg-muted/40 shrink-0">
-      <MessageCircle class="h-4 w-4 text-primary shrink-0" />
-      <span class="text-sm font-semibold truncate flex-1">
-        {{ roleLabel }}
-      </span>
-      <button
-        v-if="subjectOrderId && conversation"
-        class="h-7 w-7 inline-flex items-center justify-center rounded-md hover:bg-muted disabled:opacity-50"
-        :title="t('chat.shareOrderCard')"
-        :disabled="sharing"
-        @click="onShare"
-      >
-        <Loader2 v-if="sharing" class="h-3.5 w-3.5 animate-spin" />
-        <Send v-else class="h-3.5 w-3.5" />
-      </button>
-      <button
-        class="h-7 w-7 inline-flex items-center justify-center rounded-md hover:bg-muted"
-        :title="minimized ? t('common.expandAll') : t('common.collapseAll')"
-        @click="onMinimize"
-      >
-        <Minus class="h-3.5 w-3.5" />
-      </button>
-      <button
-        class="h-7 w-7 inline-flex items-center justify-center rounded-md hover:bg-muted"
-        :title="t('common.close')"
-        @click="onToggle"
-      >
-        <X class="h-3.5 w-3.5" />
-      </button>
-    </div>
-    <div v-if="!minimized" class="flex-1 min-h-0">
-      <ChatPanel v-if="conversation && accountId" :account-id="accountId" :subject-order-id="subjectOrderId" embedded />
-    </div>
-  </div>
-  <button
-    v-else-if="!hideFloat"
-    :class="[
-      'fixed z-50 rounded-full bg-primary text-primary-foreground shadow-xl inline-flex items-center justify-center hover:bg-primary/90 transition',
-      fabSize === 'md' ? 'h-14 w-14' : 'h-11 w-11',
-    ]"
-    :style="{
-      bottom: fabBottom,
-      right: position?.right ?? '16px',
-    }"
-    @click="onToggle"
-  >
-    <MessageCircle :class="fabSize === 'md' ? 'h-5 w-5' : 'h-[18px] w-[18px]'" />
-    <span
-      v-if="unreadForThis > 0"
-      class="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold tabular-nums inline-flex items-center justify-center"
+  <Transition name="chat-window" mode="in-out">
+    <div
+      v-if="open"
+      key="chat-panel"
+      id="global-chat-panel"
+      class="chat-panel fixed z-40 flex overflow-hidden rounded-l-2xl rounded-r-none border border-r-0 bg-background shadow-xl"
+      :style="{
+        bottom: fabBottom,
+        right: fabRight,
+        width: 'min(360px, calc(100vw - 16px))',
+        height: minimized ? '48px' : 'min(540px, calc(100dvh - 120px))',
+      }"
     >
-      {{ unreadForThis }}
-    </span>
-  </button>
+      <div class="flex h-full min-h-0 w-full flex-col">
+        <div class="flex h-12 shrink-0 items-center gap-2 border-b bg-muted/40 px-3">
+          <MessageCircle class="h-4 w-4 shrink-0 text-primary" />
+          <span class="flex-1 truncate text-sm font-semibold">
+            {{ roleLabel }}
+          </span>
+          <button
+            v-if="subjectOrderId && conversation"
+            class="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted disabled:opacity-50"
+            :title="t('chat.shareOrderCard')"
+            :aria-label="t('chat.shareOrderCard')"
+            :disabled="sharing"
+            @click="onShare"
+          >
+            <Loader2 v-if="sharing" class="h-3.5 w-3.5 animate-spin" />
+            <Send v-else class="h-3.5 w-3.5" />
+          </button>
+          <button
+            class="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted"
+            :title="minimized ? t('common.expandAll') : t('common.collapseAll')"
+            :aria-label="minimized ? t('common.expandAll') : t('common.collapseAll')"
+            @click="onMinimize"
+          >
+            <Minus class="h-3.5 w-3.5" />
+          </button>
+          <button
+            class="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted"
+            :title="t('common.close')"
+            :aria-label="t('common.close')"
+            @click="onToggle"
+          >
+            <X class="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div v-if="!minimized" class="min-h-0 flex-1">
+          <ChatPanel
+            v-if="conversation && accountId"
+            :account-id="accountId"
+            :subject-order-id="subjectOrderId"
+            embedded
+          />
+        </div>
+      </div>
+    </div>
+    <button
+      v-else-if="!hideFloat"
+      key="chat-fab"
+      type="button"
+      :class="[
+        'chat-fab group fixed z-50 inline-flex items-center justify-center rounded-l-full rounded-r-none border border-r-0 border-primary/20 bg-primary text-primary-foreground shadow-xl transition-[background-color,box-shadow,transform] duration-200 hover:bg-primary/90 hover:shadow-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 active:scale-95',
+        fabSize === 'md' ? 'h-14 w-14' : 'h-11 w-12',
+      ]"
+      :style="{
+        bottom: fabBottom,
+        right: fabRight,
+      }"
+      :aria-label="t('chat.workspace')"
+      :aria-expanded="open"
+      aria-controls="global-chat-panel"
+      @click="onToggle"
+    >
+      <span
+        class="chat-fab-icon relative z-10 inline-flex transition-transform duration-200 ease-out group-hover:-rotate-12 group-hover:scale-110"
+      >
+        <MessageCircle :class="fabSize === 'md' ? 'h-5 w-5' : 'h-[18px] w-[18px]'" />
+      </span>
+      <span
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 rounded-l-full border border-primary-foreground/20 opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+      />
+      <span
+        v-if="unreadForThis > 0"
+        class="absolute -right-0.5 -top-1 inline-flex min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold tabular-nums text-destructive-foreground shadow-sm transition-transform duration-200 group-hover:scale-110"
+      >
+        {{ unreadForThis }}
+      </span>
+    </button>
+  </Transition>
 </template>
+
+<style scoped>
+.chat-window-enter-active,
+.chat-window-leave-active {
+  transform-origin: right center;
+  transition:
+    opacity 220ms ease,
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chat-panel {
+  transition: height 220ms ease;
+}
+
+.chat-window-enter-from,
+.chat-window-leave-to {
+  opacity: 0;
+  transform: translateX(30px) scaleX(0.18) scaleY(0.82);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-window-enter-active,
+  .chat-window-leave-active {
+    transition-duration: 1ms;
+  }
+
+  .chat-fab,
+  .chat-fab-icon,
+  .chat-panel {
+    transition-duration: 1ms !important;
+  }
+}
+</style>
