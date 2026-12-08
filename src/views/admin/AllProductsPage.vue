@@ -22,6 +22,7 @@ import CardContent from '@/components/ui/CardContent.vue'
 import Input from '@/components/ui/Input.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import ProductImage from '@/components/product/ProductImage.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
 import ProductCardSkeleton from '@/components/ui/ProductCardSkeleton.vue'
 
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
@@ -36,7 +37,8 @@ const { t } = useI18n()
 const productsApi = useProducts()
 
 const items = ref<ProductWithColors[]>([])
-const loading = ref(false)
+const loading = ref(true)
+const showSkeleton = computed(() => loading.value && items.value.length === 0)
 const error = ref<string | null>(null)
 const search = ref('')
 const categoryFilter = ref<string>('all')
@@ -228,7 +230,11 @@ const onBulkDone = async () => {
         <div class="min-w-0 flex-1">
           <h1 class="truncate text-sm font-semibold sm:text-base">{{ t('admin.products.title') }}</h1>
           <p class="text-xs tabular-nums text-muted-foreground" aria-live="polite">
-            {{ filtered.length.toLocaleString() }} / {{ items.length.toLocaleString() }}
+            <span v-if="showSkeleton" class="flex h-4 items-center">
+              <Skeleton class="h-2.5 w-16" />
+              <span class="sr-only">{{ t('common.loading') }}</span>
+            </span>
+            <template v-else>{{ filtered.length.toLocaleString() }} / {{ items.length.toLocaleString() }}</template>
           </p>
         </div>
         <Button
@@ -373,25 +379,30 @@ const onBulkDone = async () => {
     />
 
     <!-- 加载中 -->
-    <div v-if="loading && items.length === 0" class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
-      <ProductCardSkeleton v-for="i in 8" :key="i" />
-    </div>
-
-    <!-- 列表 -->
     <div
-      v-else-if="filtered.length > 0 && layout === 'gallery'"
+      v-if="layout === 'gallery' && (showSkeleton || filtered.length > 0)"
+      :aria-busy="showSkeleton"
       class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4"
     >
-      <CatalogProductCard
-        v-for="p in pagedProducts"
-        :key="p.product_id"
-        :p="p"
-        :available-boxes="p.total_boxes_level1 + p.total_boxes_level2"
-        @open="detailId = p.product_id"
-      />
+      <template v-if="showSkeleton">
+        <ProductCardSkeleton v-for="i in 8" :key="i" />
+      </template>
+      <template v-else>
+        <CatalogProductCard
+          v-for="p in pagedProducts"
+          :key="p.product_id"
+          :p="p"
+          :available-boxes="p.total_boxes_level1 + p.total_boxes_level2"
+          @open="detailId = p.product_id"
+        />
+      </template>
     </div>
 
-    <div v-else-if="filtered.length > 0" class="overflow-hidden rounded-xl border bg-card">
+    <div
+      v-else-if="showSkeleton || filtered.length > 0"
+      :aria-busy="showSkeleton"
+      class="overflow-hidden rounded-xl border bg-card"
+    >
       <div aria-hidden="true" class="catalog-list-row border-b bg-muted/50 text-xs font-medium text-muted-foreground">
         <div class="catalog-list-cells px-2.5 py-2 lg:px-3">
           <span class="truncate">{{ t('admin.products.title') }}</span>
@@ -401,7 +412,24 @@ const onBulkDone = async () => {
         </div>
         <span class="hidden self-center pr-3 text-right lg:block">{{ t('catalogUi.imageStatus') }}</span>
       </div>
-      <ul class="divide-y">
+      <ul v-if="showSkeleton" class="divide-y" aria-hidden="true">
+        <li v-for="i in 8" :key="i" class="catalog-list-row">
+          <div class="catalog-list-cells px-2.5 py-2 lg:px-3">
+            <div class="flex min-w-0 items-center gap-2 lg:gap-3">
+              <Skeleton class="h-10 w-10 shrink-0 lg:h-11 lg:w-11" />
+              <div class="min-w-0 flex-1 space-y-1.5">
+                <Skeleton class="h-3 w-24 max-w-full" />
+                <Skeleton class="h-2.5 w-10 max-w-full" />
+              </div>
+            </div>
+            <Skeleton class="h-3 w-7 justify-self-end" />
+            <Skeleton class="h-3 w-6 justify-self-end" />
+            <Skeleton class="h-2.5 w-2 justify-self-center" />
+          </div>
+          <Skeleton class="mr-3 hidden h-3 w-12 self-center justify-self-end lg:block" />
+        </li>
+      </ul>
+      <ul v-else class="divide-y">
         <li
           v-for="product in pagedProducts"
           :key="product.product_id"

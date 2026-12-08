@@ -33,9 +33,25 @@ test.beforeEach(async ({ page, baseURL }) => {
 
 test('admin switches layouts and combines stock, missing image and category filters', async ({ page, isMobile }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
-    route.fulfill({ contentType: 'application/javascript', body: catalogMock }),
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock.replace(
+        'if (operation !==',
+        "if (table === 'v_products_with_colors') await new Promise(resolve => { window.__releaseCatalog = resolve }); if (operation !==",
+      ),
+    }),
   )
   await page.goto('/admin/products')
+  const loading = page.locator('main [aria-busy="true"]')
+  await expect(loading.locator('li')).toHaveCount(8)
+  await expect(page.getByText('0 / 0', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '图册', exact: true }).click()
+  await expect(loading.locator(':scope > [aria-hidden="true"]')).toHaveCount(8)
+  await page.getByRole('button', { name: '列表', exact: true }).click()
+  await expect(loading.locator('li')).toHaveCount(8)
+  await page.waitForFunction(() => typeof Reflect.get(window, '__releaseCatalog') === 'function')
+  await page.evaluate(() => Reflect.get(window, '__releaseCatalog')())
+  await expect(loading).toHaveCount(0)
   await expect(page.getByRole('button', { name: '列表', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByText('B60F002清仓', { exact: true })).toBeVisible()
 
