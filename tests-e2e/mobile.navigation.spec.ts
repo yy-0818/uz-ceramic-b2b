@@ -122,3 +122,87 @@ test('obsolete ERP accounts are hidden by default and can be inspected explicitl
   await page.getByRole('checkbox', { name: '显示外部已移除的历史账号' }).check()
   await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
 })
+
+test('mobile navigation reveals pixels only while page content passes behind it', async ({ page }) => {
+  await page.goto('/settings')
+  const header = page.locator('header.app-header')
+  const toolbar = page.getByRole('navigation', { name: 'Mobile navigation' })
+
+  // Control the content boundary independently of the main element and its bottom padding.
+  const content = page.locator('main > .flow-root')
+  await content.evaluate((element) => {
+    element.style.display = 'none'
+    element.parentElement!.style.minHeight = '200vh'
+  })
+  await expect(header).toHaveCSS('background-image', 'none')
+  await expect(toolbar).toHaveCSS('background-image', 'none')
+
+  await content.evaluate((element) => {
+    element.style.display = ''
+    element.style.minHeight = '120vh'
+  })
+  await expect(toolbar).toHaveCSS('background-image', /radial-gradient/)
+  await expect(toolbar).toHaveCSS('backdrop-filter', /blur\(2px\)/)
+  await expect(header).toHaveCSS('background-image', 'none')
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  await expect(header).toHaveCSS('background-image', /radial-gradient/)
+  await expect(toolbar).toHaveCSS('background-image', 'none')
+  await toolbar.getByRole('button', { name: '更多' }).tap()
+  await expect(page.getByRole('dialog')).toBeVisible()
+})
+
+test('bottom tab selection slides to the current route and follows Back', async ({ page }) => {
+  await page.goto('/admin/accounts')
+  const toolbar = page.getByRole('navigation', { name: 'Mobile navigation' })
+  const accounts = toolbar.getByRole('link', { name: '账号', exact: true })
+  const products = toolbar.getByRole('link', { name: '所有商品', exact: true })
+  const selection = toolbar.locator('.mobile-nav-selection')
+  const selectionOffset = async (tab: typeof accounts) =>
+    (await selection.boundingBox())!.x - (await tab.boundingBox())!.x
+
+  await expect(accounts).toHaveAttribute('aria-current', 'page')
+  await expect(selection).toHaveCSS('transition-property', 'transform, opacity')
+  await expect.poll(() => selectionOffset(accounts)).toBeCloseTo(0, 0)
+
+  await products.tap()
+  await expect(page).toHaveURL(/\/admin\/products$/)
+  await expect(products).toHaveAttribute('aria-current', 'page')
+  await expect.poll(() => selectionOffset(products)).toBeCloseTo(0, 0)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(selection).toHaveCSS('transition-property', 'none')
+  await page.goBack()
+  await expect(accounts).toHaveAttribute('aria-current', 'page')
+  await expect.poll(() => selectionOffset(accounts)).toBeCloseTo(0, 0)
+})
+
+test('touch inputs use a focus-safe font size and page zoom gestures are disabled', async ({ page }) => {
+  const supabaseModule = /\/src\/lib\/supabase\.ts(?:\?.*)?$/
+  await page.unroute(supabaseModule)
+  await page.route(supabaseModule, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: uiSupabaseModule + `records.chat_conversations = [{ id: 'chat-1', account_id: parent.id, status: 'open' }]`,
+    }),
+  )
+  await page.goto('/settings')
+  const password = page.locator('#current-pwd')
+  await expect(password).toHaveCSS('font-size', '16px')
+  await password.tap()
+  await expect(password).toBeFocused()
+
+  await page.locator('.chat-fab').tap()
+  const composer = page.locator('[data-chat-composer]')
+  await expect(composer).toHaveCSS('font-size', '16px')
+  await expect(composer).toHaveCSS('touch-action', 'pan-x pan-y')
+  await composer.tap()
+  await expect(composer).toBeFocused()
+  await expect.poll(() => page.evaluate(() => window.visualViewport?.scale)).toBe(1)
+
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /maximum-scale=1.0.*user-scalable=no/)
+  const gestureAllowed = await composer.evaluate((element) =>
+    element.dispatchEvent(new Event('gesturestart', { bubbles: true, cancelable: true })),
+  )
+  expect(gestureAllowed).toBe(false)
+})

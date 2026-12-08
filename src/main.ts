@@ -9,6 +9,15 @@ import { registerPermissionDirective } from './directives/permission'
 
 import './assets/main.css'
 
+// Safari can ignore viewport scale limits for native pinch gestures.
+document.addEventListener(
+  'gesturestart',
+  (event) => {
+    if (window.matchMedia('(pointer: coarse)').matches) event.preventDefault()
+  },
+  { passive: false },
+)
+
 // 同步初始化主题：必须在 mount 前，避免首屏白闪
 initTheme()
 
@@ -31,11 +40,9 @@ app.mount('#app')
 // PWA: 注册 service worker（仅生产 + 浏览器支持）
 if (!import.meta.env.DEV && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker
-      .register('/sw.js', { scope: '/' })
-      .catch((e) => {
-        // 不要 throw — PWA 是可选的，失败也不影响主业务
-        console.warn('[pwa] sw register failed', e)
-      })
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((e) => {
+      // 不要 throw — PWA 是可选的，失败也不影响主业务
+      console.warn('[pwa] sw register failed', e)
+    })
   })
 }

@@ -172,3 +172,29 @@ html.theme-transition::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
 }
+
+@media (pointer: coarse) {
+  /* Preserve scrolling in nested panels while suppressing page-zoom gestures. */
+  * {
+    touch-action: pan-x pan-y;
+  }
+
+  /* iOS zooms on focus when the editable control is rendered below 16px. */
+  input:not(
+    [type='button'],
+    [type='checkbox'],
+    [type='color'],
+    [type='file'],
+    [type='hidden'],
+    [type='image'],
+    [type='radio'],
+    [type='range'],
+    [type='reset'],
+    [type='submit']
+  ),
+  select,
+  textarea,
+  [contenteditable]:not([contenteditable='false']) {
+    font-size: max(16px, 1rem) !important;
+  }
+}

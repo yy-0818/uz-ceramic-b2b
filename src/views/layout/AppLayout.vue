@@ -122,6 +122,51 @@ const roleLabel = computed(() =>
       : '',
 )
 const moreOpen = ref(false)
+const headerScrolled = ref(false)
+const updateHeaderScroll = () => {
+  headerScrolled.value = window.scrollY > 4
+}
+const pageContent = ref<HTMLElement | null>(null)
+const mobileNav = ref<HTMLElement | null>(null)
+const mobileNavOverContent = ref(false)
+
+watch(
+  [pageContent, mobileNav],
+  ([content, toolbar], _, onCleanup) => {
+    if (!content || !toolbar) {
+      mobileNavOverContent.value = false
+      return
+    }
+
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const surface = toolbar.getBoundingClientRect()
+      const behind = content.getBoundingClientRect()
+      mobileNavOverContent.value =
+        surface.height > 0 && behind.height > 0 && behind.top < surface.bottom && behind.bottom > surface.top
+    }
+    const scheduleUpdate = () => {
+      if (!frame) frame = requestAnimationFrame(update)
+    }
+
+    const observer = new ResizeObserver(scheduleUpdate)
+    observer.observe(content)
+    observer.observe(toolbar)
+    window.addEventListener('scroll', scheduleUpdate, { passive: true })
+    window.addEventListener('resize', scheduleUpdate)
+    scheduleUpdate()
+
+    onCleanup(() => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', scheduleUpdate)
+      window.removeEventListener('resize', scheduleUpdate)
+    })
+  },
+  { flush: 'post' },
+)
+
 const customerReadError = ref<string | null>(null)
 const refreshCustomers = async () => {
   if (isGuest.value || isTestCustomer.value || document.hidden || route.path === '/admin/accounts') return
@@ -134,16 +179,23 @@ const refreshCustomers = async () => {
 }
 let customerTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
+  updateHeaderScroll()
+  window.addEventListener('scroll', updateHeaderScroll, { passive: true })
   void refreshCustomers()
   customerTimer = setInterval(() => void refreshCustomers(), 30_000)
   window.addEventListener('focus', refreshCustomers)
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('scroll', updateHeaderScroll)
   clearInterval(customerTimer)
   window.removeEventListener('focus', refreshCustomers)
 })
 
 const isActive = (to: string) => route.path === to || route.path.startsWith(to + '/')
+const moreActive = computed(() => moreOpen.value || overflowItems.value.some((item) => isActive(item.to)))
+const activeMobileIndex = computed(() =>
+  moreActive.value ? primaryItems.value.length : primaryItems.value.findIndex((item) => isActive(item.to)),
+)
 
 const onLogout = async () => {
   await signOut()
@@ -232,6 +284,7 @@ watch(
 
     <div class="flex-1 flex flex-col min-w-0">
       <header
+        :class="{ 'app-header--scrolled': headerScrolled }"
         class="app-header sticky top-0 z-40 min-h-16 shrink-0 border-b border-border/70 flex items-center justify-between gap-2 px-3 md:px-7"
       >
         <div class="flex items-center gap-2 min-w-0">
@@ -289,46 +342,56 @@ watch(
             : 'pb-[calc(10rem+env(safe-area-inset-bottom))]'
         "
       >
-        <nav
-          v-if="parentNavTo"
-          :aria-label="t('nav.breadcrumb')"
-          class="mb-3 flex items-center gap-2 text-sm text-muted-foreground"
-        >
-          <RouterLink :to="parentNavTo" class="hover:text-foreground hover:underline">{{ parentTitle }}</RouterLink>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page" class="text-foreground">{{ pageTitle }}</span>
-        </nav>
-        <RouteContent />
-        <p v-if="customerReadError && route.path !== '/admin/accounts'" role="alert" class="form-error mt-4">
-          {{ customerReadError }}
-        </p>
+        <div ref="pageContent" class="flow-root">
+          <nav
+            v-if="parentNavTo"
+            :aria-label="t('nav.breadcrumb')"
+            class="mb-3 flex items-center gap-2 text-sm text-muted-foreground"
+          >
+            <RouterLink :to="parentNavTo" class="hover:text-foreground hover:underline">{{ parentTitle }}</RouterLink>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page" class="text-foreground">{{ pageTitle }}</span>
+          </nav>
+          <RouteContent />
+          <p v-if="customerReadError && route.path !== '/admin/accounts'" role="alert" class="form-error mt-4">
+            {{ customerReadError }}
+          </p>
+        </div>
       </main>
 
       <!-- 移动端底部 nav：精简 4 个 + "更多" -->
       <nav
         v-if="!isGuest"
+        ref="mobileNav"
         aria-label="Mobile navigation"
-        class="md:hidden fixed bottom-0 inset-x-0 border-t border-border/70 bg-card/95 z-40 pb-[env(safe-area-inset-bottom)]"
+        class="mobile-nav md:hidden fixed inset-x-2 z-40"
+        :class="{ 'mobile-nav--over-content': mobileNavOverContent }"
       >
         <div
-          class="grid items-center h-14"
-          :style="{ gridTemplateColumns: `repeat(${primaryItems.length + 1}, minmax(0, 1fr))` }"
+          class="mobile-nav-tabs relative grid items-center h-[50px] px-1"
+          :style="{ '--tab-count': primaryItems.length + 1, '--tab-index': Math.max(0, activeMobileIndex) }"
         >
+          <div class="pointer-events-none absolute inset-x-1 inset-y-0 flex items-center" aria-hidden="true">
+            <div class="mobile-nav-selection h-11 rounded-2xl" :class="{ 'opacity-0': activeMobileIndex < 0 }" />
+          </div>
           <RouterLink
             v-for="it in primaryItems"
             :key="it.to"
             :to="it.to"
             :aria-current="isActive(it.to) ? 'page' : undefined"
-            class="flex flex-col items-center justify-center gap-0.5 h-full text-[11px]"
-            :class="isActive(it.to) ? 'text-primary bg-primary/5' : 'text-muted-foreground hover:bg-muted/50'"
+            class="mobile-nav-item relative flex flex-col items-center justify-center gap-0.5 h-11 min-w-0 rounded-2xl text-[11px]"
+            :class="isActive(it.to) ? 'mobile-nav-item--active text-primary' : 'text-muted-foreground'"
           >
             <component :is="it.icon" class="h-5 w-5" />
-            <span class="truncate max-w-[5rem]">{{ it.name }}</span>
+            <span class="max-w-full truncate px-1">{{ it.name }}</span>
           </RouterLink>
           <!-- "更多" 按钮 -->
           <button
-            class="flex flex-col items-center justify-center gap-0.5 h-full text-[11px]"
-            :class="overflowItems.some((n) => isActive(n.to)) ? 'text-primary' : 'text-muted-foreground'"
+            class="mobile-nav-item relative flex flex-col items-center justify-center gap-0.5 h-11 min-w-0 rounded-2xl text-[11px]"
+            :class="moreActive ? 'mobile-nav-item--active text-primary' : 'text-muted-foreground'"
+            type="button"
+            aria-haspopup="dialog"
+            :aria-expanded="moreOpen"
             @click="moreOpen = true"
           >
             <MoreHorizontal class="h-5 w-5" />
@@ -386,23 +449,115 @@ watch(
   background-color: hsl(var(--card));
 }
 
+/* Keep the floating surface inside the existing 3.5rem footer allowance. */
+.mobile-nav {
+  bottom: calc(4px + env(safe-area-inset-bottom));
+  border: 1px solid hsl(var(--border));
+  border-radius: 1.25rem;
+  background-color: hsl(var(--card));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    0 4px 14px hsl(var(--foreground) / 0.15);
+}
+
+.mobile-nav-tabs {
+  --tab-gap: 0.25rem;
+  gap: var(--tab-gap);
+  grid-template-columns: repeat(var(--tab-count), minmax(0, 1fr));
+}
+
+.mobile-nav-item {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color 180ms ease,
+    transform 180ms ease-out;
+}
+
+.mobile-nav-item:active {
+  transform: scale(0.92);
+  transition-duration: 90ms;
+}
+
+@media (hover: hover) {
+  .mobile-nav-item:hover {
+    color: hsl(var(--primary));
+  }
+}
+
+.mobile-nav-item:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
+}
+
+.mobile-nav-selection {
+  width: calc((100% + var(--tab-gap)) / var(--tab-count) - var(--tab-gap));
+  transform: translateX(calc(var(--tab-index) * (100% + var(--tab-gap))));
+  transition:
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease;
+  background: linear-gradient(180deg, hsl(var(--primary) / 0.2), hsl(var(--primary) / 0.08));
+  box-shadow:
+    inset 0 0 0 1px hsl(var(--primary) / 0.2),
+    inset 0 1px 0 rgb(255 255 255 / 0.35);
+}
+
 @supports ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
-  .app-header {
-    /* The dot openings reveal the softened page behind the sticky header. */
+  .app-header--scrolled {
+    /* The dot openings reveal the softened page only after scrolling. */
     background-color: transparent;
     background-image: radial-gradient(circle, transparent 0.85px, hsl(var(--card)) 1.15px);
     background-size: 4px 4px;
     -webkit-backdrop-filter: blur(2px) saturate(70%);
     backdrop-filter: blur(2px) saturate(70%);
   }
+
+  .mobile-nav--over-content {
+    /* The page supplies the dot colors through openings in the glass. */
+    background-color: transparent;
+    background-image: radial-gradient(circle, hsl(var(--card) / 0.18) 0.85px, hsl(var(--card) / 0.98) 1.15px);
+    background-size: 4px 4px;
+    -webkit-backdrop-filter: blur(2px) saturate(120%);
+    backdrop-filter: blur(2px) saturate(120%);
+  }
 }
 
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .app-header {
-    background-color: hsl(var(--card));
-    background-image: none;
+@media (prefers-reduced-transparency: reduce) {
+  .app-header--scrolled,
+  .mobile-nav {
+    background: hsl(var(--card));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-nav-item,
+  .mobile-nav-selection {
+    transition: none;
+  }
+
+  .mobile-nav-item:active {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .app-header,
+  .mobile-nav {
+    background: Canvas;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .mobile-nav-selection {
+    visibility: hidden;
+  }
+
+  .mobile-nav-item.mobile-nav-item--active {
+    background: Canvas;
+    color: Highlight;
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
   }
 }
 </style>
