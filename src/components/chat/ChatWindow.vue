@@ -225,7 +225,8 @@ const onShare = async () => {
 
 <template>
   <!-- 工作台 / 客户 chat 整页时浮窗不显示 -->
-  <Transition name="chat-window" mode="in-out">
+  <!-- 严格先离场再进场，避免 FAB 与面板在形变期间叠在一起。 -->
+  <Transition name="chat-window" mode="out-in">
     <div
       v-if="open"
       key="chat-panel"
