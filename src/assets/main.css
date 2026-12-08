@@ -161,3 +161,14 @@
     @apply rounded-xl border border-amber-500/20 bg-amber-500/10 px-3.5 py-3 text-sm leading-relaxed text-amber-800 dark:text-amber-200;
   }
 }
+
+/* Keep the previous theme visible underneath the circular reveal. */
+html.theme-transition::view-transition {
+  pointer-events: none;
+}
+
+html.theme-transition::view-transition-old(root),
+html.theme-transition::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
