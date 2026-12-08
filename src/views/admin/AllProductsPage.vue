@@ -5,6 +5,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import {
   Search,
   RefreshCw,
+  Upload,
   Image as ImageIcon,
   Database,
   ArrowLeft,
@@ -225,6 +226,17 @@ const onBulkDone = async () => {
             {{ filtered.length.toLocaleString() }} / {{ items.length.toLocaleString() }}
           </p>
         </div>
+        <Button
+          size="sm"
+          variant="outline"
+          class="h-10 w-10 shrink-0 px-0 lg:w-auto lg:px-3"
+          :aria-label="t('catalogUi.bulkImport')"
+          :title="t('catalogUi.bulkImport')"
+          @click="openBulkImport"
+        >
+          <Upload class="h-4 w-4" aria-hidden="true" />
+          <span class="hidden lg:inline">{{ t('catalogUi.bulkImport') }}</span>
+        </Button>
         <div class="flex rounded-lg border bg-muted/40 p-0.5">
           <Button
             size="sm"
@@ -308,9 +320,6 @@ const onBulkDone = async () => {
         </div>
       </div>
     </header>
-    <div class="flex justify-end">
-      <Button size="sm" variant="outline" @click="openBulkImport">{{ t('catalogUi.bulkImport') }}</Button>
-    </div>
 
     <Dialog v-model:open="filtersOpen" :title="t('catalogUi.filters')" class="self-end sm:self-auto">
       <div class="space-y-3">
