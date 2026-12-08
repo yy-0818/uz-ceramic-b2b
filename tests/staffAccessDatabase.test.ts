@@ -78,14 +78,18 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
       insert into chat_conversation_members values ('${admin}', '${legacy}', null);
     `)
     await db.exec(migration)
+    const metadataMigration = await readFile(
+      new URL('../supabase/migrations/20261208000002_staff_auth_metadata.sql', import.meta.url),
+      'utf8',
+    )
+    await db.exec(metadataMigration)
     const invitedStaff = '10000000-0000-0000-0000-000000000006'
     const customerInvite = '10000000-0000-0000-0000-000000000007'
     await db.exec(`
-      create trigger trg_handle_new_user after insert on auth.users
-        for each row execute function public.fn_handle_new_user();
       insert into auth.users (id, email, raw_app_meta_data, raw_user_meta_data) values
-        ('${invitedStaff}', 'guest@example.com', '{"staff_role":"guest"}', '{"full_name":"Invited","phone":"123"}'),
+        ('${invitedStaff}', 'guest@example.com', '{}', '{"full_name":"Invited","phone":"123"}'),
         ('${customerInvite}', 'customer@example.com', '{}', '{"role":"admin"}');
+      update auth.users set raw_app_meta_data = '{"staff_role":"guest"}' where id = '${invitedStaff}';
     `)
     expect((await db.query('select role, phone from users where id = $1', [invitedStaff])).rows).toEqual([
       { role: 'guest', phone: '123' },
