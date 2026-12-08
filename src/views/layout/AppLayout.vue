@@ -505,8 +505,8 @@ watch(
   .app-header--scrolled {
     /* The dot openings reveal the softened page only after scrolling. */
     background-color: transparent;
-    background-image: radial-gradient(circle, transparent 0.85px, hsl(var(--card)) 1.15px);
-    background-size: 4px 4px;
+    background-image: radial-gradient(circle, hsl(var(--card) / 0.25) 0.45px, hsl(var(--card)) 0.8px);
+    background-size: 3px 3px;
     -webkit-backdrop-filter: blur(2px) saturate(70%);
     backdrop-filter: blur(2px) saturate(70%);
   }
@@ -514,8 +514,8 @@ watch(
   .mobile-nav--over-content {
     /* The page supplies the dot colors through openings in the glass. */
     background-color: transparent;
-    background-image: radial-gradient(circle, hsl(var(--card) / 0.18) 0.85px, hsl(var(--card) / 0.98) 1.15px);
-    background-size: 4px 4px;
+    background-image: radial-gradient(circle, hsl(var(--card) / 0.28) 0.45px, hsl(var(--card) / 0.98) 0.8px);
+    background-size: 3px 3px;
     -webkit-backdrop-filter: blur(2px) saturate(120%);
     backdrop-filter: blur(2px) saturate(120%);
   }

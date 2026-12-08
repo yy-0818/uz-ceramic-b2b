@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onDeactivated, ref, watch } from 'vue'
-import { ChevronLeft, ChevronRight, ImageOff, Pause, Play, ZoomIn } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, ImageOff, Pause, Play } from 'lucide-vue-next'
 import { productImageUrl, productImageGallery, type ImageVariant } from '@/lib/productImages'
 import { useVisibleCarousel } from '@/composables/useVisibleCarousel'
 import { useI18n } from '@/lib/i18n'
@@ -64,17 +64,17 @@ onDeactivated(() => {
     <div class="relative h-full w-full overflow-hidden bg-muted/30" :class="mediaClass">
       <template v-if="loaded || !lazy">
         <img
-          v-for="(url, position) in gallery"
-          :key="url"
-          :src="productImageUrl(url, variant) ?? undefined"
+          v-for="(imageUrl, position) in gallery"
+          :key="imageUrl"
+          :src="productImageUrl(imageUrl, variant) ?? undefined"
           :alt="model"
           loading="eager"
           decoding="async"
           :aria-hidden="position !== index"
           draggable="false"
           class="absolute inset-0 h-full w-full object-contain"
-          :class="position === index && !failed.has(url) ? 'visible' : 'invisible'"
-          @error="failed.add(url)"
+          :class="position === index && !failed.has(imageUrl) ? 'visible' : 'invisible'"
+          @error="failed.add(imageUrl)"
         />
       </template>
       <div
@@ -91,17 +91,9 @@ onDeactivated(() => {
         v-if="zoomable && current && !failed.has(current)"
         type="button"
         :aria-label="t('productMedia.enlarge', { model })"
-        class="absolute inset-0 flex items-end justify-end rounded-sm p-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+        class="absolute inset-0 z-[1] !cursor-zoom-in rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
         @click.stop="open = true"
-      >
-        <span
-          class="flex items-center gap-1 rounded-full bg-background/90 px-3 py-1.5 text-xs shadow-sm backdrop-blur"
-          :class="count > 1 && !$slots.caption ? 'mb-9' : ''"
-        >
-          <ZoomIn class="h-4 w-4" />
-          {{ t('productMedia.viewLarge') }}
-        </span>
-      </button>
+      />
       <slot name="badge" />
     </div>
     <div

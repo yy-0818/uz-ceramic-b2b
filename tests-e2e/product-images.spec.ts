@@ -70,13 +70,28 @@ test('catalog loads small, detail and zoom images only as needed; viewer works o
   await page.getByText('A12F004', { exact: true }).click()
   await expect(page.locator(`img[src="${base}/detail.webp"]`)).toBeVisible()
   expect(requests).not.toContain(`${base}/zoom.webp`)
-  await page.getByRole('button', { name: '放大查看 A12F004' }).click()
-  const dialog = page.getByRole('dialog')
+  const opener = page.getByRole('button', { name: '放大查看 A12F004' })
+  await opener.focus()
+  await opener.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'A12F004' })
   await expect(dialog.locator(`img[src="${base}/zoom.webp"]`)).toBeVisible()
-  await dialog.getByRole('button', { name: '放大', exact: true }).click()
+  await expect(dialog).toHaveCSS('opacity', '1')
+  const initialBounds = await dialog.boundingBox()
+  const zoomIn = dialog.getByRole('button', { name: '放大', exact: true })
+  const viewport = dialog.locator('div[tabindex="0"]')
+  const imageArea = (await viewport.boundingBox())!
+  expect((await zoomIn.boundingBox())!.y).toBeGreaterThan(imageArea.y + imageArea.height)
+  await zoomIn.click()
   await expect(dialog).toContainText('150%')
   await dialog.getByRole('button', { name: '放大', exact: true }).click()
-  const viewport = dialog.locator('div[tabindex="0"]')
+  await expect(dialog).toContainText('200%')
+  expect(await dialog.boundingBox()).toEqual(initialBounds)
+
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport, 'height', { configurable: true, value: 360 })
+    window.visualViewport!.dispatchEvent(new Event('resize'))
+  })
+  expect(await dialog.boundingBox()).toEqual(initialBounds)
   const bounds = (await viewport.boundingBox())!
   await page.mouse.move(bounds.x + bounds.width * 0.8, bounds.y + 80)
   await page.mouse.down()
@@ -85,10 +100,11 @@ test('catalog loads small, detail and zoom images only as needed; viewer works o
   expect(await viewport.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
   await dialog.getByRole('button', { name: '适应窗口' }).click()
   await expect(dialog).toContainText('100%')
+  expect(await dialog.boundingBox()).toEqual(initialBounds)
   await page.screenshot({ path: test.info().outputPath('viewer-mobile.png'), fullPage: true })
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
-  await expect(page.getByRole('button', { name: '放大查看 A12F004' })).toBeFocused()
+  await expect(opener).toBeFocused()
 })
 
 test('prepared imports preview without uploading and publish three variants after confirmation', async ({ page }) => {
@@ -183,4 +199,34 @@ test('catalog pages cap mounted cards and defer offscreen image requests', async
   await page.getByRole('button', { name: '下一页' }).click()
   await expect(page.locator('p[title^="A12F"]')).toHaveCount(12)
   await expect(page.getByText('A12F048', { exact: true })).toBeAttached()
+})
+
+test('clicking the product image opens a larger preview above the product dialog and its overlay', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/admin/products')
+  await page.getByText('A12F004', { exact: true }).click()
+
+  const detail = page.getByRole('dialog', { name: 'A12F004' })
+  const imageTrigger = detail.getByRole('button', { name: '放大查看 A12F004' })
+  await expect(detail.getByText('查看大图', { exact: true })).toHaveCount(0)
+  await expect(detail).toHaveCSS('opacity', '1')
+  const detailBounds = (await detail.boundingBox())!
+  await imageTrigger.click()
+
+  const preview = page.getByRole('dialog', { name: 'A12F004' })
+  await expect(preview.locator(`img[src="${base}/zoom.webp"]`)).toBeVisible()
+  await expect(preview).toHaveCSS('opacity', '1')
+  const previewBounds = (await preview.boundingBox())!
+  expect(previewBounds.width).toBeGreaterThan(detailBounds.width)
+
+  const y = Math.min(839, detailBounds.y + detailBounds.height - 5)
+  expect(y).toBeGreaterThan(previewBounds.y + previewBounds.height)
+  const coveringElement = await page.evaluate(
+    (y) => document.elementFromPoint(window.innerWidth / 2, y)?.classList.contains('z-[102]'),
+    y,
+  )
+  expect(coveringElement).toBe(true)
+
+  await preview.getByRole('button', { name: '关闭' }).click()
+  await expect(imageTrigger).toBeVisible()
 })

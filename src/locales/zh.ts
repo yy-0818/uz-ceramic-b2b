@@ -9,7 +9,6 @@ export default {
     nextPage: '下一页',
 
     enlarge: '放大查看 {model}',
-    viewLarge: '查看大图',
     viewerHint: '使用按钮或双击放大，放大后可拖动查看纹理。',
     zoomIn: '放大',
     zoomOut: '缩小',

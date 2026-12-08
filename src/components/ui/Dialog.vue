@@ -22,6 +22,7 @@ const props = withDefaults(
     class?: string
     busy?: boolean
     focusContent?: boolean
+    lightbox?: boolean
     size?: 'sm' | 'md' | 'lg' | 'xl'
   }>(),
   { busy: false, size: 'md' },
@@ -43,10 +44,11 @@ const stopViewport = () => {
   window.visualViewport?.removeEventListener('scroll', updateViewport)
 }
 watch(
-  () => props.open,
-  (open) => {
+  () => [props.open, props.lightbox] as const,
+  ([open, lightbox]) => {
     stopViewport()
-    if (!open) return
+    if (lightbox) viewportStyle.value = {}
+    if (!open || lightbox) return
     updateViewport()
     window.visualViewport?.addEventListener('resize', updateViewport)
     window.visualViewport?.addEventListener('scroll', updateViewport)
@@ -103,10 +105,14 @@ const onCloseAutoFocus = (event: Event) => {
 <template>
   <DialogRoot :open="open" @update:open="updateOpen">
     <DialogPortal>
-      <DialogOverlay class="dialog-overlay fixed inset-0 z-[100] bg-slate-950/45" />
+      <DialogOverlay
+        class="dialog-overlay fixed inset-0"
+        :class="lightbox ? 'z-[102] bg-slate-950/80' : 'z-[100] bg-slate-950/45'"
+      />
       <div
         :style="viewportStyle"
-        class="dialog-positioner pointer-events-none fixed inset-x-0 top-0 z-[101] flex h-dvh items-center justify-center p-3 sm:p-6"
+        class="dialog-positioner pointer-events-none fixed inset-x-0 top-0 flex h-dvh items-center justify-center"
+        :class="lightbox ? 'z-[103] p-2 sm:p-5' : 'z-[101] p-3 sm:p-6'"
       >
         <DialogContent
           :id="id"

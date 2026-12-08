@@ -9,7 +9,6 @@ export default {
     nextPage: 'Keyingi sahifa',
 
     enlarge: '{model} rasmini kattalashtirish',
-    viewLarge: 'Kattalashtirish',
     viewerHint:
       'Tugmalar yoki ikki marta bosish orqali kattalashtiring. Teksturani ko‘rish uchun kattalashtirilgan rasmni suring.',
     zoomIn: 'Kattalashtirish',
