@@ -681,6 +681,20 @@ export default {
   },
 
   // Xodimlar boshqaruvi (admin panel)
+  testCustomer: {
+    title: 'Sinov mijozlari',
+    create: 'Sinov mijozini yaratish',
+    description:
+      'Sinov hisoblari namunaviy mahsulotlar va qabul punktlaridan foydalanadi. Kirish ma’lumotlarini shaxsiy tarzda yuboring.',
+    created: 'Hisob yaratildi. Kirish ma’lumotlarini shaxsiy tarzda ulashing.',
+    copy: 'Kirish ma’lumotlarini nusxalash',
+    copied: 'Nusxalandi',
+    notice: 'Sinov rejimi. Namunaviy ma’lumotlar ishlatiladi, haqiqiy buyurtma yaratilmaydi.',
+    mainPickup: 'Asosiy qabul punkti (sinov)',
+    branchPickup: 'Qo‘shimcha qabul punkti (sinov)',
+    submit: 'Buyurtma yuborishni sinash',
+    complete: 'Sinov buyurtmasi yakunlandi',
+  },
   staff: {
     pageDescription: 'Xodimlar, rollar va kirish ma’lumotlarini boshqaring.',
     directory: 'Jamoa a’zolari',
@@ -714,9 +728,10 @@ export default {
       role: 'Rol',
     },
     changeRole: 'Xodim rolini o‘zgartirish',
-    customerAccounts: 'Mijoz hisoblari',
+    profileTitle: 'Shaxsiy profil',
     role: {
       pending: 'Rol tayinlanmagan',
+      test_customer: 'Sinov mijozlari',
       super_admin: 'Bosh administrator',
       guest: 'Mehmon',
       admin: 'Administrator',

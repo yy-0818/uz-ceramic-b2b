@@ -36,6 +36,39 @@ export interface CreateMemberInput {
   phone?: string
 }
 
+export async function provisionAccount(
+  input: Omit<CreateMemberInput, 'role'> & { role: CreateMemberInput['role'] | 'test_customer' },
+): Promise<{ ok: boolean; userId?: string; error?: string }> {
+  try {
+    // 1. 拿到当前 session 的 JWT（admin 必须已登录；该 function 自己再校一遍）
+    const { data: sessionData } = await supabase.auth.getSession()
+    const accessToken = sessionData.session?.access_token
+    if (!accessToken) {
+      return { ok: false, error: '当前未登录' }
+    }
+
+    // 2. 调用 edge function
+    const fnUrl = `${import.meta.env.VITE_SUPABASE_FUNCTIONS_URL}/create-staff-user`
+    const resp = await fetch(fnUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+        apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
+      },
+      body: JSON.stringify(input),
+    })
+    const result = await resp.json().catch(() => ({}))
+    if (!resp.ok) {
+      return { ok: false, error: result?.error ?? `HTTP ${resp.status}` }
+    }
+    return { ok: true, userId: result.user_id }
+  } catch (e: any) {
+    reportIfInteresting(e, { phase: 'provisionAccount', email: input.email })
+    return { ok: false, error: e?.message ?? '创建失败' }
+  }
+}
+
 export function useStaffManagement(): UseStaffManagement {
   const members = ref<StaffMember[]>([])
   const loading = ref(false)
@@ -79,38 +112,11 @@ export function useStaffManagement(): UseStaffManagement {
     }
   }
 
-  const createMember = async (input: CreateMemberInput): Promise<{ ok: boolean; userId?: string; error?: string }> => {
+  const createMember = async (input: CreateMemberInput) => {
     error.value = null
-    try {
-      // 1. 拿到当前 session 的 JWT（admin 必须已登录；该 function 自己再校一遍）
-      const { data: sessionData } = await supabase.auth.getSession()
-      const accessToken = sessionData.session?.access_token
-      if (!accessToken) {
-        return { ok: false, error: '当前未登录' }
-      }
-
-      // 2. 调用 edge function
-      const fnUrl = `${import.meta.env.VITE_SUPABASE_FUNCTIONS_URL}/create-staff-user`
-      const resp = await fetch(fnUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-          apikey: import.meta.env.VITE_SUPABASE_ANON_KEY ?? '',
-        },
-        body: JSON.stringify(input),
-      })
-      const result = await resp.json().catch(() => ({}))
-      if (!resp.ok) {
-        return { ok: false, error: result?.error ?? `HTTP ${resp.status}` }
-      }
-      // 3. 成功后刷新列表
-      await fetchMembers()
-      return { ok: true, userId: result.user_id }
-    } catch (e: any) {
-      reportIfInteresting(e, { phase: 'createStaffMember', email: input.email })
-      return { ok: false, error: e?.message ?? '创建失败' }
-    }
+    const result = await provisionAccount(input)
+    if (result.ok) await fetchMembers()
+    return result
   }
 
   /** Admin 重置员工密码：调 reset-staff-password edge function, 拿到 temp password */

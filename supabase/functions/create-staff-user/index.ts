@@ -8,7 +8,7 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const STAFF_ROLES = ['admin', 'guest']
+const PROVISIONABLE_ROLES = ['admin', 'guest', 'test_customer']
 const PASSWORD_MIN = 8
 
 Deno.serve(async (req) => {
@@ -42,8 +42,8 @@ Deno.serve(async (req) => {
   if (!email || !password || !role || !full_name) {
     return json({ error: 'email/password/role/full_name 都是必填' }, 400)
   }
-  if (!STAFF_ROLES.includes(role)) {
-    return json({ error: `role 必须为以下之一: ${STAFF_ROLES.join('/')}` }, 400)
+  if (!PROVISIONABLE_ROLES.includes(role)) {
+    return json({ error: `role 必须为以下之一: ${PROVISIONABLE_ROLES.join('/')}` }, 400)
   }
   if (typeof password !== 'string' || password.length < PASSWORD_MIN) {
     return json({ error: `password 长度至少 ${PASSWORD_MIN} 位` }, 400)
@@ -93,6 +93,17 @@ Deno.serve(async (req) => {
     }
     const userId = created?.user?.id
     if (!userId) return json({ error: 'no user id returned' }, 500)
+
+    const { data: profile, error: provisionError } = await supabaseAdmin
+      .from('users')
+      .select('role')
+      .eq('id', userId)
+      .maybeSingle()
+    if (provisionError || profile?.role !== role) {
+      const { error: cleanupError } = await supabaseAdmin.auth.admin.deleteUser(userId)
+      if (cleanupError) console.error('[create-staff-user] cleanup failed', userId, cleanupError.message)
+      return json({ error: '账号档案创建失败' }, 500)
+    }
 
     return json({ ok: true, user_id: userId, role })
   } catch (e: any) {

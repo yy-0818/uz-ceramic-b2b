@@ -34,6 +34,7 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
       create table users (id uuid primary key references auth.users, account_id uuid references accounts,
         role varchar check (role in ('admin', 'checker', 'finance', 'warehouse', 'customer')), full_name text,
         is_main boolean, phone text);
+      create table orders (id uuid);
       create table products (id uuid primary key, stock_group text);
       create table stock_colors (product_id uuid);
       create table chat_conversations (id uuid);
@@ -60,6 +61,7 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
       create policy products_admin_write on products using (is_admin()) with check (is_admin());
       alter table chat_conversation_members enable row level security;
       create policy prior_membership on chat_conversation_members using (user_id = auth.uid());
+      grant insert on orders to authenticated;
       grant select, update, insert on users, products, chat_conversation_members to authenticated;
       insert into auth.users (id, email, banned_until) values
         ('${superAdmin}', 'owner@example.com', null),
@@ -83,6 +85,13 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
       'utf8',
     )
     await db.exec(metadataMigration)
+    await db.exec(
+      await readFile(
+        new URL('../supabase/migrations/20261208000003_test_customer_accounts.sql', import.meta.url),
+        'utf8',
+      ),
+    )
+    const testCustomer = '10000000-0000-0000-0000-000000000008'
     const invitedStaff = '10000000-0000-0000-0000-000000000006'
     const customerInvite = '10000000-0000-0000-0000-000000000007'
     await db.exec(`
@@ -90,6 +99,8 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
         ('${invitedStaff}', 'guest@example.com', '{}', '{"full_name":"Invited","phone":"123"}'),
         ('${customerInvite}', 'customer@example.com', '{}', '{"role":"admin"}');
       update auth.users set raw_app_meta_data = '{"staff_role":"guest"}' where id = '${invitedStaff}';
+      insert into auth.users (id, email, raw_app_meta_data)
+        values ('${testCustomer}', 'simulation@example.com', '{"staff_role":"test_customer"}');
     `)
     expect((await db.query('select role, phone from users where id = $1', [invitedStaff])).rows).toEqual([
       { role: 'guest', phone: '123' },
@@ -118,6 +129,14 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
     expect((await db.query('select id from products')).rows).toHaveLength(1)
     expect((await db.query('select * from chat_conversation_members')).rows).toHaveLength(0)
     await expect(db.query("insert into products values ($1, 'B')", [legacy])).rejects.toThrow('row-level security')
+
+    await actAs(testCustomer)
+    expect((await db.query('select role from users')).rows).toEqual([{ role: 'test_customer' }])
+    expect((await db.query('select id from products')).rows).toHaveLength(0)
+    expect((await db.query('select current_user_role() as role')).rows).toEqual([{ role: null }])
+    await expect(db.query('insert into orders (id) values ($1)', [testCustomer])).rejects.toThrow(
+      'Test customers cannot create orders',
+    )
 
     await actAs(testAccount)
     expect((await db.query('select id from products')).rows).toHaveLength(0)

@@ -184,8 +184,7 @@ const copyTempPassword = async () => {
   <div class="space-y-6">
     <header class="page-heading">
       <div>
-        <p class="page-eyebrow">{{ t('nav.admin') }}</p>
-        <h1 class="page-title mt-1.5">{{ t('staff.title') }}</h1>
+        <h2 class="text-xl font-semibold">{{ t('staff.title') }}</h2>
         <p class="page-description">{{ t('staff.pageDescription') }}</p>
       </div>
       <div class="flex items-center gap-2">
@@ -281,7 +280,8 @@ const copyTempPassword = async () => {
                 variant="ghost"
                 size="icon"
                 class="h-9 w-9 shrink-0"
-                :aria-label="t('staff.changeRole')"
+                :aria-label="`${t('staff.changeRole')} ${member.full_name ?? member.id}`"
+                :title="t('staff.changeRole')"
                 @click="openRoleDialog(member)"
               >
                 <UserCog class="h-4 w-4" />

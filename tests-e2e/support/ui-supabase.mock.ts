@@ -7,8 +7,11 @@ const parent = { id: 'parent-1', parent_id: null, account_name: 'Tashkent Cerami
 const sub = { ...parent, id: 'sub-1', parent_id: parent.id, account_name: 'Tashkent · Main showroom', is_main: true }
 const admin = { id: 'admin-1', account_id: parent.id, full_name: 'Admin User', role: 'admin', is_super_admin: !window.__ordinaryAdmin, staff_disabled: false, phone: '+998 90 123 45 67', created_at: now, updated_at: now }
 const guest = { ...admin, id: 'checker-1', full_name: 'Dilshod Karimov', role: 'guest', is_super_admin: false }
-const signedInUser = window.__catalogGuest ? guest : admin
+const signedInUser = window.__testCustomer
+  ? { ...guest, role: 'test_customer' }
+  : window.__catalogGuest ? guest : admin
 const records = { users: [admin, guest], accounts: [parent, sub] }
+if (window.__testCustomer) records.users[1] = signedInUser
 if (window.__catalogGuest) records.v_products_with_colors = [
   { product_id: 'product-1', model: 'GUEST-001', category: '12F', image_url: null },
 ]
@@ -54,7 +57,14 @@ export const supabase = {
       .map(account => ({ ...account, account_name: window.__customerRename && !account.parent_id ? window.__customerRename : account.account_name, source: account.uzi_erp_archived ? 'unavailable' : 'uzi_erp' }))
     return { data: { accounts, retrieved_at: new Date().toISOString() }, error: null }
   } },
-  rpc: async () => ({ data: [], error: null }),
+  rpc: async (name, args) => {
+    if (name === 'set_staff_role') {
+      const member = records.users.find(user => user.id === args.p_user_id)
+      if (member) member.role = args.p_role
+      window.__changedStaffRole = args
+    }
+    return { data: [], error: null }
+  },
   auth: {
     getSession: async () => ({ data: { session: { user: signedInUser, access_token: 'ui-test-token' } }, error: null }),
     getUser: async () => ({ data: { user: signedInUser }, error: null }),

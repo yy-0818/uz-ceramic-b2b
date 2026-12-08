@@ -18,6 +18,7 @@
     - 步骤条：1)购物车 ✓ 2)确认订单（当前） 3)报价 & 付款
 -->
 <script setup lang="ts">
+import { TEST_PARENT_ID, TEST_SUB_ACCOUNT_IDS, testProducts } from '@/lib/testCatalog'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { ArrowLeft, CheckCircle2, Circle, Package, Receipt } from 'lucide-vue-next'
@@ -59,6 +60,8 @@ const products = useProducts()
  * - customer：parentAccountId = account.parent_id ?? account.id，走自己那条线
  * - 其余角色：parentAccountId 必为空，必须先选 parent，下面的 picker 才出现
  */
+const isTestOrder = computed(() => role.value === 'test_customer')
+const simulated = ref(false)
 const isOnBehalf = computed(() => role.value === 'admin' || role.value === 'checker')
 
 const remark = ref('')
@@ -85,7 +88,9 @@ const checkStock = async () => {
   checkingStock.value = true
   stockCheckFailed.value = false
   try {
-    const rows = await products.fetchCheckoutProducts(cart.items.value.map((item) => item.product_id))
+    const rows = isTestOrder.value
+      ? testProducts
+      : await products.fetchCheckoutProducts(cart.items.value.map((item) => item.product_id))
     const latest = new Map<string, number>()
     for (const row of rows) {
       for (const color of row.colors ?? []) {
@@ -123,7 +128,7 @@ const loadingParents = ref(false)
 const pickedParentId = ref<string>('')
 const parentsLoaded = ref(false)
 
-const subs = ref<Account[]>([])
+const subs = ref<Pick<Account, 'id' | 'account_name' | 'is_main' | 'status' | 'inn'>[]>([])
 const subId = ref<string>('')
 const loadingSubs = ref(false)
 /** true after first load completes; prevents spinner flash on revisit with hot cache */
@@ -168,6 +173,7 @@ const filteredSubs = computed(() => {
  *  - 代客模式：从 picker 出，未选则 null（强制走 picker 路径）
  */
 const parentAccountId = computed<string | null>(() => {
+  if (isTestOrder.value) return TEST_PARENT_ID
   if (!isOnBehalf.value) {
     return account.value?.parent_id ?? account.value?.id ?? null
   }
@@ -217,13 +223,23 @@ watch(
     subs.value = []
     subsLoaded.value = !id
     subSearch.value = ''
-    if (id) void loadSubs(id)
+    if (isTestOrder.value) {
+      subs.value = TEST_SUB_ACCOUNT_IDS.map((id, index) => ({
+        id,
+        account_name: t(index === 0 ? 'testCustomer.mainPickup' : 'testCustomer.branchPickup'),
+        is_main: index === 0,
+        status: 'active',
+        inn: '',
+      }))
+      subsLoaded.value = true
+    } else if (id) void loadSubs(id)
     else loadingSubs.value = false
   },
   { immediate: true },
 )
 
 watch(customerDirectory, (directory) => {
+  if (isTestOrder.value) return
   if (isOnBehalf.value) parents.value = directory.filter((row) => !row.parent_id && row.status === 'active')
   if (!parentAccountId.value) return
   subs.value = directory.filter((row) => row.parent_id === parentAccountId.value && row.status === 'active')
@@ -343,7 +359,7 @@ const fmtSize = (n: number) => {
 }
 
 const onSubmit = async () => {
-  if (submitting.value || checkingStock.value || stockIssues.value.size > 0) return
+  if (itemsCount.value === 0 || submitting.value || checkingStock.value || stockIssues.value.size > 0) return
   if (!parentAccountId.value) {
     errMsg.value = isOnBehalf.value ? '请先选择要代下单的客户账号。' : '当前账号尚未关联客户，请联系管理员。'
     return
@@ -359,6 +375,12 @@ const onSubmit = async () => {
     if (!(await checkStock())) {
       await nextTick()
       stockNotice.value?.scrollIntoView({ block: 'center' })
+      return
+    }
+    if (isTestOrder.value) {
+      simulated.value = true
+      cart.clear()
+      await attachments.reset()
       return
     }
     const order = await orders.submit(
@@ -472,7 +494,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
       </li>
       <li><span class="block h-px bg-border" /></li>
       <!-- 步骤 3 -->
-      <li class="flex items-center gap-1.5 text-muted-foreground">
+      <li v-if="!isTestOrder" class="flex items-center gap-1.5 text-muted-foreground">
         <span class="h-5 w-5 rounded-full border bg-background flex items-center justify-center">
           <Circle class="h-2 w-2 text-muted-foreground/60" />
         </span>
@@ -482,7 +504,14 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
   </header>
 
   <!-- ===================== 空购物车 ===================== -->
-  <Card v-if="itemsCount === 0" class="overflow-hidden">
+  <p v-if="isTestOrder" class="mb-3 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
+    {{ t('testCustomer.notice') }}
+  </p>
+  <Card v-if="simulated" class="p-6 text-center">
+    <h2 role="status" class="text-lg font-semibold">{{ t('testCustomer.complete') }}</h2>
+    <Button class="mt-4" @click="router.push('/catalog')">{{ t('customer.checkout.emptyCartBack') }}</Button>
+  </Card>
+  <Card v-else-if="itemsCount === 0" class="overflow-hidden">
     <CardContent class="py-10 px-6 text-center space-y-4">
       <div class="mx-auto h-20 w-20 rounded-full bg-muted/50 flex items-center justify-center">
         <ShoppingCart class="h-10 w-10 text-muted-foreground/40" />
@@ -494,7 +523,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
         </p>
       </div>
       <div class="flex items-center justify-center gap-2 pt-0.5">
-        <Button size="sm" variant="outline" @click="router.push('/orders')">
+        <Button v-if="!isTestOrder" size="sm" variant="outline" @click="router.push('/orders')">
           {{ t('orders.title') }}
         </Button>
         <Button size="sm" @click="router.push('/catalog')">
@@ -1327,10 +1356,14 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
             >
               <Loader2 v-if="submitting" class="mr-1.5 h-4 w-4 animate-spin" />
               <CheckCircle2 v-else class="mr-1.5 h-4 w-4" />
-              {{ submitting ? t('customer.checkout.submitting') : t('customer.checkout.submit') }}
+              {{
+                submitting
+                  ? t('customer.checkout.submitting')
+                  : t(isTestOrder ? 'testCustomer.submit' : 'customer.checkout.submit')
+              }}
             </Button>
             <p class="text-[10px] text-muted-foreground text-center leading-relaxed mt-1.5">
-              {{ t('customer.checkout.submitHint') }}
+              {{ t(isTestOrder ? 'testCustomer.notice' : 'customer.checkout.submitHint') }}
             </p>
           </div>
         </CardContent>
@@ -1362,7 +1395,11 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
         >
           <Loader2 v-if="submitting" class="mr-1.5 h-3.5 w-3.5 animate-spin" />
           <CheckCircle2 v-else class="mr-1.5 h-3.5 w-3.5" />
-          {{ submitting ? t('customer.checkout.submitting') : t('customer.checkout.submit') }}
+          {{
+            submitting
+              ? t('customer.checkout.submitting')
+              : t(isTestOrder ? 'testCustomer.submit' : 'customer.checkout.submit')
+          }}
         </Button>
       </div>
     </div>

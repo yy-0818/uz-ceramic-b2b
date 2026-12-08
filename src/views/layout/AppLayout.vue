@@ -46,6 +46,7 @@ type NavItem = { name: string; to: string; icon: any }
 const navItems = computed<NavItem[]>(() => {
   const items: NavItem[] = []
   if (appUser.value?.role === 'guest') return items
+  if (appUser.value?.role === 'test_customer') return [{ name: t('nav.catalog'), to: '/catalog', icon: Package }]
   if (['customer', 'fin_customer'].includes(appUser.value?.role ?? '') || isAdmin.value) {
     items.push({ name: t('nav.catalog'), to: '/catalog', icon: Package })
     items.push({ name: t('nav.orders'), to: '/orders', icon: FileText })
@@ -111,6 +112,7 @@ const navigationGroups = computed(() => {
   ]
   return (isAdmin.value ? [groups[1]!, groups[0]!, groups[2]!] : groups).filter((group) => group.items.length)
 })
+const isTestCustomer = computed(() => appUser.value?.role === 'test_customer')
 const isGuest = computed(() => appUser.value?.role === 'guest')
 const roleLabel = computed(() =>
   ['customer', 'fin_customer'].includes(appUser.value?.role ?? '')
@@ -122,7 +124,7 @@ const roleLabel = computed(() =>
 const moreOpen = ref(false)
 const customerReadError = ref<string | null>(null)
 const refreshCustomers = async () => {
-  if (isGuest.value || document.hidden || route.path === '/admin/accounts') return
+  if (isGuest.value || isTestCustomer.value || document.hidden || route.path === '/admin/accounts') return
   try {
     await readCustomerDirectory()
     customerReadError.value = null
@@ -141,8 +143,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('focus', refreshCustomers)
 })
 
-const isActive = (to: string) =>
-  route.path === to || route.path.startsWith(to + '/') || (to === '/admin/accounts' && route.path === '/admin/staff')
+const isActive = (to: string) => route.path === to || route.path.startsWith(to + '/')
 
 const onLogout = async () => {
   await signOut()
@@ -252,7 +253,7 @@ watch(
           <Badge variant="secondary" class="hidden sm:inline-flex text-[10px]">{{ roleLabel }}</Badge>
         </div>
         <div class="flex shrink-0 items-center gap-1">
-          <NotificationBell v-if="appUser && !isGuest" />
+          <NotificationBell v-if="appUser && !isGuest && !isTestCustomer" />
           <LocaleMenu v-if="!isGuest" />
           <div v-if="!isGuest" class="hidden items-center gap-1 sm:flex">
             <ThemeToggle />
@@ -260,7 +261,7 @@ watch(
           <Button
             size="sm"
             variant="ghost"
-            v-if="!isGuest"
+            v-if="!isGuest && !isTestCustomer"
             :title="t('nav.settings')"
             :aria-label="t('nav.settings')"
             @click="router.push('/settings')"
@@ -283,7 +284,7 @@ watch(
       <main
         class="flex-1 min-w-0 p-3 sm:p-4 md:p-7 max-w-screen-2xl mx-auto w-full md:pb-8"
         :class="
-          route.path.startsWith('/admin/accounts') || route.path === '/admin/staff'
+          route.path.startsWith('/admin/accounts')
             ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]'
             : 'pb-[calc(10rem+env(safe-area-inset-bottom))]'
         "
@@ -372,7 +373,7 @@ watch(
 
     <!-- 全局聊天浮窗 (OrderDetailPage / 其他页面右下角悬浮) -->
     <ChatWindow
-      v-if="appUser && !isGuest"
+      v-if="appUser && !isGuest && !isTestCustomer"
       fab-size="sm"
       :position="route.path === '/checkout' ? { bottom: 'calc(9rem + env(safe-area-inset-bottom))' } : undefined"
     />

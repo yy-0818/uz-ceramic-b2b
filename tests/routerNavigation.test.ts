@@ -40,14 +40,14 @@ describe('role-aware routing', () => {
     await router.push('/')
     expect(router.currentRoute.value.path).toBe(home)
     await router.push('/admin/staff')
-    expect(router.currentRoute.value.path).toBe(role === 'admin' ? '/admin/accounts' : home)
+    expect(router.currentRoute.value.path).toBe(role === 'admin' ? '/settings' : home)
   })
 
   it('allows the super administrator to access staff management', async () => {
     auth.superAdmin = true
     const router = createAppRouter(createMemoryHistory())
     await router.push('/admin/staff')
-    expect(router.currentRoute.value.path).toBe('/admin/staff')
+    expect(router.currentRoute.value.path).toBe('/settings/staff')
   })
 
   it('preserves a protected deep link for login and supports the legacy /admin URL', async () => {

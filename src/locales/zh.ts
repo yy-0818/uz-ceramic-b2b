@@ -856,6 +856,19 @@ export default {
   },
 
   // 员工账号管理（admin 后台）
+  testCustomer: {
+    title: '测试客户账户',
+    create: '创建测试客户',
+    description: '测试账号使用示例商品和收货账号，可把登录信息私下发给测试人员。',
+    created: '账号已创建，请私下分享以下登录信息。',
+    copy: '复制登录信息',
+    copied: '已复制',
+    notice: '测试模式 · 使用示例数据，不会生成真实订单。',
+    mainPickup: '主收货点（测试）',
+    branchPickup: '备用收货点（测试）',
+    submit: '模拟提交订单',
+    complete: '模拟下单完成',
+  },
   staff: {
     pageDescription: '管理团队成员、角色权限与登录凭据，让每个岗位各司其职。',
     directory: '团队成员',
@@ -888,9 +901,10 @@ export default {
       role: '角色',
     },
     changeRole: '修改员工角色',
-    customerAccounts: '客户账户',
+    profileTitle: '个人档案',
     role: {
       pending: '待分配角色',
+      test_customer: '测试客户账户',
       super_admin: '高级管理员',
       guest: '访客',
       admin: '管理员',

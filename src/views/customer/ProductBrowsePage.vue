@@ -39,6 +39,7 @@ import ProductImage from '@/components/product/ProductImage.vue'
 import type { AccountProductRow } from '@/composables/useAccountProducts'
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
 import { useCart, type CartItem } from '@/composables/useCart'
+import { testProducts } from '@/lib/testCatalog'
 import { useAuth } from '@/composables/useAuth'
 import { supabase } from '@/lib/supabase'
 import { isCartPanelOpen } from '@/composables/useFabState'
@@ -63,8 +64,8 @@ const allProducts = ref<ProductWithColors[]>([])
 
 const loadProducts = async () => {
   // 客户目录由数据库按登录账号过滤。
-  if (isAdmin.value || role.value === 'customer' || role.value === 'fin_customer') {
-    allProducts.value = await productsApi.fetchAllWithColors()
+  if (isAdmin.value || ['customer', 'fin_customer', 'test_customer'].includes(role.value ?? '')) {
+    allProducts.value = role.value === 'test_customer' ? testProducts : await productsApi.fetchAllWithColors()
     visibleProducts.value = allProducts.value.map((p) => ({
       account_id: '',
       product_id: p.product_id,
@@ -563,6 +564,9 @@ const onLineBtn = (item: CartRow, delta: number) => {
       </template>
     </Dialog>
 
+    <p v-if="role === 'test_customer'" class="mb-3 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
+      {{ t('testCustomer.notice') }}
+    </p>
     <div v-if="refreshError" role="alert" class="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
       {{ refreshError }}
       <Button size="sm" variant="outline" class="ml-2" @click="refresh">{{ t('common.refresh') }}</Button>

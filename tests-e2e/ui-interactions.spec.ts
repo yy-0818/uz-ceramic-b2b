@@ -108,15 +108,16 @@ test('staff reset sends only the staff ID and reveals the generated password', a
 test('a missing route chunk reloads the target URL once and recovers', async ({ page }) => {
   let documentRequests = 0
   page.on('request', (request) => {
-    if (request.resourceType() === 'document' && new URL(request.url()).pathname === '/admin/staff') documentRequests++
+    if (request.resourceType() === 'document' && new URL(request.url()).pathname === '/settings/staff')
+      documentRequests++
   })
   await page.route(/\/src\/views\/layout\/AppLayout\.vue(?:\?.*)?$/, async (route) => {
     if (documentRequests < 2) await route.abort('failed')
     else await route.continue()
   })
-  await page.goto('/admin/staff')
+  await page.goto('/settings/staff')
   await expect(page.getByRole('button', { name: '新建员工', exact: true })).toBeVisible()
-  await expect(page).toHaveURL(/\/admin\/staff$/)
+  await expect(page).toHaveURL(/\/settings\/staff$/)
   expect(documentRequests).toBe(2)
 })
 
@@ -186,11 +187,13 @@ test('account page and dialogs fit mobile width in dark mode', async ({ page }) 
   await page.screenshot({ path: '/tmp/uz-ceramic-accounts-mobile-dark.png' })
 })
 
-test('ordinary admins can access customer accounts only in account management', async ({ page }) => {
+test('ordinary admins only see their personal profile and password in settings', async ({ page }) => {
   await page.addInitScript(() => Reflect.set(window, '__ordinaryAdmin', true))
   await page.goto('/admin/staff')
-  await expect(page).toHaveURL(/\/admin\/accounts$/)
-  await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
+  await expect(page).toHaveURL(/\/settings$/)
+  await expect(page.getByText('个人档案', { exact: true })).toBeVisible()
+  await expect(page.getByText('Admin User', { exact: true }).last()).toBeVisible()
+  await expect(page.locator('#current-pwd')).toBeVisible()
   await expect(page.getByRole('link', { name: '员工账号管理' })).toHaveCount(0)
 })
 
@@ -203,4 +206,45 @@ test('guests see only a read-only product catalog', async ({ page }) => {
   await expect(page.locator('main').getByRole('link')).toHaveCount(0)
   await expect(page.getByRole('button', { name: '退出登录' })).toBeVisible()
   expect(await page.evaluate(() => Reflect.get(window, '__directoryCalls'))).toBeUndefined()
+})
+
+test('super administrator provisions a test login and changes employee roles from settings', async ({ page }) => {
+  await page.route('**/create-staff-user', async (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({ role: 'test_customer', email: 'trial@example.com' })
+    await route.fulfill({ json: { ok: true, user_id: 'trial-user' } })
+  })
+  await page.goto('/settings')
+  await page.getByRole('link', { name: '测试客户账户' }).click()
+  await page.locator('#test-customer-name').fill('Trial customer')
+  await page.locator('#test-customer-email').fill('trial@example.com')
+  await page.getByRole('button', { name: '创建测试客户' }).click()
+  await expect(page.getByText('账号已创建，请私下分享以下登录信息。')).toBeVisible()
+  await page.getByRole('link', { name: '员工账号管理' }).click()
+  await page.getByRole('button', { name: /修改员工角色 Dilshod/ }).click()
+  const dialog = page.getByRole('dialog', { name: '修改员工角色' })
+  await dialog.getByRole('combobox').click()
+  await page.getByRole('option', { name: '管理员', exact: true }).click()
+  await dialog.getByRole('button', { name: '保存' }).click()
+  await expect(dialog).toBeHidden()
+  expect(await page.evaluate(() => Reflect.get(window, '__changedStaffRole'))).toEqual({
+    p_user_id: 'checker-1',
+    p_role: 'admin',
+  })
+})
+
+test('test customers complete checkout without contacting order or customer endpoints', async ({ page }) => {
+  await page.addInitScript(() => Reflect.set(window, '__testCustomer', true))
+  await page.goto('/catalog')
+  const search = page.getByRole('searchbox', { name: '搜索全部分类的型号' })
+  await search.fill('DEMO-1201')
+  await page.getByRole('button', { name: 'DEMO-1201', exact: true }).click()
+  await page.locator('#catalog-specification').getByRole('button', { name: '加入购物车' }).click()
+  await page.getByRole('button', { name: '购物车', exact: true }).click()
+  await page.getByRole('button', { name: '去下单' }).click()
+  await page.getByRole('button', { name: /主收货点（测试）/ }).click()
+  await page.getByRole('button', { name: '模拟提交订单' }).filter({ visible: true }).first().click()
+  await expect(page.getByRole('status')).toContainText('模拟下单完成')
+  expect(await page.evaluate(() => Reflect.get(window, '__directoryCalls'))).toBeUndefined()
+  await page.goto('/orders')
+  await expect(page).toHaveURL(/\/catalog$/)
 })

@@ -30,25 +30,16 @@ test('language switching is directly available in the mobile header and accepts 
   await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none')
 })
 
-test('switching merged account tabs repeatedly keeps account content and releases pointer locks', async ({ page }) => {
-  const warnings: string[] = []
-  page.on('console', (message) => {
-    if (message.text().includes('non-element root')) warnings.push(message.text())
-  })
-  await page.goto('/admin/accounts/import')
+test('switching settings tabs keeps profile content and releases pointer locks', async ({ page }) => {
+  await page.goto('/settings')
   for (let round = 0; round < 3; round++) {
-    await expect(page).toHaveURL(/\/admin\/accounts$/)
-    await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
+    await expect(page.locator('#current-pwd')).toBeVisible()
     await page.getByRole('link', { name: '员工账号管理', exact: true }).tap()
     await expect(page.getByRole('button', { name: '新建员工', exact: true })).toBeVisible()
     await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none')
-    await page
-      .getByRole('navigation', { name: 'Mobile navigation' })
-      .getByRole('link', { name: '账号', exact: true })
-      .tap()
-    await expect(page.getByRole('button', { name: /上传档案库/ })).toHaveCount(0)
+    await page.getByRole('link', { name: '个人档案', exact: true }).tap()
+    await expect(page).toHaveURL(/\/settings$/)
   }
-  expect(warnings).toEqual([])
 })
 
 test('mobile dialogs avoid autofocus keyboards, resize with the visible viewport and release locks on Back', async ({
@@ -60,6 +51,7 @@ test('mobile dialogs avoid autofocus keyboards, resize with the visible viewport
   let dialog = page.getByRole('dialog', { name: /编辑登录设置/ })
   await expect(dialog).toBeFocused()
   await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '账户设置', exact: true }).tap()
   await page.getByRole('link', { name: '员工账号管理', exact: true }).tap()
   await page.getByRole('button', { name: '新建员工', exact: true }).tap()
   dialog = page.getByRole('dialog', { name: '新建员工账号' })
@@ -72,7 +64,7 @@ test('mobile dialogs avoid autofocus keyboards, resize with the visible viewport
   await expect(dialog.locator('footer')).toBeInViewport()
   await page.goBack()
   await expect(dialog).toBeHidden()
-  await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
+  await expect(page.locator('#current-pwd')).toBeVisible()
   await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none')
   await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden')
 })

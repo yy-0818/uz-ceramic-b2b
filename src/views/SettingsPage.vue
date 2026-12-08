@@ -1,15 +1,7 @@
-<!--
-  src/views/SettingsPage.vue
-  通用设置页（员工 + 客户通用）
-  当前功能：
-    - 修改自己的密码（三个密码字段）
-  设计原则：
-    - 通用入口：未来加更多"账户设置"（手机号、通知偏好等）也在这里
-    - 不限角色：登录即可访问
--->
 <script setup lang="ts">
-import { ref, computed } from 'vue'
-import { Loader2, KeyRound, Eye, EyeOff } from 'lucide-vue-next'
+import { ref, computed, defineAsyncComponent, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { Loader2, KeyRound, Eye, EyeOff, UserRound } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
@@ -19,10 +11,26 @@ import CardHeader from '@/components/ui/CardHeader.vue'
 import CardTitle from '@/components/ui/CardTitle.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 
+import { useAuth } from '@/composables/useAuth'
 import { supabase } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
 
 const { t } = useI18n()
+const route = useRoute()
+const { appUser, authUser, isAdmin, canManageStaff } = useAuth()
+const StaffManagementPage = defineAsyncComponent(() => import('@/views/admin/StaffManagementPage.vue'))
+const TestCustomerAccounts = defineAsyncComponent(() => import('./settings/TestCustomerAccounts.vue'))
+const panel = computed(() => {
+  if (canManageStaff.value && route.name === 'settings.staff') return 'staff'
+  if (canManageStaff.value && route.name === 'settings.testCustomers') return 'testCustomers'
+  return 'profile'
+})
+const profileFields = computed(() => [
+  { label: t('staff.field.full_name'), value: appUser.value?.full_name },
+  { label: t('staff.field.email'), value: authUser.value?.email },
+  { label: t('staff.field.phone'), value: appUser.value?.phone },
+  { label: t('staff.field.role'), value: t(canManageStaff.value ? 'staff.role.super_admin' : 'staff.role.admin') },
+])
 
 const currentPwd = ref('')
 const newPwd = ref('')
@@ -72,6 +80,10 @@ const reset = () => {
   successMsg.value = null
 }
 
+watch(panel, () => {
+  if (!submitting.value) reset()
+})
+
 const onSubmit = async () => {
   errorMsg.value = null
   successMsg.value = null
@@ -119,100 +131,163 @@ const onSubmit = async () => {
 </script>
 
 <template>
-  <div class="p-4 md:p-6 max-w-2xl mx-auto space-y-4">
-    <h1 class="text-2xl font-semibold">账户设置</h1>
+  <div class="mx-auto space-y-4 p-4 md:p-6" :class="canManageStaff ? 'max-w-6xl' : 'max-w-2xl'">
+    <h1 class="text-2xl font-semibold">{{ t('nav.settings') }}</h1>
+    <nav
+      v-if="canManageStaff"
+      :aria-label="t('nav.settings')"
+      class="flex flex-wrap gap-1 rounded-xl border bg-muted/40 p-1"
+    >
+      <RouterLink
+        v-for="tab in [
+          { to: '/settings', label: t('staff.profileTitle') },
+          { to: '/settings/staff', label: t('staff.title') },
+          { to: '/settings/test-customers', label: t('testCustomer.title') },
+        ]"
+        :key="tab.to"
+        :to="tab.to"
+        class="rounded-lg px-4 py-2 text-sm font-medium transition-colors motion-reduce:transition-none"
+        :class="
+          route.path === tab.to ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground'
+        "
+      >
+        {{ tab.label }}
+      </RouterLink>
+    </nav>
 
-    <Card>
-      <CardHeader>
-        <CardTitle class="flex items-center gap-2 text-base">
-          <KeyRound class="h-4 w-4" />
-          修改密码
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <form class="space-y-3" @submit.prevent="onSubmit">
-          <div>
-            <Label for="current-pwd">当前密码 *</Label>
-            <div class="relative">
-              <Input
-                id="current-pwd"
-                v-model="currentPwd"
-                :type="showPwd ? 'text' : 'password'"
-                autocomplete="current-password"
-                placeholder="请输入当前密码"
-                class="h-9 pr-10"
-              />
-              <button
-                type="button"
-                class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
-                :aria-label="showPwd ? '隐藏密码' : '显示密码'"
-                @click="showPwd = !showPwd"
-              >
-                <component :is="showPwd ? EyeOff : Eye" class="h-3.5 w-3.5" />
-              </button>
-            </div>
-          </div>
+    <Transition name="settings-panel" mode="out-in" appear>
+      <div :key="panel" class="space-y-4" :class="{ 'max-w-2xl': panel !== 'staff' }">
+        <StaffManagementPage v-if="panel === 'staff'" />
+        <TestCustomerAccounts v-else-if="panel === 'testCustomers'" />
+        <template v-else>
+          <Card v-if="isAdmin">
+            <CardHeader>
+              <CardTitle class="flex items-center gap-2 text-base">
+                <UserRound class="h-4 w-4" />
+                {{ t('staff.profileTitle') }}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                <div v-for="field in profileFields" :key="field.label" class="min-w-0">
+                  <dt class="text-xs text-muted-foreground">{{ field.label }}</dt>
+                  <dd class="mt-1 break-words text-sm font-medium">{{ field.value || '—' }}</dd>
+                </div>
+              </dl>
+            </CardContent>
+          </Card>
 
-          <div>
-            <Label for="new-pwd">
-              新密码 *
-              <span class="text-xs text-muted-foreground">（≥8 位）</span>
-            </Label>
-            <div class="relative">
-              <Input
-                id="new-pwd"
-                v-model="newPwd"
-                :type="showPwd ? 'text' : 'password'"
-                autocomplete="new-password"
-                placeholder="请输入新密码"
-                class="h-9 pr-10"
-              />
-              <button
-                type="button"
-                class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
-                :aria-label="showPwd ? '隐藏密码' : '显示密码'"
-                @click="showPwd = !showPwd"
-              >
-                <component :is="showPwd ? EyeOff : Eye" class="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <div v-if="newPwd" class="mt-1.5 flex items-center gap-2">
-              <div class="flex-1 h-1 rounded-full bg-muted overflow-hidden">
-                <div
-                  class="h-full transition-all"
-                  :class="newPwdStrengthColor"
-                  :style="{ width: `${(newPwdStrength.score / 4) * 100}%` }"
-                />
-              </div>
-              <span class="text-xs text-muted-foreground shrink-0">{{ newPwdStrength.label }}</span>
-            </div>
-          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle class="flex items-center gap-2 text-base">
+                <KeyRound class="h-4 w-4" />
+                修改密码
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form class="space-y-3" @submit.prevent="onSubmit">
+                <div>
+                  <Label for="current-pwd">当前密码 *</Label>
+                  <div class="relative">
+                    <Input
+                      id="current-pwd"
+                      v-model="currentPwd"
+                      :type="showPwd ? 'text' : 'password'"
+                      autocomplete="current-password"
+                      placeholder="请输入当前密码"
+                      class="h-9 pr-10"
+                    />
+                    <button
+                      type="button"
+                      class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
+                      :aria-label="showPwd ? '隐藏密码' : '显示密码'"
+                      @click="showPwd = !showPwd"
+                    >
+                      <component :is="showPwd ? EyeOff : Eye" class="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
 
-          <div>
-            <Label for="new-pwd2">确认新密码 *</Label>
-            <Input
-              id="new-pwd2"
-              v-model="newPwd2"
-              :type="showPwd ? 'text' : 'password'"
-              autocomplete="new-password"
-              placeholder="再次输入新密码"
-              class="h-9"
-            />
-            <p v-if="newPwd2 && newPwd !== newPwd2" class="text-xs text-destructive mt-1">两次输入不一致</p>
-          </div>
+                <div>
+                  <Label for="new-pwd">
+                    新密码 *
+                    <span class="text-xs text-muted-foreground">（≥8 位）</span>
+                  </Label>
+                  <div class="relative">
+                    <Input
+                      id="new-pwd"
+                      v-model="newPwd"
+                      :type="showPwd ? 'text' : 'password'"
+                      autocomplete="new-password"
+                      placeholder="请输入新密码"
+                      class="h-9 pr-10"
+                    />
+                    <button
+                      type="button"
+                      class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
+                      :aria-label="showPwd ? '隐藏密码' : '显示密码'"
+                      @click="showPwd = !showPwd"
+                    >
+                      <component :is="showPwd ? EyeOff : Eye" class="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <div v-if="newPwd" class="mt-1.5 flex items-center gap-2">
+                    <div class="flex-1 h-1 rounded-full bg-muted overflow-hidden">
+                      <div
+                        class="h-full transition-all"
+                        :class="newPwdStrengthColor"
+                        :style="{ width: `${(newPwdStrength.score / 4) * 100}%` }"
+                      />
+                    </div>
+                    <span class="text-xs text-muted-foreground shrink-0">{{ newPwdStrength.label }}</span>
+                  </div>
+                </div>
 
-          <p v-if="errorMsg" class="text-xs text-destructive">{{ errorMsg }}</p>
-          <p v-if="successMsg" class="text-xs text-emerald-600">{{ successMsg }}</p>
+                <div>
+                  <Label for="new-pwd2">确认新密码 *</Label>
+                  <Input
+                    id="new-pwd2"
+                    v-model="newPwd2"
+                    :type="showPwd ? 'text' : 'password'"
+                    autocomplete="new-password"
+                    placeholder="再次输入新密码"
+                    class="h-9"
+                  />
+                  <p v-if="newPwd2 && newPwd !== newPwd2" class="text-xs text-destructive mt-1">两次输入不一致</p>
+                </div>
 
-          <div class="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" @click="reset">重置</Button>
-            <Button type="submit" :disabled="!canSubmit">
-              <Loader2 v-if="submitting" class="mr-2 h-4 w-4 animate-spin" />
-              修改密码
-            </Button>
-          </div>
-        </form>
-      </CardContent>
-    </Card>
+                <p v-if="errorMsg" class="text-xs text-destructive">{{ errorMsg }}</p>
+                <p v-if="successMsg" class="text-xs text-emerald-600">{{ successMsg }}</p>
+
+                <div class="flex justify-end gap-2 pt-2">
+                  <Button type="button" variant="outline" @click="reset">重置</Button>
+                  <Button type="submit" :disabled="!canSubmit">
+                    <Loader2 v-if="submitting" class="mr-2 h-4 w-4 animate-spin" />
+                    修改密码
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </template>
+      </div>
+    </Transition>
   </div>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  .settings-panel-enter-active,
+  .settings-panel-leave-active {
+    transition:
+      opacity 150ms ease,
+      transform 150ms ease;
+  }
+
+  .settings-panel-enter-from,
+  .settings-panel-leave-to {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+</style>

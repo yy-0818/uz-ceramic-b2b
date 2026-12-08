@@ -4,7 +4,8 @@
  */
 export type AccountType = '1_public' | '2_cash' | '3_export'
 export type AccountStatus = 'active' | 'inactive'
-export type UserRole = 'admin' | 'checker' | 'warehouse' | 'finance' | 'customer' | 'fin_customer' | 'guest'
+export type UserRole =
+  'admin' | 'checker' | 'warehouse' | 'finance' | 'customer' | 'fin_customer' | 'guest' | 'test_customer'
 
 export interface Database {
   public: {

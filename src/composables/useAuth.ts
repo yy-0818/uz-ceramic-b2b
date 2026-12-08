@@ -89,6 +89,7 @@ const rolePermissionMap: Record<UserRole, Permission[]> = {
   warehouse: [],
   finance: [],
   guest: [],
+  test_customer: [],
   customer: ['order:create'],
   fin_customer: ['order:create'],
 }
@@ -146,7 +147,7 @@ async function loadProfile(uid: string, revision: number) {
       }
     }
     if (!userRow) throw new Error('未找到用户档案。请联系管理员。')
-    if (!accountRow && userRow.role !== 'guest') {
+    if (!accountRow && !['guest', 'test_customer'].includes(userRow.role)) {
       const { data, error: accountError } = await supabase
         .from('accounts')
         .select('*')

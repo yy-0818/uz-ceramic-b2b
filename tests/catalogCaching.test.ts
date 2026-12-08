@@ -9,7 +9,7 @@ const products = vi.hoisted(() => ({ fetch: vi.fn() }))
 vi.mock('@/composables/useProducts', () => ({ useProducts: () => ({ fetchAllWithColors: products.fetch }) }))
 vi.mock('@/composables/useAuth', async () => {
   const { ref } = await import('vue')
-  return { useAuth: () => ({ isAdmin: ref(true) }) }
+  return { useAuth: () => ({ isAdmin: ref(true), role: ref('admin') }) }
 })
 vi.mock('@/lib/i18n', () => ({
   useI18n: () => ({

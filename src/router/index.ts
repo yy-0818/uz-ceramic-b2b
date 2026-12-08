@@ -53,13 +53,17 @@ const routes: RouteRecordRaw[] = [
         path: 'catalog',
         name: 'catalog',
         component: () => import('@/views/customer/ProductBrowsePage.vue'),
-        meta: { title: 'nav.catalog', roles: ['customer', 'fin_customer', 'admin'] },
+        meta: { title: 'nav.catalog', roles: ['customer', 'fin_customer', 'test_customer', 'admin'] },
       },
       {
         path: 'checkout',
         name: 'checkout',
         component: () => import('@/views/customer/CheckoutPage.vue'),
-        meta: { title: 'nav.checkout', parent: '/catalog', roles: ['customer', 'fin_customer', 'admin'] },
+        meta: {
+          title: 'nav.checkout',
+          parent: '/catalog',
+          roles: ['customer', 'fin_customer', 'test_customer', 'admin'],
+        },
       },
       {
         path: 'orders',
@@ -111,14 +115,13 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'admin/accounts',
         name: 'admin.accounts',
-        component: () => import('@/views/admin/AccountManagementPage.vue'),
+        component: () => import('@/views/admin/AccountsAdminPage.vue'),
         meta: { title: 'nav.accounts', roles: ['admin'] },
       },
       {
         path: 'admin/staff',
         name: 'admin.staff',
-        component: () => import('@/views/admin/AccountManagementPage.vue'),
-        meta: { title: 'nav.accounts', roles: ['admin'], requiresSuperAdmin: true },
+        redirect: '/settings/staff',
       },
       {
         path: 'admin/accounts/import',
@@ -181,6 +184,18 @@ const routes: RouteRecordRaw[] = [
           roles: ['customer', 'fin_customer', 'admin'],
         },
       },
+      {
+        path: 'settings/staff',
+        name: 'settings.staff',
+        component: () => import('@/views/SettingsPage.vue'),
+        meta: { title: 'nav.settings', roles: ['admin'], requiresSuperAdmin: true },
+      },
+      {
+        path: 'settings/test-customers',
+        name: 'settings.testCustomers',
+        component: () => import('@/views/SettingsPage.vue'),
+        meta: { title: 'nav.settings', roles: ['admin'], requiresSuperAdmin: true },
+      },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/' },
@@ -207,7 +222,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     if (to.meta.roles && !to.meta.roles.includes(appUser.value.role)) {
       return { path: home, replace: true }
     }
-    if (to.meta.requiresSuperAdmin && !appUser.value.is_super_admin) return '/admin/accounts'
+    if (to.meta.requiresSuperAdmin && !appUser.value.is_super_admin) return { path: '/settings', replace: true }
     return true
   })
   return instance
