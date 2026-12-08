@@ -11,6 +11,7 @@ declare module 'vue-router' {
   interface RouteMeta {
     public?: boolean
     roles?: UserRole[]
+    requiresSuperAdmin?: boolean
     title?: string
     parent?: string
   }
@@ -52,19 +53,19 @@ const routes: RouteRecordRaw[] = [
         path: 'catalog',
         name: 'catalog',
         component: () => import('@/views/customer/ProductBrowsePage.vue'),
-        meta: { title: 'nav.catalog', roles: ['customer', 'fin_customer', 'admin', 'checker'] },
+        meta: { title: 'nav.catalog', roles: ['customer', 'fin_customer', 'admin'] },
       },
       {
         path: 'checkout',
         name: 'checkout',
         component: () => import('@/views/customer/CheckoutPage.vue'),
-        meta: { title: 'nav.checkout', parent: '/catalog', roles: ['customer', 'fin_customer', 'admin', 'checker'] },
+        meta: { title: 'nav.checkout', parent: '/catalog', roles: ['customer', 'fin_customer', 'admin'] },
       },
       {
         path: 'orders',
         name: 'orders',
         component: () => import('@/views/customer/OrderHistoryPage.vue'),
-        meta: { title: 'nav.orders', roles: ['customer', 'fin_customer', 'admin', 'checker', 'finance', 'warehouse'] },
+        meta: { title: 'nav.orders', roles: ['customer', 'fin_customer', 'admin'] },
       },
       {
         path: 'orders/:id',
@@ -73,7 +74,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           title: 'nav.orderDetail',
           parent: '/orders',
-          roles: ['customer', 'fin_customer', 'admin', 'checker', 'finance', 'warehouse'],
+          roles: ['customer', 'fin_customer', 'admin'],
         },
       },
       {
@@ -83,8 +84,15 @@ const routes: RouteRecordRaw[] = [
         meta: {
           title: 'nav.orderPay',
           parent: '/orders',
-          roles: ['customer', 'fin_customer', 'admin', 'checker', 'finance', 'warehouse'],
+          roles: ['customer', 'fin_customer', 'admin'],
         },
+      },
+
+      {
+        path: 'guest/products',
+        name: 'guest.products',
+        component: () => import('@/views/admin/GuestProductsPage.vue'),
+        meta: { title: 'nav.allProducts', roles: ['guest'] },
       },
 
       // 后台
@@ -103,14 +111,14 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'admin/accounts',
         name: 'admin.accounts',
-        component: () => import('@/views/admin/AccountsAdminPage.vue'),
+        component: () => import('@/views/admin/AccountManagementPage.vue'),
         meta: { title: 'nav.accounts', roles: ['admin'] },
       },
       {
         path: 'admin/staff',
         name: 'admin.staff',
-        component: () => import('@/views/admin/StaffManagementPage.vue'),
-        meta: { title: 'staff.title', roles: ['admin'] },
+        component: () => import('@/views/admin/AccountManagementPage.vue'),
+        meta: { title: 'nav.accounts', roles: ['admin'], requiresSuperAdmin: true },
       },
       {
         path: 'admin/accounts/import',
@@ -124,7 +132,7 @@ const routes: RouteRecordRaw[] = [
         path: 'audit',
         name: 'audit',
         component: () => import('@/views/checker/AuditListPage.vue'),
-        meta: { title: 'nav.audit', roles: ['admin', 'checker'] },
+        meta: { title: 'nav.audit', roles: ['admin'] },
       },
 
       // 财务
@@ -132,7 +140,7 @@ const routes: RouteRecordRaw[] = [
         path: 'finance',
         name: 'finance',
         component: () => import('@/views/finance/FinancePage.vue'),
-        meta: { title: 'nav.finance', roles: ['admin', 'finance'] },
+        meta: { title: 'nav.finance', roles: ['admin'] },
       },
 
       // 仓库
@@ -140,7 +148,7 @@ const routes: RouteRecordRaw[] = [
         path: 'warehouse',
         name: 'warehouse',
         component: () => import('@/views/warehouse/WarehousePage.vue'),
-        meta: { title: 'nav.fulfillment', roles: ['admin', 'warehouse'] },
+        meta: { title: 'nav.fulfillment', roles: ['admin'] },
       },
 
       // 在线客服聊天 (Phase 1 - 客户 / 员工共用)
@@ -151,7 +159,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/ChatListPage.vue'),
         meta: {
           title: 'chat.workspace',
-          roles: ['customer', 'fin_customer', 'admin', 'checker', 'finance', 'warehouse'],
+          roles: ['customer', 'fin_customer', 'admin'],
         },
       },
 
@@ -160,7 +168,7 @@ const routes: RouteRecordRaw[] = [
         path: 'notifications',
         name: 'notifications',
         component: () => import('@/views/NotificationsPage.vue'),
-        meta: { title: 'notif.title', roles: ['customer', 'fin_customer', 'admin', 'checker', 'finance', 'warehouse'] },
+        meta: { title: 'notif.title', roles: ['customer', 'fin_customer', 'admin'] },
       },
 
       // 通用设置页 (登录用户可访问, 改自己密码 + 未来扩展)
@@ -170,7 +178,7 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/SettingsPage.vue'),
         meta: {
           title: 'nav.settings',
-          roles: ['customer', 'fin_customer', 'admin', 'checker', 'finance', 'warehouse'],
+          roles: ['customer', 'fin_customer', 'admin'],
         },
       },
     ],
@@ -199,6 +207,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     if (to.meta.roles && !to.meta.roles.includes(appUser.value.role)) {
       return { path: home, replace: true }
     }
+    if (to.meta.requiresSuperAdmin && !appUser.value.is_super_admin) return '/admin/accounts'
     return true
   })
   return instance

@@ -1,28 +1,7 @@
 <script setup lang="ts">
-/**
- * StaffManagementPage —— admin 员工账号管理
- *
- * 功能：
- *   - 列表：显示现有员工 (admin / checker / warehouse / finance)
- *   - 新建：模态框填写邮箱 + 初始密码 + 角色 + 姓名
- *   - 禁用/启用：留接口，迁移 0026 后接入
- */
 import Select from '@/components/ui/Select.vue'
 import { ref, onMounted, computed } from 'vue'
-import {
-  Plus,
-  RefreshCcw,
-  ShieldCheck,
-  Package,
-  Wallet,
-  Wrench,
-  KeyRound,
-  Copy,
-  Users,
-  Search,
-  Check,
-  Mail,
-} from 'lucide-vue-next'
+import { Plus, RefreshCcw, ShieldCheck, Eye, KeyRound, Copy, Users, Search, Check, Mail } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { useStaffManagement, type StaffRole, type StaffMember } from '@/composables/useStaffManagement'
 import Button from '@/components/ui/Button.vue'
@@ -36,7 +15,7 @@ import { notify } from '@/composables/useFeedback'
 import { reportIfInteresting } from '@/lib/sentry'
 
 const { t } = useI18n()
-const { members, loading, error, fetchMembers, createMember, resetPassword, roles } = useStaffManagement()
+const { members, loading, error, fetchMembers, createMember, resetPassword, setRole, roles } = useStaffManagement()
 
 const search = ref('')
 const showDialog = ref(false)
@@ -60,39 +39,54 @@ const form = ref<{
   email: string
   password: string
   password2: string
-  role: StaffRole
+  role: 'admin' | 'guest'
   full_name: string
   phone: string
 }>({
   email: '',
   password: '',
   password2: '',
-  role: 'checker',
+  role: 'guest',
   full_name: '',
   phone: '',
 })
 
-const roleIcon = (r: StaffRole) => {
-  switch (r) {
-    case 'admin':
-      return ShieldCheck
-    case 'checker':
-      return ShieldCheck
-    case 'warehouse':
-      return Package
-    case 'finance':
-      return Wallet
-    default:
-      return Wrench
+const roleIcon = (role: StaffRole) => (role === 'guest' ? Eye : ShieldCheck)
+const creatableRoles = roles.filter((role) => role === 'admin' || role === 'guest')
+
+const roleTarget = ref<StaffMember | null>(null)
+const selectedRole = ref<(typeof creatableRoles)[number]>('guest')
+const roleSaving = ref(false)
+const roleError = ref<string | null>(null)
+
+function openRoleDialog(member: StaffMember) {
+  if (member.role === 'super_admin') return
+  selectedRole.value = member.role === 'admin' ? 'admin' : 'guest'
+  roleError.value = null
+  roleTarget.value = member
+}
+
+async function saveRole() {
+  if (!roleTarget.value || roleSaving.value) return
+  roleSaving.value = true
+  roleError.value = null
+  try {
+    const result = await setRole(roleTarget.value.id, selectedRole.value)
+    if (result.error) roleError.value = result.error
+    else roleTarget.value = null
+  } catch {
+    roleError.value = t('feedback.failed')
+  } finally {
+    roleSaving.value = false
   }
 }
 
 const grouped = computed(() => {
   const out: Record<StaffRole, StaffMember[]> = {
+    super_admin: [],
     admin: [],
-    checker: [],
-    warehouse: [],
-    finance: [],
+    guest: [],
+    pending: [],
   }
   const query = search.value.trim().toLowerCase()
   for (const m of members.value) {
@@ -111,7 +105,7 @@ const onOpenDialog = () => {
     email: '',
     password: '',
     password2: '',
-    role: 'checker',
+    role: 'guest',
     full_name: '',
     phone: '',
   }
@@ -231,7 +225,11 @@ const copyTempPassword = async () => {
     </Card>
 
     <div class="grid items-start gap-4 xl:grid-cols-2">
-      <Card v-for="role in roles" :key="role" class="overflow-hidden">
+      <Card
+        v-for="role in roles.filter((role) => role !== 'pending' || grouped.pending.length)"
+        :key="role"
+        class="overflow-hidden"
+      >
         <div class="flex items-center gap-3 border-b border-border/60 bg-muted/25 px-5 py-4">
           <div
             class="flex h-9 w-9 items-center justify-center rounded-lg border border-primary/10 bg-primary/5 text-primary"
@@ -279,9 +277,20 @@ const copyTempPassword = async () => {
                 {{ member.is_active ? t('staff.active') : t('staff.inactive') }}
               </span>
               <Button
+                v-if="member.role !== 'super_admin'"
+                variant="ghost"
+                size="icon"
+                class="h-9 w-9 shrink-0"
+                :aria-label="t('staff.changeRole')"
+                @click="openRoleDialog(member)"
+              >
+                <UserCog class="h-4 w-4" />
+              </Button>
+              <Button
                 variant="ghost"
                 size="icon"
                 class="h-9 w-9"
+                v-if="member.role !== 'pending'"
                 :title="t('staff.resetTitle')"
                 :aria-label="`${t('staff.resetTitle')} ${member.full_name || member.email}`"
                 @click="openResetDialog(member)"
@@ -293,6 +302,30 @@ const copyTempPassword = async () => {
         </div>
       </Card>
     </div>
+
+    <Dialog
+      :open="roleTarget !== null"
+      :title="t('staff.changeRole')"
+      :description="roleTarget?.full_name ?? undefined"
+      :busy="roleSaving"
+      @update:open="!$event && (roleTarget = null)"
+    >
+      <form class="space-y-4" @submit.prevent="saveRole">
+        <p v-if="roleError" role="alert" class="form-error">{{ roleError }}</p>
+        <Select
+          v-model="selectedRole"
+          :aria-label="t('staff.changeRole')"
+          :options="creatableRoles.map((role) => ({ value: role, label: t(`staff.role.${role}`) }))"
+          :disabled="roleSaving"
+        />
+        <div class="flex justify-end gap-2">
+          <Button variant="outline" :disabled="roleSaving" @click="roleTarget = null">{{ t('common.cancel') }}</Button>
+          <Button type="submit" :loading="roleSaving" :disabled="selectedRole === roleTarget?.role">
+            {{ t('common.save') }}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
 
     <Dialog
       v-model:open="showDialog"
@@ -315,7 +348,7 @@ const copyTempPassword = async () => {
               v-model="form.role"
               :disabled="submitting"
               class="w-full"
-              :options="roles.map((role) => ({ value: role, label: t(`staff.role.${role}`) }))"
+              :options="creatableRoles.map((role) => ({ value: role, label: t(`staff.role.${role}`) }))"
             />
           </div>
           <div class="field-group">

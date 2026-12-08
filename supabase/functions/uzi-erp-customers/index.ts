@@ -74,14 +74,10 @@ Deno.serve(async (req) => {
     authUserId = auth.user.id
     const { data, error: profileError } = await admin
       .from('users')
-      .select('role,account_id')
+      .select('role,account_id,staff_disabled')
       .eq('id', auth.user.id)
       .single()
-    if (
-      profileError ||
-      !data ||
-      !['admin', 'checker', 'finance', 'warehouse', 'customer', 'fin_customer'].includes(data.role)
-    ) {
+    if (profileError || !data || data.staff_disabled || !['admin', 'customer', 'fin_customer'].includes(data.role)) {
       return json({ error: '无客户资料访问权限' }, 403)
     }
     profile = data

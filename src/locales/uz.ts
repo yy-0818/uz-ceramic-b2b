@@ -69,6 +69,7 @@ export default {
     checkFailed: 'Qoldiqni tekshirib boʻlmadi. Qayta urinib koʻring.',
   },
   catalogUi: {
+    loadFailed: 'Mahsulotlarni yuklab bo‘lmadi',
     filters: 'Filtrlar',
     done: 'Tayyor',
     list: 'Roʻyxat',
@@ -712,7 +713,12 @@ export default {
       phone: 'Telefon',
       role: 'Rol',
     },
+    changeRole: 'Xodim rolini o‘zgartirish',
+    customerAccounts: 'Mijoz hisoblari',
     role: {
+      pending: 'Rol tayinlanmagan',
+      super_admin: 'Bosh administrator',
+      guest: 'Mehmon',
       admin: 'Administrator',
       checker: 'Tekshiruvchi (buyurtma rasmiylashtiruvchi)',
       warehouse: 'Ombor',

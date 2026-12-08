@@ -22,7 +22,6 @@ import {
   MoreHorizontal,
   ArrowLeft,
   Settings,
-  UserCog,
   Bell,
 } from 'lucide-vue-next'
 
@@ -46,7 +45,8 @@ type NavItem = { name: string; to: string; icon: any }
 
 const navItems = computed<NavItem[]>(() => {
   const items: NavItem[] = []
-  if (['customer', 'fin_customer', 'checker'].includes(appUser.value?.role ?? '') || isAdmin.value) {
+  if (appUser.value?.role === 'guest') return items
+  if (['customer', 'fin_customer'].includes(appUser.value?.role ?? '') || isAdmin.value) {
     items.push({ name: t('nav.catalog'), to: '/catalog', icon: Package })
     items.push({ name: t('nav.orders'), to: '/orders', icon: FileText })
   }
@@ -54,31 +54,11 @@ const navItems = computed<NavItem[]>(() => {
     items.push({ name: t('nav.allProducts'), to: '/admin/products', icon: Database })
     items.push({ name: t('nav.assign'), to: '/admin/assign', icon: Filter })
     items.push({ name: t('nav.accounts'), to: '/admin/accounts', icon: Users })
-    items.push({ name: t('staff.title'), to: '/admin/staff', icon: UserCog })
-  }
-  if (appUser.value?.role === 'checker' || isAdmin.value) {
     items.push({ name: t('nav.audit'), to: '/audit', icon: ClipboardCheck })
-  }
-  if (appUser.value?.role === 'finance' || isAdmin.value) {
     items.push({ name: t('nav.finance'), to: '/finance', icon: Landmark })
-  }
-  if (appUser.value?.role === 'warehouse' || isAdmin.value) {
     items.push({ name: t('nav.fulfillment'), to: '/warehouse', icon: Truck })
   }
-  if (['finance', 'warehouse'].includes(appUser.value?.role ?? '')) {
-    items.push({ name: t('nav.orders'), to: '/orders', icon: FileText })
-  }
-  // Phase 7: 统一聊天中心 (unified). 客户一对一 / 后台一对多.
-  const role = appUser.value?.role
-  if (
-    role &&
-    (role === 'admin' ||
-      role === 'checker' ||
-      role === 'finance' ||
-      role === 'warehouse' ||
-      role === 'customer' ||
-      role === 'fin_customer')
-  ) {
+  if (appUser.value) {
     items.push({ name: t('chat.workspace'), to: '/chat', icon: Headphones })
   }
   items.push({ name: t('notif.title'), to: '/notifications', icon: Bell })
@@ -92,9 +72,6 @@ const MOBILE_PRIMARY: Record<string, string[]> = {
   admin: ['/admin/products', '/admin/accounts', '/chat'],
   customer: ['/catalog', '/orders', '/chat'],
   fin_customer: ['/catalog', '/orders', '/chat'],
-  checker: ['/audit', '/chat'],
-  finance: ['/finance', '/chat'],
-  warehouse: ['/warehouse', '/chat'],
 }
 
 const primaryItems = computed<NavItem[]>(() => {
@@ -134,17 +111,18 @@ const navigationGroups = computed(() => {
   ]
   return (isAdmin.value ? [groups[1]!, groups[0]!, groups[2]!] : groups).filter((group) => group.items.length)
 })
+const isGuest = computed(() => appUser.value?.role === 'guest')
 const roleLabel = computed(() =>
   ['customer', 'fin_customer'].includes(appUser.value?.role ?? '')
     ? t('nav.customerRole')
     : appUser.value
-      ? t(`staff.role.${appUser.value.role}`)
+      ? t(`staff.role.${appUser.value.is_super_admin ? 'super_admin' : appUser.value.role}`)
       : '',
 )
 const moreOpen = ref(false)
 const customerReadError = ref<string | null>(null)
 const refreshCustomers = async () => {
-  if (document.hidden || route.path === '/admin/accounts') return
+  if (isGuest.value || document.hidden || route.path === '/admin/accounts') return
   try {
     await readCustomerDirectory()
     customerReadError.value = null
@@ -163,7 +141,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('focus', refreshCustomers)
 })
 
-const isActive = (to: string) => route.path === to || route.path.startsWith(to + '/')
+const isActive = (to: string) =>
+  route.path === to || route.path.startsWith(to + '/') || (to === '/admin/accounts' && route.path === '/admin/staff')
 
 const onLogout = async () => {
   await signOut()
@@ -256,7 +235,7 @@ watch(
       >
         <div class="flex items-center gap-2 min-w-0">
           <button
-            v-if="showBack"
+            v-if="showBack && !isGuest"
             type="button"
             class="-ml-1 mr-1 h-8 w-8 rounded-md flex items-center justify-center hover:bg-muted transition shrink-0"
             :aria-label="t('common.back')"
@@ -273,14 +252,15 @@ watch(
           <Badge variant="secondary" class="hidden sm:inline-flex text-[10px]">{{ roleLabel }}</Badge>
         </div>
         <div class="flex shrink-0 items-center gap-1">
-          <NotificationBell v-if="appUser" />
-          <LocaleMenu />
-          <div class="hidden items-center gap-1 sm:flex">
+          <NotificationBell v-if="appUser && !isGuest" />
+          <LocaleMenu v-if="!isGuest" />
+          <div v-if="!isGuest" class="hidden items-center gap-1 sm:flex">
             <ThemeToggle />
           </div>
           <Button
             size="sm"
             variant="ghost"
+            v-if="!isGuest"
             :title="t('nav.settings')"
             :aria-label="t('nav.settings')"
             @click="router.push('/settings')"
@@ -290,7 +270,7 @@ watch(
           <Button
             size="icon"
             variant="ghost"
-            class="hidden h-9 w-9 sm:inline-flex"
+            :class="isGuest ? 'h-9 w-9' : 'hidden h-9 w-9 sm:inline-flex'"
             :title="t('common.logout')"
             :aria-label="t('common.logout')"
             @click="onLogout"
@@ -303,7 +283,7 @@ watch(
       <main
         class="flex-1 min-w-0 p-3 sm:p-4 md:p-7 max-w-screen-2xl mx-auto w-full md:pb-8"
         :class="
-          route.path === '/admin/accounts'
+          route.path.startsWith('/admin/accounts') || route.path === '/admin/staff'
             ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]'
             : 'pb-[calc(10rem+env(safe-area-inset-bottom))]'
         "
@@ -325,6 +305,7 @@ watch(
 
       <!-- 移动端底部 nav：精简 4 个 + "更多" -->
       <nav
+        v-if="!isGuest"
         aria-label="Mobile navigation"
         class="md:hidden fixed bottom-0 inset-x-0 border-t border-border/70 bg-card/95 z-40 pb-[env(safe-area-inset-bottom)]"
       >
@@ -391,7 +372,7 @@ watch(
 
     <!-- 全局聊天浮窗 (OrderDetailPage / 其他页面右下角悬浮) -->
     <ChatWindow
-      v-if="appUser"
+      v-if="appUser && !isGuest"
       fab-size="sm"
       :position="route.path === '/checkout' ? { bottom: 'calc(9rem + env(safe-area-inset-bottom))' } : undefined"
     />

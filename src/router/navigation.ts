@@ -2,14 +2,10 @@ import type { UserRole } from '@/types/database'
 
 export function homeByRole(role?: UserRole | null): string {
   switch (role) {
+    case 'guest':
+      return '/guest/products'
     case 'admin':
       return '/admin/products'
-    case 'checker':
-      return '/audit'
-    case 'finance':
-      return '/finance'
-    case 'warehouse':
-      return '/warehouse'
     default:
       return '/catalog'
   }

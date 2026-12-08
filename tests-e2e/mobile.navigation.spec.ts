@@ -30,9 +30,7 @@ test('language switching is directly available in the mobile header and accepts 
   await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none')
 })
 
-test('repeated navigation from a fragment page through More never leaves content or pointer locks behind', async ({
-  page,
-}) => {
+test('switching merged account tabs repeatedly keeps account content and releases pointer locks', async ({ page }) => {
   const warnings: string[] = []
   page.on('console', (message) => {
     if (message.text().includes('non-element root')) warnings.push(message.text())
@@ -41,11 +39,8 @@ test('repeated navigation from a fragment page through More never leaves content
   for (let round = 0; round < 3; round++) {
     await expect(page).toHaveURL(/\/admin\/accounts$/)
     await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
-    await page.getByRole('button', { name: '更多', exact: true }).tap()
-    const more = page.getByRole('dialog')
-    await more.getByRole('button', { name: '员工账号管理', exact: true }).tap()
+    await page.getByRole('link', { name: '员工账号管理', exact: true }).tap()
     await expect(page.getByRole('button', { name: '新建员工', exact: true })).toBeVisible()
-    await expect(more).toBeHidden()
     await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none')
     await page
       .getByRole('navigation', { name: 'Mobile navigation' })
@@ -65,8 +60,7 @@ test('mobile dialogs avoid autofocus keyboards, resize with the visible viewport
   let dialog = page.getByRole('dialog', { name: /编辑登录设置/ })
   await expect(dialog).toBeFocused()
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: '更多', exact: true }).tap()
-  await page.getByRole('dialog').getByRole('button', { name: '员工账号管理', exact: true }).tap()
+  await page.getByRole('link', { name: '员工账号管理', exact: true }).tap()
   await page.getByRole('button', { name: '新建员工', exact: true }).tap()
   dialog = page.getByRole('dialog', { name: '新建员工账号' })
   await expect(dialog).toBeFocused()

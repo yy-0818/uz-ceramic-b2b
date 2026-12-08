@@ -57,6 +57,7 @@ export interface AppUser {
   id: string
   account_id: string
   role: UserRole
+  is_super_admin?: boolean
   is_main: boolean
   full_name: string | null
   phone: string | null
@@ -83,11 +84,11 @@ const rolePermissionMap: Record<UserRole, Permission[]> = {
     'product:import',
     'product:assign',
     'account:manage',
-    'user:manage',
   ],
-  checker: ['order:audit', 'order:create'],
-  warehouse: ['order:ship'],
-  finance: ['invoice:accounting', 'finance:view'],
+  checker: [],
+  warehouse: [],
+  finance: [],
+  guest: [],
   customer: ['order:create'],
   fin_customer: ['order:create'],
 }
@@ -145,7 +146,7 @@ async function loadProfile(uid: string, revision: number) {
       }
     }
     if (!userRow) throw new Error('未找到用户档案。请联系管理员。')
-    if (!accountRow) {
+    if (!accountRow && userRow.role !== 'guest') {
       const { data, error: accountError } = await supabase
         .from('accounts')
         .select('*')
@@ -278,10 +279,11 @@ export function useAuth() {
     if (!appUser.value) return false
     const list = Array.isArray(perm) ? perm : [perm]
     const granted = rolePermissionMap[appUser.value.role] ?? []
-    return list.every((p) => granted.includes(p))
+    return list.every((p) => granted.includes(p) || (p === 'user:manage' && canManageStaff.value))
   }
 
   const isLoggedIn: ComputedRef<boolean> = computed(() => !!authUser.value)
+  const canManageStaff = computed(() => appUser.value?.role === 'admin' && appUser.value.is_super_admin === true)
   const isAdmin: ComputedRef<boolean> = computed(() => appUser.value?.role === 'admin')
   const role: ComputedRef<UserRole | null> = computed(() => appUser.value?.role ?? null)
 
@@ -298,6 +300,7 @@ export function useAuth() {
     error,
     isLoggedIn,
     isAdmin,
+    canManageStaff,
     role,
     signIn,
     signOut,

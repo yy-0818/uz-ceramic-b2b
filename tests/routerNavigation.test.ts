@@ -5,13 +5,14 @@ import type { UserRole } from '@/types/database'
 const auth = vi.hoisted(() => ({
   uid: null as string | null,
   role: null as UserRole | null,
+  superAdmin: false,
   ensure: vi.fn(async () => {}),
 }))
 vi.mock('@/composables/useAuth', () => ({
   ensureAuth: auth.ensure,
   getAuthState: () => ({
     authUser: { value: auth.uid ? { id: auth.uid } : null },
-    appUser: { value: auth.role ? { id: auth.uid, role: auth.role } : null },
+    appUser: { value: auth.role ? { id: auth.uid, role: auth.role, is_super_admin: auth.superAdmin } : null },
   }),
 }))
 vi.mock('@/lib/supabase', () => ({
@@ -24,14 +25,13 @@ describe('role-aware routing', () => {
   beforeEach(() => {
     auth.uid = 'user'
     auth.role = 'admin'
+    auth.superAdmin = false
     auth.ensure.mockClear()
   })
 
   it.each([
     ['admin', '/admin/products'],
-    ['checker', '/audit'],
-    ['finance', '/finance'],
-    ['warehouse', '/warehouse'],
+    ['guest', '/guest/products'],
     ['customer', '/catalog'],
     ['fin_customer', '/catalog'],
   ] as [UserRole, string][])('lands %s on %s and resolves forbidden pages without looping', async (role, home) => {
@@ -39,10 +39,15 @@ describe('role-aware routing', () => {
     const router = createAppRouter(createMemoryHistory())
     await router.push('/')
     expect(router.currentRoute.value.path).toBe(home)
-    if (role !== 'admin') {
-      await router.push('/admin/staff')
-      expect(router.currentRoute.value.path).toBe(home)
-    }
+    await router.push('/admin/staff')
+    expect(router.currentRoute.value.path).toBe(role === 'admin' ? '/admin/accounts' : home)
+  })
+
+  it('allows the super administrator to access staff management', async () => {
+    auth.superAdmin = true
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/admin/staff')
+    expect(router.currentRoute.value.path).toBe('/admin/staff')
   })
 
   it('preserves a protected deep link for login and supports the legacy /admin URL', async () => {

@@ -1,5 +1,5 @@
 // supabase/functions/reset-staff-password/index.ts
-// Admin flow: 重置员工 (admin/checker/warehouse/finance) 密码 → 设置指定密码或返回临时密码
+// Admin flow: 重置员工 (admin/guest) 密码 → 设置指定密码或返回临时密码
 //   1. 校验调用者是 admin
 //   2. 校验目标用户的 role 是 staff role (防止误重置 customer)
 //   3. 生成随机临时密码
@@ -14,7 +14,7 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const STAFF_ROLES = ['admin', 'checker', 'warehouse', 'finance']
+const STAFF_ROLES = ['admin', 'guest']
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -50,13 +50,13 @@ Deno.serve(async (req) => {
     try {
       const { data: profile, error: pErr } = await supabaseAdmin
         .from('users')
-        .select('role')
+        .select('role,is_super_admin,staff_disabled')
         .eq('id', user_id)
         .maybeSingle()
       if (pErr) {
         console.log('[reset-staff-password] users table query error:', pErr.message)
       }
-      role = profile?.role ?? null
+      role = profile?.staff_disabled ? null : (profile?.role ?? null)
     } catch (e) {
       console.log('[reset-staff-password] users table exception:', String(e))
     }
@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
     //    - 空/null（RLS 查不到）→ 视为非员工账号，拒绝（安全优先）
     //    - staff role → 允许
     if (!role || !STAFF_ROLES.includes(role)) {
-      return json({ error: '只能重置员工账号 (admin/checker/warehouse/finance)' }, 400)
+      return json({ error: '只能重置员工账号 (admin/guest)' }, 400)
     }
 
     // 4. 生成临时密码 + 改密码
@@ -101,13 +101,17 @@ async function requireAdmin(req: Request): Promise<{ ok: true } | { ok: false; r
   if (error || !data?.user) {
     return { ok: false, response: json({ error: 'invalid token' }, 401) }
   }
-  const { data: profile } = await supabaseAdmin.from('users').select('role').eq('id', data.user.id).maybeSingle()
+  const { data: profile } = await supabaseAdmin
+    .from('users')
+    .select('role,is_super_admin,staff_disabled')
+    .eq('id', data.user.id)
+    .maybeSingle()
   if (!profile) {
     console.log('[reset-staff-password] requireAdmin: caller profile not found in users table, role unknown')
     return { ok: false, response: json({ error: 'caller profile not found' }, 401) }
   }
-  if (profile.role !== 'admin') {
-    return { ok: false, response: json({ error: 'admin only' }, 403) }
+  if (profile.role !== 'admin' || profile.is_super_admin !== true || profile.staff_disabled) {
+    return { ok: false, response: json({ error: 'super admin only' }, 403) }
   }
   return { ok: true }
 }

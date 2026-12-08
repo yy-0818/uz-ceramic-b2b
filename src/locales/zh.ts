@@ -68,6 +68,7 @@ export default {
     checkFailed: '暂时无法核对库存，请重试。',
   },
   catalogUi: {
+    loadFailed: '商品加载失败',
     filters: '筛选',
     done: '完成',
     list: '列表',
@@ -886,7 +887,12 @@ export default {
       phone: '电话',
       role: '角色',
     },
+    changeRole: '修改员工角色',
+    customerAccounts: '客户账户',
     role: {
+      pending: '待分配角色',
+      super_admin: '高级管理员',
+      guest: '访客',
       admin: '管理员',
       checker: '审核员（开单员）',
       warehouse: '仓库',

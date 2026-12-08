@@ -5,9 +5,13 @@ export const isSupabaseConfigured = true
 const now = '2026-12-01T10:00:00Z'
 const parent = { id: 'parent-1', parent_id: null, account_name: 'Tashkent Ceramics', company_name: 'Tashkent Ceramics', account_type: '1_public', status: 'active', login_email: 'orders@example.com', inn: '123456789', is_main: false, created_at: now, updated_at: now }
 const sub = { ...parent, id: 'sub-1', parent_id: parent.id, account_name: 'Tashkent · Main showroom', is_main: true }
-const admin = { id: 'admin-1', account_id: parent.id, full_name: 'Admin User', role: 'admin', phone: '+998 90 123 45 67', created_at: now, updated_at: now }
-const checker = { ...admin, id: 'checker-1', full_name: 'Dilshod Karimov', role: 'checker' }
-const records = { users: [admin, checker], accounts: [parent, sub] }
+const admin = { id: 'admin-1', account_id: parent.id, full_name: 'Admin User', role: 'admin', is_super_admin: !window.__ordinaryAdmin, staff_disabled: false, phone: '+998 90 123 45 67', created_at: now, updated_at: now }
+const guest = { ...admin, id: 'checker-1', full_name: 'Dilshod Karimov', role: 'guest', is_super_admin: false }
+const signedInUser = window.__catalogGuest ? guest : admin
+const records = { users: [admin, guest], accounts: [parent, sub] }
+if (window.__catalogGuest) records.v_products_with_colors = [
+  { product_id: 'product-1', model: 'GUEST-001', category: '12F', image_url: null },
+]
 function from(table) {
   let filters = []
   let operation = 'select'
@@ -52,8 +56,8 @@ export const supabase = {
   } },
   rpc: async () => ({ data: [], error: null }),
   auth: {
-    getSession: async () => ({ data: { session: { user: admin, access_token: 'ui-test-token' } }, error: null }),
-    getUser: async () => ({ data: { user: admin }, error: null }),
+    getSession: async () => ({ data: { session: { user: signedInUser, access_token: 'ui-test-token' } }, error: null }),
+    getUser: async () => ({ data: { user: signedInUser }, error: null }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     signOut: async () => ({ error: null }),
   },

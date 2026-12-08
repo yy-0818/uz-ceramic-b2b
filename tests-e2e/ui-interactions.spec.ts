@@ -185,3 +185,22 @@ test('account page and dialogs fit mobile width in dark mode', async ({ page }) 
   await page.keyboard.press('Escape')
   await page.screenshot({ path: '/tmp/uz-ceramic-accounts-mobile-dark.png' })
 })
+
+test('ordinary admins can access customer accounts only in account management', async ({ page }) => {
+  await page.addInitScript(() => Reflect.set(window, '__ordinaryAdmin', true))
+  await page.goto('/admin/staff')
+  await expect(page).toHaveURL(/\/admin\/accounts$/)
+  await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
+  await expect(page.getByRole('link', { name: '员工账号管理' })).toHaveCount(0)
+})
+
+test('guests see only a read-only product catalog', async ({ page }) => {
+  await page.addInitScript(() => Reflect.set(window, '__catalogGuest', true))
+  await page.goto('/admin/accounts')
+  await expect(page).toHaveURL(/\/guest\/products$/)
+  await expect(page.getByRole('heading', { name: 'GUEST-001' })).toBeVisible()
+  await expect(page.locator('main').getByRole('button')).toHaveCount(0)
+  await expect(page.locator('main').getByRole('link')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '退出登录' })).toBeVisible()
+  expect(await page.evaluate(() => Reflect.get(window, '__directoryCalls'))).toBeUndefined()
+})

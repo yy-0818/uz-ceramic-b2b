@@ -108,8 +108,12 @@ async function requireAdmin(req: Request): Promise<{ ok: true } | { ok: false; r
   if (error || !data?.user) {
     return { ok: false, response: json({ error: 'invalid token' }, 401) }
   }
-  const { data: profile } = await supabaseAdmin.from('users').select('role').eq('id', data.user.id).single()
-  if (profile?.role !== 'admin') {
+  const { data: profile } = await supabaseAdmin
+    .from('users')
+    .select('role,staff_disabled')
+    .eq('id', data.user.id)
+    .single()
+  if (profile?.role !== 'admin' || profile.staff_disabled) {
     return { ok: false, response: json({ error: 'admin only' }, 403) }
   }
   return { ok: true }

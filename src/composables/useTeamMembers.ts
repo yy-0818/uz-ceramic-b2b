@@ -21,11 +21,8 @@ export function useTeamMembers() {
     if (_fetched && members.value.length > 0) return
     loading.value = true
     try {
-      const { data } = await supabase
-        .from('users')
-        .select('id, full_name, role')
-        .in('role', ['admin', 'checker', 'finance', 'warehouse'])
-        .order('full_name', { ascending: true })
+      const { data, error } = await supabase.rpc('list_chat_team')
+      if (error) return
       members.value = (data ?? []) as TeamMember[]
       _fetched = true
     } finally {

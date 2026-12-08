@@ -69,6 +69,7 @@ export default {
     checkFailed: 'Не удалось проверить остатки. Повторите попытку.',
   },
   catalogUi: {
+    loadFailed: 'Не удалось загрузить товары',
     filters: 'Фильтры',
     done: 'Готово',
     list: 'Список',
@@ -715,7 +716,12 @@ export default {
       phone: 'Телефон',
       role: 'Роль',
     },
+    changeRole: 'Изменить роль сотрудника',
+    customerAccounts: 'Аккаунты клиентов',
     role: {
+      pending: 'Роль не назначена',
+      super_admin: 'Суперадминистратор',
+      guest: 'Гость',
       admin: 'Администратор',
       checker: 'Проверяющий (оформитель)',
       warehouse: 'Склад',

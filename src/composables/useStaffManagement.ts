@@ -1,21 +1,8 @@
-/**
- * useStaffManagement —— admin 员工账号管理
- *
- * 流程：
- *   - 创建员工：admin 在 admin 后台填表 → 调 create-staff-user edge function
- *   - 该 function 内部二次校验 caller 角色，必须 admin
- *
- * 涉及 RLS / API：
- *   - 列举员工：select from users where role in (admin/checker/warehouse/finance)
- *     —— 已有 RLS：admin 能 select 所有（policy: current_user_role() = 'admin'）
- *   - 创建：edge function（service_role 创建 auth.users + 业务 public.users）
- *   - 删除 / 重置密码：客户端对 auth.users 没权限，需要 edge function（暂未实现）
- */
 import { ref, type Ref } from 'vue'
 import { supabase } from '@/lib/supabase'
 import { reportIfInteresting } from '@/lib/sentry'
 
-export type StaffRole = 'admin' | 'checker' | 'warehouse' | 'finance'
+export type StaffRole = 'super_admin' | 'admin' | 'guest' | 'pending'
 
 export interface StaffMember {
   id: string
@@ -28,12 +15,13 @@ export interface StaffMember {
   last_sign_in_at: string | null
 }
 
-const STAFF_ROLES: StaffRole[] = ['admin', 'checker', 'warehouse', 'finance']
+const STAFF_ROLES: StaffRole[] = ['super_admin', 'admin', 'guest', 'pending']
 
 interface UseStaffManagement {
   members: Ref<StaffMember[]>
   loading: Ref<boolean>
   error: Ref<string | null>
+  setRole(userId: string, role: CreateMemberInput['role']): Promise<{ error: string | null }>
   fetchMembers(): Promise<void>
   createMember(input: CreateMemberInput): Promise<{ ok: boolean; userId?: string; error?: string }>
   resetPassword(userId: string): Promise<{ ok: boolean; tempPassword?: string; email?: string; error?: string }>
@@ -43,7 +31,7 @@ interface UseStaffManagement {
 export interface CreateMemberInput {
   email: string
   password: string
-  role: StaffRole
+  role: 'admin' | 'guest'
   full_name: string
   phone?: string
 }
@@ -57,34 +45,28 @@ export function useStaffManagement(): UseStaffManagement {
     loading.value = true
     error.value = null
     try {
-      // 拿 public.users（内部员工）+ auth.users 的 email / last_sign_in_at
-      // 用 join + service_role-friendly select：但普通客户端只能 select users，没有 join auth.users 权限
-      // 所以分两步：
-      //   1. select users where role in staff roles
-      //   2. select admin.list via RPC（admin 才能用 auth admin API）—— 此处走 edge function
-      // 简化：先用 public.users + email 单独查 auth.users（兼容性最广）
-      const { data: rows, error: e } = await supabase
+      const { data: list, error: e } = await supabase
         .from('users')
-        .select('id, full_name, phone, role, created_at, updated_at')
-        .in('role', [...STAFF_ROLES])
+        .select('id, full_name, phone, role, is_super_admin, created_at')
+        .in('role', ['admin', 'guest', 'checker', 'warehouse', 'finance'])
+        .eq('staff_disabled', false)
         .order('created_at', { ascending: false })
       if (e) throw e
 
-      // 这里调 getUser() 邮箱：批量可改用 service_role 端的 RPC（MVP 先不做）
-      const list = (rows ?? []) as Array<{
+      const rows = (list ?? []) as Array<{
         id: string
         full_name: string | null
         phone: string | null
         role: string
+        is_super_admin: boolean
         created_at: string
-        updated_at: string
       }>
-      members.value = list.map((u) => ({
+      members.value = rows.map((u) => ({
         id: u.id,
         email: null, // 创建后由 function 回填；MVP 不展示给管理员（避免泄漏）
         full_name: u.full_name,
         phone: u.phone,
-        role: u.role as StaffRole,
+        role: u.is_super_admin ? 'super_admin' : u.role === 'admin' || u.role === 'guest' ? u.role : 'pending',
         is_active: true, // 默认视为 active；删除/禁用留 0026 staff mgmt migration 做
         created_at: u.created_at,
         last_sign_in_at: null,
@@ -163,5 +145,11 @@ export function useStaffManagement(): UseStaffManagement {
     }
   }
 
-  return { members, loading, error, fetchMembers, createMember, resetPassword, roles: STAFF_ROLES }
+  const setRole = async (userId: string, role: CreateMemberInput['role']) => {
+    const { error } = await supabase.rpc('set_staff_role', { p_user_id: userId, p_role: role } as never)
+    if (!error) await fetchMembers()
+    return { error: error?.message ?? null }
+  }
+
+  return { members, loading, error, fetchMembers, createMember, resetPassword, setRole, roles: STAFF_ROLES }
 }

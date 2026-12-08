@@ -4,7 +4,7 @@
  */
 export type AccountType = '1_public' | '2_cash' | '3_export'
 export type AccountStatus = 'active' | 'inactive'
-export type UserRole = 'admin' | 'checker' | 'warehouse' | 'finance' | 'customer' | 'fin_customer'
+export type UserRole = 'admin' | 'checker' | 'warehouse' | 'finance' | 'customer' | 'fin_customer' | 'guest'
 
 export interface Database {
   public: {
@@ -51,6 +51,7 @@ export interface Database {
           id: string
           account_id: string
           role: UserRole
+          is_super_admin?: boolean
           is_main: boolean
           full_name: string | null
           phone: string | null
@@ -61,6 +62,7 @@ export interface Database {
           id: string
           account_id: string
           role: UserRole
+          is_super_admin?: boolean
           is_main?: boolean
           full_name?: string | null
           phone?: string | null
@@ -436,6 +438,14 @@ export interface Database {
       }
     }
     Functions: {
+      set_staff_role: {
+        Args: { p_user_id: string; p_role: string }
+        Returns: void
+      }
+      list_chat_team: {
+        Args: Record<PropertyKey, never>
+        Returns: { id: string; full_name: string | null; role: string }[]
+      }
       set_customer_main_contact: {
         Args: { p_parent: string; p_sub: string }
         Returns: void

@@ -8,11 +8,11 @@ const base = `https://images.example/assets/v1/${assetId}`
 const webp = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAdQ5jKXuf+BiOh/AAA=', 'base64')
 const mock = uiSupabaseModule
   .replace(
-    'const records = { users: [admin, checker], accounts: [parent, sub] }',
+    'const records = { users: [admin, guest], accounts: [parent, sub] }',
     `
 const product = { id: 'product-1', product_id: 'product-1', model: 'A12F004', category: '12F', conversion_rate: 1.44,
   image_url: '${base}/detail.webp', total_boxes_level1: 20, total_boxes_level2: 0, colors: [{ color_code: 'D1', stock_level: 1, boxes: 20 }] }
-const records = { users: [admin, checker], accounts: [parent, sub], products: [product], v_products_with_colors: [product] }
+const records = { users: [admin, guest], accounts: [parent, sub], products: [product], v_products_with_colors: [product] }
 `,
   )
   .replace('let patch = null', 'let patch = null; let after = null')

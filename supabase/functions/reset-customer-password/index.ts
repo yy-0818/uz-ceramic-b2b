@@ -42,6 +42,16 @@ Deno.serve(async (req) => {
     if (!acc.user_id) return json({ error: '该主账号尚未绑登录账号，请先邀请客户登录' }, 400)
     if (!acc.login_email) return json({ error: '该主账号没有 login_email' }, 400)
 
+    const { data: target, error: targetError } = await supabaseAdmin
+      .from('users')
+      .select('role')
+      .eq('id', acc.user_id)
+      .maybeSingle()
+    if (targetError) return json({ error: '无法验证客户登录账号' }, 500)
+    if (target && !['customer', 'fin_customer'].includes(target.role)) {
+      return json({ error: '只能重置客户登录账号' }, 403)
+    }
+
     // 3. 生成临时密码
     const tempPassword = generatePassword()
 
@@ -83,8 +93,12 @@ async function requireAdmin(req: Request): Promise<{ ok: true } | { ok: false; r
   if (error || !data?.user) {
     return { ok: false, response: json({ error: 'invalid token' }, 401) }
   }
-  const { data: profile } = await supabaseAdmin.from('users').select('role').eq('id', data.user.id).single()
-  if (profile?.role !== 'admin') {
+  const { data: profile } = await supabaseAdmin
+    .from('users')
+    .select('role,staff_disabled')
+    .eq('id', data.user.id)
+    .single()
+  if (profile?.role !== 'admin' || profile.staff_disabled) {
     return { ok: false, response: json({ error: 'admin only' }, 403) }
   }
   return { ok: true }
