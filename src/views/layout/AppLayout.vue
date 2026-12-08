@@ -252,7 +252,7 @@ watch(
 
     <div class="flex-1 flex flex-col min-w-0">
       <header
-        class="app-header sticky top-0 z-40 min-h-16 shrink-0 border-b border-border/70 flex items-center justify-between gap-2 px-3 md:px-7 bg-card/95"
+        class="app-header sticky top-0 z-40 min-h-16 shrink-0 border-b border-border/70 flex items-center justify-between gap-2 px-3 md:px-7"
       >
         <div class="flex items-center gap-2 min-w-0">
           <button
@@ -401,5 +401,26 @@ watch(
 <style scoped>
 .app-header {
   padding-top: env(safe-area-inset-top);
+  background-color: hsl(var(--card));
+}
+
+@supports ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
+  .app-header {
+    /* The dot openings reveal the softened page behind the sticky header. */
+    background-color: transparent;
+    background-image: radial-gradient(circle, transparent 0.85px, hsl(var(--card)) 1.15px);
+    background-size: 4px 4px;
+    -webkit-backdrop-filter: blur(2px) saturate(70%);
+    backdrop-filter: blur(2px) saturate(70%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .app-header {
+    background-color: hsl(var(--card));
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 </style>
