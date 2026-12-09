@@ -93,26 +93,40 @@ test('header, account page and dialog fit narrow phones', async ({ page }) => {
   await page.screenshot({ path: '/tmp/uz-ceramic-mobile-dialog-320.png' })
 })
 
-test('external customer changes refresh on focus, failures retain content and recovery works', async ({ page }) => {
+test('directory revisions refresh customers and retain the last successful data on failure', async ({ page }) => {
   await page.goto('/admin/accounts/import')
   await expect(page).toHaveURL(/\/admin\/accounts$/)
   await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
+
+  const updatedCustomer = page.getByText('Updated ERP category', { exact: true }).first()
+  const recoveredCustomer = page.getByText('Recovered ERP category', { exact: true }).first()
+  const error = page.getByRole('alert')
+
   await page.evaluate(() => {
-    ;(window as any).__customerRename = 'Updated ERP category'
-    window.dispatchEvent(new Event('focus'))
+    const state = window as any
+    state.__customerRename = 'Updated ERP category'
+    state.__updateDirectory()
   })
-  await expect(page.getByText('Updated ERP category', { exact: true }).first()).toBeVisible()
+  await expect(updatedCustomer).toBeVisible()
+
   await page.evaluate(() => {
-    ;(window as any).__directoryFailure = true
+    const state = window as any
+    state.__customerRename = 'Recovered ERP category'
+    state.__directoryFailure = true
+    state.__updateDirectory()
   })
-  await page.getByRole('button', { name: '刷新', exact: true }).tap()
-  await expect(page.getByRole('alert')).toContainText('外部客户服务暂不可用')
-  await expect(page.getByText('Updated ERP category', { exact: true }).first()).toBeVisible()
+  await expect(error).toContainText('外部客户服务暂不可用')
+  await expect(updatedCustomer).toBeVisible()
+  await expect(recoveredCustomer).toHaveCount(0)
+
   await page.evaluate(() => {
-    ;(window as any).__directoryFailure = false
+    const state = window as any
+    state.__directoryFailure = false
+    state.__updateDirectory()
   })
-  await page.getByRole('button', { name: '刷新', exact: true }).tap()
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(recoveredCustomer).toBeVisible()
+  await expect(updatedCustomer).toHaveCount(0)
+  await expect(error).toHaveCount(0)
 })
 
 test('obsolete ERP accounts are hidden by default and can be inspected explicitly', async ({ page }) => {
