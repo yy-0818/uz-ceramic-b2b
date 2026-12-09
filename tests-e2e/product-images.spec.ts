@@ -8,11 +8,13 @@ const base = `https://images.example/assets/v1/${assetId}`
 const webp = Buffer.from('UklGRh4AAABXRUJQVlA4TBEAAAAvAUAAAAdQ5jKXuf+BiOh/AAA=', 'base64')
 const mock = uiSupabaseModule
   .replace(
-    'const records = { users: [admin, guest], accounts: [parent, sub] }',
+    'function from(table) {',
     `
 const product = { id: 'product-1', product_id: 'product-1', model: 'A12F004', category: '12F', conversion_rate: 1.44,
   image_url: '${base}/detail.webp', total_boxes_level1: 20, total_boxes_level2: 0, colors: [{ color_code: 'D1', stock_level: 1, boxes: 20 }] }
-const records = { users: [admin, guest], accounts: [parent, sub], products: [product], v_products_with_colors: [product] }
+records.products = [product]
+records.v_products_with_colors = [product]
+function from(table) {
 `,
   )
   .replace('let patch = null', 'let patch = null; let after = null')
@@ -177,8 +179,8 @@ test('visible galleries load all small slides together, pause, and only zoom the
 
 test('catalog pages cap mounted cards and defer offscreen image requests', async ({ page }) => {
   const pagedMock = mock.replace(
-    'products: [product], v_products_with_colors: [product]',
-    `products: [product], v_products_with_colors: Array.from({ length: 60 }, (_, i) => ({ ...product,
+    'records.v_products_with_colors = [product]',
+    `records.v_products_with_colors = Array.from({ length: 60 }, (_, i) => ({ ...product,
       product_id: 'product-' + String(i).padStart(3, '0'), model: 'A12F' + String(i).padStart(3, '0'),
       image_url: 'https://images.example/assets/v1/' + i.toString(16).padStart(64, '0') + '/detail.webp',
     }))`,

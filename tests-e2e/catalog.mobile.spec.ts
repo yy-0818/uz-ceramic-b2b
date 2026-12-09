@@ -2,7 +2,7 @@ import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 
 const catalogMock = uiSupabaseModule.replace(
-  'const records = { users: [admin, guest], accounts: [parent, sub] }',
+  'function from(table) {',
   `
 const product = { product_id: 'tile-01', model: 'A12F004', category: '12F', conversion_rate: 1.44,
   image_url: 'https://images.example/tile.png', total_boxes_level1: 20, total_boxes_level2: 0, colors: [{ color_code: 'D1', stock_level: 1, boxes: 20 }] }
@@ -13,7 +13,9 @@ const other = { ...product, product_id: 'tile-02', model: 'B60F002', category: '
 const soldOut = { ...other, product_id: 'tile-03', model: 'B60F002清仓', total_boxes_level1: 0, total_boxes_level2: 0, colors: [] }
 const branch = { ...sub, id: 'sub-2', account_name: 'Tashkent · Second showroom', is_main: false }
 const outside = { ...sub, id: 'sub-other', parent_id: 'other-parent', account_name: 'Other customer showroom' }
-const records = { users: [admin, guest], accounts: [parent, sub, branch, outside], v_products_with_colors: [product, other, soldOut] }
+records.accounts = [parent, sub, branch, outside]
+records.v_products_with_colors = [product, other, soldOut]
+function from(table) {
 `,
 )
 
