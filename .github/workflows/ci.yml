@@ -158,7 +158,7 @@ jobs:
         # audit-level=high 只阻断高危以上漏洞，低/中不阻断
         run: npm audit --audit-level=high --omit=dev
 
-  # Job 5: Playwright E2E（使用模拟后端）
+  # Job 5: Playwright E2E（仅跑不依赖真实 Supabase 的"守卫"测试）
   e2e:
     name: E2E (guard tests)
     runs-on: ubuntu-latest
@@ -176,7 +176,7 @@ jobs:
         run: npm ci --prefer-offline --no-audit --ignore-scripts
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium webkit
+        run: npx playwright install --with-deps chromium
 
       - name: Build app
         env:
@@ -193,22 +193,49 @@ jobs:
           VITE_SUPABASE_FUNCTIONS_URL: https://placeholder.supabase.co/functions/v1
         run: npx playwright test auth.spec.ts guard.spec.ts mobile.spec.ts product-images.spec.ts --project=chromium
 
-      - name: Test directory refresh in Chromium and mobile Safari
-        env:
-          VITE_SUPABASE_URL: https://placeholder.supabase.co
-          VITE_SUPABASE_ANON_KEY: placeholder-anon-key
-          VITE_SUPABASE_FUNCTIONS_URL: https://placeholder.supabase.co/functions/v1
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/directory-refresh
-        run: >-
-          npx playwright test mobile.navigation.spec.ts
-          --grep 'directory revisions refresh customers and retain the last successful data on failure'
-          --project=chromium --project=mobile-safari
-
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report-${{ github.sha }}
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  directory-refresh:
+    name: Directory refresh E2E (Chromium and mobile Safari)
+    runs-on: macos-15
+    timeout-minutes: 12
+    env:
+      VITE_SUPABASE_URL: https://placeholder.supabase.co
+      VITE_SUPABASE_ANON_KEY: placeholder-anon-key
+      VITE_SUPABASE_FUNCTIONS_URL: https://placeholder.supabase.co/functions/v1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --prefer-offline --no-audit --ignore-scripts
+
+      - name: Install Playwright browsers
+        run: npx playwright install chromium webkit
+
+      - name: Test directory refresh in Chromium and mobile Safari
+        run: >-
+          npx playwright test mobile.navigation.spec.ts
+          --grep 'directory revisions refresh customers and retain the last successful data on failure'
+          --project=chromium --project=mobile-safari
+
+      - name: Upload directory refresh report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-directory-refresh-${{ github.sha }}
           path: playwright-report/
           if-no-files-found: ignore
           retention-days: 14
