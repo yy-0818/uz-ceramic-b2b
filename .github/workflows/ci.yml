@@ -204,7 +204,7 @@ jobs:
 
   directory-refresh:
     name: Directory refresh E2E (Chromium and mobile Safari)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 12
     env:
       VITE_SUPABASE_URL: https://placeholder.supabase.co
