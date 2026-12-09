@@ -1,5 +1,5 @@
 // supabase/functions/reset-staff-password/index.ts
-// Admin flow: 重置员工 (admin/guest) 密码 → 设置指定密码或返回临时密码
+// Admin flow: 重置员工/测试客户 (admin/guest/test_customer) 密码 → 返回临时密码
 //   1. 校验调用者是 admin
 //   2. 校验目标用户的 role 是 staff role (防止误重置 customer)
 //   3. 生成随机临时密码
@@ -14,7 +14,7 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const STAFF_ROLES = ['admin', 'guest']
+const STAFF_ROLES = ['admin', 'guest', 'test_customer']
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
     //    - 空/null（RLS 查不到）→ 视为非员工账号，拒绝（安全优先）
     //    - staff role → 允许
     if (!role || !STAFF_ROLES.includes(role)) {
-      return json({ error: '只能重置员工账号 (admin/guest)' }, 400)
+      return json({ error: '只能重置员工或测试客户账号' }, 400)
     }
 
     // 4. 生成临时密码 + 改密码

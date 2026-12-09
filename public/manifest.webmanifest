@@ -1,7 +1,7 @@
 {
-  "name": "中鹏陶瓷 B2B",
-  "short_name": "Ceramic B2B",
-  "description": "中鹏陶瓷（乌兹别克斯坦）工厂 B2B 下单平台",
+  "name": "ZP B2B",
+  "short_name": "ZP B2B",
+  "description": "ZP（乌兹别克斯坦）工厂 B2B 下单平台",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

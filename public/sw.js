@@ -66,7 +66,7 @@ async function networkFirst(cacheName, req) {
     const hit = await cache.match('/')
     if (hit) return hit
     return new Response(
-      `<!doctype html><html><body><h1>Ceramic B2B</h1>
+      `<!doctype html><html><body><h1>ZP B2B</h1>
        <p>当前离线，且未缓存。可尝试刷新或检查网络。</p>
        </body></html>`,
       { headers: { 'Content-Type': 'text/html; charset=utf-8' } },

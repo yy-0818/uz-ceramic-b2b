@@ -166,7 +166,7 @@ export default {
     resetReady: 'Vaqtinchalik parol yaratildi. Nusxalab mijozga yuboring.',
   },
   auth: {
-    brand: 'Zhongpeng Keramika · B2B',
+    brand: 'ZP · B2B',
     welcome: 'Xush kelibsiz',
     loginTitle: 'Tizimga kirish',
     loginDesc: 'Ishchi emailingiz orqali kiring',
@@ -284,7 +284,7 @@ export default {
       copied: 'Havola nusxalandi',
       copyPrompt: 'Bu satrni nusxalang:',
       tplGreeting: 'Assalomu alaykum',
-      tplBrand: 'Zhongpeng Keramika · B2B',
+      tplBrand: 'ZP · B2B',
     },
     assign: {
       step1: "1-qadam · Mijoz guruhlarini bog'lash",
@@ -745,9 +745,19 @@ export default {
   // Xodimlar boshqaruvi (admin panel)
   testCustomer: {
     title: 'Sinov mijozlari',
+    createTitle: 'Yangi sinov mijozini yaratish',
     create: 'Sinov mijozini yaratish',
+    createDescription: 'Sinov mijoz ma’lumotlarini kiriting. Kirish ma’lumotlarini shaxsiy tarzda yuboring.',
     description:
       'Sinov hisoblari namunaviy mahsulotlar va qabul punktlaridan foydalanadi. Kirish ma’lumotlarini shaxsiy tarzda yuboring.',
+    directory: 'Sinov mijozlari',
+    memberCount: 'Jami hisoblar: {n}',
+    empty: 'Sinov hisoblari yo‘q',
+    loadFailed: 'Sinov hisoblarini yuklab bo‘lmadi',
+    resetTitle: 'Sinov mijoz parolini tiklash',
+    resetDescription: 'Vaqtinchalik parol yaratilgach, eski parol ishlamaydi. Uni shaxsan yetkazing.',
+    resetFailed: 'Sinov mijoz parolini tiklab bo‘lmadi',
+    generatePassword: 'Vaqtinchalik parol yaratish',
     created: 'Hisob yaratildi. Kirish ma’lumotlarini shaxsiy tarzda ulashing.',
     copy: 'Kirish ma’lumotlarini nusxalash',
     copied: 'Nusxalandi',

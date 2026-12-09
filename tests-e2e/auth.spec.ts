@@ -21,7 +21,10 @@ test.describe('Login page', () => {
     await page.goto('/login')
     await page.locator('input[type="email"], input[name="email"]').first().fill('notexist@example.com')
     await page.locator('input[type="password"]').first().fill('WrongPass1234')
-    await page.getByRole('button', { name: /login|войти|kirish|登录/i }).first().click()
+    await page
+      .getByRole('button', { name: /login|войти|kirish|登录/i })
+      .first()
+      .click()
     // 等待错误 toast / message 出现
     await expect(
       page.locator('[role="alert"], .alert-error, .text-red-500, .text-red-600, .text-error').first(),
@@ -38,4 +41,76 @@ test.describe('Login page', () => {
       await expect(langSwitch).toBeVisible()
     }
   })
+})
+
+test.describe('Password recovery callbacks', () => {
+  for (const callback of ['default email', 'custom token hash'] as const) {
+    test(`sets a password after a ${callback} callback`, async ({ page }) => {
+      const expiresAt = Math.floor(Date.now() / 1000) + 3600
+      const user = {
+        id: '11111111-1111-4111-8111-111111111111',
+        aud: 'authenticated',
+        role: 'authenticated',
+        email: 'recovery@example.com',
+        app_metadata: {},
+        user_metadata: {},
+        created_at: new Date().toISOString(),
+      }
+      const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+      const accessToken = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: user.id, exp: expiresAt })}.test`
+      const session = {
+        access_token: accessToken,
+        refresh_token: 'test-refresh-token',
+        token_type: 'bearer',
+        expires_in: 3600,
+        expires_at: expiresAt,
+        user,
+      }
+      let verifiedToken: unknown
+      let savedPassword: unknown
+      await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+      await page.route('**/rest/v1/**', (route) =>
+        route.fulfill({ json: { id: user.id, role: 'guest', account_id: null } }),
+      )
+      await page.route('**/auth/v1/**', async (route) => {
+        const request = route.request()
+        const path = new URL(request.url()).pathname
+        if (path.endsWith('/verify')) {
+          verifiedToken = request.postDataJSON()
+          await route.fulfill({ json: session })
+        } else if (path.endsWith('/user')) {
+          if (request.method() === 'PUT') savedPassword = request.postDataJSON().password
+          await route.fulfill({ json: user })
+        } else if (path.endsWith('/logout')) {
+          await route.fulfill({ status: 204 })
+        } else {
+          await route.fulfill({ status: 400, json: { message: 'Unexpected auth request in recovery test' } })
+        }
+      })
+
+      if (callback === 'default email') {
+        const params = new URLSearchParams({
+          access_token: accessToken,
+          refresh_token: session.refresh_token,
+          expires_in: '3600',
+          token_type: 'bearer',
+          type: 'recovery',
+        })
+        await page.goto(`/reset-password#${params}`)
+      } else {
+        await page.goto('/?token_hash=email-token&type=recovery')
+      }
+
+      await expect(page.locator('#new-password')).toBeVisible()
+      await expect(page).toHaveURL(/\/reset-password$/)
+      if (callback === 'custom token hash') {
+        expect(verifiedToken).toMatchObject({ token_hash: 'email-token', type: 'recovery' })
+      }
+      await page.locator('#new-password').fill('NewPassword123')
+      await page.locator('#new-password-again').fill('NewPassword123')
+      await page.locator('button[type="submit"]').click()
+      await expect(page.getByText('密码已更新，请使用新密码登录。')).toBeVisible()
+      expect(savedPassword).toBe('NewPassword123')
+    })
+  }
 })

@@ -176,7 +176,7 @@ export default {
     resetReady: '临时密码已生成。请复制后告知客户。',
   },
   auth: {
-    brand: '中鹏陶瓷 · B2B',
+    brand: 'ZP · B2B',
     welcome: '欢迎',
     loginTitle: '登录',
     loginDesc: '请使用企业邮箱登录',
@@ -282,7 +282,7 @@ export default {
       copied: '已复制',
       copyPrompt: '复制这一行：',
       tplGreeting: '您好',
-      tplBrand: '中鹏陶瓷 · B2B',
+      tplBrand: 'ZP · B2B',
     },
     assign: {
       step1: '步骤 1 · 客户组映射',
@@ -907,8 +907,18 @@ export default {
   // 员工账号管理（admin 后台）
   testCustomer: {
     title: '测试客户账户',
+    createTitle: '创建新的测试客户',
     create: '创建测试客户',
+    createDescription: '填写测试客户信息。创建后请私下分享登录信息。',
     description: '测试账号使用示例商品和收货账号，可把登录信息私下发给测试人员。',
+    directory: '测试客户账户',
+    memberCount: '共 {n} 个账户',
+    empty: '暂无测试客户账户',
+    loadFailed: '无法加载测试客户账户',
+    resetTitle: '重置测试客户密码',
+    resetDescription: '生成临时密码后，原密码将失效。请把临时密码私下交给测试人员。',
+    resetFailed: '无法重置测试客户密码',
+    generatePassword: '生成临时密码',
     created: '账号已创建，请私下分享以下登录信息。',
     copy: '复制登录信息',
     copied: '已复制',

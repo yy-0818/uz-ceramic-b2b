@@ -88,4 +88,15 @@ describe('role-aware routing', () => {
       expect(loginRedirect(target)).toBe('/')
     }
   })
+
+  it('preserves a recovery token sent to the Site URL without requiring login', async () => {
+    auth.uid = null
+    auth.role = null
+    const router = createAppRouter(createMemoryHistory())
+    await router.push('/?token_hash=email-token&type=recovery')
+
+    expect(router.currentRoute.value.path).toBe('/reset-password')
+    expect(router.currentRoute.value.query).toEqual({ token_hash: 'email-token', type: 'recovery' })
+    expect(auth.ensure).not.toHaveBeenCalled()
+  })
 })

@@ -119,3 +119,11 @@ Project Settings → Environment Variables（**3 种环境都配**）：
 | admin 重置密码报 403 | 调用者不是 admin → 检查 `public.users.role` |
 | 同一个邀请链接 7 天后还能用 | 服务端 expires_at 校验失败 → 检查 Edge Function 部署版本 |
 | 父账号生成的 login_email 是 `xxx_xxxxxxxx@customer.local` | admin 没填 login_email 字段 → 在父账号编辑里补一个真实邮箱
+
+## 9. 美化密码重置邮件
+
+密码重置邮件由 Supabase Auth 发送，模板不随 Vite 前端一起部署。项目内的品牌模板位于 [`supabase/templates/reset-password.html`](templates/reset-password.html)。
+
+在 Supabase Dashboard 中打开 **Authentication → Email Templates → Reset Password**，将该文件的完整 HTML 粘贴到 **Body**，并将 **Subject** 设为 `【ZP B2B】设置新的登录密码`。保存后点击 **Send test email** 验证按钮和链接。模板使用 Supabase 的 `{{ .ConfirmationURL }}`，因此会继续沿用前端传入的 `/reset-password` 回调地址，不需要修改密码重置流程。
+
+如果使用自定义邮件服务或自动化脚本，请保留 `{{ .ConfirmationURL }}` 原样，不要把链接写死；它包含本次请求的一次性验证信息。修改模板只影响邮件外观，不会延长链接有效期。

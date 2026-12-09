@@ -215,6 +215,11 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
   })
 
   instance.beforeEach(async (to) => {
+    // Custom recovery email templates can land on the Site URL with a token hash.
+    // Preserve it until the public reset page verifies it.
+    if (to.path !== '/reset-password' && to.query.type === 'recovery' && typeof to.query.token_hash === 'string') {
+      return { path: '/reset-password', query: to.query, hash: to.hash, replace: true }
+    }
     if (to.meta.public) return true
     await ensureAuth()
     const { authUser, appUser } = getAuthState()

@@ -25,10 +25,10 @@ watch(appUser, (profile) => {
 </script>
 
 <template>
-  <!-- Identity changes also destroy every cached page instance. -->
+  <!-- Clear private page caches on identity changes; keep public auth flows mounted. -->
   <PageTransition
     v-if="route.meta.public || (appUser && appUser.id === authUser?.id)"
-    :key="authUser?.id ?? 'anonymous'"
+    :key="route.meta.public ? 'public' : (authUser?.id ?? 'anonymous')"
   />
   <FeedbackHost />
 </template>

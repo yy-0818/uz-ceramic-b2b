@@ -10,7 +10,8 @@ const guest = { ...admin, id: 'checker-1', full_name: 'Dilshod Karimov', role: '
 const signedInUser = window.__testCustomer
   ? { ...guest, role: 'test_customer' }
   : window.__catalogGuest ? guest : admin
-const records = { users: [admin, guest], accounts: [parent, sub] }
+const testCustomer = { id: 'test-customer-1', account_id: parent.id, full_name: 'Trial customer', role: 'test_customer', is_super_admin: false, staff_disabled: false, phone: null, created_at: now }
+const records = { users: [admin, guest, testCustomer], accounts: [parent, sub] }
 if (window.__testCustomer) records.users[1] = signedInUser
 if (window.__catalogGuest) records.v_products_with_colors = [
   { product_id: 'product-1', model: 'GUEST-001', category: '12F', image_url: null },

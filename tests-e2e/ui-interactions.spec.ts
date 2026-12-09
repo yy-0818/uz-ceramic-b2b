@@ -333,6 +333,23 @@ test('super administrator provisions a test login and changes employee roles fro
   })
 })
 
+test('test customer settings lists accounts and resets a test customer password', async ({ page }) => {
+  let submitted: unknown
+  await page.route('**/reset-staff-password', async (route) => {
+    submitted = route.request().postDataJSON()
+    await route.fulfill({ json: { temp_password: 'Test-password-123', email: 'trial@example.com' } })
+  })
+  await page.goto('/settings/test-customers')
+  await expect(page.getByText('测试客户账户', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('Trial customer', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /重置测试客户密码 Trial customer/ }).click()
+  const dialog = page.getByRole('dialog', { name: '重置测试客户密码' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: '生成临时密码' }).click()
+  await expect(dialog.getByRole('textbox')).toHaveValue('Test-password-123')
+  expect(submitted).toEqual({ user_id: 'test-customer-1' })
+})
+
 test('test customers complete checkout without contacting order or customer endpoints', async ({ page }) => {
   await page.addInitScript(() => Reflect.set(window, '__testCustomer', true))
   await page.goto('/catalog')

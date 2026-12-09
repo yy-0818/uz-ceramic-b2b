@@ -23,22 +23,59 @@ const passwordAgain = ref('')
 const submitting = ref(false)
 const errorMessage = ref<string | null>(null)
 let authSubscription: Subscription | null = null
+// Keep callback parameters while awaiting SDK initialization.
+const recoveryUrl = new URL(window.location.href)
+const recoveryParams = new URLSearchParams(recoveryUrl.hash.slice(1))
+recoveryUrl.searchParams.forEach((value, key) => recoveryParams.set(key, value))
 
 onMounted(async () => {
   const { data } = supabase.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY' && session) hasRecoverySession.value = true
+    if (event === 'SIGNED_OUT') hasRecoverySession.value = false
   })
   authSubscription = data.subscription
 
-  const { data: sessionData, error } = await supabase.auth.getSession()
-  hasRecoverySession.value = !!sessionData.session
-  if (error) errorMessage.value = error.message
-  checking.value = false
+  try {
+    // getSession() does not report errors from URL callback initialization.
+    const { error: initializationError } = await supabase.auth.initialize()
+    if (['error', 'error_code', 'error_description'].some((key) => recoveryParams.has(key))) {
+      hasRecoverySession.value = false
+      return
+    }
+
+    const tokenHash = recoveryParams.get('token_hash')
+    const code = recoveryParams.get('code')
+    if (tokenHash) {
+      if (recoveryParams.get('type') !== 'recovery') return
+      const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' })
+      if (error) throw error
+      hasRecoverySession.value = !!data.session
+    } else if (code && new URL(window.location.href).searchParams.get('code') === code) {
+      // The SDK may leave a code unconsumed (for example, when no verifier exists).
+      // Exchange it explicitly so failures are reported instead of using an old login.
+      const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+      if (error) throw error
+      hasRecoverySession.value = !!data.session
+    } else {
+      if (initializationError) throw initializationError
+      const { data: sessionData, error } = await supabase.auth.getSession()
+      if (error) throw error
+      hasRecoverySession.value ||= !!sessionData.session
+    }
+
+    if (hasRecoverySession.value && (tokenHash || code)) await router.replace('/reset-password')
+  } catch (error: unknown) {
+    hasRecoverySession.value = false
+    errorMessage.value = error instanceof Error ? error.message : t('auth.recoveryLinkInvalid')
+  } finally {
+    checking.value = false
+  }
 })
 
 onBeforeUnmount(() => authSubscription?.unsubscribe())
 
 const submit = async () => {
+  if (submitting.value || !hasRecoverySession.value) return
   errorMessage.value = null
   if (password.value.length < 8) {
     errorMessage.value = t('auth.passwordTooShort')
@@ -86,7 +123,9 @@ const submit = async () => {
         </div>
         <div v-else-if="!hasRecoverySession" class="space-y-4 text-center">
           <AlertCircle class="mx-auto h-10 w-10 text-destructive" />
-          <p class="text-sm text-muted-foreground">{{ t('auth.recoveryLinkInvalid') }}</p>
+          <p class="text-sm text-muted-foreground" role="alert">
+            {{ errorMessage || t('auth.recoveryLinkInvalid') }}
+          </p>
           <Button class="w-full" variant="outline" @click="router.replace('/forgot-password')">
             {{ t('auth.requestAnotherRecoveryEmail') }}
           </Button>

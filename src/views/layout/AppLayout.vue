@@ -210,7 +210,7 @@ const goAndClose = (to: string) => {
 // Route metadata defines the parent even for pages absent from the main nav.
 const parentNavTo = computed(() => route.meta.parent)
 const showBack = computed(() => Boolean(parentNavTo.value))
-const pageTitle = computed(() => (route.meta.title ? t(route.meta.title) : 'Ceramic B2B'))
+const pageTitle = computed(() => (route.meta.title ? t(route.meta.title) : 'ZP B2B'))
 const parentTitle = computed(() => {
   if (!parentNavTo.value) return ''
   const title = router.resolve(parentNavTo.value).meta.title
@@ -238,7 +238,7 @@ watch(
           <Factory class="h-5 w-5" />
         </div>
         <div>
-          <span class="block text-base font-semibold tracking-tight">Ceramic B2B</span>
+          <span class="block text-base font-semibold tracking-tight">ZP B2B</span>
           <span class="mt-0.5 block text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
             {{ t('nav.platform') }}
           </span>
@@ -275,7 +275,7 @@ watch(
         </div>
         <div class="min-w-0 flex-1">
           <p class="truncate text-xs font-semibold">
-            {{ appUser?.full_name || account?.account_name || 'Ceramic B2B' }}
+            {{ appUser?.full_name || account?.account_name || 'ZP B2B' }}
           </p>
           <p class="mt-0.5 truncate text-[11px] text-muted-foreground">{{ roleLabel }}</p>
         </div>
