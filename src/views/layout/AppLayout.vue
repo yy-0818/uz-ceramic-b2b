@@ -279,6 +279,16 @@ watch(
           </p>
           <p class="mt-0.5 truncate text-[11px] text-muted-foreground">{{ roleLabel }}</p>
         </div>
+        <Button
+          size="icon"
+          variant="ghost"
+          class="h-9 w-9 shrink-0 text-muted-foreground"
+          :title="t('common.logout')"
+          :aria-label="t('common.logout')"
+          @click="onLogout"
+        >
+          <LogOut class="h-4 w-4" />
+        </Button>
       </div>
     </aside>
 
@@ -308,23 +318,12 @@ watch(
         <div class="flex shrink-0 items-center gap-1">
           <NotificationBell v-if="appUser && !isGuest && !isTestCustomer" />
           <LocaleMenu v-if="!isGuest" />
-          <div v-if="!isGuest" class="hidden items-center gap-1 sm:flex">
-            <ThemeToggle />
-          </div>
+          <ThemeToggle v-if="!isGuest" />
           <Button
-            size="sm"
-            variant="ghost"
-            v-if="!isGuest && !isTestCustomer"
-            :title="t('nav.settings')"
-            :aria-label="t('nav.settings')"
-            @click="router.push('/settings')"
-          >
-            <Settings class="h-4 w-4" />
-          </Button>
-          <Button
+            v-if="isGuest"
             size="icon"
             variant="ghost"
-            :class="isGuest ? 'h-9 w-9' : 'hidden h-9 w-9 sm:inline-flex'"
+            class="h-9 w-9 md:hidden"
             :title="t('common.logout')"
             :aria-label="t('common.logout')"
             @click="onLogout"
@@ -424,8 +423,7 @@ watch(
           <strong>{{ roleLabel }}</strong>
           · {{ account?.account_name }}
         </p>
-        <div class="flex items-center justify-between gap-2 md:hidden">
-          <ThemeToggle />
+        <div class="flex justify-end md:hidden">
           <Button variant="ghost" @click="onLogout">
             <LogOut class="mr-2 h-4 w-4" />
             {{ t('common.logout') }}

@@ -286,6 +286,18 @@ test('ordinary admins only see their personal profile and password in settings',
   await expect(page.getByRole('link', { name: '员工账号管理' })).toHaveCount(0)
 })
 
+test('desktop account settings are in the sidebar and sign-out is in the account card', async ({ page }) => {
+  await page.goto('/admin/accounts')
+  const header = page.locator('header.app-header')
+  await expect(header.getByRole('button', { name: '账户设置', exact: true })).toHaveCount(0)
+  await expect(header.getByRole('button', { name: '退出登录', exact: true })).toHaveCount(0)
+  const sidebar = page.getByRole('complementary')
+  await sidebar.getByRole('link', { name: '账户设置', exact: true }).click()
+  await expect(page).toHaveURL(/\/settings$/)
+  await sidebar.getByRole('button', { name: '退出登录', exact: true }).click()
+  await expect(page).toHaveURL(/\/login$/)
+})
+
 test('guests see only a read-only product catalog', async ({ page }) => {
   await page.addInitScript(() => Reflect.set(window, '__catalogGuest', true))
   await page.goto('/admin/accounts')
