@@ -5,6 +5,7 @@ import { transpileModule, ModuleKind } from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
 import * as liveCustomers from '../supabase/functions/_shared/live-customers'
 import { readCustomerSnapshot } from '../supabase/functions/_shared/customer-snapshot'
+import * as pricing from '../supabase/functions/_shared/ledger-pricing'
 import { staffOriginAllowed } from '../supabase/functions/_shared/staff-origin'
 
 const root = '10000000-0000-4000-8000-000000000001'
@@ -26,7 +27,18 @@ const source = {
 const invite = { id: 'invite', account_id: root, status: 'pending', expires_at: '2099-01-01T00:00:00Z', used_at: null }
 
 async function endpoint(name: string) {
-  const state = { profile: { ...profile }, invite: { ...invite } as any }
+  const state = {
+    profile: { ...profile },
+    pricingUnavailable: false,
+    cache: [] as { source: string; payload: unknown; observed_at: string }[],
+    invite: { ...invite } as any,
+    tables: {
+      products: [{ id: 'product', model: 'A1201' }],
+      ledger_customer_price_links: [],
+      ledger_product_price_links: [],
+    } as Record<string, any[]>,
+  }
+  const quoteOrder = vi.fn(async () => ({ currency: 'USD', price_basis: 'm2', items: [] }))
   const rpc = vi.fn(async (name: string) => {
     if (name === 'prepare_customer_invite')
       return { data: { creation_key: 'private-key', auth_user_id: null }, error: null }
@@ -42,10 +54,12 @@ async function endpoint(name: string) {
     from: vi.fn((table: string) => {
       let id: string | null = null
       const chain: any = {
-        select: () => chain,
+        select: () =>
+          table === 'account_directory_cache' ? Promise.resolve({ data: state.cache, error: null }) : chain,
         is: () => chain,
         order: () => chain,
         neq: () => chain,
+        not: () => chain,
         eq: (key: string, value: string) => {
           if (key === 'id') id = value
           return chain
@@ -59,7 +73,7 @@ async function endpoint(name: string) {
                 : identities.find((row) => row.id === id),
           error: null,
         }),
-        range: async () => ({ data: identities, error: null }),
+        range: async () => ({ data: state.tables[table] ?? identities, error: null }),
       }
       return chain
     }),
@@ -96,12 +110,36 @@ async function endpoint(name: string) {
         handler = fn
       },
       env: {
-        get: (key: string) =>
-          key.endsWith('URL') ? `https://${key.startsWith('UZI') ? 'erp' : 'b2b'}.example` : 'server-key',
+        get: (key: string) => {
+          if (key === 'ACCOUNT_DIRECTORY_ERP_EVENT_TOKEN') return 'erp-event'
+          if (key === 'ACCOUNT_DIRECTORY_LEDGER_EVENT_TOKEN') return 'ledger-event'
+          return key.endsWith('URL') ? `https://${key.startsWith('UZI') ? 'erp' : 'b2b'}.example` : 'server-key'
+        },
       },
     },
     require: (specifier: string) => {
       if (specifier.startsWith('https:')) return { createClient }
+      if (specifier.endsWith('cbu-exchange-rate.ts'))
+        return { readExchangeRates: async () => [{ currency: 'USD', uzsPerUnit: 12000, effectiveDate: '2026-01-01' }] }
+      if (specifier.endsWith('ledger-pricing.ts')) return pricing
+      if (specifier.endsWith('ledger-price-service.ts'))
+        return {
+          withLedger: async (_factory: unknown, _env: unknown, work: (source: unknown) => unknown) => work({}),
+          quoteOrder,
+          readAll: async (query: () => any) => (await query().range()).data,
+          readLedgerCatalog: async () => {
+            if (state.pricingUnavailable) throw new Error('ledger unavailable')
+            return {
+              customers: [{ id: 1, name: 'Buyer', account: '开票公账', check_mode: '核价' }],
+              assignments: [
+                { id: 20, customer_id: 1, grade: '1级', country: '', table_id: 1, valid_from: '2026-01-01' },
+              ],
+              tables: [{ id: 1, no: 'N01' }],
+              prices: [{ table_id: 1, product: '12J', kind: '标准', value: 6.25 }],
+              codes: [{ code: '12F' }],
+            }
+          },
+        }
       if (specifier.endsWith('live-customers.ts')) return liveCustomers
       if (specifier.endsWith('customer-snapshot.ts'))
         return { readCustomerSnapshot: (origin: string, key: string) => readCustomerSnapshot(origin, key, request) }
@@ -110,7 +148,7 @@ async function endpoint(name: string) {
       throw new Error(`Unexpected import: ${specifier}`)
     },
   })
-  const call = (body: Record<string, unknown>, bearer = 'actor') =>
+  const call = (body: Record<string, unknown>, bearer = 'actor', refreshToken = '') =>
     handler(
       new Request('https://b2b.example/functions/v1/' + name, {
         method: 'POST',
@@ -118,11 +156,12 @@ async function endpoint(name: string) {
           origin: 'http://localhost:5174',
           authorization: `Bearer ${bearer}`,
           'content-type': 'application/json',
+          'x-account-directory-token': refreshToken,
         },
         body: JSON.stringify(body),
       }),
     )
-  return { call, state, rpc, admin, verifier, createClient, request, resolveInviteAuthUser, maintenance }
+  return { call, state, rpc, admin, verifier, createClient, request, resolveInviteAuthUser, maintenance, quoteOrder }
 }
 
 describe('live directory and order endpoints', () => {
@@ -208,6 +247,148 @@ describe('live directory and order endpoints', () => {
     )
     expect(e.request).not.toHaveBeenCalled()
     expect(e.rpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('price quote endpoint', () => {
+  it('uses server pricing for preview and re-quotes on submission; ignores client price payloads', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    const input = {
+      accountId: root,
+      subAccountId: sub,
+      items: [{ product_id: 'product', boxes: 100, unit_price: 0.01 }],
+      quote: { unit_price: 0.01 },
+    }
+    expect((await e.call({ ...input, action: 'quote' })).status).toBe(200)
+    expect(e.rpc).not.toHaveBeenCalled()
+    expect(e.quoteOrder).toHaveBeenCalledTimes(1)
+    expect((await e.call({ ...input, action: 'create-order' })).status).toBe(200)
+    expect(e.quoteOrder).toHaveBeenCalledTimes(2)
+    expect(e.rpc).toHaveBeenCalledWith(
+      'create_live_customer_order',
+      expect.objectContaining({ p_quote: { currency: 'USD', price_basis: 'm2', items: [] } }),
+    )
+  })
+  it('administrator reads existing accounts and their whole price tables with category columns; no mapping writes', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    const response = await e.call({ action: 'price-config' })
+    expect(response.status).toBe(200)
+    const config = await response.json()
+    expect(config.customers[0]).toMatchObject({
+      account_id: sub,
+      name: 'Buyer',
+      category: 'Group',
+      ledger_customer_id: 1,
+    })
+    expect(config.customers[0].assignments[0].table_id).toBe(1)
+    expect(config.tables).toEqual([{ id: 1, no: 'N01' }])
+    expect(config.products).toBeUndefined()
+    expect(e.rpc).not.toHaveBeenCalled()
+    expect(e.admin.from.mock.calls.some(([table]) => /price_links|^products$/.test(table))).toBe(false)
+    expect((await e.call({ action: 'save-price-links', customers: [], products: [] })).status).toBe(400)
+    expect(e.rpc).not.toHaveBeenCalled()
+  })
+  it('returns price tables alongside the administrator directory and omits them for customers', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    const response = await e.call({ action: 'list', includePricing: true })
+    expect(response.status).toBe(200)
+    const directory = await response.json()
+    expect(directory.accounts).toEqual(expect.arrayContaining([expect.objectContaining({ id: sub })]))
+    expect(directory.pricing.customers[0]).toMatchObject({ account_id: sub, ledger_customer_id: 1 })
+    expect(directory.exchangeRate.uzsPerUsd).toBe(12000)
+    expect(directory.exchangeRates[0].currency).toBe('USD')
+    expect(directory.pricing.tables).toEqual([{ id: 1, no: 'N01' }])
+    expect(e.request).toHaveBeenCalledTimes(1)
+    expect(e.rpc).not.toHaveBeenCalled()
+
+    e.state.profile.role = 'customer'
+    const scoped = await e.call({ action: 'list', includePricing: true })
+    expect(scoped.status).toBe(200)
+    expect((await scoped.json()).pricing).toBeUndefined()
+  })
+  it('serves cached sources without calling ERP or Ledger', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    const observed_at = '2026-12-09T12:00:00Z'
+    e.state.pricingUnavailable = true
+    e.state.cache = [
+      { source: 'erp', payload: [source], observed_at },
+      { source: 'ledger', payload: { tables: [], prices: [], codes: [], customers: [], assignments: [] }, observed_at },
+      { source: 'rates', payload: [{ currency: 'USD', uzsPerUnit: 12000, change: -10 }], observed_at },
+    ]
+    const response = await e.call({ action: 'list', includePricing: true })
+    expect(await response.json()).toMatchObject({
+      retrieved_at: observed_at,
+      pricing: { tables: [] },
+      exchangeRates: [{ currency: 'USD', uzsPerUnit: 12000, change: -10 }],
+    })
+    expect(e.request).not.toHaveBeenCalled()
+  })
+  it('protects cache refresh and retains the previously cached source when its check fails', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    expect((await e.call({ action: 'refresh-cache' })).status).toBe(403)
+    e.state.pricingUnavailable = true
+    const response = await e.call({ action: 'refresh-cache' }, 'actor', 'server-key')
+    expect(response.status).toBe(200)
+    expect((await response.json()).failures).toEqual(['ledger'])
+    const write = e.rpc.mock.calls.find(([rpc]) => rpc === 'store_account_directory_cache') as unknown as [
+      string,
+      { p_snapshots: Record<string, unknown> },
+    ]
+    expect(Object.keys(write[1].p_snapshots).sort()).toEqual(['erp', 'rates'])
+  })
+  it('limits an event token to its source and refreshes just that source', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    const action = 'refresh-cache'
+    expect((await e.call({ action, source: 'erp' }, 'actor', 'ledger-event')).status).toBe(403)
+    expect((await e.call({ action }, 'actor', 'erp-event')).status).toBe(403)
+    expect((await e.call({ action, source: 'rates' }, 'actor', 'server-key')).status).toBe(400)
+    expect((await e.call({ action, source: 'ledger' }, 'actor', 'ledger-event')).status).toBe(200)
+    expect(e.request).not.toHaveBeenCalled()
+    expect(e.rpc).toHaveBeenLastCalledWith(
+      'store_account_directory_cache',
+      expect.objectContaining({ p_snapshots: { ledger: expect.any(Object) } }),
+    )
+    e.state.pricingUnavailable = true
+    expect((await e.call({ action, source: 'erp' }, 'actor', 'erp-event')).status).toBe(200)
+    expect(e.request).toHaveBeenCalledTimes(1)
+    expect(e.rpc).toHaveBeenLastCalledWith(
+      'store_account_directory_cache',
+      expect.objectContaining({ p_snapshots: { erp: [source] } }),
+    )
+  })
+  it('keeps the administrator directory available when Ledger pricing fails', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    e.state.pricingUnavailable = true
+    const response = await e.call({ action: 'list', includePricing: true })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      accounts: expect.arrayContaining([expect.objectContaining({ id: sub })]),
+      pricing: null,
+    })
+  })
+  it('trusted server reads prices without impersonation but cannot submit an order', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    expect((await e.call({ action: 'price-config' }, 'server-key')).status).toBe(200)
+    expect(e.admin.auth.getUser).not.toHaveBeenCalled()
+    e.admin.auth.getUser.mockResolvedValueOnce({ data: { user: null }, error: { message: 'not a user JWT' } } as any)
+    expect(
+      (await e.call({ action: 'create-order', accountId: root, subAccountId: sub, items: [] }, 'server-key')).status,
+    ).toBe(401)
+  })
+  it('source failure never creates a zero-price order', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    e.quoteOrder.mockRejectedValue(new Error('timeout'))
+    expect((await e.call({ action: 'create-order', accountId: root, subAccountId: sub, items: [] })).status).toBe(502)
+    expect(e.rpc).not.toHaveBeenCalled()
+  })
+  it('blocks cross-account preview and nonadmin mapping management', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    e.state.profile.role = 'customer'
+    expect((await e.call({ action: 'quote', accountId: 'other', subAccountId: sub, items: [] })).status).toBe(403)
+    expect((await e.call({ action: 'price-config' })).status).toBe(403)
+    expect((await e.call({ action: 'save-price-links', customers: [], products: [] })).status).toBe(400)
+    expect(e.quoteOrder).not.toHaveBeenCalled()
+    expect(e.request).not.toHaveBeenCalled()
   })
 })
 

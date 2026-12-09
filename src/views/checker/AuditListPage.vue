@@ -3,6 +3,7 @@
   开单员：审核待处理订单（改价 / 改量 / 通过）
 -->
 <script setup lang="ts">
+import { orderMoney, quotedTotal } from '@/lib/orderPricing'
 import { notify } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, onMounted } from 'vue'
@@ -36,7 +37,7 @@ const refresh = async () => {
 
 onMounted(refresh)
 
-const fmt = (n: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' UZS'
+const fmt = (n: number | null, currency = 'UZS') => (n === null ? t('pricing.pending') : orderMoney(n, currency))
 
 const fmtDate = (s: string) => new Date(s).toLocaleString()
 
@@ -88,7 +89,7 @@ const onAudit = async (o: OrderRow) => {
   await runAction(o.id, () => ordersApi.transition(o.id, 'audited'))
 }
 
-const totalAmount = (o: OrderRow) => (o.items ?? []).reduce((s, i) => s + Number(i.line_total ?? 0), 0)
+const totalAmount = (o: OrderRow) => quotedTotal(o.items)
 
 const goBack = usePageBack()
 </script>
@@ -159,7 +160,7 @@ const goBack = usePageBack()
                 <TableCell class="text-sm">{{ o.account?.account_name }}</TableCell>
                 <TableCell class="text-xs text-muted-foreground">{{ fmtDate(o.created_at) }}</TableCell>
                 <TableCell class="tabular-nums">{{ o.items?.length ?? 0 }}</TableCell>
-                <TableCell class="font-medium tabular-nums">{{ fmt(totalAmount(o)) }}</TableCell>
+                <TableCell class="font-medium tabular-nums">{{ fmt(totalAmount(o), o.currency) }}</TableCell>
                 <TableCell class="text-right space-x-1">
                   <Button size="sm" variant="outline" @click="toggle(o.id)">
                     <Pencil class="h-3.5 w-3.5" />
@@ -187,7 +188,10 @@ const goBack = usePageBack()
                           <TableHead>{{ t('orders.colModel') }}</TableHead>
                           <TableHead>{{ t('orders.colBoxes') }}</TableHead>
                           <TableHead>{{ t('orders.colM2') }}</TableHead>
-                          <TableHead>{{ t('orders.colUnitPrice') }}</TableHead>
+                          <TableHead>
+                            {{ t('orders.colUnitPrice') }} · {{ o.currency }}
+                            <span v-if="o.items?.[0]?.price_basis === 'm2'">/м²</span>
+                          </TableHead>
                           <TableHead>{{ t('orders.colLineTotal') }}</TableHead>
                         </TableRow>
                       </TableHeader>
@@ -215,6 +219,8 @@ const goBack = usePageBack()
                             <div class="flex items-center gap-1.5">
                               <Input
                                 type="number"
+                                step="0.0001"
+                                min="0.0001"
                                 :model-value="editingPrice[i.id] ?? i.unit_price ?? ''"
                                 @update:modelValue="(v) => (editingPrice[i.id] = Number(v))"
                                 class="h-8 w-28"
@@ -224,7 +230,7 @@ const goBack = usePageBack()
                               </Button>
                             </div>
                           </TableCell>
-                          <TableCell class="font-medium tabular-nums">{{ fmt(Number(i.line_total || 0)) }}</TableCell>
+                          <TableCell class="font-medium tabular-nums">{{ fmt(i.line_total, o.currency) }}</TableCell>
                         </TableRow>
                       </TableBody>
                     </Table>

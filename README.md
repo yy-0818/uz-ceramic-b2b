@@ -91,10 +91,12 @@ supabase functions deploy bind-customer-email
 - 商品、等级和色号箱数从流水账同步。管理员在库存分配页管理客户可见范围。同步方式见 [流水账库存同步](docs/LEDGER_INVENTORY_SYNC.md)。
 - 真正可见性由 `account_products.is_visible` + RLS 共同决定
 
-### 盲价列表
-- 前台完全不显示单价
+### 目录与账户价格
+- 商品目录不展示统一单价；结算按所选具体账户查询流水账价格，缺价保持待报价
 - 按"整箱"下单，浏览器实时换算平方米
 - 库存显示来自 `stock_level_1 + stock_level_2`
+
+账户价格表、类别查价、平方米计价和发布步骤见 [流水账订单价格](supabase/LEDGER_ORDER_PRICING.md)。
 
 ## 目录结构
 ```

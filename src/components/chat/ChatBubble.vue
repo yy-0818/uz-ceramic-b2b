@@ -48,7 +48,8 @@ const props = defineProps<{
     status?: string
     item_count?: number
     total_boxes?: number
-    total_amount?: number
+    total_amount?: number | null
+    currency?: string
     updated_at?: string
   } | null
   replyTo?: ChatMessage | null

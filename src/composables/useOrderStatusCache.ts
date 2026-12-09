@@ -8,10 +8,11 @@
  *   // 订阅并自动响应式更新
  *   const live = cache.subscribe(orderId)
  */
+import { quotedTotal } from '@/lib/orderPricing'
 import { onScopeDispose } from 'vue'
 import { supabase } from '@/lib/supabase'
 
-type Entry = { status: string; total_amount: number; order_no: string; updated_at: string }
+type Entry = { status: string; total_amount: number | null; currency?: string; order_no: string; updated_at: string }
 const cache = new Map<string, Entry>()
 
 const listeners = new Map<string, Set<(e: Entry) => void>>()
@@ -43,7 +44,8 @@ const ensureChannel = () => {
       const prev = cache.get(o.id)
       cache.set(o.id, {
         status: o.status,
-        total_amount: Number(o.total_amount ?? prev?.total_amount ?? 0),
+        total_amount: prev?.total_amount ?? null,
+        currency: o.currency ?? prev?.currency,
         order_no: o.order_no ?? prev?.order_no ?? '—',
         updated_at: o.updated_at ?? new Date().toISOString(),
       })
@@ -66,8 +68,8 @@ export function useOrderStatusCache() {
     return cache.get(orderId)?.status ?? fallback
   }
 
-  const getTotal = (orderId: string, fallback = 0): number => {
-    return cache.get(orderId)?.total_amount ?? fallback
+  const getTotal = (orderId: string, fallback: number | null = 0): number | null => {
+    return cache.has(orderId) ? cache.get(orderId)!.total_amount : fallback
   }
 
   const subscribe = (orderId: string, onUpdate: (e: Entry) => void) => {
@@ -97,14 +99,15 @@ export function useOrderStatusCache() {
     try {
       const { data, error } = await supabase
         .from('orders')
-        .select('id, status, total_amount, order_no, updated_at')
+        .select('id, status, currency, order_no, updated_at, items:order_items(unit_price,line_total)')
         .in('id', filtered)
       if (error) throw error
       if (revision !== cacheRevision) return
       for (const o of (data ?? []) as any[]) {
         cache.set(o.id, {
           status: o.status,
-          total_amount: Number(o.total_amount ?? 0),
+          total_amount: quotedTotal(o.items),
+          currency: o.currency,
           order_no: o.order_no,
           updated_at: o.updated_at,
         })
@@ -131,10 +134,17 @@ export function useOrderStatusCache() {
   }
 
   /** 提供给 OrderDetailPage 使用 — 立即更新缓存 */
-  const setImmediate = (orderId: string, status: string, totalAmount: number, orderNo: string) => {
+  const setImmediate = (
+    orderId: string,
+    status: string,
+    totalAmount: number | null,
+    orderNo: string,
+    currency?: string,
+  ) => {
     cache.set(orderId, {
       status,
       total_amount: totalAmount,
+      currency,
       order_no: orderNo,
       updated_at: new Date().toISOString(),
     })

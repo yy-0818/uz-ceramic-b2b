@@ -1,5 +1,6 @@
 import { shallowRef } from 'vue'
 import { supabase } from '@/lib/supabase'
+import type { AccountPricing, ExchangeRate, UsdExchangeRate } from '@/lib/accountPricing'
 import type { Account } from '@/composables/useAccounts'
 
 export const customerDirectory = shallowRef<Account[]>([])
@@ -7,7 +8,14 @@ export const customerDirectoryUpdatedAt = shallowRef<string | null>(null)
 let revision = 0
 let requestSequence = 0
 let appliedSequence = 0
-const pending = new Map<string, Promise<Account[]>>()
+interface DirectorySnapshot {
+  accounts: Account[]
+  retrieved_at: string
+  pricing?: AccountPricing | null
+  exchangeRates?: ExchangeRate[]
+  exchangeRate?: UsdExchangeRate | null
+}
+const pending = new Map<string, { snapshot: Promise<DirectorySnapshot>; accounts: Promise<Account[]> }>()
 
 export function resetCustomerDirectory() {
   revision++
@@ -26,35 +34,62 @@ export async function invokeCustomerService<T>(body: Record<string, unknown>): P
             .json()
             .catch(() => null)
         : null
-    throw new Error(detail?.error ?? error.message ?? '无法读取外部客户资料')
+    const message = detail?.error ?? error.message ?? '无法读取外部客户资料'
+    // Older deployed functions use this legacy message for every unknown action.
+    // A new pricing page cannot fix that server mismatch by refreshing itself.
+    if (
+      ['quote', 'price-config', 'save-price-links'].includes(String(body.action)) &&
+      message === '客户资料已改为外部读取，请刷新页面使用最新版本'
+    ) {
+      throw new Error(
+        '价格后台尚未更新：当前服务不支持价格查询或映射。需要应用价格数据库迁移并部署 uzi-erp-customers；刷新页面无法解决。客户资料仍由外部系统读取。',
+      )
+    }
+    throw new Error(message)
   }
   return data as T
 }
 
 /** Coalesce simultaneous requests only; each later read goes back to UziERP. */
 export function readCustomerDirectory(includeArchived = false, sync = false): Promise<Account[]> {
-  const key = `${includeArchived}:${sync}`
+  return requestCustomerDirectory(includeArchived, sync, false).accounts
+}
+
+export function readCustomerDirectoryWithPricing(includeArchived: boolean, sync: boolean) {
+  return requestCustomerDirectory(includeArchived, sync, true).snapshot
+}
+
+function requestCustomerDirectory(includeArchived: boolean, sync: boolean, includePricing: boolean) {
+  const key = `${includeArchived}:${sync}:${includePricing}`
   const existing = pending.get(key)
   if (existing) return existing
   const version = revision
   const sequence = ++requestSequence
-  const request = invokeCustomerService<{ accounts: Account[]; retrieved_at: string }>({
+  const request = invokeCustomerService<DirectorySnapshot>({
     action: sync ? 'sync' : 'list',
     includeArchived,
+    ...(includePricing ? { includePricing } : {}),
   })
     .then((data) => {
-      if (version !== revision) return []
+      if (version !== revision) return { accounts: [], retrieved_at: '' }
       if (!Array.isArray(data?.accounts)) throw new Error('外部客户资料格式错误')
       if (sequence >= appliedSequence) {
         appliedSequence = sequence
         customerDirectory.value = data.accounts
         customerDirectoryUpdatedAt.value = data.retrieved_at
       }
-      return data.accounts
+      return data
     })
     .finally(() => {
-      if (pending.get(key) === request) pending.delete(key)
+      if (pending.get(key) === entry) pending.delete(key)
     })
-  pending.set(key, request)
-  return request
+  const entry = {
+    snapshot: request,
+    get accounts() {
+      return (accountsRequest ??= request.then((data) => data.accounts))
+    },
+  }
+  let accountsRequest: Promise<Account[]> | undefined
+  pending.set(key, entry)
+  return entry
 }

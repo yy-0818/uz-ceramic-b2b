@@ -41,6 +41,95 @@ test('staff dialogs are styled, trap focus, and restore focus on Escape', async 
   await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden')
 })
 
+test('shows the four official exchange rates in a mobile dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/admin/accounts')
+  const trigger = page.getByRole('button', { name: '实时汇率' })
+  await trigger.click()
+  const dialog = page.getByRole('dialog', { name: '实时汇率' })
+  await expect(dialog.getByRole('row')).toHaveCount(5)
+  await expect(dialog.getByRole('rowheader', { name: '人民币 CNY' })).toBeVisible()
+  await expect(dialog.getByRole('rowheader', { name: '卢布 RUB' })).toBeVisible()
+  await expect(dialog.getByText('+17.49', { exact: true })).toHaveClass(/text-green/)
+  await expect(dialog.getByText('-0.14', { exact: true })).toHaveClass(/text-red/)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(trigger).toBeFocused()
+})
+
+test('opens the customer price table inside account management without another directory request', async ({ page }) => {
+  await page.goto('/admin/prices')
+  await expect(page).toHaveURL(/\/admin\/accounts$/)
+  await expect(page.getByRole('link', { name: '账户价格表' })).toHaveCount(0)
+  await page.getByRole('button', { name: /Tashkent Ceramics.*子账号/ }).click()
+  await expect(page.getByText('Tashkent · Main showroom', { exact: true }).locator('..')).toContainText(
+    '税号 123456789',
+  )
+  await expect(page.getByText('1_public', { exact: false })).toHaveCount(0)
+  const calls = await page.evaluate(() => Reflect.get(window, '__directoryCalls'))
+  await page.getByRole('button', { name: '账户价格表' }).click()
+  await expect(page.locator('input[type=date]')).toHaveCount(0)
+  await expect(page.getByRole('table')).toContainText('12J')
+  await expect(page.getByRole('table')).toContainText('75,000')
+  await expect(page.getByRole('rowheader', { name: /N01/ })).toBeVisible()
+  expect(await page.evaluate(() => Reflect.get(window, '__directoryCalls'))).toBe(calls)
+  await expect(page.getByRole('columnheader', { name: '12亮面' })).toHaveAttribute('colspan', '5')
+  await page.setViewportSize({ width: 390, height: 844 })
+  const matrix = page.getByRole('region', { name: /按产品分组的苏姆价格表/ })
+  expect(await matrix.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+})
+
+test('switches account price and rate labels to Russian and Uzbek', async ({ page }) => {
+  await page.goto('/admin/accounts')
+  await page.getByRole('button', { name: /Tashkent Ceramics.*子账号/ }).click()
+  await page.getByRole('button', { name: '账户价格表' }).click()
+  await page.locator('[data-locale-menu]').click()
+  await page.getByRole('menuitemradio', { name: /Русский/ }).click()
+  await expect(page.getByRole('heading', { name: 'Управление счетами' })).toBeVisible()
+  await expect(page.getByText('ИНН 123456789')).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Вид цены' })).toBeVisible()
+  await expect(page.getByRole('columnheader', { name: '12 глянец' })).toBeVisible()
+  await page.getByRole('button', { name: 'Текущие курсы' }).click()
+  await expect(page.getByRole('columnheader', { name: 'Изменение' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.locator('[data-locale-menu]').click()
+  await page.getByRole('menuitemradio', { name: /O'zbekcha/ }).click()
+  await expect(page.getByRole('heading', { name: 'Hisoblarni boshqarish' })).toBeVisible()
+  await expect(page.getByText('STIR 123456789')).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Narx turi' })).toBeVisible()
+  await page.getByRole('button', { name: 'Joriy valyuta kurslari' }).click()
+  await expect(page.getByRole('columnheader', { name: 'O‘zgarish' })).toBeVisible()
+})
+
+test('renders skeletons and reloads accounts on a directory revision without focus polling', async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = window as any
+    state.__directoryGate = new Promise((resolve) => {
+      state.__releaseDirectory = resolve
+    })
+  })
+  await page.goto('/admin/accounts')
+  await expect(page.getByRole('status').filter({ hasText: '加载中' })).toBeVisible()
+  await expect(page.getByText('0 个分类')).toHaveCount(0)
+  const sidebar = page.getByRole('navigation', { name: '客户分类' })
+  await expect(sidebar).toHaveAttribute('aria-busy', 'true')
+  await expect(sidebar.locator('span').first()).toBeVisible()
+  await page.evaluate(() => (window as any).__releaseDirectory())
+  await expect(sidebar).not.toHaveAttribute('aria-busy', 'true')
+  await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('focus'))
+  })
+  expect(await page.evaluate(() => (window as any).__directoryCalls)).toBe(1)
+  await page.evaluate(() => {
+    const state = window as any
+    state.__customerRename = 'Updated customer'
+    state.__updateDirectory()
+  })
+  await expect(page.getByText('Updated customer', { exact: true }).first()).toBeVisible()
+})
+
 test('account errors stay inside the dialog and successful saves provide feedback', async ({ page }) => {
   await page.goto('/admin/accounts')
   await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()

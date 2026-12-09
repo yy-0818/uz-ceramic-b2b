@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }))
 vi.mock('@/lib/supabase', () => ({ supabase: { functions: { invoke } } }))
-import { customerDirectory, readCustomerDirectory, resetCustomerDirectory } from '@/lib/customerDirectory'
+import {
+  customerDirectory,
+  invokeCustomerService,
+  readCustomerDirectory,
+  resetCustomerDirectory,
+} from '@/lib/customerDirectory'
 
 beforeEach(() => {
   resetCustomerDirectory()
@@ -12,6 +17,21 @@ const result = (name: string) => ({
   error: null,
 })
 describe('external directory request lifecycle', () => {
+  it.each(['quote', 'price-config', 'save-price-links'])(
+    'explains old backend rejection for %s without blaming external customer data',
+    async (action) => {
+      invoke.mockResolvedValueOnce({
+        data: null,
+        error: {
+          message: 'Edge Function returned a non-2xx status code',
+          context: new Response(JSON.stringify({ error: '客户资料已改为外部读取，请刷新页面使用最新版本' }), {
+            status: 400,
+          }),
+        },
+      })
+      await expect(invokeCustomerService({ action })).rejects.toThrow('价格后台尚未更新')
+    },
+  )
   it('coalesces simultaneous reads and fetches fresh data on the next read', async () => {
     let resolve!: (value: unknown) => void
     invoke.mockImplementationOnce(

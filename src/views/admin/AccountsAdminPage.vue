@@ -7,8 +7,21 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from 'radix-vue'
-import { ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal, RefreshCw, Search, Star, Link2 } from 'lucide-vue-next'
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  MoreHorizontal,
+  RefreshCw,
+  Search,
+  Star,
+  Link2,
+  ArrowLeftRight,
+} from 'lucide-vue-next'
+import { supabase } from '@/lib/supabase'
+import Skeleton from '@/components/ui/Skeleton.vue'
 import { useI18n } from '@/lib/i18n'
+import type { AccountPricing, ExchangeRate, UsdExchangeRate } from '@/lib/accountPricing'
 import { customerDirectoryUpdatedAt } from '@/lib/customerDirectory'
 import { useAccounts, type Account } from '@/composables/useAccounts'
 import { useStockGroups, type StockGroup } from '@/composables/useStockGroups'
@@ -21,16 +34,38 @@ import Badge from '@/components/ui/Badge.vue'
 import ParentEditDialog from './accounts-admin/ParentEditDialog.vue'
 import AssignStockDialog from './accounts-admin/AssignStockDialog.vue'
 import InviteDialog from './accounts-admin/InviteDialog.vue'
+import Dialog from '@/components/ui/Dialog.vue'
+import AccountPriceDetails from './accounts-admin/AccountPriceDetails.vue'
 import ResetPasswordDialog from './accounts-admin/ResetPasswordDialog.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const accounts = useAccounts()
 const stocks = useStockGroups()
 const customerAuth = useCustomerAuth()
 const invites = useCustomerInvites()
 const parents = ref<Account[]>([])
 const subs = ref<Account[]>([])
+const pricing = ref<AccountPricing | null>(null)
+const exchangeRate = ref<UsdExchangeRate | null>(null)
+const ratesOpen = ref(false)
+const exchangeRates = ref<ExchangeRate[]>([])
+const currencyName = (code: string) => t(`accountPricing.${code.toLowerCase()}`)
+const fxFormat = computed(
+  () => new Intl.NumberFormat(locale.value, { minimumFractionDigits: 2, maximumFractionDigits: 6 }),
+)
+const signedFx = computed(
+  () =>
+    new Intl.NumberFormat(locale.value, {
+      signDisplay: 'exceptZero',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 6,
+    }),
+)
+const priceAccount = ref<string | null>(null)
 const loading = ref(false)
+const loaded = ref(false)
+const initialLoading = computed(() => !loaded.value && !error.value)
+let reloadPending = false
 const saving = ref(false)
 const error = ref<string | null>(null)
 const dialogError = ref<string | null>(null)
@@ -52,7 +87,6 @@ const stockCodes = ref<string[]>([])
 const stockTargets = ref<string[]>([])
 const tempPassword = ref<string | null>(null)
 const inviteResult = ref<{ url: string; loginEmail: string; expiresAt: string; token: string } | null>(null)
-const anyDialog = computed(() => loginOpen.value || stockOpen.value || inviteOpen.value || resetOpen.value)
 const categoryName = (parent: Account) =>
   parent.source === 'uzi_erp' ? parent.account_name : parent.uzi_erp_category_key || parent.account_name
 const categories = computed(() => {
@@ -83,7 +117,7 @@ const paged = computed(() => filtered.value.slice((page.value - 1) * pageSize, p
 const visibleParents = computed(() => (isMobile.value ? filtered.value : paged.value))
 const children = (id: string) => subs.value.filter((sub) => sub.parent_id === id)
 const updatedAt = computed(() =>
-  customerDirectoryUpdatedAt.value ? new Date(customerDirectoryUpdatedAt.value).toLocaleTimeString() : '—',
+  customerDirectoryUpdatedAt.value ? new Date(customerDirectoryUpdatedAt.value).toLocaleTimeString(locale.value) : '—',
 )
 const toggle = (id: string) => {
   const next = new Set(expanded.value)
@@ -92,13 +126,20 @@ const toggle = (id: string) => {
   expanded.value = next
 }
 const load = async (sync = false) => {
-  if (loading.value) return
+  if (loading.value) {
+    if (!sync) reloadPending = true
+    return
+  }
   loading.value = true
   error.value = null
   try {
-    const data = await accounts.fetchTree(includeArchived.value, sync)
+    const data = await accounts.fetchTree(includeArchived.value, sync, true)
     parents.value = data.parents.sort((a, b) => a.account_name.localeCompare(b.account_name))
     subs.value = data.subs
+    pricing.value = data.pricing
+    exchangeRate.value = data.exchangeRate
+    exchangeRates.value = data.exchangeRates
+    loaded.value = true
     selected.value = selected.value.filter((id) =>
       parents.value.some((parent) => parent.id === id && !parent.uzi_erp_archived),
     )
@@ -106,6 +147,10 @@ const load = async (sync = false) => {
     error.value = cause instanceof Error ? cause.message : t('feedback.failed')
   } finally {
     loading.value = false
+    if (reloadPending) {
+      reloadPending = false
+      void load()
+    }
   }
 }
 const begin = (parent: Account | null) => {
@@ -240,26 +285,29 @@ watch(includeArchived, () => void load())
 watch(pageCount, (count) => {
   page.value = Math.min(page.value, count)
 })
-let timer: ReturnType<typeof setInterval> | undefined
+let revisionChannel: ReturnType<typeof supabase.channel> | undefined
 const syncMobileLayout = () => {
   isMobile.value = window.innerWidth < 768
-}
-const refreshVisible = () => {
-  if (!document.hidden && !anyDialog.value && !saving.value) void load()
 }
 onMounted(() => {
   void load()
   syncMobileLayout()
   window.addEventListener('resize', syncMobileLayout)
-  timer = setInterval(refreshVisible, 30_000)
-  window.addEventListener('focus', refreshVisible)
-  document.addEventListener('visibilitychange', refreshVisible)
+  revisionChannel = supabase
+    .channel('account-directory-revision')
+    .on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'account_directory_revision' },
+      () => void load(),
+    )
+    .subscribe((status) => {
+      // Catch up after the initial connection or a reconnect.
+      if (status === 'SUBSCRIBED') void load()
+    })
 })
 onBeforeUnmount(() => {
-  clearInterval(timer)
+  if (revisionChannel) void supabase.removeChannel(revisionChannel)
   window.removeEventListener('resize', syncMobileLayout)
-  window.removeEventListener('focus', refreshVisible)
-  document.removeEventListener('visibilitychange', refreshVisible)
 })
 </script>
 
@@ -273,13 +321,24 @@ onBeforeUnmount(() => {
         <p class="hidden truncate text-xs text-muted-foreground sm:block">
           {{ t('externalCustomers.description') }}
         </p>
+        <div v-if="loaded" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <Badge variant="secondary" class="hidden sm:inline-flex">UziERP</Badge>
+          <span>{{ t('externalCustomers.count', { parents: parents.length, customers: subs.length }) }}</span>
+          <span class="tabular-nums">{{ t('externalCustomers.updated', { time: updatedAt }) }}</span>
+        </div>
       </div>
       <div class="flex shrink-0 items-center gap-2">
-        <div class="hidden items-center gap-2 text-xs text-muted-foreground md:flex">
-          <Badge variant="secondary">UziERP</Badge>
-          <span>{{ t('externalCustomers.count', { parents: parents.length, customers: subs.length }) }}</span>
-          <span class="hidden xl:inline">{{ t('externalCustomers.updated', { time: updatedAt }) }}</span>
-        </div>
+        <Button
+          size="icon"
+          variant="outline"
+          class="sm:w-auto sm:gap-2 sm:px-3"
+          :aria-label="t('accountPricing.ratesTitle')"
+          :title="t('accountPricing.ratesTitle')"
+          @click="ratesOpen = true"
+        >
+          <ArrowLeftRight class="h-4 w-4 shrink-0" />
+          <span class="hidden sm:inline">{{ t('accountPricing.ratesTitle') }}</span>
+        </Button>
         <Button
           size="icon"
           variant="outline"
@@ -309,11 +368,22 @@ onBeforeUnmount(() => {
       <aside class="accounts-sidebar min-w-0 rounded-xl border bg-card">
         <div class="border-b px-4 py-3">
           <h2 class="text-sm font-semibold">{{ t('externalCustomers.categories') }}</h2>
-          <p class="mt-0.5 text-xs text-muted-foreground">
+          <p v-if="loaded" class="mt-0.5 text-xs text-muted-foreground">
             {{ categories.length }} {{ t('externalCustomers.categoryUnit') }}
           </p>
         </div>
-        <nav class="accounts-category-nav flex gap-1 p-2" :aria-label="t('externalCustomers.categories')">
+        <nav
+          v-if="initialLoading"
+          :aria-label="t('externalCustomers.categories')"
+          aria-busy="true"
+          class="accounts-category-nav flex gap-1 p-2"
+        >
+          <div v-for="index in 12" :key="index" aria-hidden="true" class="category-item shrink-0">
+            <Skeleton class="h-4 w-14 bg-muted-foreground/15" />
+            <Skeleton class="h-5 w-6 rounded-full bg-muted-foreground/15" />
+          </div>
+        </nav>
+        <nav v-else class="accounts-category-nav flex gap-1 p-2" :aria-label="t('externalCustomers.categories')">
           <button
             type="button"
             class="category-item"
@@ -349,7 +419,7 @@ onBeforeUnmount(() => {
               <h2 class="truncate text-base font-semibold tracking-tight">
                 {{ selectedCategory ?? t('externalCustomers.allCustomers') }}
               </h2>
-              <p class="mt-0.5 text-xs text-muted-foreground">
+              <p v-if="loaded" class="mt-0.5 text-xs text-muted-foreground">
                 {{ filtered.length }} {{ t('externalCustomers.customerGroupUnit') }}
               </p>
             </div>
@@ -376,12 +446,16 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <div
-          v-if="loading && !parents.length"
-          role="status"
-          class="accounts-list rounded-xl border bg-card py-8 text-center text-muted-foreground"
-        >
-          {{ t('common.loading') }}
+        <div v-if="initialLoading" role="status" class="divide-y rounded-xl border bg-card">
+          <span class="sr-only">{{ t('common.loading') }}</span>
+          <div v-for="index in 6" :key="index" aria-hidden="true" class="flex items-center gap-3 p-4">
+            <Skeleton class="h-4 w-4 shrink-0 rounded" />
+            <div class="flex-1 space-y-2">
+              <Skeleton class="h-4 w-2/5 max-w-44" />
+              <Skeleton class="h-3 w-1/4 max-w-24" />
+            </div>
+            <Skeleton class="h-6 w-12 rounded-full" />
+          </div>
         </div>
         <div
           v-else-if="!filtered.length && !error"
@@ -453,14 +527,26 @@ onBeforeUnmount(() => {
               <div class="ml-4 divide-y border-l border-border/80 pl-3 sm:ml-6 sm:pl-4">
                 <div v-for="sub in children(parent.id)" :key="sub.id" class="flex flex-wrap items-center gap-2 py-3">
                   <div class="min-w-0 flex-1 basis-40">
-                    <p class="break-words text-sm font-medium">{{ sub.account_name }}</p>
-                    <p class="mt-1 text-xs text-muted-foreground">
-                      {{ sub.account_type }} · {{ t('admin.accounts.subInnLabel') }} {{ sub.inn }}
-                    </p>
+                    <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span class="min-w-0 break-words text-sm font-medium">{{ sub.account_name }}</span>
+                      <span v-if="sub.inn && sub.inn !== '-'" class="whitespace-nowrap text-xs text-muted-foreground">
+                        {{ t('admin.accounts.subInnLabel') }} {{ sub.inn }}
+                      </span>
+                    </div>
                   </div>
                   <Badge :variant="sub.status === 'active' ? 'secondary' : 'outline'">
                     {{ sub.status === 'active' ? t('admin.accounts.active') : t('admin.accounts.inactive') }}
                   </Badge>
+                  <Button
+                    v-if="!sub.uzi_erp_archived && sub.status === 'active'"
+                    size="sm"
+                    variant="outline"
+                    :aria-expanded="priceAccount === sub.id"
+                    :aria-controls="`account-price-${sub.id}`"
+                    @click="priceAccount = priceAccount === sub.id ? null : sub.id"
+                  >
+                    {{ t('pricing.mappingTitle') }}
+                  </Button>
                   <Button
                     v-if="!sub.uzi_erp_archived"
                     size="icon"
@@ -471,6 +557,18 @@ onBeforeUnmount(() => {
                   >
                     <Star class="h-4 w-4" :class="{ 'fill-amber-400 text-amber-500': sub.is_main }" />
                   </Button>
+                  <div
+                    v-if="priceAccount === sub.id && !sub.uzi_erp_archived && sub.status === 'active'"
+                    :id="`account-price-${sub.id}`"
+                    class="w-full rounded-lg border bg-background p-3 sm:p-4"
+                  >
+                    <AccountPriceDetails
+                      :key="sub.id"
+                      :data="pricing"
+                      :account-id="sub.id"
+                      :exchange-rate="exchangeRate"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -503,6 +601,57 @@ onBeforeUnmount(() => {
         </nav>
       </main>
     </div>
+    <Dialog
+      v-model:open="ratesOpen"
+      :title="t('accountPricing.ratesTitle')"
+      :description="t('accountPricing.ratesDescription')"
+    >
+      <table v-if="exchangeRates.length" class="w-full text-sm">
+        <thead class="border-b text-muted-foreground">
+          <tr>
+            <th scope="col" class="py-2 text-left">{{ t('accountPricing.currency') }}</th>
+            <th scope="col" class="px-2 text-right">{{ t('accountPricing.rate') }}</th>
+            <th scope="col" class="pr-2 text-right">{{ t('accountPricing.change') }}</th>
+            <th scope="col" class="text-right">{{ t('accountPricing.effectiveDate') }}</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y">
+          <tr v-for="rate in exchangeRates" :key="rate.currency">
+            <th scope="row" class="py-3 text-left font-medium">
+              {{ currencyName(rate.currency) }}
+              <span class="text-xs text-muted-foreground">{{ rate.currency }}</span>
+            </th>
+            <td class="px-2 text-right tabular-nums">{{ fxFormat.format(rate.uzsPerUnit) }}</td>
+            <td
+              class="whitespace-nowrap pr-2 text-right tabular-nums"
+              :class="{
+                'text-green-700 dark:text-green-400': (rate.change ?? 0) > 0,
+                'text-red-700 dark:text-red-400': (rate.change ?? 0) < 0,
+              }"
+            >
+              {{ rate.change == null ? '—' : signedFx.format(rate.change) }}
+            </td>
+            <td class="whitespace-nowrap text-right tabular-nums">
+              <time :datetime="rate.effectiveDate">{{ rate.effectiveDate }}</time>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else role="status" class="text-sm text-muted-foreground">
+        {{ t(loading ? 'accountPricing.ratesLoading' : 'accountPricing.ratesUnavailable') }}
+      </p>
+      <div class="dialog-actions mt-4">
+        <a
+          class="mr-auto self-center text-sm text-muted-foreground underline"
+          href="https://cbu.uz/en/arkhiv-kursov-valyut/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {{ t('accountPricing.rateSource') }}
+        </a>
+        <Button variant="outline" @click="ratesOpen = false">{{ t('common.close') }}</Button>
+      </div>
+    </Dialog>
     <ParentEditDialog
       v-model:open="loginOpen"
       :target="target"

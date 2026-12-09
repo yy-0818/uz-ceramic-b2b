@@ -3,6 +3,7 @@
   财务：对 audited 订单进行登记（伪资金流），并查看流水
 -->
 <script setup lang="ts">
+import { orderMoney, quotedTotal } from '@/lib/orderPricing'
 import { notify } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
@@ -50,15 +51,15 @@ const refresh = async () => {
 
 onMounted(refresh)
 
-const fmt = (n: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' UZS'
+const fmt = (n: number | null, currency = 'UZS') => orderMoney(n, currency)
 
-const totalAmount = (o: OrderRow) => (o.items ?? []).reduce((s, i) => s + Number(i.line_total ?? 0), 0)
+const totalAmount = (o: OrderRow) => quotedTotal(o.items)
 
 const openDialog = (o: OrderRow, dir: 'debit' | 'credit') => {
   recordError.value = null
   dialogOrder.value = o
   dialogDirection.value = dir
-  dialogAmount.value = totalAmount(o)
+  dialogAmount.value = totalAmount(o) ?? 0
   dialogMemo.value = dir === 'debit' ? t('finance.debitMemo') : t('finance.creditMemo')
   dialogOpen.value = true
 }
@@ -73,6 +74,7 @@ const onRecord = async () => {
       account_id: dialogOrder.value.account_id,
       direction: dialogDirection.value,
       amount: dialogAmount.value,
+      currency: dialogOrder.value.currency ?? 'UZS',
       memo: dialogMemo.value || null,
     })
     dialogOpen.value = false
@@ -162,7 +164,7 @@ const goBack = usePageBack()
             <TableRow v-for="o in ordersApi.items.value" :key="o.id">
               <TableCell class="font-mono text-sm">{{ o.order_no }}</TableCell>
               <TableCell class="text-sm">{{ o.account?.account_name }}</TableCell>
-              <TableCell class="font-medium tabular-nums">{{ fmt(totalAmount(o)) }}</TableCell>
+              <TableCell class="font-medium tabular-nums">{{ fmt(totalAmount(o), o.currency) }}</TableCell>
               <TableCell class="text-right space-x-1">
                 <Button size="sm" variant="outline" @click="openDialog(o, 'debit')">
                   <Plus class="h-3.5 w-3.5 mr-1" />
@@ -235,7 +237,7 @@ const goBack = usePageBack()
         </div>
 
         <div class="space-y-2">
-          <Label for="amount">{{ t('finance.amount') }}</Label>
+          <Label for="amount">{{ t('finance.amount') }} · {{ dialogOrder?.currency ?? 'UZS' }}</Label>
           <Input id="amount" type="number" v-model="dialogAmount" class="h-10" />
         </div>
 

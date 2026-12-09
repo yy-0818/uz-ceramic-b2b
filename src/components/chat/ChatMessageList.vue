@@ -26,7 +26,8 @@ type OrderCardInfo = {
   order_id: string
   order_no: string
   status?: string
-  total_amount?: number
+  total_amount?: number | null
+  currency?: string
   item_count?: number
   total_boxes?: number
   updated_at?: string

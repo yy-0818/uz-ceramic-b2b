@@ -5,7 +5,11 @@
  */
 import { ref } from 'vue'
 import { supabase } from '@/lib/supabase'
-import { readCustomerDirectory, resetCustomerDirectory } from '@/lib/customerDirectory'
+import {
+  readCustomerDirectory,
+  readCustomerDirectoryWithPricing,
+  resetCustomerDirectory,
+} from '@/lib/customerDirectory'
 
 export type AccountType = '1_public' | '2_cash' | '3_export'
 export type AccountStatus = 'active' | 'inactive'
@@ -177,15 +181,27 @@ export function resetAccounts() {
 }
 
 export function useAccounts() {
-  const fetchTree = async (includeArchived = false, sync = false): Promise<{ parents: Account[]; subs: Account[] }> => {
+  const fetchTree = async (includeArchived = false, sync = false, includePricing = false) => {
     const request = ++treeRequest
     loading.value = true
     error.value = null
     try {
-      const all = await readCustomerDirectory(includeArchived, sync)
-      if (request !== treeRequest) return { parents: [], subs: [] }
+      const snapshot = includePricing
+        ? await readCustomerDirectoryWithPricing(includeArchived, sync)
+        : {
+            accounts: await readCustomerDirectory(includeArchived, sync),
+            pricing: null,
+            exchangeRate: null,
+            exchangeRates: [],
+          }
+      const all = snapshot.accounts
+      if (request !== treeRequest)
+        return { parents: [], subs: [], pricing: null, exchangeRate: null, exchangeRates: [] }
       items.value = all
       return {
+        pricing: snapshot.pricing ?? null,
+        exchangeRate: snapshot.exchangeRate ?? null,
+        exchangeRates: snapshot.exchangeRates ?? [],
         parents: all.filter((account) => account.parent_id === null),
         subs: all.filter((account) => account.parent_id !== null),
       }

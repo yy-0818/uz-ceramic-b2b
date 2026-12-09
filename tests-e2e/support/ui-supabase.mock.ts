@@ -42,8 +42,11 @@ function from(table) {
   }
   return chain
 }
-const channel = () => {
-  const chain = { on: () => chain, subscribe: () => chain, unsubscribe: async () => {}, track: async () => {}, untrack: async () => {}, send: async () => {}, presenceState: () => ({}) }
+const channel = (topic) => {
+  const chain = { on: (_kind, _filter, callback) => {
+    if (topic === 'account-directory-revision') window.__updateDirectory = callback
+    return chain
+  }, subscribe: () => chain, unsubscribe: async () => {}, track: async () => {}, untrack: async () => {}, send: async () => {}, presenceState: () => ({}) }
   return chain
 }
 export const supabase = {
@@ -51,11 +54,24 @@ export const supabase = {
   functions: { invoke: async (name, { body }) => {
     window.__directoryCalls = (window.__directoryCalls || 0) + 1
     window.__directoryActions = [...(window.__directoryActions || []), body.action]
+    if (window.__directoryGate) await window.__directoryGate
     if (window.__directoryFailure) return { data: null, error: { message: '外部客户服务暂不可用' } }
     const accounts = records.accounts
       .filter(account => body.includeArchived || !account.uzi_erp_archived)
       .map(account => ({ ...account, account_name: window.__customerRename && !account.parent_id ? window.__customerRename : account.account_name, source: account.uzi_erp_archived ? 'unavailable' : 'uzi_erp' }))
-    return { data: { accounts, retrieved_at: new Date().toISOString() }, error: null }
+    const pricing = body.includePricing ? {
+      customers: [{ account_id: sub.id, check_mode: '核价', assignments: [
+        { id: 1, grade: '1级', country: '', table_id: 1, valid_from: '2026-01-01' },
+      ] }],
+      tables: [{ id: 1, no: 'N01' }],
+      codes: ['12P', '12B', '12S', '12G', '12Y'].map(code => ({ code, grp: '12亮面' }))
+        .concat(['12J', '12JH', '12R'].map(code => ({ code, grp: '12哑光' }))),
+      prices: [{ table_id: 1, product: '12J', kind: '标准', value: 6.25 }],
+    } : undefined
+    const exchangeRate = body.includePricing ? { uzsPerUsd: 12000, effectiveDate: '2026-01-01', fetchedAt: now } : undefined
+    const exchangeRates = body.includePricing ? [['USD', 12000, 17.49], ['RUB', 145.69, -0.14], ['CNY', 1815.72, 0], ['EUR', 13153.62, null]]
+      .map(([currency, uzsPerUnit, change]) => ({ currency, uzsPerUnit, change, effectiveDate: '2026-01-01' })) : []
+    return { data: { accounts, pricing, exchangeRate, exchangeRates, retrieved_at: new Date().toISOString() }, error: null }
   } },
   rpc: async (name, args) => {
     if (name === 'set_staff_role') {

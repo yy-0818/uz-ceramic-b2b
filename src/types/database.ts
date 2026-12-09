@@ -152,6 +152,7 @@ export interface Database {
         Row: {
           id: string
           order_no: string
+          currency?: 'USD' | 'UZS'
           account_id: string
           sub_account_id: string | null
           uzi_erp_customer_id: string | null
@@ -174,6 +175,7 @@ export interface Database {
         }
         Insert: {
           order_no: string
+          currency?: 'USD' | 'UZS'
           account_id: string
           sub_account_id?: string | null
           created_by?: string | null
@@ -191,7 +193,9 @@ export interface Database {
           m2_per_box: number
           m2_total: number
           unit_price: number | null
-          line_total: number
+          line_total: number | null
+          price_basis: 'box' | 'm2'
+          price_snapshot: Record<string, unknown> | null
           stock_level: 1 | 2
           color_code: string | null
           remark: string | null

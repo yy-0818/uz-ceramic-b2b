@@ -3,6 +3,7 @@
   Phase 7: 实时状态 — 订阅 orders 表 realtime, 显示订单最新状态.
 -->
 <script setup lang="ts">
+import { orderMoney } from '@/lib/orderPricing'
 import { computed, ref, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Package, ArrowUpRight } from 'lucide-vue-next'
@@ -18,35 +19,43 @@ const props = defineProps<{
   status?: string
   item_count?: number
   total_boxes?: number
-  total_amount?: number
+  total_amount?: number | null
+  currency?: string
   updated_at?: string
   order_id: string
 }>()
 
 const liveStatus = ref(props.status ?? '')
-const liveTotal = ref<number>(props.total_amount ?? 0)
+const liveTotal = ref<number | null>(props.total_amount ?? null)
+const liveCurrency = ref(props.currency)
 const liveNo = ref(props.order_no ?? '—')
 
-watch(() => props.order_id, (id) => {
-  liveStatus.value = cache.getStatus(id, props.status ?? '')
-  liveTotal.value = cache.getTotal(id, props.total_amount ?? 0)
-  liveNo.value = cache.getStatus(id, props.order_no ?? '—') // default order_no
-  const cached = (cache as any)._cache?.get?.(id)
-  if (cached) {
-    liveStatus.value = cached.status
-    liveTotal.value = cached.total_amount
-    liveNo.value = cached.order_no
-  }
-}, { immediate: true })
+watch(
+  () => props.order_id,
+  (id) => {
+    liveStatus.value = cache.getStatus(id, props.status ?? '')
+    liveTotal.value = cache.getTotal(id, props.total_amount ?? null)
+    liveNo.value = cache.getStatus(id, props.order_no ?? '—') // default order_no
+    const cached = (cache as any)._cache?.get?.(id)
+    if (cached) {
+      liveStatus.value = cached.status
+      liveTotal.value = cached.total_amount
+      liveCurrency.value = cached.currency
+      liveNo.value = cached.order_no
+    }
+  },
+  { immediate: true },
+)
 
 onMounted(() => {
   cache.subscribe(props.order_id, (e) => {
     liveStatus.value = e.status
     liveTotal.value = e.total_amount
+    liveCurrency.value = e.currency
     liveNo.value = e.order_no
   })
   // 老消息没有 status → 拉一次
-  if (!props.status || !props.order_no) {
+  if (!props.status || !props.order_no || !liveCurrency.value) {
     cache.hydrate([props.order_id])
   }
 })
@@ -83,7 +92,9 @@ const onOpen = () => {
           'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300': liveStatus === 'accounted',
           'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300': liveStatus === 'shipped',
           'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300': liveStatus === 'cancelled',
-          'bg-muted text-foreground': !['pending','audited','accounted','shipped','cancelled'].includes(liveStatus ?? ''),
+          'bg-muted text-foreground': !['pending', 'audited', 'accounted', 'shipped', 'cancelled'].includes(
+            liveStatus ?? '',
+          ),
         }"
       >
         {{ statusLabel }}
@@ -96,8 +107,8 @@ const onOpen = () => {
     <div class="mt-1 flex items-center gap-3 text-[11px] text-muted-foreground">
       <span>{{ item_count ?? 0 }} 项</span>
       <span v-if="total_boxes">{{ total_boxes }} ящ.</span>
-      <span v-if="liveTotal">
-        {{ Number(liveTotal).toLocaleString('ru-RU', { maximumFractionDigits: 0 }) }} UZS
+      <span v-if="liveCurrency">
+        {{ liveTotal === null ? t('pricing.pending') : orderMoney(liveTotal, liveCurrency) }}
       </span>
     </div>
     <p class="mt-1.5 text-[10px] text-primary font-medium">

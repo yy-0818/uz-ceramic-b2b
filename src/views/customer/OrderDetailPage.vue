@@ -5,6 +5,7 @@
   - 审核员/财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import { orderMoney, quotedTotal } from '@/lib/orderPricing'
 import { notify } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, reactive, computed, onMounted } from 'vue'
@@ -58,7 +59,9 @@ const chat = useChat()
 const statusCache = useOrderStatusCache()
 
 const orderId = computed(() => route.params.id as string)
-const ledger = ref<{ direction: 'debit' | 'credit'; amount: number; memo: string | null; recorded_at: string }[]>([])
+const ledger = ref<
+  { direction: 'debit' | 'credit'; amount: number; currency?: string; memo: string | null; recorded_at: string }[]
+>([])
 const attachments = ref<OrderAttachmentRow[]>([])
 
 // 不再依赖 useOrders 模块级单例的 items 数组 — 详情页有自己的订单 ref，
@@ -71,7 +74,7 @@ const refresh = async () => {
   order.value = o
   if (o) {
     // 把首屏订单状态塞进 cache, 这样 ChatOrderCard 复用 realtime 通道时初始值就对
-    statusCache.setImmediate(o.id, o.status, Number(o.total_amount ?? 0), o.order_no)
+    statusCache.setImmediate(o.id, o.status, o.total_amount ?? null, o.order_no, o.currency)
     await finance.fetchByOrder(orderId.value)
     ledger.value = finance.entries.value
     try {
@@ -88,7 +91,7 @@ const refresh = async () => {
 
 onMounted(refresh)
 
-const fmt = (n: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' UZS'
+const fmt = (n: number | null, decimals = 2) => orderMoney(n, order.value?.currency ?? 'UZS', decimals)
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString() : '—')
 
@@ -146,7 +149,8 @@ const orderCardInfo = computed(() => {
     status: o.status,
     item_count: o.items?.length ?? 0,
     total_boxes: totalBoxes,
-    total_amount: o.total_amount ?? 0,
+    total_amount: o.total_amount ?? null,
+    currency: o.currency,
     updated_at: o.created_at,
   }
 })
@@ -211,7 +215,7 @@ const doTransition = async (to: 'audited' | 'accounted' | 'shipped' | 'cancelled
   }
 }
 
-const total = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.line_total ?? 0), 0))
+const total = computed(() => quotedTotal(order.value?.items))
 const totalBoxes = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.boxes ?? 0), 0))
 const totalM2 = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0))
 
@@ -318,10 +322,21 @@ const statusVariant = (s?: string) => {
                   <TableCell class="tabular-nums">{{ i.boxes }}</TableCell>
                   <TableCell class="tabular-nums">{{ Number(i.m2_total).toFixed(2) }}</TableCell>
                   <TableCell>
-                    <span v-if="i.unit_price !== null" class="tabular-nums">{{ fmt(Number(i.unit_price)) }}</span>
+                    <p v-if="isAdmin && i.price_snapshot" class="text-xs text-muted-foreground">
+                      {{ i.price_snapshot.table_no || '—' }} · {{ i.price_snapshot.product_code || '—' }} ·
+                      {{ i.price_snapshot.pricing_date }}
+                      <span v-if="i.price_snapshot.reason">· {{ i.price_snapshot.reason }}</span>
+                      <span v-else>· {{ orderMoney(i.price_snapshot.unit_price, 'USD', 4) }}/м²</span>
+                    </p>
+                    <span v-if="i.unit_price !== null" class="tabular-nums">
+                      {{ fmt(Number(i.unit_price), 4) }}
+                      <span class="text-xs ml-1">{{ i.price_basis === 'm2' ? '/м²' : t('pricing.boxUnit') }}</span>
+                    </span>
                     <span v-else class="text-muted-foreground text-xs">—</span>
                   </TableCell>
-                  <TableCell class="font-medium tabular-nums">{{ fmt(Number(i.line_total)) }}</TableCell>
+                  <TableCell class="font-medium tabular-nums">
+                    {{ i.line_total === null ? t('pricing.pending') : fmt(Number(i.line_total)) }}
+                  </TableCell>
                 </TableRow>
               </TableBody>
             </Table>
@@ -339,7 +354,7 @@ const statusVariant = (s?: string) => {
             </div>
             <div class="flex justify-between text-sm font-semibold pt-1.5 border-t">
               <span>{{ t('orders.detail.totalAmount') }}</span>
-              <span class="tabular-nums">{{ fmt(total) }}</span>
+              <span class="tabular-nums">{{ total === null ? t('pricing.pending') : fmt(total) }}</span>
             </div>
           </div>
         </section>
@@ -452,7 +467,9 @@ const statusVariant = (s?: string) => {
                   <Badge :variant="l.direction === 'credit' ? 'default' : 'secondary'" class="text-[10px] shrink-0">
                     {{ l.direction === 'credit' ? t('orders.detail.credit') : t('orders.detail.debit') }}
                   </Badge>
-                  <span class="text-sm font-medium tabular-nums flex-1">{{ fmt(l.amount) }}</span>
+                  <span class="text-sm font-medium tabular-nums flex-1">
+                    {{ orderMoney(l.amount, l.currency ?? order?.currency ?? 'UZS') }}
+                  </span>
                   <span class="text-[11px] text-muted-foreground truncate flex-1">{{ l.memo || '—' }}</span>
                   <span class="text-[10px] text-muted-foreground tabular-nums shrink-0">
                     {{ fmtDate(l.recorded_at) }}

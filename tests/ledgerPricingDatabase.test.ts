@@ -1,0 +1,193 @@
+// @vitest-environment node
+import { beforeAll, afterAll, describe, expect, it } from 'vitest'
+import { readFile } from 'node:fs/promises'
+import { PGlite } from '@electric-sql/pglite'
+import { resolveLedgerPrice, type LedgerPricingData } from '../supabase/functions/_shared/ledger-pricing'
+
+const root = '10000000-0000-4000-8000-000000000001'
+const sub = '10000000-0000-4000-8000-000000000002'
+const caller = '30000000-0000-4000-8000-000000000001'
+const product = '40000000-0000-4000-8000-000000000001'
+const erp = '20000000-0000-4000-8000-000000000001'
+let db: PGlite
+const items = [{ product_id: product, boxes: 100, stock_level: 1, color_code: 'A' }]
+const snapshot = { account: { account_name: '组' }, sub_account: { uzi_erp_customer_id: erp } }
+const priceData: LedgerPricingData = {
+  customers: [{ id: 1, name: '客户', account: '现金美金', check_mode: '核价' }],
+  codes: [{ code: '12F' }],
+  assignments: [{ id: 1, customer_id: 1, grade: '1级', country: '', table_id: 1, valid_from: '2026-01-01' }],
+  tables: [{ id: 1, no: 'N01' }],
+  prices: [{ table_id: 1, product: '12F', kind: '标准', value: 6.2537 }],
+}
+async function context(user = caller, parent = root) {
+  return (
+    await db.query<{ v: any }>('select ledger_price_order_context($1,$2,$3,$4::jsonb) v', [
+      user,
+      parent,
+      sub,
+      JSON.stringify(items),
+    ])
+  ).rows[0]!.v
+}
+async function quote() {
+  const c = await context()
+  return {
+    currency: 'USD',
+    price_basis: 'm2',
+    items: c.items.map((i: any) => {
+      const price = resolveLedgerPrice(priceData, 1, i.category, i.stock_level)
+      price.erp_customer_id = erp
+      return { ...i, unit_price: price.unit_price, line_total: null, price_snapshot: price }
+    }),
+  }
+}
+async function create(q?: any) {
+  return (
+    await db.query<{ v: any }>('select create_live_customer_order($1,$2,$3,$4::jsonb,null,$5::jsonb,$6::jsonb) v', [
+      caller,
+      root,
+      sub,
+      JSON.stringify(items),
+      JSON.stringify(snapshot),
+      JSON.stringify(q ?? (await quote())),
+    ])
+  ).rows[0]!.v
+}
+beforeAll(async () => {
+  db = new PGlite()
+  const original = await readFile(
+    new URL('../supabase/migrations/20261206000006_sync_ledger_inventory.sql', import.meta.url),
+    'utf8',
+  )
+  const oldCreate = original.slice(original.indexOf('create or replace function public.create_live_customer_order('))
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema auth;
+    create function auth.role() returns text language sql as $$ select current_setting('request.jwt.claim.role',true) $$;
+    select set_config('request.jwt.claim.role','service_role',false);
+    create table accounts(id uuid primary key,parent_id uuid,uzi_erp_customer_id uuid,status text default 'active',uzi_erp_archived boolean default false,uzi_erp_category_key text);
+    create table users(id uuid primary key,account_id uuid,role text,staff_disabled boolean default false);
+    create table products(id uuid primary key,model text,category text,conversion_rate numeric,conversion_rate_level2 numeric,stock_group text);
+    create table orders(id uuid primary key default gen_random_uuid(),order_no text,account_id uuid,sub_account_id uuid,created_by uuid,status text,remark text,customer_snapshot jsonb);
+    create table order_items(id uuid primary key default gen_random_uuid(),order_id uuid,product_id uuid,boxes integer,m2_per_box numeric(10,3),stock_level integer,color_code text,unit_price numeric(18,2),m2_total numeric generated always as (boxes*m2_per_box) stored,line_total numeric(18,2) generated always as(boxes*coalesce(unit_price,0)) stored);
+    create table account_products(account_id uuid,product_id uuid,is_visible boolean);
+    create table customer_group_mappings(account_id uuid,customer_group text,is_active boolean);
+    create table finance_ledger(id uuid primary key default gen_random_uuid(),order_id uuid,currency text default 'UZS',amount numeric);
+    create function fn_generate_order_no() returns text language sql as $$ select gen_random_uuid()::text $$;
+    insert into accounts values ('${root}',null,null,'active',false,'组'),('${sub}','${root}','${erp}','active',false,null);
+    insert into users values('${caller}','${root}','customer',false);
+    insert into products values('${product}','A1201','12F',1.44,1.08,'G');
+    insert into account_products values('${root}','${product}',true);
+    insert into orders(id,status) values('90000000-0000-4000-8000-000000000001','pending');
+    insert into order_items(order_id,product_id,boxes,m2_per_box,stock_level,unit_price) values('90000000-0000-4000-8000-000000000001','${product}',100,1.44,1,6.25);
+    ${oldCreate}
+  `)
+  await db.exec(
+    await readFile(new URL('../supabase/migrations/20261208000004_ledger_order_pricing.sql', import.meta.url), 'utf8'),
+  )
+  await db.exec(
+    await readFile(new URL('../supabase/migrations/20261208000005_price_by_category.sql', import.meta.url), 'utf8'),
+  )
+}, 30_000)
+afterAll(async () => {
+  await db?.close()
+})
+
+describe('真实 PostgreSQL 价格迁移与下单事务', () => {
+  it('旧单保留 UZS/箱及原金额', async () => {
+    const row = (
+      await db.query<any>(
+        'select o.currency,i.price_basis,i.line_total from orders o join order_items i on i.order_id=o.id',
+      )
+    ).rows[0]
+    expect(row).toEqual({ currency: 'UZS', price_basis: 'box', line_total: '625.00' })
+  })
+  it('类别没有价格仍能创建空价订单，金额是 NULL', async () => {
+    const q = await quote()
+    q.items.forEach((i: any) => {
+      i.unit_price = null
+      i.price_snapshot.unit_price = null
+      i.price_snapshot.reason = 'price_missing'
+    })
+    const o = await create(q)
+    const row = (
+      await db.query<any>('select unit_price,line_total,price_snapshot from order_items where order_id=$1', [o.id])
+    ).rows[0]!
+    expect(row.unit_price).toBeNull()
+    expect(row.line_total).toBeNull()
+    expect(row.price_snapshot.reason).toBe('price_missing')
+    await expect(db.query("update orders set status='audited' where id=$1", [o.id])).rejects.toThrow('待报价')
+  })
+  it('无需任何价格绑定，直接按类别与面积计价，四位单价和快照原子入库', async () => {
+    const o = await create()
+    const row = (
+      await db.query<any>(
+        'select unit_price,line_total,price_basis,price_snapshot from order_items where order_id=$1',
+        [o.id],
+      )
+    ).rows[0]!
+    expect(row.unit_price).toBe('6.2537')
+    expect(row.line_total).toBe('900.53')
+    expect(row.price_basis).toBe('m2')
+    expect(row.price_snapshot.table_no).toBe('N01')
+    await expect(db.query("update order_items set price_snapshot='{}' where order_id=$1", [o.id])).rejects.toThrow(
+      '不可修改',
+    )
+    await expect(db.query("update order_items set price_basis='box' where order_id=$1", [o.id])).rejects.toThrow(
+      '不可修改',
+    )
+    await db.query('update order_items set unit_price=7.1234 where order_id=$1', [o.id])
+    expect(
+      (await db.query<any>('select price_snapshot from order_items where order_id=$1', [o.id])).rows[0]!.price_snapshot
+        .unit_price,
+    ).toBe(6.2537)
+    await expect(
+      db.query("insert into finance_ledger(order_id,currency,amount) values($1,'UZS',100)", [o.id]),
+    ).rejects.toThrow('币种')
+    await db.query("insert into finance_ledger(order_id,currency,amount) values($1,'USD',100)", [o.id])
+  })
+  it('查价后类别或面积变化，整单回滚；不依赖产品绑定', async () => {
+    const q = await quote()
+    await db.exec("update products set category='12J'")
+    const before = (await db.query<any>('select count(*) n from orders')).rows[0]!.n
+    await expect(create(q)).rejects.toThrow('已变化')
+    expect((await db.query<any>('select count(*) n from orders')).rows[0]!.n).toBe(before)
+    await db.exec("update products set category='12F'")
+    const stale = await quote()
+    await db.exec('update products set conversion_rate=1.5')
+    await expect(create(stale)).rejects.toThrow('已变化')
+    await db.exec('update products set conversion_rate=1.44')
+  })
+  it('禁止跨账户查价、隐藏商品、禁用员工和过期报价', async () => {
+    await expect(context(caller, sub)).rejects.toThrow('无权')
+    await db.exec('update account_products set is_visible=false')
+    await expect(context()).rejects.toThrow('未分配')
+    await db.exec('update account_products set is_visible=true; update users set staff_disabled=true')
+    await expect(context()).rejects.toThrow('无查价权限')
+    await db.exec('update users set staff_disabled=false')
+    const q = await quote()
+    q.items[0].price_snapshot.captured_at = '2000-01-01T00:00:00Z'
+    await expect(create(q)).rejects.toThrow('已变化')
+  })
+  it('二级使用专门面积、匿名不能访问服务函数及旧绕行入口', async () => {
+    const c = (
+      await db.query<any>('select ledger_price_order_context($1,$2,$3,$4::jsonb) v', [
+        caller,
+        root,
+        sub,
+        JSON.stringify([{ ...items[0], stock_level: 2 }]),
+      ])
+    ).rows[0]!.v
+    expect(c.items[0].m2_per_box).toBe(1.08)
+    expect(
+      (
+        await db.query<any>(
+          "select has_function_privilege('authenticated','create_unpriced_customer_order_internal(uuid,uuid,uuid,jsonb,text,jsonb)','EXECUTE') allowed",
+        )
+      ).rows[0]!.allowed,
+    ).toBe(false)
+    await db.exec("select set_config('request.jwt.claim.role','authenticated',false)")
+    await expect(context()).rejects.toThrow('仅允许服务端')
+    await db.exec("select set_config('request.jwt.claim.role','service_role',false)")
+  })
+})

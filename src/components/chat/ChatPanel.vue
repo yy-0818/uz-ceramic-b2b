@@ -59,7 +59,8 @@ const props = defineProps<{
     status?: string
     item_count?: number
     total_boxes?: number
-    total_amount?: number
+    total_amount?: number | null
+    currency?: string
     updated_at?: string
   } | null
 }>()
@@ -1082,6 +1083,7 @@ const orderCardInfoFor = (m: ChatMessage) => {
         order_no: props.orderCardInfo.order_no,
         status: cached.status,
         total_amount: cached.total_amount,
+        currency: cached.currency,
         item_count: props.orderCardInfo.item_count,
         total_boxes: props.orderCardInfo.total_boxes,
         updated_at: cached.updated_at,
@@ -1092,6 +1094,7 @@ const orderCardInfoFor = (m: ChatMessage) => {
       order_no: cached.order_no,
       status: cached.status,
       total_amount: cached.total_amount,
+      currency: cached.currency,
     }
   }
   // 兜底: 静态 props 信息
@@ -1103,6 +1106,7 @@ const orderCardInfoFor = (m: ChatMessage) => {
     order_no: meta.payload.order_no ?? '—',
     status: meta.payload.status ?? '',
     total_amount: meta.payload.total_amount,
+    currency: meta.payload.currency,
   }
 }
 

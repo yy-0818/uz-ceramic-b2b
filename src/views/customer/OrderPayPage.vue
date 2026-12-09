@@ -11,6 +11,7 @@
   （那会污染订单状态机）。这里只把订单收据 + 结算指引说清楚。
 -->
 <script setup lang="ts">
+import { orderMoney, quotedTotal } from '@/lib/orderPricing'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -55,10 +56,10 @@ onMounted(refresh)
 
 const totalBoxes = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.boxes ?? 0), 0))
 const totalM2 = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0))
-const totalAmount = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.line_total ?? 0), 0))
+const totalAmount = computed(() => quotedTotal(order.value?.items))
 const isPricePending = computed(() => (order.value?.items ?? []).some((i) => i.unit_price === null))
 
-const fmtMoney = (n: number) => new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(n) + ' UZS'
+const fmtMoney = (n: number | null) => orderMoney(n, order.value?.currency ?? 'UZS')
 
 const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString() : '—')
 

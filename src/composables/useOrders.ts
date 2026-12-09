@@ -10,6 +10,7 @@
  */
 import { ref, computed } from 'vue'
 import { supabase } from '@/lib/supabase'
+import { quotedTotal, type PriceSnapshot } from '@/lib/orderPricing'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 
 export type OrderStatus = 'pending' | 'audited' | 'accounted' | 'shipped' | 'cancelled'
@@ -44,7 +45,8 @@ export interface OrderRow {
   account?: { account_name: string; company_name: string }
   sub_account?: { id: string; account_name: string; inn: string }
   items?: OrderItemRow[]
-  total_amount?: number
+  total_amount?: number | null
+  currency?: 'USD' | 'UZS'
 }
 
 export interface OrderItemRow {
@@ -54,7 +56,9 @@ export interface OrderItemRow {
   m2_per_box: number
   m2_total: number
   unit_price: number | null
-  line_total: number
+  line_total: number | null
+  price_basis?: 'm2' | 'box'
+  price_snapshot?: PriceSnapshot | null
   stock_level: 1 | 2
   remark: string | null
   product?: { model: string; category: string; conversion_rate: number }
@@ -142,7 +146,7 @@ export function useOrders() {
     ...o,
     account: o.customer_snapshot?.account ?? o.account,
     sub_account: o.customer_snapshot?.sub_account ?? o.sub_account,
-    total_amount: (o.items ?? []).reduce((s: number, i: any) => s + Number(i.line_total ?? 0), 0),
+    total_amount: quotedTotal(o.items),
   })
 
   /** 外部客户服务重新校验客户状态，并在数据库事务内创建订单、明细与客户快照。 */
@@ -151,6 +155,7 @@ export function useOrders() {
     cartItems: CartItemForSubmit[],
     remark: string | null = null,
     subAccountId: string | null = null,
+    country = '',
   ): Promise<OrderRow> => {
     if (cartItems.length === 0) throw new Error('购物车为空')
 
@@ -158,6 +163,7 @@ export function useOrders() {
       action: 'create-order',
       accountId,
       subAccountId,
+      country,
       items: cartItems.map((item) => ({
         product_id: item.product_id,
         boxes: item.boxes,

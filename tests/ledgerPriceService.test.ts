@@ -1,0 +1,152 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from 'vitest'
+import { quoteOrder, readAll, withLedger } from '../supabase/functions/_shared/ledger-price-service'
+
+function sourceClient() {
+  const rows: Record<string, any[]> = {
+    customers: [{ id: 1, name: '客户', account: '现金美金', check_mode: '核价' }],
+    price_products: [{ code: '12F' }],
+    customer_ptables: [{ id: 1, customer_id: 1, grade: '1级', country: '', table_id: 1, valid_from: '2026-01-01' }],
+    ptables: [{ id: 1, no: 'N01' }],
+    ptable_prices: [{ id: 1, table_id: 1, product: '12F', kind: '标准', value: 6.2537 }],
+  }
+  const queries: Record<string, any>[] = []
+  const source = {
+    auth: { signInWithPassword: vi.fn(async () => ({ error: null })), signOut: vi.fn(async () => ({ error: null })) },
+    from: vi.fn((table: string) => {
+      const log: Record<string, any> = { table }
+      queries.push(log)
+      const query: any = {
+        select: () => query,
+        order: () => query,
+        is: () => query,
+        eq: (key: string, value: unknown) => {
+          log[key] = value
+          return query
+        },
+        in: (key: string, value: unknown) => {
+          log[key] = value
+          return query
+        },
+        range: async () => ({ data: rows[table], count: rows[table]!.length, error: null }),
+      }
+      return query
+    }),
+  }
+  return { source, rows, queries }
+}
+const context = {
+  erp_customer_id: 'erp',
+  items: [{ product_id: 'p', boxes: 100, stock_level: 1, m2_per_box: 1.44, category: '12F', color_code: null }],
+}
+const selectedCustomer = { id: 'erp', customer_name: '客户', account_level: 2, category: 'A客户' }
+describe('价格服务的外部读取边界', () => {
+  it('按已有账户查表，再按数据库产品类别取价，不查询型号或绑定表，冻结价格表在指向之后读取', async () => {
+    const e = sourceClient()
+    const admin = { rpc: vi.fn(async () => ({ data: context, error: null })) }
+    const result = await quoteOrder(
+      admin,
+      e.source,
+      'user',
+      'parent',
+      'sub',
+      [{ unit_price: 0.01 }],
+      '',
+      new Date('2026-12-08T10:00:00Z'),
+      selectedCustomer,
+    )
+    expect(result.items[0].unit_price).toBe(6.2537)
+    expect(result.items[0].line_total).toBe(900.53)
+    expect(e.queries.find((q) => q.table === 'customers')?.name).toBe('客户')
+    expect(e.queries.some((q) => q.table === 'products')).toBe(false)
+    expect(e.queries.find((q) => q.table === 'ptable_prices')?.table_id).toEqual([1])
+    expect(e.queries.findIndex((q) => q.table === 'customer_ptables')).toBeLessThan(
+      e.queries.findIndex((q) => q.table === 'ptable_prices'),
+    )
+  })
+  it('未授权明细在读价前被拒绝；账户类型变化保持待报价', async () => {
+    const e = sourceClient()
+    await expect(
+      quoteOrder(
+        { rpc: async () => ({ error: { message: '无权' } }) },
+        e.source,
+        'u',
+        'p',
+        's',
+        [],
+        '',
+        new Date(),
+        selectedCustomer,
+      ),
+    ).rejects.toThrow('无权')
+    expect(e.source.from).not.toHaveBeenCalled()
+    await expect(
+      quoteOrder({ rpc: async () => ({ data: context }) }, e.source, 'u', 'p', 's', [], '', new Date(), {
+        ...selectedCustomer,
+        id: 'other-erp',
+      }),
+    ).rejects.toThrow('身份已变化')
+  })
+  it('新增型号只要同类别就直接共用价格，不需要源商品记录或绑定', async () => {
+    const e = sourceClient()
+    const batch = {
+      ...context,
+      items: [context.items[0], { ...context.items[0], product_id: 'brand-new-model', boxes: 2 }],
+    }
+    const result = await quoteOrder(
+      { rpc: async () => ({ data: batch }) },
+      e.source,
+      'u',
+      'p',
+      's',
+      [],
+      '',
+      new Date('2026-12-08T10:00:00Z'),
+      selectedCustomer,
+    )
+    expect(result.items.map((i: any) => i.unit_price)).toEqual([6.2537, 6.2537])
+    expect(e.queries.some((q) => q.table === 'products' || /price_links/.test(q.table))).toBe(false)
+  })
+  it('技术错误、缺少总数以及空计价资料均不会伪装成无价', async () => {
+    await expect(readAll(() => ({ range: async () => ({ data: [], count: null }) }))).rejects.toThrow('不完整')
+    await expect(readAll(() => ({ range: async () => ({ error: { message: 'timeout' } }) }))).rejects.toThrow('timeout')
+    const e = sourceClient()
+    e.rows.price_products = []
+    await expect(
+      quoteOrder(
+        { rpc: async () => ({ data: context }) },
+        e.source,
+        'u',
+        'p',
+        's',
+        [],
+        '',
+        new Date(),
+        selectedCustomer,
+      ),
+    ).rejects.toThrow('类别为空')
+  })
+  it('完整分页读取，实际页小于请求上限时也不漏价', async () => {
+    const rows = Array.from({ length: 5 }, (_, id) => ({ id }))
+    const result = await readAll(() => ({
+      range: async (start: number) => ({ data: rows.slice(start, start + 2), count: 5 }),
+    }))
+    expect(result).toEqual(rows)
+  })
+  it('发生读取错误仍清理来源会话；登录失败不开始读价', async () => {
+    const e = sourceClient()
+    const env = (key: string) =>
+      key.endsWith('URL') ? `https://${key === 'SUPABASE_URL' ? 'b2b' : 'ledger'}.example` : 'secret'
+    const factory = vi.fn(() => e.source)
+    await expect(
+      withLedger(factory, env, async () => {
+        throw new Error('timeout')
+      }),
+    ).rejects.toThrow('timeout')
+    expect(e.source.auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    e.source.auth.signInWithPassword.mockResolvedValueOnce({ error: { message: 'invalid' } } as any)
+    const work = vi.fn()
+    await expect(withLedger(factory, env, work)).rejects.toThrow('登录失败')
+    expect(work).not.toHaveBeenCalled()
+  })
+})

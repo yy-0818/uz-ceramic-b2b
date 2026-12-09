@@ -24,6 +24,8 @@ import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { ArrowLeft, CheckCircle2, Circle, Package, Receipt } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { notify } from '@/composables/useFeedback'
+import { useCheckoutPricing } from '@/composables/useCheckoutPricing'
+import { orderMoney, quotedTotal } from '@/lib/orderPricing'
 import { customerDirectory } from '@/lib/customerDirectory'
 import { useI18n } from '@/lib/i18n'
 
@@ -253,7 +255,27 @@ onMounted(() => {
 
 const fmtM2 = (n: number) => `${n.toFixed(2)} м²`
 const totalBoxes = computed(() => cart.totalBoxes())
-const totalM2 = computed(() => cart.totalM2())
+const country = ref('')
+const priceInput = computed(() =>
+  !isTestOrder.value && parentAccountId.value && subId.value && cart.items.value.length
+    ? {
+        accountId: parentAccountId.value,
+        subAccountId: subId.value,
+        country: country.value,
+        items: cart.items.value.map((i) => ({
+          product_id: i.product_id,
+          boxes: i.boxes,
+          stock_level: i.stock_level ?? 1,
+          color_code: i.color_code || null,
+        })),
+      }
+    : null,
+)
+const pricing = useCheckoutPricing(priceInput)
+const priceTotal = computed(() => quotedTotal(pricing.quote.value?.items))
+const totalM2 = computed(
+  () => pricing.quote.value?.items.reduce((sum, i) => sum + Number(i.m2_per_box) * i.boxes, 0) ?? cart.totalM2(),
+)
 const itemsCount = computed(() => cart.items.value.length)
 
 const canSubmit = computed(
@@ -395,6 +417,7 @@ const onSubmit = async () => {
       })),
       remark.value.trim() || null,
       subId.value,
+      country.value.trim(),
     )
     createdOrderId = order.id
 
@@ -617,7 +640,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
           -->
           <ul class="divide-y divide-border/40 border border-border/40 rounded-lg overflow-hidden bg-card">
             <li
-              v-for="i in cart.items.value"
+              v-for="(i, lineIndex) in cart.items.value"
               :key="cart.keyOf(i)"
               class="flex flex-wrap items-center gap-3 px-3 py-2.5 hover:bg-muted/30 transition"
             >
@@ -638,19 +661,28 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                   <span class="opacity-50 mx-1">·</span>
                   {{ t('customer.checkout.stockLevel') }} {{ i.stock_level }}
                   <span class="opacity-50 mx-1">·</span>
-                  {{ i.conversion_rate.toFixed(2) }} {{ t('customer.checkout.m2PerBox') }}
+                  {{ Number(pricing.quote.value?.items[lineIndex]?.m2_per_box ?? i.conversion_rate).toFixed(3) }}
+                  {{ t('customer.checkout.m2PerBox') }}
                 </p>
               </div>
 
               <!-- ============ 右侧：单行计算式 ============ -->
               <div class="shrink-0 text-right leading-tight">
                 <p class="text-sm font-bold tabular-nums text-primary">
-                  {{ fmtM2(i.boxes * i.conversion_rate) }}
+                  {{ fmtM2(i.boxes * Number(pricing.quote.value?.items[lineIndex]?.m2_per_box ?? i.conversion_rate)) }}
                 </p>
                 <p class="text-[10px] text-muted-foreground tabular-nums leading-tight mt-0.5">
-                  {{ i.boxes }} × {{ i.conversion_rate.toFixed(2) }}
+                  {{ i.boxes }} ×
+                  {{ Number(pricing.quote.value?.items[lineIndex]?.m2_per_box ?? i.conversion_rate).toFixed(3) }}
                 </p>
               </div>
+              <p v-if="!isTestOrder" class="w-full text-xs text-right tabular-nums">
+                <template v-if="pricing.quote.value?.items[lineIndex]?.unit_price != null">
+                  {{ orderMoney(pricing.quote.value.items[lineIndex]!.unit_price, 'USD', 4) }}/м² ·
+                  {{ orderMoney(pricing.quote.value.items[lineIndex]!.line_total, 'USD') }}
+                </template>
+                <template v-else>{{ t(pricing.loading.value ? 'pricing.loading' : 'pricing.pending') }}</template>
+              </p>
               <div
                 v-if="stockIssues.has(cart.keyOf(i))"
                 class="flex w-full flex-wrap items-center justify-between gap-2 rounded-md bg-destructive/5 px-3 py-2"
@@ -1028,6 +1060,22 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
           </div>
         </section>
 
+        <section v-if="!isTestOrder" class="px-5 py-4 border-b space-y-2">
+          <label for="pricing-country" class="block text-sm">{{ t('pricing.country') }}</label>
+          <input
+            id="pricing-country"
+            v-model="country"
+            maxlength="128"
+            class="border rounded-md px-3 py-2 w-full"
+            :placeholder="t('pricing.countryHint')"
+          />
+          <p class="text-xs text-muted-foreground">{{ t('pricing.basis') }}</p>
+          <p v-if="pricing.error.value" role="alert" class="text-sm text-destructive">{{ t('pricing.failed') }}</p>
+          <Button v-if="pricing.error.value" variant="outline" @click="pricing.refresh">
+            {{ t('common.refresh') }}
+          </Button>
+        </section>
+
         <!-- Section 4：附件 + 备注（合并为一组，让"补充信息"集中） -->
         <section class="px-5 sm:px-6 py-5 border-b">
           <div class="flex items-center gap-2 mb-3">
@@ -1303,7 +1351,13 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                 {{ t('customer.checkout.totalAmount') }}
               </span>
               <Badge variant="secondary" class="text-[9px]">
-                {{ t('customer.checkout.pendingAmount') }}
+                {{
+                  pricing.loading.value
+                    ? t('pricing.loading')
+                    : priceTotal === null
+                      ? t('pricing.pending')
+                      : orderMoney(priceTotal, 'USD')
+                }}
               </Badge>
             </div>
           </div>
@@ -1380,6 +1434,9 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
             {{ t('customer.checkout.totalBoxes') }} · {{ t('customer.checkout.totalM2') }}
           </p>
           <p class="font-bold text-xs tabular-nums truncate">{{ totalBoxes }} ящ. · {{ fmtM2(totalM2) }}</p>
+          <p v-if="!isTestOrder" class="text-xs font-semibold">
+            {{ priceTotal === null ? t('pricing.pending') : orderMoney(priceTotal, 'USD') }}
+          </p>
           <p v-if="isOnBehalf && selectedParent" class="text-[10px] text-amber-700 truncate font-mono">
             代客 → {{ selectedParent.account_name }}
           </p>

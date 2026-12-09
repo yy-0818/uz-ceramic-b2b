@@ -101,6 +101,10 @@ const routes: RouteRecordRaw[] = [
 
       // 后台
       {
+        path: 'admin/prices',
+        redirect: { name: 'admin.accounts' },
+      },
+      {
         path: 'admin/products',
         name: 'admin.products',
         component: () => import('@/views/admin/AllProductsPage.vue'),
