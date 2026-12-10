@@ -1,147 +1,211 @@
 # ZP · B2B
 
-乌兹别克斯坦 · ZP 工厂 B2B 下单平台。
+面向乌兹别克斯坦 ZP 工厂的陶瓷 B2B 下单平台，覆盖客户商品浏览、整箱下单、订单审核、财务记账和仓库发货。客户主数据读取 UziERP，库存和账户价格读取流水账系统。
+
+## 功能概览
+
+- **商品与库存**：按分类、型号、等级和色号浏览商品，整箱选购并换算平方米；支持多图轮播、按需加载、图片放大和批量图片导入。
+- **客户与账户**：读取 UziERP 客户目录，显式同步平台身份关联；管理客户邀请、登录邮箱、密码和库存可见范围。
+- **账户计价**：按所选具体账户、商品类别、等级和地区实时查询流水账价格；提交时服务端重新核价，订单保存客户与报价快照。
+- **订单处理**：客户下单、管理员代下单、附件上传、审核补价、财务记账、仓库发货和状态审计。
+- **聊天与通知**：客户会话、后台客服工作区、订单卡片、消息未读数及通知中心。
+- **账号管理**：超级管理员管理员工与测试客户账号；测试客户使用模拟商品和结算流程，不创建真实订单。
+- **界面与运维**：俄语 / 乌兹别克语 / 中文、主题切换、移动端适配、PWA Service Worker 和可选 Sentry 错误监控。
+
+当前尚未实现向 ERP 推送订单、自动生成流水账销售单或跨系统锁库存。B2B 发货与流水账出库仍是独立流程。
 
 ## 技术栈
-- Vue 3 (Composition API + `<script setup>`) + Vite
-- TypeScript
-- Vue Router 4 + Pinia
-- TailwindCSS + 类 Shadcn-vue 组件库
-- Supabase (PostgreSQL + Auth + RLS)
-- Vue-i18n (俄语 / 乌兹别克语 / 中文)
 
-## 当前进度
-- ✅ Phase 1：基建 + 多主体权限 + 登录页
-- ✅ Phase 2：流水账库存同步 + 库存白名单分配 + 客户商品目录
-- ✅ Phase 3：订单流转 + 状态机 + 财务记账 + 仓库发货
-- ⏳ Phase 4：报表 / 通知（计划）
+| 层次 | 实现 |
+| --- | --- |
+| 前端 | Vue 3、TypeScript、Vite 5、Vue Router 4、Pinia |
+| 界面 | Tailwind CSS、Radix Vue、自有 UI 组件、Lucide 图标 |
+| 国际化 | `src/lib/i18n.ts` 轻量查表运行时，支持 `ru` / `uz` / `zh` |
+| 后端 | Supabase PostgreSQL、Auth、RLS、Storage、Realtime、Edge Functions |
+| 外部来源 | UziERP 客户目录、流水账库存与价格、乌兹别克斯坦央行汇率 |
+| 验证 | Vitest、Vue Test Utils、PGlite、Playwright、Python 图片流程测试 |
 
-## 快速开始
+## 本地开发
 
-```bash
-# 1. 安装依赖
-npm install
+建议使用 **Node.js 24**（与 CI 一致）及 npm。部署数据库或 Edge Functions 时还需要 Supabase CLI；本地图片处理需要 Python 3 和 Pillow。
 
-# 2. 配置环境变量
-cp .env.example .env
-# 填入 VITE_SUPABASE_URL 和 VITE_SUPABASE_ANON_KEY
+```sh
+npm ci
+cp .env.example .env.local
+```
 
-# 3. 初始化 Supabase
-#    在 Supabase SQL Editor 中运行：
-#    supabase/migrations/0001_init.sql
+编辑 `.env.local`，填写开发环境配置：
 
-# 4. 启动开发服务器
+| 变量 | 用途 |
+| --- | --- |
+| `VITE_SUPABASE_URL` | B2B Supabase 项目地址，必填 |
+| `VITE_SUPABASE_ANON_KEY` | B2B 项目公开 anon key，必填 |
+| `VITE_SUPABASE_FUNCTIONS_URL` | `https://<project-ref>.supabase.co/functions/v1`；邀请、账号管理、客户目录、报价及正式下单等功能需要 |
+| `VITE_SENTRY_DSN` | 可选；留空关闭 Sentry |
+| `VITE_SENTRY_ENVIRONMENT` | 可选；监控环境名称 |
+| `VITE_SENTRY_RELEASE` | 可选；监控版本标识 |
+
+所有 `VITE_*` 值会进入浏览器构建产物，只能填写可公开的前端配置。服务角色密钥、ERP / 流水账凭据和定时任务令牌应保存在服务端或 Supabase Secrets 中。
+
+```sh
 npm run dev
 ```
 
-## 部署到 Vercel
+默认地址为 `http://localhost:5173`。完整业务流程需要已完成迁移、Edge Functions 部署及来源配置的 B2B 开发项目；只启动 Vite 不会自动初始化数据库或外部数据。
 
-1. 推送到 GitHub
-2. 在 Vercel 中导入项目
-3. 设置环境变量：
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_SUPABASE_FUNCTIONS_URL` — 形如 `https://<project-ref>.supabase.co/functions/v1`
-4. Build Command: `npm run build`
-5. Output Directory: `dist`
+## 常用命令
 
-## 部署 Edge Functions
+| 命令 | 说明 |
+| --- | --- |
+| `npm run dev` | 启动开发服务器 |
+| `npm run type-check` | TypeScript / Vue 类型检查 |
+| `npm test` | 运行单元、组件及数据库逻辑测试 |
+| `npm run test:watch` | 监听模式运行 Vitest |
+| `npm run build` | 类型检查并构建到 `dist/` |
+| `npm run preview` | 本地预览构建产物 |
+| `npm run lint:check` | ESLint 检查，允许既有警告 |
+| `npm run format:check:changed` | 检查变更源文件格式，范围由 `FORMAT_BASE_REF` 指定或按脚本默认规则确定 |
+| `npm run i18n:check` | 检查翻译键覆盖并生成缺失报告 |
+| `npm run e2e` | 运行 Playwright 浏览器测试 |
+| `npm run e2e:ui` | 打开 Playwright 交互界面 |
+| `npm run test:images:local` | 运行本地 Python 图片流程测试 |
 
-Edge Functions 都在 `supabase/functions/` 下：
+首次运行 Chromium 浏览器测试：
 
-| Function | 调用方 | verify_jwt |
-|---|---|---|
-| `complete-invite` | 客户点邀请链接（无登录态） | **false** |
-| `reset-customer-password` | admin 已登录 | true |
-| `bind-customer-email` | admin 已登录 | true |
-| `uzi-erp-customers` | B2B admin 同步 UziERP 客户库 | true |
+```sh
+npm run e2e:install
+npm run e2e
+```
 
-部署命令（CLI 需要 `SUPABASE_ACCESS_TOKEN`，dashboard → Account → Access Tokens）：
+`mobile-safari` 项目使用 WebKit，需另行运行 `npx playwright install webkit`。Playwright 默认启动或复用端口 5173 的开发服务，测试前确认该端口属于本项目。`E2E_BASE_URL` 可覆盖浏览器访问地址，服务启动配置见 `playwright.config.ts`。
 
-```bash
-# 一次性 link 项目
-supabase link --project-ref olnawzjgfrbduzfithjj
+GitHub Actions 包含类型检查、Vitest、Lint、变更文件格式、图片流程、构建、迁移顺序和浏览器测试；翻译覆盖与依赖审计也会生成检查结果。Lint 和翻译治理约定见 [Lint 文档](docs/LINTING.md) 与 [翻译待办](docs/I18N_TRANSLATION_BACKLOG.md)。
 
-# deploy 全部（config.toml 会自动应用 verify_jwt 设置）
+## 角色与入口
+
+当前业务入口以路由守卫和数据库权限为准：
+
+| 角色 | 首页与主要权限 |
+| --- | --- |
+| 管理员 `admin` | `/admin/products`；商品、库存分配、账号管理、代下单、订单审核、财务、仓库、客服与通知 |
+| 超级管理员 | `admin` 且 `is_super_admin=true`；额外访问 `/settings/staff` 和 `/settings/test-customers` |
+| 客户 `customer` / `fin_customer` | `/catalog`；结算、自己的订单、聊天、通知与设置 |
+| 访客 `guest` | `/guest/products`；受限商品浏览 |
+| 测试客户 `test_customer` | `/catalog`；模拟商品与结算，不接真实价格、不写真实订单 |
+
+`checker`、`finance`、`warehouse` 是历史角色，不再作为当前独立业务入口。旧地址 `/admin/staff` 跳转至 `/settings/staff`，`/admin/prices` 与 `/admin/accounts/import` 跳转至 `/admin/accounts`。
+
+公共页面包括 `/login`、`/forgot-password`、`/reset-password` 和 `/customer-invite`。未登录访问业务页面会跳转登录并保留合法的站内目标地址。
+
+## 关键业务约定
+
+### 客户身份与目录
+
+- UziERP 是客户名称、税号、类别、账户类型和启停状态的来源；B2B 保存稳定 ERP UUID、登录绑定、库存权限和历史关联。
+- 管理员“同步客户关联”才会整理本地身份；普通刷新不改变登录授权。有登录绑定的客户组重组会经过额外校验。
+- 账号管理读取目录缓存，通过来源事件、后台补偿刷新和 Realtime 更新。正式报价及下单仍实时校验来源资料。
+- 账户类型为 `1_public` / `2_cash` / `3_export`，订单明确记录父账户及所选子账户。
+
+### 库存与可见范围
+
+- 流水账 `ledger.stock_summary()` 提供库存，按完整型号匹配；同步保留商品 ID、图片及已有客户组配置。
+- 一级与优等品汇总为一级，二级独立计算；扣除预留和待装货后按整箱销售。
+- 库存组通过映射关联客户主账户，可见范围由分配配置和 RLS 控制。
+- 定时同步每五分钟执行，失败保留上次成功快照。B2B 发货仍使用既有账户分配库存扣减逻辑。
+
+### 价格与订单
+
+- 目录不展示统一单价；选择具体账户后，按流水账价格表和商品类别核价。
+- 新订单按 **USD/平方米** 计价：箱数 × 对应等级每箱面积 × 单价，逐行金额四舍五入两位后合计。旧 UZS/箱订单保留原口径。
+- 缺价可提交为待报价；存在空价行时不展示完整订单金额，审核前必须补齐。来源读取故障会阻止提交。
+- 服务端重新核价并保存原始报价快照，后续来源改名、调价或后台补价不覆盖历史快照。
+
+```text
+pending ──► audited ──► accounted ──► shipped
+   │           │
+   ▼           ▼
+cancelled   cancelled
+```
+
+`pending` 为待审核，`audited` 为已审核，`accounted` 为已记账，`shipped` 为已发货。数据库触发器校验状态转移，发货时扣减账户分配库存，变更写入 `order_status_log`。已记账订单只允许继续发货。
+
+## 部署
+
+### 数据库与外部来源
+
+迁移位于 `supabase/migrations/`，包括早期四位序号和后续时间戳版本。部署必须检查并应用全部尚未执行的迁移；仅执行 `0001_init.sql` 和 `0002_orders.sql` 无法支持当前应用。
+
+```sh
+supabase login
+supabase link --project-ref <your-b2b-project-ref>
+supabase db push --dry-run
+supabase db push
+```
+
+仓库配置包含现有项目 ID；使用其他环境时先核对目标项目。历史迁移包含演示数据和指定员工迁移，`20261208000001_staff_access.sql` 还会校验指定超级管理员；全新项目应先审阅这些前提并制定初始化方案。开发数据重置是独立维护操作，不属于常规启动步骤。
+
+接入步骤分别见 [UziERP 客户与身份关联](docs/UZI_ERP_CUSTOMER_SYNC.md)、[流水账库存同步](docs/LEDGER_INVENTORY_SYNC.md) 和 [账户价格与目录缓存](supabase/LEDGER_ORDER_PRICING.md)。
+
+### Edge Functions
+
+当前函数配置见 `supabase/config.toml`：
+
+| 函数 | 用途 | `verify_jwt` |
+| --- | --- | --- |
+| `complete-invite` | 未登录客户完成邀请 | `false` |
+| `bind-customer-email` | 管理员绑定客户邮箱 | `true` |
+| `reset-customer-password` | 管理员重置客户密码 | `true` |
+| `create-staff-user` | 创建员工、访客及测试客户账号 | `true` |
+| `reset-staff-password` | 重置员工及测试客户密码 | `true` |
+| `change-own-password` | 登录用户修改自己的密码 | `true` |
+| `uzi-erp-customers` | 客户目录、身份同步、缓存刷新、报价与下单 | `true` |
+| `sync-ledger-inventory` | 定时同步流水账库存 | `false` |
+
+```sh
 supabase functions deploy
-```
-
-或单独 deploy：
-
-```bash
-# complete-invite 必须带 --no-verify-jwt（因为 config.toml 的
-# verify_jwt=false 在某些 Supabase 版本上 deploy 时不会自动应用）
+# 单独部署匿名邀请入口时显式关闭网关 JWT 校验
 supabase functions deploy complete-invite --no-verify-jwt
-supabase functions deploy reset-customer-password
-supabase functions deploy bind-customer-email
+# 库存入口通过专用请求头令牌校验
+supabase functions deploy sync-ledger-inventory --no-verify-jwt
 ```
 
-部署后**生产 origin 白名单**记得改：
-`supabase/functions/complete-invite/index.ts` 里的 `ALLOWED_ORIGINS`（目前含 `ceramic-b2b.vercel.app`，按实际域名调整）。
+`complete-invite` 在函数内校验来源与一次性邀请凭证；`sync-ledger-inventory` 校验 `x-ledger-inventory-token`。其余函数除网关验证外还执行自身身份与权限检查。部署时同时核对 `supabase/functions/_shared/staff-origin.ts` 中的站点来源规则、外部来源 Secrets、Cron 和 Vault 配置。
 
-## 关键设计
+### 前端与登录回调
 
-### 多主体账户
-- 三类账户：`1_public` / `2_cash` / `3_export`
-- `parent_id` 仅用于"归纳"关系；通过 RLS 让客户也能看到父账户的库存
-- 字段本地化：俄语 р/с、МФО、ИНН、Директор
+Vercel 配置已在 `vercel.json` 中声明：构建命令为 `npm run build`，输出目录为 `dist`，业务路径重写到 `index.html`。导入仓库后配置对应环境的 `VITE_*` 值，再发布前端；环境变量变更需要重新构建。
 
-### 库存白名单（核心解耦）
-- 流水账库存组（如 B客户、S客户、A中鹏）通过映射关联订单平台主账户。
-- 商品、等级和色号箱数从流水账同步。管理员在库存分配页管理客户可见范围。同步方式见 [流水账库存同步](docs/LEDGER_INVENTORY_SYNC.md)。
-- 真正可见性由 `account_products.is_visible` + RLS 共同决定
-
-### 目录与账户价格
-- 商品目录不展示统一单价；结算按所选具体账户查询流水账价格，缺价保持待报价
-- 按"整箱"下单，浏览器实时换算平方米
-- 库存显示来自 `stock_level_1 + stock_level_2`
-
-账户价格表、类别查价、平方米计价和发布步骤见 [流水账订单价格](supabase/LEDGER_ORDER_PRICING.md)。
+Supabase Authentication 的 Site URL 应指向实际前端域名，Redirect URLs 至少包含生产和开发环境的 `/reset-password` 地址。邮件模板与回调说明见 [账号与密码文档](docs/STAFF_ACCOUNTS_AND_PASSWORDS.md)；该文档中的历史员工角色与入口以本 README 和当前代码为准。
 
 ## 目录结构
-```
+
+```text
 src/
-├── assets/             # Tailwind 入口
-├── components/ui/      # 类 Shadcn-vue 组件
-├── composables/        # useAuth, useCart, useProducts, useAccountProducts, useAccounts
-├── directives/         # v-permission
-├── lib/                # supabase client, i18n, utils
-├── locales/            # ru.ts, uz.ts, zh.ts
-├── router/             # 路由 + 守卫
-├── types/              # 数据库类型
-└── views/
-    ├── admin/          # 后台：导入 + 分配
-    ├── auth/           # 登录
-    ├── customer/       # 客户：浏览 + 结算
-    └── layout/         # AppLayout
+├── assets/             # 全局样式与 Tailwind 入口
+├── components/         # UI、商品与聊天组件
+├── composables/        # 认证、目录、购物车、订单、聊天等业务逻辑
+├── directives/         # 权限指令
+├── lib/                # Supabase、国际化、计价、图片及监控工具
+├── locales/            # ru / uz / zh 翻译
+├── router/             # 路由、权限守卫与角色首页
+├── types/              # 数据库及业务类型
+└── views/              # 客户、后台、认证、财务、仓库与设置页面
+supabase/
+├── migrations/         # 数据库版本、RPC、RLS 和触发器
+└── functions/          # Edge Functions 及共享服务端逻辑
+scripts/                # 图片处理、库存同步、计价核验及维护脚本
+tests/                  # Vitest 测试
+tests-e2e/              # Playwright 浏览器测试
+docs/                   # 专题说明和操作记录
 ```
 
-## Phase 3 订单状态机
+## 专题文档
 
-```
-pending ──► audited ──► accounted ──► shipped
-   │           │             │
-   ▼           ▼             ▼
-cancelled  cancelled     (终态)
-```
-
-- `pending`  → `audited`  ：开单员审核（必填单价）
-- `audited`  → `accounted`：财务记账（伪资金流）
-- `accounted`→ `shipped`：仓库发货（触发器自动扣减账户库存）
-- 任一未发状态 → `cancelled`（客户或管理员）
-
-所有状态转移由数据库触发器 `fn_order_status_guard` 校验。
-库存扣减由 `fn_ship_deduct_stock` 在 `accounted → shipped` 时自动执行。
-所有状态变更写入 `order_status_log` 审计表。
-
-## 部署 SQL（按顺序）
-
-1. `supabase/migrations/0001_init.sql` — 基础 4 表 + RLS
-2. `supabase/migrations/0002_orders.sql` — 订单 + 状态机 + 触发器
-
-UziERP 客户库同步的接入步骤、字段映射和 Edge Function 配置见 [`docs/UZI_ERP_CUSTOMER_SYNC.md`](docs/UZI_ERP_CUSTOMER_SYNC.md)。
-
-员工账号创建和密码找回流程见 [`docs/STAFF_ACCOUNTS_AND_PASSWORDS.md`](docs/STAFF_ACCOUNTS_AND_PASSWORDS.md)。
-
-
-页面路径、角色首页、返回逻辑及 KeepAlive 缓存约定见 [`docs/ROUTING_AND_CACHE.md`](docs/ROUTING_AND_CACHE.md)。
+- [UziERP 客户读取、身份关联与邀请恢复](docs/UZI_ERP_CUSTOMER_SYNC.md)
+- [流水账库存同步](docs/LEDGER_INVENTORY_SYNC.md)
+- [账户价格、订单计价与目录缓存](supabase/LEDGER_ORDER_PRICING.md)
+- [商品图片处理、批量导入与图库](docs/PRODUCT_IMAGE_WORKFLOW.md)
+- [员工账号与密码恢复](docs/STAFF_ACCOUNTS_AND_PASSWORDS.md)
+- [导航、返回逻辑与页面缓存](docs/ROUTING_AND_CACHE.md)（历史角色与路径以当前路由代码为准）
+- [Lint 使用与治理](docs/LINTING.md)
+- [翻译覆盖待办](docs/I18N_TRANSLATION_BACKLOG.md)
