@@ -95,10 +95,7 @@ test('admin switches layouts and combines stock, missing image and category filt
   )
 })
 
-test('customer searches across categories, reveals sold-out models and adds a color to the cart', async ({
-  page,
-  isMobile,
-}) => {
+test('customer searches across categories, reveals sold-out models and adds a color to the cart', async ({ page }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({
       contentType: 'application/javascript',
@@ -139,9 +136,9 @@ test('customer searches across categories, reveals sold-out models and adds a co
   await search.fill('b60f002')
   await expect(page.getByRole('button', { name: 'B60F002', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'B60F002清仓', exact: true })).toHaveCount(0)
-  if (isMobile) await page.getByRole('button', { name: '筛选' }).click()
-  await page.getByRole('checkbox', { name: '显示无货' }).check()
-  if (isMobile) await page.getByRole('dialog').getByRole('button', { name: '完成' }).click()
+  await page.getByRole('button', { name: /^筛选/ }).click()
+  await page.getByRole('radio', { name: '含无货', exact: true }).check()
+  await page.getByRole('dialog').getByRole('button', { name: '应用', exact: true }).click()
   await expect(page.getByRole('button', { name: 'B60F002清仓', exact: true })).toBeVisible()
 
   await search.clear()
@@ -213,3 +210,114 @@ test('customer searches across categories, reveals sold-out models and adds a co
   ])
   expect(await page.evaluate(() => Reflect.get(window, '__submittedSubAccount'))).toBe('sub-2')
 })
+
+const stockRangeMock = catalogMock
+  .replace(
+    'records.v_products_with_colors = [product, other, soldOut]',
+    `records.v_products_with_colors = [0, 1, 49, 50, 51, 99, 100, 101].map((boxes, i) => ({
+    ...product, product_id: 'stock-' + i, model: 'STOCK-' + boxes,
+    category: boxes >= 100 ? '60F' : '12F',
+    total_boxes_level1: boxes === 100 ? 60 : boxes,
+    total_boxes_level2: boxes === 100 ? 40 : 0,
+    colors: boxes > 0 ? [{ color_code: 'D1', stock_level: 1, boxes }] : [],
+  }))`,
+  )
+  .replace("role: 'admin'", "role: 'customer'")
+
+test('catalog stock presets, custom ranges, cancel and reset work at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: stockRangeMock }),
+  )
+  await page.goto('/catalog')
+  const search = page.getByRole('searchbox')
+  await search.fill('STOCK-')
+  const cards = page.getByRole('button', { name: /^STOCK-/ })
+  await expect(cards).toHaveCount(7)
+  const openFilters = () => page.getByRole('button', { name: /^筛选/ }).click()
+  const apply = () => page.getByRole('dialog').getByRole('button', { name: '应用', exact: true }).click()
+  for (const [name, count] of [
+    ['1–50 箱', 3],
+    ['≥50 箱', 5],
+    ['≥100 箱', 2],
+    ['含无货', 8],
+  ] as const) {
+    await openFilters()
+    await page.getByRole('radio', { name, exact: true }).check()
+    await apply()
+    await expect(cards).toHaveCount(count)
+  }
+  // Search and stock constraints intersect. Grade 1 + grade 2 totals qualify the 100-box model.
+  await openFilters()
+  await page.getByRole('radio', { name: '自定义', exact: true }).check()
+  const min = page.getByRole('spinbutton', { name: '最少箱数' })
+  const max = page.getByRole('spinbutton', { name: '最多箱数' })
+  await min.fill('100')
+  await max.fill('50')
+  await expect(page.getByRole('dialog').getByRole('button', { name: '应用', exact: true })).toBeDisabled()
+  await min.fill('50')
+  await max.fill('100')
+  expect(await page.getByRole('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.screenshot({ path: '/tmp/catalog-stock-filter-mobile.png', fullPage: true })
+  await apply()
+  await expect(cards).toHaveCount(4)
+  await expect(page.getByRole('button', { name: 'STOCK-100', exact: true })).toBeVisible()
+  await search.fill('STOCK-1')
+  await expect(cards).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'STOCK-100', exact: true })).toBeVisible()
+  await openFilters()
+  await page.getByRole('radio', { name: '含无货', exact: true }).check()
+  await page.getByRole('dialog').getByRole('button', { name: '取消', exact: true }).click()
+  await expect(cards).toHaveCount(1)
+  await search.fill('STOCK-49')
+  await expect(page.getByText('没有符合条件的商品', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '重置箱数', exact: true }).first().click()
+  await expect(page.getByRole('button', { name: 'STOCK-49', exact: true })).toBeVisible()
+  // Upper-only custom range includes zero; custom 0–0 finds sold-out models only.
+  await openFilters()
+  await page.getByRole('radio', { name: '自定义', exact: true }).check()
+  await min.fill('0')
+  await max.fill('0')
+  await apply()
+  await search.clear()
+  await expect(page.getByText('60F', { exact: true })).toHaveCount(0)
+  await page.getByText('12F', { exact: true }).click()
+  await expect(cards).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'STOCK-0', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
+test('stock filters update category totals before opening a category', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: stockRangeMock }),
+  )
+  await page.goto('/catalog')
+  await page.getByRole('button', { name: /^筛选/ }).click()
+  await page.getByRole('radio', { name: '≥100 箱', exact: true }).check()
+  await page.getByRole('dialog').getByRole('button', { name: '应用', exact: true }).click()
+  await expect(page.getByText('12F', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('201 箱', { exact: true })).toBeVisible()
+  await page.getByText('60F', { exact: true }).click()
+  await expect(page.getByRole('button', { name: 'STOCK-100', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'STOCK-101', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'STOCK-99', exact: true })).toHaveCount(0)
+})
+
+for (const lang of ['ru', 'uz', 'en']) {
+  test(`stock filter dialog fits at 320px in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 })
+    await page.addInitScript((locale) => localStorage.setItem('app:locale', locale), lang)
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+      route.fulfill({ contentType: 'application/javascript', body: stockRangeMock }),
+    )
+    await page.goto('/catalog')
+    await page.locator('main header button[aria-expanded]').last().click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('radio')).toHaveCount(6)
+    await dialog.getByRole('radio').last().check()
+    await expect(dialog.getByRole('spinbutton')).toHaveCount(2)
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await expect(dialog).not.toContainText('__MISSING.')
+  })
+}

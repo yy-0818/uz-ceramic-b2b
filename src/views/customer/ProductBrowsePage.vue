@@ -34,6 +34,8 @@ import Badge from '@/components/ui/Badge.vue'
 import CategoryCardSkeleton from '@/components/ui/CategoryCardSkeleton.vue'
 import ProductPagination from '@/components/product/ProductPagination.vue'
 import CatalogProductCard from '@/components/product/CatalogProductCard.vue'
+import CatalogStockFilter from '@/components/product/CatalogStockFilter.vue'
+import { defaultStockFilter, matchesCatalogStock } from '@/lib/catalogStockFilter'
 import ProductImage from '@/components/product/ProductImage.vue'
 
 import type { AccountProductRow } from '@/composables/useAccountProducts'
@@ -178,7 +180,22 @@ const view = ref<'categories' | 'models' | 'colors'>('categories')
 const selectedCategory = ref<string>('')
 const selectedModel = ref<ProductWithColors | null>(null)
 const search = ref('')
-const showUnavailable = ref(false)
+const stockFilter = ref(defaultStockFilter())
+const stockFilterActive = computed(() => stockFilter.value.preset !== 'inStock')
+const stockFilterLabel = computed(() => {
+  const filter = stockFilter.value
+  if (filter.preset !== 'custom') return t(`catalogUi.stock.${filter.preset}`)
+  if (filter.min !== null && filter.max !== null) return t('catalogUi.rangeLabel', { min: filter.min, max: filter.max })
+  return filter.min !== null ? t('catalogUi.minLabel', { n: filter.min }) : t('catalogUi.maxLabel', { n: filter.max })
+})
+const stockFilteredProducts = computed(() =>
+  visibleProducts.value.filter(
+    (row) => row.product && matchesCatalogStock(row.stock_level_1 + row.stock_level_2, stockFilter.value),
+  ),
+)
+function resetStockFilter() {
+  stockFilter.value = defaultStockFilter()
+}
 const filtersOpen = ref(false)
 const query = computed(() => search.value.trim().toLowerCase())
 const showModels = computed(
@@ -194,8 +211,8 @@ const categoriesWithCount = computed(() => {
   const map = new Map<string, Agg>()
   const fullMap = new Map<string, ProductWithColors>()
   for (const p of allProducts.value) fullMap.set(p.product_id, p)
-  for (const row of visibleProducts.value) {
-    if (!row.product || (!showUnavailable.value && row.stock_level_1 + row.stock_level_2 <= 0)) continue
+  for (const row of stockFilteredProducts.value) {
+    if (!row.product) continue
     const cat = row.product.category
     const full = fullMap.get(row.product.id)
     let agg = map.get(cat)
@@ -272,10 +289,9 @@ const paletteFor = (cat: string) => {
 // 第 2 级：选定分类下的型号列表（join 色号视图）
 const matchingModels = computed(() => {
   const apMap = new Map<string, number>() // product_id -> stock_level_1 + stock_level_2
-  for (const row of visibleProducts.value) {
+  for (const row of stockFilteredProducts.value) {
     if (!row.product) continue
     if (!query.value && row.product.category !== selectedCategory.value) continue
-    if (!showUnavailable.value && row.stock_level_1 + row.stock_level_2 <= 0) continue
     apMap.set(row.product.id, row.stock_level_1 + row.stock_level_2)
   }
   const q = query.value
@@ -305,7 +321,7 @@ const pagedModels = computed(() =>
   matchingModels.value.slice((modelPage.value - 1) * modelPageSize, modelPage.value * modelPageSize),
 )
 watch(
-  [selectedCategory, query, showUnavailable],
+  [selectedCategory, query, stockFilter],
   () => {
     modelPage.value = 1
   },
@@ -540,29 +556,30 @@ const onLineBtn = (item: CartRow, delta: number) => {
         </div>
         <Button
           variant="outline"
-          class="h-11 gap-1.5 sm:hidden"
+          class="h-11 shrink-0 gap-1.5"
           :aria-expanded="filtersOpen"
           @click="filtersOpen = true"
         >
           <SlidersHorizontal class="h-4 w-4" />
           {{ t('catalogUi.filters') }}
-          <span v-if="showUnavailable">1</span>
+          <span v-if="stockFilterActive" class="rounded-full bg-primary/10 px-1.5 text-primary">1</span>
         </Button>
-        <label class="hidden min-h-9 cursor-pointer items-center gap-2 text-sm sm:flex">
-          <input v-model="showUnavailable" type="checkbox" class="h-4 w-4 accent-primary" />
-          {{ t('catalogUi.showUnavailable') }}
-        </label>
+      </div>
+      <div v-if="view !== 'colors'" class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        <button type="button" class="min-h-9 min-w-0 break-words text-left text-primary" @click="filtersOpen = true">
+          {{ t('catalogUi.stockFilter') }}: {{ stockFilterLabel }}
+        </button>
+        <button
+          v-if="stockFilterActive"
+          type="button"
+          class="min-h-9 text-muted-foreground underline"
+          @click="resetStockFilter"
+        >
+          {{ t('catalogUi.resetFilters') }}
+        </button>
       </div>
     </header>
-    <Dialog v-model:open="filtersOpen" :title="t('catalogUi.filters')" class="self-end sm:self-auto">
-      <label class="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-        <input v-model="showUnavailable" type="checkbox" class="h-5 w-5 accent-primary" />
-        {{ t('catalogUi.showUnavailable') }}
-      </label>
-      <template #footer>
-        <Button class="min-h-11 w-full" @click="filtersOpen = false">{{ t('catalogUi.done') }}</Button>
-      </template>
-    </Dialog>
+    <CatalogStockFilter v-model="stockFilter" v-model:open="filtersOpen" />
 
     <p v-if="role === 'test_customer'" class="mb-3 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
       {{ t('testCustomer.notice') }}
@@ -583,9 +600,14 @@ const onLineBtn = (item: CartRow, delta: number) => {
     <div v-else-if="view === 'categories' && !showModels">
       <!-- 智能空状态：区分"全库空" vs "白名单空" vs "分类未映射" -->
       <div v-if="categoriesWithCount.length === 0" class="space-y-3 py-10">
-        <div v-if="visibleProducts.length > 0 && !showUnavailable" class="text-center">
-          <p class="mb-3 text-sm text-muted-foreground">{{ t('catalogUi.noAvailable') }}</p>
-          <Button variant="outline" @click="showUnavailable = true">{{ t('catalogUi.showUnavailable') }}</Button>
+        <div v-if="visibleProducts.length > 0" class="text-center">
+          <p class="mb-3 text-sm text-muted-foreground">{{ t('catalogUi.noStockMatch') }}</p>
+          <Button v-if="stockFilterActive" variant="outline" @click="resetStockFilter">
+            {{ t('catalogUi.resetFilters') }}
+          </Button>
+          <Button v-else variant="outline" @click="stockFilter = { preset: 'all', min: null, max: null }">
+            {{ t('catalogUi.stock.all') }}
+          </Button>
         </div>
         <!-- admin：库里压根没商品 -->
         <div
@@ -683,17 +705,15 @@ const onLineBtn = (item: CartRow, delta: number) => {
         <div class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
           <Search class="h-5 w-5" />
         </div>
-        <p class="text-sm text-muted-foreground">
-          {{
-            showUnavailable && query
-              ? t('customer.catalog.searchNotFound', { q: search.trim() })
-              : showUnavailable
-                ? t('customer.catalog.empty')
-                : t('catalogUi.noAvailable')
-          }}
+        <p class="text-sm text-muted-foreground">{{ t('catalogUi.noStockMatch') }}</p>
+        <p v-if="query" class="mt-1 break-words text-xs text-muted-foreground">
+          {{ t('customer.catalog.searchNotFound', { q: search.trim() }) }}
         </p>
-        <Button v-if="!showUnavailable" variant="outline" class="mt-3" @click="showUnavailable = true">
-          {{ t('catalogUi.showUnavailable') }}
+        <Button v-if="stockFilterActive" variant="outline" class="mt-3" @click="resetStockFilter">
+          {{ t('catalogUi.resetFilters') }}
+        </Button>
+        <Button v-else variant="outline" class="mt-3" @click="stockFilter = { preset: 'all', min: null, max: null }">
+          {{ t('catalogUi.stock.all') }}
         </Button>
       </div>
       <div v-else class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
