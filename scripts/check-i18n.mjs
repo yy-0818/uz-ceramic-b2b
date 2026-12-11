@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * check-i18n.mjs —— 确保 zh / ru / uz 三个语言包结构一致
+ * check-i18n.mjs —— 确保 zh / ru / uz / en 四个语言包结构一致
  *
  * 做法：临时把 .ts 改写成纯 ES module（去除 export default 等语法），
  *       用 dynamic import 拿到对象，flatten 后做差集对比。
  *
  * 规则：
- *  - 三份 key 集合必须一致
+ *  - 四份 key 集合必须一致
  *  - 叶子必须是 string
  *  - 报告缺漏清单 + 非零退出码（CI 阻断）
  *
@@ -19,14 +19,14 @@ import os from 'node:os'
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
 const LOCALES_DIR = path.join(ROOT, 'src', 'locales')
-const LANGS = ['zh', 'ru', 'uz']
+const LANGS = ['zh', 'ru', 'uz', 'en']
 
 /** 把 .ts 转成 .mjs 在临时目录 */
 async function loadTsAsEsm(tsPath) {
   const src = await fs.readFile(tsPath, 'utf8')
   // 去掉 `export default ` 前缀，留下纯对象字面量
   const mjsSrc = src.replace(/^\s*export\s+default\s+/, 'export default ')
-    // 不允许 import 语句（语言包没有依赖）
+  // 不允许 import 语句（语言包没有依赖）
 
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'i18n-'))
   const mjsPath = path.join(tmpDir, path.basename(tsPath, '.ts') + '.mjs')
@@ -70,15 +70,16 @@ async function main() {
   }
 
   let hasDiff = false
-  const missing = { zh: [], ru: [], uz: [] }
+  const missing = Object.fromEntries(LANGS.map((lang) => [lang, new Set()]))
   for (let i = 0; i < LANGS.length; i++) {
     for (let j = i + 1; j < LANGS.length; j++) {
-      const a = LANGS[i], b = LANGS[j]
+      const a = LANGS[i],
+        b = LANGS[j]
       const { onlyInA, onlyInB } = diff(reports[a], reports[b])
       if (onlyInA.length || onlyInB.length) {
         hasDiff = true
-        onlyInA.forEach((k) => missing[a] && missing[a].push(k))
-        onlyInB.forEach((k) => missing[b] && missing[b].push(k))
+        onlyInA.forEach((k) => missing[b].add(k))
+        onlyInB.forEach((k) => missing[a].add(k))
         console.error(`\n⚠️  Diff between ${a} and ${b}:`)
         if (onlyInA.length) {
           console.error(`  only in ${a} (${onlyInA.length}):`)
@@ -99,18 +100,26 @@ async function main() {
   if (hasDiff) {
     // 总是输出 JSON 给 CI 上传
     const reportPath = path.join(ROOT, `i18n-missing-${Date.now()}.json`)
-    await fs.writeFile(reportPath, JSON.stringify({
-      timestamp: new Date().toISOString(),
-      missing,
-      stats: Object.fromEntries(LANGS.map((l) => [l, reports[l].length])),
-    }, null, 2), 'utf8')
+    await fs.writeFile(
+      reportPath,
+      JSON.stringify(
+        {
+          timestamp: new Date().toISOString(),
+          missing: Object.fromEntries(LANGS.map((lang) => [lang, [...missing[lang]].sort()])),
+          stats: Object.fromEntries(LANGS.map((l) => [l, reports[l].length])),
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    )
     console.warn(`\n📝 写出缺失清单：${reportPath}`)
 
     if (strict) {
       console.error('\n💡 --strict 模式：CI 会阻断了')
       process.exit(1)
     } else {
-      console.warn(`\n💡 非 --strict 模式：仅警告。lib/i18n.ts fallback 链会让 ru/uz 缺 key 时回到 zh，请人工补齐。`)
+      console.warn(`\n💡 非 --strict 模式：仅警告。lib/i18n.ts fallback 链会让 ru/uz/en 缺 key 时回到 zh，请人工补齐。`)
       console.warn(`   跑 \`npm run i18n:check -- --strict\` 可以手动验证补齐完成。`)
       process.exit(0)
     }
@@ -119,4 +128,7 @@ async function main() {
   process.exit(0)
 }
 
-main().catch((e) => { console.error(e); process.exit(1) })
+main().catch((e) => {
+  console.error(e)
+  process.exit(1)
+})

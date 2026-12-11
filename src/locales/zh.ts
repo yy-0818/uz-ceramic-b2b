@@ -324,6 +324,7 @@ export default {
       empty: '暂无映射',
     },
     products: {
+      refresh: '刷新',
       title: '所有商品',
       desc: '从 v_products_with_colors 视图拉取，包括 1 级 + 2 级总库存和每个色号分布。',
       statTotal: '商品: {n}',
@@ -524,6 +525,7 @@ export default {
       },
     },
     cart: {
+      checkout: '去结算',
       title: '购物车',
       empty: '购物车为空',
       totalBoxes: '总箱数',

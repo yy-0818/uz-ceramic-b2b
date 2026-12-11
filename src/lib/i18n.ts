@@ -21,23 +21,45 @@ import { ref, computed, readonly } from 'vue'
 import ru from '@/locales/ru'
 import uz from '@/locales/uz'
 import zh from '@/locales/zh'
+import en from '@/locales/en'
 
-export type Locale = 'ru' | 'uz' | 'zh'
+export type Locale = 'ru' | 'uz' | 'en' | 'zh'
+
+export const localeOptions: ReadonlyArray<{ code: Locale; label: string; native: string }> = [
+  { code: 'ru', label: 'RU', native: 'Русский' },
+  { code: 'uz', label: 'UZ', native: 'Oʻzbekcha' },
+  { code: 'en', label: 'EN', native: 'English' },
+  { code: 'zh', label: 'ZH', native: '中文' },
+]
+
+function isLocale(value: unknown): value is Locale {
+  return localeOptions.some(({ code }) => code === value)
+}
 export type MessageDict = Record<string, any>
 export type Messages = Record<Locale, MessageDict>
 
 const STORAGE_KEY = 'app:locale'
 const DEFAULT_LOCALE: Locale = 'ru'
 
-const MESSAGES: Messages = { ru, uz, zh }
+const MESSAGES: Messages = { ru, uz, en, zh }
 
-const currentLocale = ref<Locale>(
-  (((() => {
-    if (typeof localStorage === 'undefined') return null
-    try { return localStorage.getItem(STORAGE_KEY) as Locale | null }
-    catch { return null }
-  })()) || DEFAULT_LOCALE),
-)
+function storedLocale(): Locale {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    return isLocale(saved) ? saved : DEFAULT_LOCALE
+  } catch {
+    return DEFAULT_LOCALE
+  }
+}
+
+const currentLocale = ref<Locale>(storedLocale())
+
+function syncDocumentLanguage(lang: Locale) {
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang
+  }
+}
+syncDocumentLanguage(currentLocale.value)
 
 function lookup(dict: MessageDict, key: string): any {
   if (!dict) return undefined
@@ -79,10 +101,10 @@ function format(template: unknown, values?: Record<string, any>): string {
 /**
  * 按指定 locale 翻译（用于 admin 选语言预览模板）。
  *
- * Fallback 链：当前 locale → ru → uz → zh → __MISSING.<key>
+ * Fallback 链：当前 locale → ru → uz → en → zh → __MISSING.<key>
  * （中文作最终兜底，保证生产环境不会展示空字符串，方便后续逐步翻译）
  */
-const FALLBACK_LOCALES: Locale[] = ['ru', 'uz', 'zh']
+const FALLBACK_LOCALES: Locale[] = ['ru', 'uz', 'en', 'zh']
 
 export function tForLocale(lang: Locale, key: string, values?: Record<string, any>): string {
   for (const loc of [lang, ...FALLBACK_LOCALES]) {
@@ -93,7 +115,7 @@ export function tForLocale(lang: Locale, key: string, values?: Record<string, an
 }
 
 /**
- * 解析当前 locale 下 key 对应的字符串，找不到则走 ru → uz → zh 兜底。
+ * 解析当前 locale 下 key 对应的字符串，找不到则走 ru → uz → en → zh 兜底。
  */
 function translate(key: string, values?: Record<string, any>): string {
   for (const loc of [currentLocale.value, ...FALLBACK_LOCALES]) {
@@ -112,22 +134,28 @@ export function useI18n() {
     t: (key: string, values?: Record<string, any>) => translate(key, values),
     tForLocale: (lang: Locale, key: string, values?: Record<string, any>) => tForLocale(lang, key, values),
     d: (value: Date | number | string) => {
-      try { return new Intl.DateTimeFormat(currentLocale.value).format(new Date(value)) }
-      catch { return String(value) }
+      try {
+        return new Intl.DateTimeFormat(currentLocale.value).format(new Date(value))
+      } catch {
+        return String(value)
+      }
     },
     n: (value: number) => {
-      try { return new Intl.NumberFormat(currentLocale.value).format(value) }
-      catch { return String(value) }
+      try {
+        return new Intl.NumberFormat(currentLocale.value).format(value)
+      } catch {
+        return String(value)
+      }
     },
   }
 }
 
 /**
- * 报告所有在 zh 存在但 ru/uz 缺失的 key（dev 工具）。
+ * 报告所有在 zh 存在但 ru/uz/en 缺失的 key（dev 工具）。
  */
 export function reportMissingTranslations(): { locale: Locale; missing: string[] }[] {
   const result: { locale: Locale; missing: string[] }[] = []
-  for (const loc of ['ru', 'uz'] as Locale[]) {
+  for (const loc of ['ru', 'uz', 'en'] as Locale[]) {
     const missing: string[] = []
     walkKeys(MESSAGES.zh, MESSAGES[loc], '', missing)
     result.push({ locale: loc, missing })
@@ -140,7 +168,7 @@ function walkKeys(src: MessageDict, ref: MessageDict, prefix: string, missing: s
     const path = prefix ? `${prefix}.${k}` : k
     const v = src[k]
     if (typeof v === 'object' && v !== null) {
-      walkKeys(v as MessageDict, (ref as any)?.[k] as MessageDict ?? {}, path, missing)
+      walkKeys(v as MessageDict, ((ref as any)?.[k] as MessageDict) ?? {}, path, missing)
     } else {
       if (ref == null || !(k in ref) || typeof (ref as any)[k] !== 'string') {
         missing.push(path)
@@ -150,18 +178,25 @@ function walkKeys(src: MessageDict, ref: MessageDict, prefix: string, missing: s
 }
 
 export function setLocale(lang: Locale) {
+  if (!isLocale(lang)) return
   currentLocale.value = lang
-  try { localStorage.setItem(STORAGE_KEY, lang) } catch { /* ignore */ }
-  if (typeof document !== 'undefined') {
-    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang
+  try {
+    localStorage.setItem(STORAGE_KEY, lang)
+  } catch {
+    /* ignore */
   }
+  syncDocumentLanguage(lang)
 }
 
 /** 为兼容旧 import { i18n } 的代码 */
 export const i18n = {
   global: {
-    get locale() { return computed(() => currentLocale.value) },
-    set locale(v: { value: Locale }) { setLocale(v.value) },
+    get locale() {
+      return computed(() => currentLocale.value)
+    },
+    set locale(v: { value: Locale }) {
+      setLocale(v.value)
+    },
     t: translate,
   },
 }

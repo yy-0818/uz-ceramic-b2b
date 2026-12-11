@@ -10,14 +10,10 @@ import {
   DropdownMenuItemIndicator,
 } from 'radix-vue'
 import { Globe, Check } from 'lucide-vue-next'
-import { useI18n, setLocale, type Locale } from '@/lib/i18n'
+import { useI18n, setLocale, localeOptions, type Locale } from '@/lib/i18n'
 
 const { locale } = useI18n()
-const options: Array<{ code: Locale; label: string; native: string }> = [
-  { code: 'ru', label: 'RU', native: 'Русский' },
-  { code: 'uz', label: 'UZ', native: "O'zbekcha" },
-  { code: 'zh', label: 'ZH', native: '中文' },
-]
+const options = localeOptions
 const current = computed(() => options.find((option) => option.code === locale.value) ?? options[0]!)
 const pick = (value: string) => {
   if (options.some((option) => option.code === value)) setLocale(value as Locale)

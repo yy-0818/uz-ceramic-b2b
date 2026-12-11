@@ -19,7 +19,7 @@ import CardHeader from '@/components/ui/CardHeader.vue'
 import CardTitle from '@/components/ui/CardTitle.vue'
 import { loginRedirect } from '@/router/navigation'
 import { useAuth } from '@/composables/useAuth'
-import { setLocale } from '@/lib/i18n'
+import { setLocale, localeOptions } from '@/lib/i18n'
 
 const { t, locale } = useI18n()
 const router = useRouter()
@@ -46,8 +46,6 @@ const onSubmit = async () => {
     submitting.value = false
   }
 }
-
-const switchLang = (lang: 'ru' | 'uz' | 'zh') => setLocale(lang)
 </script>
 
 <template>
@@ -150,32 +148,18 @@ const switchLang = (lang: 'ru' | 'uz' | 'zh') => setLocale(lang)
             </Button>
           </form>
 
-          <div class="mt-6 flex items-center justify-center gap-2 text-xs">
+          <div class="mt-6 flex flex-wrap items-center justify-center gap-1 text-xs" aria-label="Language">
             <button
+              v-for="option in localeOptions"
+              :key="option.code"
               type="button"
-              class="px-2 py-1 rounded-md hover:bg-muted transition"
-              :class="locale === 'ru' ? 'text-primary font-semibold' : 'text-muted-foreground'"
-              @click="switchLang('ru')"
+              class="min-h-11 px-2 py-1 rounded-md hover:bg-muted transition"
+              :class="locale === option.code ? 'text-primary font-semibold' : 'text-muted-foreground'"
+              :aria-pressed="locale === option.code"
+              :lang="option.code"
+              @click="setLocale(option.code)"
             >
-              Русский
-            </button>
-            <span class="text-muted-foreground/40">|</span>
-            <button
-              type="button"
-              class="px-2 py-1 rounded-md hover:bg-muted transition"
-              :class="locale === 'uz' ? 'text-primary font-semibold' : 'text-muted-foreground'"
-              @click="switchLang('uz')"
-            >
-              O'zbekcha
-            </button>
-            <span class="text-muted-foreground/40">|</span>
-            <button
-              type="button"
-              class="px-2 py-1 rounded-md hover:bg-muted transition"
-              :class="locale === 'zh' ? 'text-primary font-semibold' : 'text-muted-foreground'"
-              @click="switchLang('zh')"
-            >
-              中文
+              {{ option.native }}
             </button>
           </div>
         </CardContent>

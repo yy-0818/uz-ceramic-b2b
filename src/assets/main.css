@@ -139,6 +139,17 @@
   .page-eyebrow {
     @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-primary;
   }
+  .page-title,
+  .page-description,
+  .field-hint {
+    overflow-wrap: anywhere;
+    hyphens: auto;
+    min-width: 0;
+  }
+  .page-heading > * {
+    min-width: 0;
+    max-width: 100%;
+  }
   .page-title {
     @apply text-2xl font-semibold tracking-tight md:text-3xl;
   }

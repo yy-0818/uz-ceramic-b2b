@@ -18,7 +18,7 @@ import Dialog from '@/components/ui/Dialog.vue'
 import AccountRowSkeleton from '@/components/ui/AccountRowSkeleton.vue'
 
 import { useI18n } from '@/lib/i18n'
-import type { Locale } from '@/lib/i18n'
+import { localeOptions, type Locale } from '@/lib/i18n'
 import type { Account } from '@/composables/useAccounts'
 
 type InviteResult = {
@@ -66,16 +66,12 @@ const switchTab = async (key: TabKey) => {
 }
 
 // 多语言模板（dialog 内做拼装，不污染父级）
-const inviteTplLang = ref<'ru' | 'uz' | 'zh'>('ru')
-const tplLangs = [
-  { code: 'ru', label: 'Русский' },
-  { code: 'uz', label: 'Oʻzbek' },
-  { code: 'zh', label: '中文' },
-] as const
+const inviteTplLang = ref<Locale>(locale.value)
+const tplLangs = localeOptions.map(({ code, native }) => ({ code, label: native }))
 
 /** 模板问候 / 品牌字面量（zh.ts / ru.ts / uz.ts 对应 key）。 */
-const tplGreeting = (lang: 'ru' | 'uz' | 'zh') => tForLocale(lang as Locale, 'admin.invites.tplGreeting')
-const tplBrand = (lang: 'ru' | 'uz' | 'zh') => tForLocale(lang as Locale, 'admin.invites.tplBrand')
+const tplGreeting = (lang: Locale) => tForLocale(lang as Locale, 'admin.invites.tplGreeting')
+const tplBrand = (lang: Locale) => tForLocale(lang as Locale, 'admin.invites.tplBrand')
 
 const inviteTemplate = (result: InviteResult) => {
   const accountName = props.target?.account_name ?? ''

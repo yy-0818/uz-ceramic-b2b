@@ -1,7 +1,12 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import en from '@/locales/en'
+import ru from '@/locales/ru'
+import uz from '@/locales/uz'
+import zh from '@/locales/zh'
 import { useI18n, setLocale, tForLocale, reportMissingTranslations } from '@/lib/i18n'
 
 describe('i18n runtime', () => {
+  afterEach(() => setLocale('ru'))
   it('falls back to DEFAULT_LOCALE (ru) when current locale lacks key', () => {
     setLocale('zh')
     const { t } = useI18n()
@@ -57,12 +62,80 @@ describe('i18n runtime', () => {
   it('reportMissingTranslations returns array of locale + missing paths', () => {
     const r = reportMissingTranslations()
     expect(Array.isArray(r)).toBe(true)
-    expect(r.length).toBe(2)
-    // ru and uz both have missing keys after refactor
+    expect(r.length).toBe(3)
+    // All user-facing locales must be complete.
     for (const e of r) {
-      expect(['ru', 'uz']).toContain(e.locale)
+      expect(['ru', 'uz', 'en']).toContain(e.locale)
       expect(Array.isArray(e.missing)).toBe(true)
-      expect(e.missing.length).toBeGreaterThan(0)
+      expect(e.missing).toEqual([])
     }
   })
+})
+
+describe('English locale', () => {
+  beforeEach(() => {
+    const values = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+    })
+  })
+  afterEach(() => {
+    setLocale('ru')
+    vi.unstubAllGlobals()
+  })
+
+  it('switches reactively, persists the choice and updates document language', () => {
+    const { t, locale } = useI18n()
+    setLocale('en')
+    expect(locale.value).toBe('en')
+    expect(t('auth.login')).toBe('Log in')
+    expect(t('nav.orders')).toBe('Orders')
+    expect(localStorage.getItem('app:locale')).toBe('en')
+    expect(document.documentElement.lang).toBe('en')
+    setLocale('uz')
+    expect(t('auth.login')).toBe('Kirish')
+  })
+
+  it('renders invite placeholders and selected status templates in English', () => {
+    const values = {
+      greeting: 'Hello',
+      accountName: 'Acme',
+      expiresDays: 7,
+      url: 'https://example.com/invite',
+      loginEmail: 'a@example.com',
+      brand: 'ZP',
+    }
+    const body = tForLocale('en', 'admin.invites.templateBody', values)
+    for (const value of Object.values(values)) expect(body).toContain(String(value))
+    expect(body).not.toMatch(/\{\w+\}/)
+    expect(tForLocale('en', 'notif.order_status.body', { status_key: 'shipped' })).toBe('Order shipped')
+  })
+
+  it('ignores unsupported runtime locale values', () => {
+    setLocale('en')
+    setLocale('invalid' as any)
+    expect(useI18n().locale.value).toBe('en')
+    expect(document.documentElement.lang).toBe('en')
+  })
+})
+
+it('keeps every locale key and interpolation parameter aligned', () => {
+  function flatten(dict: Record<string, any>, prefix = ''): Record<string, string> {
+    return Object.fromEntries(
+      Object.entries(dict).flatMap(([key, value]) =>
+        typeof value === 'string' ? [[prefix + key, value]] : Object.entries(flatten(value, prefix + key + '.')),
+      ),
+    )
+  }
+  const reference = flatten(zh)
+  const params = (text: string) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort()
+  for (const dict of [en, ru, uz]) {
+    const messages = flatten(dict)
+    expect(Object.keys(messages).sort()).toEqual(Object.keys(reference).sort())
+    for (const [key, value] of Object.entries(reference)) {
+      expect(messages[key]?.trim(), key).toBeTruthy()
+      expect(params(messages[key]), key).toEqual(params(value))
+    }
+  }
 })
