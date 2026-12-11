@@ -11,6 +11,17 @@ export default {
     reason: '待报价：{reason}',
     boxUnit: '每箱',
   },
+  materialPreview: {
+    title: '铺贴预览',
+    notice: '基于商品图片的铺贴示意，实际光泽、尺寸与颜色以实物为准。',
+    loading: '正在加载预览…',
+    gesture: '拖动旋转 · 双指或滚轮缩放',
+    static: '静态铺贴示意',
+    grid: '平铺',
+    staggered: '错缝',
+    reset: '重置视角',
+    gap: '缝隙间距',
+  },
   productMedia: {
     previous: '上一张图片',
     next: '下一张图片',

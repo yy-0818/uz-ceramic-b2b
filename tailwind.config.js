@@ -56,7 +56,7 @@ export default {
       },
       fontFamily: {
         // 系统字体自动 fallback 到俄语 / 西里尔字母
-        sans: ['Inter', 'Segoe UI', 'system-ui', '-apple-system', 'Roboto', 'sans-serif'],
+        sans: ['-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
       },
       keyframes: {
         shimmer: {

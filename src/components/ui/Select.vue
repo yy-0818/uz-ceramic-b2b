@@ -35,7 +35,7 @@ const select = (key: string) => {
       v-bind="$attrs"
       :class="
         cn(
-          'inline-flex h-11 min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-card px-3 text-left text-sm text-foreground shadow-sm transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50',
+          'field-control inline-flex h-11 min-w-0 items-center justify-between gap-2 px-3.5 text-left text-sm hover:border-primary/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 data-[state=open]:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50',
           props.class,
         )
       "
@@ -51,7 +51,7 @@ const select = (key: string) => {
         align="start"
         :side-offset="5"
         :collision-padding="12"
-        class="z-[120] max-h-[min(20rem,var(--radix-select-content-available-height))] w-max min-w-[var(--radix-select-trigger-width)] max-w-[var(--radix-select-content-available-width)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl"
+        class="z-[120] max-h-[min(20rem,var(--radix-select-content-available-height))] w-max min-w-[var(--radix-select-trigger-width)] max-w-[var(--radix-select-content-available-width)] overflow-hidden surface-float rounded-2xl border border-border/60 bg-popover text-popover-foreground"
       >
         <SelectViewport class="p-1">
           <SelectItem
@@ -59,7 +59,7 @@ const select = (key: string) => {
             :key="encode(option.value)"
             :value="encode(option.value)"
             :disabled="option.disabled"
-            class="relative flex min-h-10 cursor-default select-none items-center rounded-md py-2 pl-3 pr-9 text-sm outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:font-semibold sm:min-h-9"
+            class="relative flex min-h-10 cursor-default select-none items-center rounded-xl py-2 pl-3 pr-9 text-sm outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:font-semibold sm:min-h-9"
           >
             <SelectItemText>{{ option.label }}</SelectItemText>
             <SelectItemIndicator class="absolute right-3 text-primary"><Check class="h-4 w-4" /></SelectItemIndicator>

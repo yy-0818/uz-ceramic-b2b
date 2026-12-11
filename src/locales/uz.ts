@@ -11,6 +11,17 @@ export default {
     reason: 'Narx kutilmoqda: {reason}',
     boxUnit: 'quti uchun',
   },
+  materialPreview: {
+    title: 'Terish ko‘rinishi',
+    notice: 'Mahsulot rasmi asosidagi sxema. Haqiqiy yaltiroqlik, o‘lcham va rang farq qilishi mumkin.',
+    loading: 'Yuklanmoqda…',
+    gesture: 'Aylantirish uchun torting · ikki barmoq yoki g‘ildirak bilan kattalashtiring',
+    static: 'Statik terish sxemasi',
+    grid: 'Tekis',
+    staggered: 'Siljitilgan',
+    reset: 'Ko‘rinishni tiklash',
+    gap: 'Chok oralig‘i',
+  },
   productMedia: {
     previous: 'Oldingi rasm',
     next: 'Keyingi rasm',

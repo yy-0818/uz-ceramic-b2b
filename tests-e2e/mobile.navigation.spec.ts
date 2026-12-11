@@ -145,7 +145,7 @@ test('obsolete ERP accounts are hidden by default and can be inspected explicitl
   await expect(page.getByText('Tashkent Ceramics', { exact: true }).first()).toBeVisible()
 })
 
-test('mobile navigation reveals pixels only while page content passes behind it', async ({ page }) => {
+test('mobile navigation reveals dot openings only over page content', async ({ page }) => {
   await page.goto('/settings')
   const header = page.locator('header.app-header')
   const toolbar = page.getByRole('navigation', { name: 'Mobile navigation' })
@@ -164,11 +164,14 @@ test('mobile navigation reveals pixels only while page content passes behind it'
     element.style.minHeight = '120vh'
   })
   await expect(toolbar).toHaveCSS('background-image', /radial-gradient/)
+  await expect(toolbar).toHaveCSS('background-size', '3px 3px')
   await expect(toolbar).toHaveCSS('backdrop-filter', /blur\(2px\)/)
   await expect(header).toHaveCSS('background-image', 'none')
 
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await expect(header).toHaveCSS('background-image', /radial-gradient/)
+  await expect(header).toHaveCSS('background-size', '3px 3px')
+  await expect(header).toHaveCSS('backdrop-filter', /blur\(2px\)/)
   await expect(toolbar).toHaveCSS('background-image', 'none')
   await toolbar.getByRole('button', { name: '更多' }).tap()
   await expect(page.getByRole('dialog')).toBeVisible()

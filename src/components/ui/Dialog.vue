@@ -107,7 +107,7 @@ const onCloseAutoFocus = (event: Event) => {
     <DialogPortal>
       <DialogOverlay
         class="dialog-overlay fixed inset-0"
-        :class="lightbox ? 'z-[102] bg-slate-950/80' : 'z-[100] bg-slate-950/45'"
+        :class="lightbox ? 'z-[102] bg-slate-950/80' : 'z-[100] bg-black/30 dark:bg-black/55'"
       />
       <div
         :style="viewportStyle"
@@ -118,7 +118,7 @@ const onCloseAutoFocus = (event: Event) => {
           :id="id"
           :class="
             cn(
-              'dialog-content pointer-events-auto relative flex max-h-full w-full min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border/80 bg-card text-foreground shadow-2xl',
+              'dialog-content pointer-events-auto relative flex max-h-full w-full min-h-0 min-w-0 flex-col overflow-hidden surface-dialog rounded-2xl border border-border/60 bg-card text-foreground',
               sizes[size],
               props.class,
             )
@@ -129,7 +129,7 @@ const onCloseAutoFocus = (event: Event) => {
           @open-auto-focus="onOpenAutoFocus"
           @close-auto-focus="onCloseAutoFocus"
         >
-          <header class="shrink-0 border-b border-border/70 px-4 py-4 pr-14 sm:px-6 sm:py-5 sm:pr-14">
+          <header class="shrink-0 border-b border-border/50 px-4 py-4 pr-14 sm:px-6 sm:py-5 sm:pr-14">
             <DialogTitle class="break-words text-lg font-semibold tracking-tight">
               {{ title || t('common.dialogTitle') }}
             </DialogTitle>
@@ -144,7 +144,7 @@ const onCloseAutoFocus = (event: Event) => {
           </div>
           <footer
             v-if="$slots.footer"
-            class="dialog-footer shrink-0 border-t border-border/70 bg-muted/35 px-4 py-3 sm:px-6 sm:py-4"
+            class="dialog-footer shrink-0 border-t border-border/50 bg-muted/25 px-4 py-3 sm:px-6 sm:py-4"
           >
             <slot name="footer" />
           </footer>
@@ -170,7 +170,7 @@ const onCloseAutoFocus = (event: Event) => {
   animation: dialog-overlay-in 140ms ease-in reverse;
 }
 .dialog-content[data-state='open'] {
-  animation: dialog-content-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: dialog-content-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .dialog-content[data-state='closed'] {
   animation: dialog-content-in 140ms ease-in reverse;
@@ -208,7 +208,7 @@ const onCloseAutoFocus = (event: Event) => {
 @keyframes dialog-content-in {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.98);
+    transform: translateY(16px) scale(0.985);
   }
   to {
     opacity: 1;

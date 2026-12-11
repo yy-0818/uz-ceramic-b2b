@@ -3,7 +3,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import RouteContent from '@/components/ui/RouteContent.vue'
 import ProductBrowsePage from '@/views/customer/ProductBrowsePage.vue'
-import Card from '@/components/ui/Card.vue'
 
 const products = vi.hoisted(() => ({ fetch: vi.fn() }))
 vi.mock('@/composables/useProducts', () => ({ useProducts: () => ({ fetchAllWithColors: products.fetch }) }))
@@ -47,13 +46,13 @@ describe('cached catalog inventory', () => {
     const wrapper = mount(RouteContent, { global: { plugins: [router] } })
     await flushPromises()
     await wrapper
-      .findAllComponents(Card)
-      .find((card) => card.text().includes('12P'))!
+      .findAll('button')
+      .find((button) => button.text().includes('12P'))!
       .trigger('click')
     await wrapper.get('input').setValue('A12P')
     await wrapper
-      .findAllComponents(Card)
-      .find((card) => card.text().includes('A12P001'))!
+      .findAll('button')
+      .find((button) => button.text() === 'A12P001')!
       .trigger('click')
     expect(wrapper.get('h2').text()).toBe('A12P001')
     expect(wrapper.get('[role="combobox"][aria-label="orderingUi.color"]').text()).toBe('D1 · orderingUi.available 40')

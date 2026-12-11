@@ -227,11 +227,11 @@ watch(
   <div class="min-h-dvh flex flex-col md:flex-row">
     <!-- Desktop navigation uses the same role-aware destinations as mobile. -->
     <aside
-      class="hidden md:sticky top-0 md:flex w-64 shrink-0 border-r border-border/70 bg-card flex-col h-dvh self-start"
+      class="app-sidebar hidden md:sticky top-0 md:flex w-64 shrink-0 border-r border-border/60 flex-col h-dvh self-start"
     >
       <div class="flex h-20 shrink-0 items-center gap-3 px-5">
         <div
-          class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-lg shadow-primary/15"
+          class="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm shadow-primary/10"
         >
           <Factory class="h-5 w-5" />
         </div>
@@ -252,10 +252,10 @@ watch(
             :key="item.to"
             :to="item.to"
             :aria-current="isActive(item.to) ? 'page' : undefined"
-            class="mb-1 flex items-center gap-3 rounded-lg border px-3 py-2.5 text-[13px] font-medium transition-[background-color,color,border-color] duration-150"
+            class="mb-1 flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[13px] font-medium transition-[background-color,color,border-color] duration-150"
             :class="
               isActive(item.to)
-                ? 'border-primary/10 bg-primary/10 text-primary'
+                ? 'border-border/40 bg-card text-primary shadow-sm'
                 : 'border-transparent text-muted-foreground hover:bg-muted/70 hover:text-foreground'
             "
           >
@@ -265,7 +265,7 @@ watch(
           </RouterLink>
         </div>
       </nav>
-      <div class="mx-3 mb-3 flex items-center gap-3 rounded-xl border border-border/70 bg-muted/35 p-3">
+      <div class="mx-3 mb-3 flex items-center gap-3 rounded-xl border border-border/50 bg-card/70 p-3">
         <div
           class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
         >
@@ -299,7 +299,7 @@ watch(
           <button
             v-if="showBack && !isGuest"
             type="button"
-            class="-ml-1 mr-1 h-8 w-8 rounded-md flex items-center justify-center hover:bg-muted transition shrink-0"
+            class="-ml-1 mr-1 h-10 w-10 rounded-xl flex items-center justify-center hover:bg-muted transition shrink-0"
             :aria-label="t('common.back')"
             @click="onBack"
           >
@@ -310,7 +310,7 @@ watch(
           >
             <Factory class="h-4 w-4" />
           </div>
-          <span class="text-sm font-medium truncate">{{ pageTitle }}</span>
+          <span class="text-[15px] font-semibold tracking-tight truncate">{{ pageTitle }}</span>
           <Badge variant="secondary" class="hidden sm:inline-flex text-[10px]">{{ roleLabel }}</Badge>
         </div>
         <div class="flex shrink-0 items-center gap-1">
@@ -406,8 +406,8 @@ watch(
       <ul v-else class="space-y-1">
         <li v-for="it in overflowItems" :key="it.to">
           <button
-            class="w-full min-h-11 flex items-center gap-3 px-3 py-2.5 rounded-md text-sm transition text-left"
-            :class="isActive(it.to) ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'"
+            class="w-full min-h-11 flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition text-left"
+            :class="isActive(it.to) ? 'bg-primary/10 text-primary' : 'hover:bg-muted'"
             @click="goAndClose(it.to)"
           >
             <component :is="it.icon" class="h-4 w-4 shrink-0" />
@@ -434,26 +434,46 @@ watch(
     <ChatWindow
       v-if="appUser && !isGuest && !isTestCustomer"
       fab-size="sm"
-      :position="route.path === '/checkout' ? { bottom: 'calc(9rem + env(safe-area-inset-bottom))' } : undefined"
+      :position="route.path === '/checkout' ? { bottom: 'var(--checkout-chat-bottom)' } : undefined"
     />
   </div>
 </template>
 
 <style scoped>
+:global(:root) {
+  --checkout-chat-bottom: calc(8.5rem + env(safe-area-inset-bottom));
+}
+
+@media (min-width: 768px) {
+  :global(:root) {
+    --checkout-chat-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 1024px) {
+  :global(:root) {
+    --checkout-chat-bottom: 1.5rem;
+  }
+}
+
 .app-header {
   padding-top: env(safe-area-inset-top);
-  background-color: hsl(var(--card));
+  background-color: hsl(var(--background));
+}
+
+.app-sidebar {
+  background-color: hsl(var(--background));
 }
 
 /* Keep the floating surface inside the existing 3.5rem footer allowance. */
 .mobile-nav {
   bottom: calc(4px + env(safe-area-inset-bottom));
-  border: 1px solid hsl(var(--border));
-  border-radius: 1.25rem;
+  border: 1px solid hsl(var(--border) / 0.7);
+  border-radius: 1.5rem;
   background-color: hsl(var(--card));
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.45),
-    0 4px 14px hsl(var(--foreground) / 0.15);
+    inset 0 1px 0 var(--glass-highlight),
+    var(--shadow-float);
 }
 
 .mobile-nav-tabs {
@@ -491,15 +511,13 @@ watch(
   transition:
     transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 150ms ease;
-  background: linear-gradient(180deg, hsl(var(--primary) / 0.2), hsl(var(--primary) / 0.08));
-  box-shadow:
-    inset 0 0 0 1px hsl(var(--primary) / 0.2),
-    inset 0 1px 0 rgb(255 255 255 / 0.35);
+  background: hsl(var(--primary) / 0.1);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
 }
 
 @supports ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
   .app-header--scrolled {
-    /* The dot openings reveal the softened page only after scrolling. */
+    /* Dot openings reveal the softened page only after scrolling. */
     background-color: transparent;
     background-image: radial-gradient(circle, hsl(var(--card) / 0.25) 0.45px, hsl(var(--card)) 0.8px);
     background-size: 3px 3px;
@@ -508,7 +526,7 @@ watch(
   }
 
   .mobile-nav--over-content {
-    /* The page supplies the dot colors through openings in the glass. */
+    /* Page colors show through the dot openings while content is underneath. */
     background-color: transparent;
     background-image: radial-gradient(circle, hsl(var(--card) / 0.28) 0.45px, hsl(var(--card) / 0.98) 0.8px);
     background-size: 3px 3px;

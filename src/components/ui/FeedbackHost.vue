@@ -29,7 +29,7 @@ const icons = { success: CheckCircle2, error: AlertCircle, info: Info }
           v-for="message in messages"
           :key="message.id"
           :role="message.tone === 'error' ? 'alert' : 'status'"
-          class="pointer-events-auto flex w-full items-start gap-3 rounded-xl border border-border/80 bg-card p-4 text-sm shadow-xl shadow-slate-950/10"
+          class="pointer-events-auto flex w-full items-start gap-3 surface-float rounded-2xl border border-border/60 bg-card p-4 text-sm"
         >
           <component
             :is="icons[message.tone]"

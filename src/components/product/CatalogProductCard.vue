@@ -24,7 +24,7 @@ const { t } = useI18n()
       :model="p.model"
       variant="list"
       media-class="aspect-[4/3] !h-auto"
-      caption-class="px-2.5 pt-1.5"
+      caption-class="px-3 pt-3"
     >
       <template #badge>
         <Badge
@@ -34,7 +34,7 @@ const { t } = useI18n()
         </Badge>
       </template>
       <template #caption>
-        <p class="min-w-0 flex-1 font-mono text-sm font-semibold leading-tight" :title="p.model">
+        <p class="min-w-0 flex-1 text-sm font-semibold tracking-tight leading-tight" :title="p.model">
           <button
             type="button"
             class="block w-full truncate text-left focus-visible:outline-primary"
@@ -45,21 +45,25 @@ const { t } = useI18n()
         </p>
       </template>
     </ProductImage>
-    <CardContent class="space-y-1 px-2.5 pb-2.5 pt-1">
-      <p v-if="p.remark" class="line-clamp-1 text-[11px] text-muted-foreground" :title="p.remark">
+    <CardContent class="space-y-2 px-3 pb-3 pt-2">
+      <p v-if="p.remark" class="line-clamp-1 text-xs text-muted-foreground" :title="p.remark">
         {{ p.remark }}
       </p>
-      <div class="flex items-center justify-between gap-1 pt-0.5 text-[11px]">
+      <div class="flex items-center flex-wrap justify-between gap-2 pt-0.5 text-xs">
         <span class="text-muted-foreground">
           {{ p.conversion_rate }}
           <span class="text-[10px]">м²/ящ</span>
         </span>
         <span
-          class="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-mono font-semibold"
-          :class="availableBoxes > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-muted text-muted-foreground'"
+          class="inline-flex items-center gap-1 rounded-full px-2 py-1 font-semibold tabular-nums"
+          :class="availableBoxes > 0 ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'"
         >
           <Box class="h-3 w-3" />
-          {{ availableBoxes > 0 ? availableBoxes.toLocaleString() : t('catalogUi.unavailable') }}
+          {{
+            availableBoxes > 0
+              ? `${availableBoxes.toLocaleString()} ${t('customer.catalog.box')}`
+              : t('catalogUi.unavailable')
+          }}
         </span>
       </div>
     </CardContent>

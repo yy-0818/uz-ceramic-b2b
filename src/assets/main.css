@@ -4,48 +4,58 @@
 
 @layer base {
   :root {
-    --background: 210 25% 98%;
-    --foreground: 215 30% 16%;
+    color-scheme: light;
+    --background: 40 14% 96%;
+    --foreground: 220 15% 15%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 220 15% 15%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 173 64% 25%;
+    --popover-foreground: 220 15% 15%;
+    --primary: 173 60% 25%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 170 28% 94%;
-    --accent-foreground: 173 64% 22%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 173 52% 37%;
-    --radius: 0.75rem;
+    --secondary: 40 8% 93%;
+    --secondary-foreground: 220 12% 26%;
+    --muted: 40 8% 93%;
+    --muted-foreground: 220 6% 43%;
+    --accent: 170 24% 93%;
+    --accent-foreground: 173 60% 23%;
+    --destructive: 3 72% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 40 8% 87%;
+    --input: 40 7% 84%;
+    --ring: 173 60% 30%;
+    --radius: 0.875rem;
+    --shadow-card: 0 2px 8px -4px rgb(26 30 32 / 0.08), 0 12px 28px -20px rgb(26 30 32 / 0.12);
+    --shadow-float: 0 8px 32px -12px rgb(26 30 32 / 0.18), 0 1px 4px rgb(26 30 32 / 0.04);
+    --shadow-dialog: 0 24px 80px -20px rgb(26 30 32 / 0.26), 0 4px 16px rgb(26 30 32 / 0.06);
+    --glass-highlight: rgb(255 255 255 / 0.75);
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 170 48% 62%;
-    --primary-foreground: 173 65% 10%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
+    color-scheme: dark;
+    --background: 220 10% 7%;
+    --foreground: 40 10% 94%;
+    --card: 220 7% 12%;
+    --card-foreground: 40 10% 94%;
+    --popover: 220 7% 15%;
+    --popover-foreground: 40 10% 94%;
+    --primary: 169 43% 65%;
+    --primary-foreground: 173 55% 10%;
+    --secondary: 220 6% 18%;
+    --secondary-foreground: 40 8% 90%;
+    --muted: 220 6% 18%;
+    --muted-foreground: 220 5% 65%;
+    --accent: 170 13% 19%;
+    --accent-foreground: 169 43% 75%;
+    --destructive: 3 80% 68%;
+    --destructive-foreground: 220 10% 7%;
+    --border: 220 5% 23%;
+    --input: 220 5% 29%;
+    --ring: 169 43% 65%;
+    --shadow-card: 0 2px 8px -4px rgb(0 0 0 / 0.2), 0 12px 28px -20px rgb(0 0 0 / 0.4);
+    --shadow-float: 0 8px 32px -12px rgb(0 0 0 / 0.55), 0 1px 4px rgb(0 0 0 / 0.2);
+    --shadow-dialog: 0 24px 80px -20px rgb(0 0 0 / 0.65), 0 4px 16px rgb(0 0 0 / 0.2);
+    --glass-highlight: rgb(255 255 255 / 0.08);
   }
 
   * {
@@ -94,7 +104,8 @@
     @apply h-full;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background font-sans text-foreground antialiased;
+    text-rendering: optimizeLegibility;
     font-feature-settings:
       'rlig' 1,
       'calt' 1;
@@ -133,6 +144,38 @@
 }
 
 @layer components {
+  .surface-card {
+    box-shadow: var(--shadow-card);
+  }
+  .surface-float {
+    box-shadow: var(--shadow-float);
+  }
+  .surface-dialog {
+    box-shadow: var(--shadow-dialog);
+  }
+  .field-control {
+    @apply rounded-xl border border-input/80 bg-card text-foreground;
+    transition:
+      border-color 160ms ease,
+      box-shadow 160ms ease,
+      background-color 160ms ease;
+  }
+  .field-control:focus-visible {
+    border-color: hsl(var(--primary) / 0.6);
+  }
+  .segmented-control {
+    @apply flex flex-wrap gap-1 rounded-2xl bg-muted p-1;
+    box-shadow: inset 0 1px 2px hsl(var(--foreground) / 0.04);
+  }
+  .segmented-item {
+    @apply min-h-10 flex-1 rounded-xl px-3 py-2 text-center text-sm font-medium text-muted-foreground transition-colors;
+  }
+  .segmented-item[aria-current='page'] {
+    @apply bg-card text-foreground;
+    box-shadow:
+      0 1px 3px hsl(var(--foreground) / 0.1),
+      0 1px 1px hsl(var(--foreground) / 0.04);
+  }
   .page-heading {
     @apply flex flex-wrap items-center justify-between gap-4;
   }

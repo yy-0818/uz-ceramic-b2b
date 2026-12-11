@@ -8,27 +8,14 @@
 -->
 <script setup lang="ts">
 import Select from '@/components/ui/Select.vue'
-import { ref, computed, onActivated, onDeactivated, watch, reactive } from 'vue'
-import {
-  Search,
-  Plus,
-  Minus,
-  ChevronLeft,
-  Package,
-  Box,
-  Tag,
-  Hash,
-  ShoppingCart,
-  Trash2,
-  SlidersHorizontal,
-} from 'lucide-vue-next'
+import { ref, computed, onActivated, onDeactivated, watch, reactive, defineAsyncComponent } from 'vue'
+import { Search, Plus, Minus, ChevronLeft, Box, ShoppingCart, Trash2, SlidersHorizontal } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { useRouter } from 'vue-router'
 
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
-import CardContent from '@/components/ui/CardContent.vue'
 import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
 import CategoryCardSkeleton from '@/components/ui/CategoryCardSkeleton.vue'
@@ -54,6 +41,8 @@ const refreshError = ref<string | null>(null)
 let refreshInFlight: Promise<void> | null = null
 defineOptions({ name: 'ProductBrowsePage' })
 const productsApi = useProducts()
+const MaterialPreview = defineAsyncComponent(() => import('@/components/product/ProductMaterialPreview.vue'))
+const materialPreviewOpen = ref(false)
 const cart = useCart()
 const { isAdmin, role } = useAuth()
 type CartRow = CartItem
@@ -170,6 +159,7 @@ onActivated(() => {
   void refresh()
 })
 onDeactivated(() => {
+  materialPreviewOpen.value = false
   cartDetailOpen.value = false
   filtersOpen.value = false
   isCartPanelOpen.value = false
@@ -179,6 +169,9 @@ onDeactivated(() => {
 const view = ref<'categories' | 'models' | 'colors'>('categories')
 const selectedCategory = ref<string>('')
 const selectedModel = ref<ProductWithColors | null>(null)
+watch(selectedModel, () => {
+  materialPreviewOpen.value = false
+})
 const search = ref('')
 const stockFilter = ref(defaultStockFilter())
 const stockFilterActive = computed(() => stockFilter.value.preset !== 'inStock')
@@ -207,7 +200,7 @@ const cartDetailOpen = ref(false) // 详情面板是否展开（FAB 直接触发
 
 // 第 1 级：分类列表（按白名单聚合：型号数 / 箱数 / 色号数）
 const categoriesWithCount = computed(() => {
-  type Agg = { models: number; boxes: number; colors: number }
+  type Agg = { models: number; boxes: number; colors: number; cover: string | null }
   const map = new Map<string, Agg>()
   const fullMap = new Map<string, ProductWithColors>()
   for (const p of allProducts.value) fullMap.set(p.product_id, p)
@@ -217,9 +210,10 @@ const categoriesWithCount = computed(() => {
     const full = fullMap.get(row.product.id)
     let agg = map.get(cat)
     if (!agg) {
-      agg = { models: 0, boxes: 0, colors: 0 }
+      agg = { models: 0, boxes: 0, colors: 0, cover: null }
       map.set(cat, agg)
     }
+    if (!agg.cover && full?.image_url) agg.cover = full.image_url
     agg.models += 1
     agg.boxes += row.stock_level_1 + row.stock_level_2
     agg.colors += (full?.colors ?? []).length
@@ -228,63 +222,6 @@ const categoriesWithCount = computed(() => {
     .map(([cat, agg]) => ({ cat, ...agg }))
     .sort((a, b) => a.cat.localeCompare(b.cat))
 })
-
-// 分类卡片色板（基于 cat 名称 hash 选 preset，避免所有卡都一个色）
-const PALETTES = [
-  {
-    bg: 'from-blue-500/15 to-blue-500/5',
-    fg: 'text-blue-600 dark:text-blue-400',
-    ring: 'hover:border-blue-500/40',
-    glow: 'group-hover:shadow-blue-500/10',
-  },
-  {
-    bg: 'from-emerald-500/15 to-emerald-500/5',
-    fg: 'text-emerald-600 dark:text-emerald-400',
-    ring: 'hover:border-emerald-500/40',
-    glow: 'group-hover:shadow-emerald-500/10',
-  },
-  {
-    bg: 'from-amber-500/15 to-amber-500/5',
-    fg: 'text-amber-600 dark:text-amber-400',
-    ring: 'hover:border-amber-500/40',
-    glow: 'group-hover:shadow-amber-500/10',
-  },
-  {
-    bg: 'from-rose-500/15 to-rose-500/5',
-    fg: 'text-rose-600 dark:text-rose-400',
-    ring: 'hover:border-rose-500/40',
-    glow: 'group-hover:shadow-rose-500/10',
-  },
-  {
-    bg: 'from-violet-500/15 to-violet-500/5',
-    fg: 'text-violet-600 dark:text-violet-400',
-    ring: 'hover:border-violet-500/40',
-    glow: 'group-hover:shadow-violet-500/10',
-  },
-  {
-    bg: 'from-cyan-500/15 to-cyan-500/5',
-    fg: 'text-cyan-600 dark:text-cyan-400',
-    ring: 'hover:border-cyan-500/40',
-    glow: 'group-hover:shadow-cyan-500/10',
-  },
-  {
-    bg: 'from-orange-500/15 to-orange-500/5',
-    fg: 'text-orange-600 dark:text-orange-400',
-    ring: 'hover:border-orange-500/40',
-    glow: 'group-hover:shadow-orange-500/10',
-  },
-  {
-    bg: 'from-teal-500/15 to-teal-500/5',
-    fg: 'text-teal-600 dark:text-teal-400',
-    ring: 'hover:border-teal-500/40',
-    glow: 'group-hover:shadow-teal-500/10',
-  },
-] as const
-const paletteFor = (cat: string) => {
-  let h = 0
-  for (let i = 0; i < cat.length; i++) h = (h * 31 + cat.charCodeAt(i)) >>> 0
-  return PALETTES[h % PALETTES.length]
-}
 
 // 第 2 级：选定分类下的型号列表（join 色号视图）
 const matchingModels = computed(() => {
@@ -504,8 +441,8 @@ const onLineBtn = (item: CartRow, delta: number) => {
 </script>
 
 <template>
-  <div class="space-y-3 pb-6 sm:pb-8">
-    <header class="sticky top-16 z-20 space-y-2 rounded-xl border bg-card p-2.5 shadow-sm sm:p-3">
+  <div class="space-y-4 pb-6 sm:space-y-5 sm:pb-8">
+    <header class="sticky top-16 z-20 space-y-2 rounded-2xl border border-border/60 bg-card p-3 shadow-sm sm:p-4">
       <div class="flex items-center gap-2">
         <Button
           v-if="view !== 'categories'"
@@ -551,7 +488,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
             type="search"
             :aria-label="t('catalogUi.searchAll')"
             :placeholder="t('catalogUi.searchAll')"
-            class="h-11 pl-9 text-base sm:h-9 sm:text-sm"
+            class="h-11 border-transparent bg-muted/60 pl-9 text-base sm:text-sm"
           />
         </div>
         <Button
@@ -633,68 +570,31 @@ const onLineBtn = (item: CartRow, delta: number) => {
           <p class="mt-1">{{ t('customer.catalog.emptyNoAccessHint') }}</p>
         </div>
       </div>
-      <div v-else class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        <Card
-          v-for="{ cat, models, boxes, colors } in categoriesWithCount"
+      <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <button
+          v-for="{ cat, models, boxes, colors, cover } in categoriesWithCount"
           :key="cat"
-          :class="
-            [
-              'group cursor-pointer overflow-hidden border-2 transition-all active:scale-[0.98]',
-              paletteFor(cat).ring,
-              'hover:shadow-md',
-              paletteFor(cat).glow,
-            ].join(' ')
-          "
+          type="button"
+          class="group flex min-w-0 items-center gap-4 rounded-2xl border border-border/60 bg-card p-3 text-left shadow-sm transition hover:border-primary/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]"
           @click="openCategory(cat)"
         >
-          <CardContent class="flex items-center gap-3 pt-5 pb-4 px-4">
-            <!-- Icon 区（带色板渐变） -->
-            <div
-              class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-gradient-to-br transition-transform duration-200 group-hover:scale-105"
-              :class="paletteFor(cat).bg"
-            >
-              <Tag class="h-5 w-5" :class="paletteFor(cat).fg" />
-            </div>
-
-            <!-- 文本信息 -->
-            <div class="min-w-0 flex-1">
-              <div class="flex items-baseline gap-1.5">
-                <span class="truncate font-mono text-base font-bold tracking-tight" :title="cat">
-                  {{ cat }}
-                </span>
-                <span class="text-[11px] text-muted-foreground shrink-0">
-                  {{ t('customer.catalog.classification') }}
-                </span>
-              </div>
-              <!-- 元信息：型号 / 箱数 / 色号 -->
-              <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <span
-                  class="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-medium text-foreground"
-                >
-                  <Package class="h-3 w-3 text-muted-foreground" />
-                  {{ models }} {{ t('customer.catalog.modelsUnit') }}
-                </span>
-                <span
-                  class="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10.5px] font-mono font-semibold text-emerald-700 dark:text-emerald-400"
-                >
-                  <Box class="h-3 w-3" />
-                  {{ boxes.toLocaleString() }} {{ t('customer.catalog.box') }}
-                </span>
-                <span
-                  class="inline-flex items-center gap-1 rounded-full bg-blue-500/10 px-2 py-0.5 text-[10.5px] font-medium text-blue-700 dark:text-blue-400"
-                >
-                  <Hash class="h-3 w-3" />
-                  {{ colors }} {{ t('customer.catalog.colorsUnit') }}
-                </span>
-              </div>
-            </div>
-
-            <!-- 右箭头 -->
-            <ChevronLeft
-              class="h-4 w-4 shrink-0 rotate-180 text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-foreground"
-            />
-          </CardContent>
-        </Card>
+          <div class="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-muted/50 sm:h-24 sm:w-24">
+            <ProductImage :url="cover" :model="cat" compact />
+          </div>
+          <div class="min-w-0 flex-1 space-y-1.5">
+            <p class="truncate text-lg font-semibold tracking-tight" :title="cat">{{ cat }}</p>
+            <p class="text-xs text-muted-foreground">
+              {{ models }} {{ t('customer.catalog.modelsUnit') }} · {{ colors }} {{ t('customer.catalog.colorsUnit') }}
+            </p>
+            <p class="flex flex-wrap items-center gap-1.5 text-sm font-semibold tabular-nums text-primary">
+              <Box class="h-3.5 w-3.5 shrink-0" />
+              {{ boxes.toLocaleString() }} {{ t('customer.catalog.box') }}
+            </p>
+          </div>
+          <ChevronLeft
+            class="h-4 w-4 shrink-0 rotate-180 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+          />
+        </button>
       </div>
     </div>
 
@@ -716,7 +616,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
           {{ t('catalogUi.stock.all') }}
         </Button>
       </div>
-      <div v-else class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+      <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
         <CatalogProductCard
           v-for="p in pagedModels"
           :key="p.product_id"
@@ -729,7 +629,10 @@ const onLineBtn = (item: CartRow, delta: number) => {
     </div>
 
     <!-- 第 3 级：型号详情（hero + 色号卡片） -->
-    <div v-else-if="view === 'colors' && selectedModel">
+    <div
+      v-else-if="view === 'colors' && selectedModel"
+      class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-6"
+    >
       <!-- Hero：型号大图 + 信息 -->
       <Card class="overflow-hidden">
         <ProductImage
@@ -740,8 +643,8 @@ const onLineBtn = (item: CartRow, delta: number) => {
           variant="detail"
           :lazy="false"
           zoomable
-          media-class="aspect-[2/1] !h-auto sm:aspect-[2.5/1]"
-          caption-class="p-4"
+          media-class="aspect-square !h-auto max-h-[60vh]"
+          caption-class="border-t border-border/50 p-4 sm:p-5"
         >
           <template #badge>
             <Badge class="absolute left-3 top-3 bg-background/90 px-2 py-0.5 text-xs backdrop-blur">
@@ -757,13 +660,18 @@ const onLineBtn = (item: CartRow, delta: number) => {
             </div>
           </template>
         </ProductImage>
+        <div v-if="selectedModel.image_url" class="border-t border-border/50 p-3">
+          <Button variant="outline" class="w-full" @click="materialPreviewOpen = true">
+            {{ t('materialPreview.title') }}
+          </Button>
+        </div>
       </Card>
 
-      <Card v-if="colorsInModel.length === 0" class="mt-3 p-5 text-center text-sm text-muted-foreground">
+      <Card v-if="colorsInModel.length === 0" class="p-5 text-center text-sm text-muted-foreground">
         {{ t('customer.catalog.noColors') }}
       </Card>
-      <Card v-else class="mt-3 p-4 sm:p-5">
-        <form id="catalog-specification" class="space-y-4" @submit.prevent="addSpecification">
+      <Card v-else class="p-4 sm:p-6 lg:sticky lg:top-56">
+        <form id="catalog-specification" class="space-y-5" @submit.prevent="addSpecification">
           <h3 class="text-base font-semibold">{{ t('orderingUi.choose') }}</h3>
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="grid gap-1.5 text-sm font-medium">
@@ -793,7 +701,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
             <span>{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</span>
             <span v-if="inCart" class="text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</span>
           </div>
-          <div class="grid items-end gap-3 sm:grid-cols-[minmax(7rem,10rem)_1fr_auto]">
+          <div class="grid items-end gap-3 sm:grid-cols-[minmax(7rem,10rem)_1fr]">
             <label class="grid gap-1.5 text-sm font-medium">
               {{ t('customer.cart.qty') }} ({{ t('customer.catalog.box') }})
               <Input
@@ -811,7 +719,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
               <span class="text-muted-foreground">{{ t('orderingUi.subtotal') }}</span>
               <strong class="tabular-nums">{{ fmtM2(canAdd ? enteredBoxes * conversionRate : 0) }}</strong>
             </p>
-            <Button type="submit" :disabled="!canAdd" class="h-11 w-full gap-2 sm:w-auto">
+            <Button type="submit" :disabled="!canAdd" class="h-12 w-full gap-2 text-sm font-semibold sm:col-span-2">
               <ShoppingCart class="h-4 w-4" />
               {{ t('orderingUi.add') }}
             </Button>
@@ -826,6 +734,12 @@ const onLineBtn = (item: CartRow, delta: number) => {
       </Card>
     </div>
 
+    <MaterialPreview
+      v-if="materialPreviewOpen && view === 'colors' && selectedModel?.image_url"
+      :url="selectedModel.image_url"
+      :model="selectedModel.model"
+      @close="materialPreviewOpen = false"
+    />
     <Dialog
       v-model:open="cartDetailOpen"
       :title="t('customer.cart.title')"
@@ -834,7 +748,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
       focus-content
     >
       <!-- 明细列表（可滚动） -->
-      <p v-if="!cartHasItems" class="rounded-lg border border-dashed p-5 text-center text-sm text-muted-foreground">
+      <p v-if="!cartHasItems" class="rounded-2xl bg-muted/40 px-5 py-12 text-center text-sm text-muted-foreground">
         {{ t('customer.cart.empty') }}
       </p>
       <div v-else>
@@ -842,14 +756,14 @@ const onLineBtn = (item: CartRow, delta: number) => {
           <li
             v-for="c in cart.items.value"
             :key="cart.keyOf(c)"
-            class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-lg border bg-card p-2 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:gap-x-3 sm:p-3"
+            class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 rounded-2xl border border-border/50 bg-card p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:p-4"
           >
-            <div class="h-11 w-11 overflow-hidden rounded-md border bg-muted sm:h-12 sm:w-12">
+            <div class="h-14 w-14 overflow-hidden rounded-xl bg-muted sm:h-16 sm:w-16">
               <ProductImage :url="cartImages.get(c.product_id)" :model="c.model" compact />
             </div>
             <div class="min-w-0">
               <p class="font-mono text-sm font-semibold truncate" :title="c.model">{{ c.model }}</p>
-              <p class="text-[11px] text-muted-foreground mt-0.5">
+              <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
                 <span class="font-mono">{{ c.color_code || t('orderingUi.noColor') }}</span>
                 · L{{ c.stock_level }} · {{ c.conversion_rate }} м²/ящ · ≈
                 {{ fmtM2(c.boxes * c.conversion_rate) }}
@@ -911,16 +825,16 @@ const onLineBtn = (item: CartRow, delta: number) => {
 
       <!-- 底部汇总 + 去结算 -->
       <template v-if="cartHasItems" #footer>
-        <div class="space-y-2">
+        <div class="space-y-3">
           <div class="flex items-center justify-between text-sm">
             <span class="text-muted-foreground">{{ t('customer.cart.totalBoxes') }}</span>
             <span class="font-mono font-semibold">{{ cartTotalBoxes }}</span>
           </div>
           <div class="flex items-center justify-between text-sm">
             <span class="text-muted-foreground">{{ t('customer.cart.totalM2') }}</span>
-            <span class="font-mono font-semibold">{{ fmtM2(cartTotalM2) }}</span>
+            <span class="text-lg font-semibold tabular-nums">{{ fmtM2(cartTotalM2) }}</span>
           </div>
-          <Button class="w-full h-11 font-medium" @click="goCheckout">
+          <Button class="h-12 w-full gap-2 font-semibold" @click="goCheckout">
             {{ t('customer.cart.checkoutBtn') }}
           </Button>
         </div>

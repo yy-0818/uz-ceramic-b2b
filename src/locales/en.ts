@@ -12,6 +12,17 @@ export default {
     reason: 'Awaiting price: {reason}',
     boxUnit: 'per box',
   },
+  materialPreview: {
+    title: 'Tile layout preview',
+    notice: 'Image-based layout illustration. Actual finish, dimensions and colour may differ.',
+    loading: 'Loading preview…',
+    gesture: 'Drag to rotate · pinch or scroll to zoom',
+    static: 'Static layout preview',
+    grid: 'Grid',
+    staggered: 'Staggered',
+    reset: 'Reset view',
+    gap: 'Joint spacing',
+  },
   productMedia: {
     previous: 'Previous image',
     next: 'Next image',

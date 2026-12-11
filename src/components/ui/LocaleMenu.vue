@@ -26,7 +26,7 @@ const pick = (value: string) => {
       data-locale-menu
       type="button"
       :aria-label="`语言 / Language: ${current.native}`"
-      class="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      class="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-xl px-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Globe class="h-4 w-4" />
       <span class="text-xs font-medium">{{ current.label }}</span>
@@ -36,7 +36,7 @@ const pick = (value: string) => {
         align="end"
         :side-offset="8"
         :collision-padding="12"
-        class="z-[120] min-w-44 rounded-xl border bg-popover p-1 text-popover-foreground shadow-xl"
+        class="z-[120] min-w-44 surface-float rounded-2xl border border-border/60 bg-popover p-1.5 text-popover-foreground"
         aria-label="语言 / Language"
       >
         <DropdownMenuRadioGroup :model-value="locale" @update:model-value="pick">
@@ -44,7 +44,7 @@ const pick = (value: string) => {
             v-for="option in options"
             :key="option.code"
             :value="option.code"
-            class="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm outline-none data-[highlighted]:bg-muted data-[state=checked]:text-primary"
+            class="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-sm outline-none data-[highlighted]:bg-muted data-[state=checked]:text-primary"
           >
             <span class="w-7 font-mono text-xs opacity-70">{{ option.label }}</span>
             <span class="flex-1">{{ option.native }}</span>

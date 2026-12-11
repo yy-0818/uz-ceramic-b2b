@@ -470,13 +470,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
   -->
 
   <!-- ===================== 顶部 hero ===================== -->
-  <header
-    class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5 mb-4"
-  >
-    <!-- 装饰右上角的浅色 brand 圆形 (不喧宾夺主) -->
-    <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
-    <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
-
+  <header class="relative overflow-hidden rounded-2xl border border-border/60 bg-card px-4 sm:px-6 py-4 sm:py-5 mb-4">
     <div class="relative flex items-start gap-2">
       <Button size="icon" variant="ghost" class="h-8 w-8 shrink-0 -ml-1" @click="goBack">
         <ArrowLeft class="h-4 w-4" />
@@ -500,7 +494,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
     <ol class="relative mt-4 grid grid-cols-[auto_1fr_auto_1fr_auto] items-center gap-2 text-[11px]">
       <!-- 步骤 1 -->
       <li class="flex items-center gap-1.5 text-muted-foreground">
-        <span class="h-5 w-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+        <span class="h-5 w-5 rounded-full bg-primary/10 text-primary flex items-center justify-center">
           <CheckCircle2 class="h-3 w-3" />
         </span>
         <span class="font-medium hidden sm:inline">{{ t('customer.checkout.stepCart') }}</span>
@@ -558,7 +552,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
   </Card>
 
   <!-- ===================== 主区：左侧「订单表单」+ 右侧「结算面板」 ===================== -->
-  <div v-else class="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-5 lg:gap-6 pb-24 lg:pb-12">
+  <div v-else class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-5 lg:gap-6 pb-24 lg:pb-12">
     <!-- ============ 左侧：订单表单（单一容器，4 个 section） ============ -->
     <Card class="overflow-hidden">
       <CardContent class="p-0">
@@ -568,21 +562,25 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
             <Receipt class="h-4 w-4 text-primary" />
           </div>
           <div class="min-w-0 flex-1">
-            <p class="text-sm font-semibold leading-tight">订单信息</p>
+            <p class="text-sm font-semibold leading-tight">{{ t('customer.checkout.title') }}</p>
             <p class="text-[11px] text-muted-foreground leading-snug">
-              请确认商品、选择收货账号，可附上图片或备注后提交。
+              {{ t('customer.checkout.stepHint') }}
             </p>
           </div>
           <div class="hidden sm:flex items-center gap-3 text-right shrink-0">
             <div>
-              <p class="text-[9px] uppercase tracking-wider text-muted-foreground leading-none">件数</p>
+              <p class="text-[9px] uppercase tracking-wider text-muted-foreground leading-none">
+                {{ t('customer.checkout.itemsCount') }}
+              </p>
               <p class="text-sm font-bold tabular-nums leading-tight mt-0.5">
                 {{ itemsCount }}
               </p>
             </div>
             <div class="h-7 w-px bg-border" />
             <div>
-              <p class="text-[9px] uppercase tracking-wider text-muted-foreground leading-none">总量</p>
+              <p class="text-[9px] uppercase tracking-wider text-muted-foreground leading-none">
+                {{ t('customer.checkout.totalM2') }}
+              </p>
               <p class="text-sm font-bold tabular-nums leading-tight mt-0.5">
                 {{ fmtM2(totalM2) }}
               </p>
@@ -638,15 +636,15 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                    三段式数量 chip、合计脚注的"箱数 · 总额"重复指标
             只保留：缩略图、型号、SKU 副行、单段计算式（右侧）
           -->
-          <ul class="divide-y divide-border/40 border border-border/40 rounded-lg overflow-hidden bg-card">
+          <ul class="divide-y divide-border/50">
             <li
               v-for="(i, lineIndex) in cart.items.value"
               :key="cart.keyOf(i)"
-              class="flex flex-wrap items-center gap-3 px-3 py-2.5 hover:bg-muted/30 transition"
+              class="flex flex-wrap items-center gap-3 py-4 transition"
             >
               <!-- ============ 缩略图（48×48） ============ -->
               <div
-                class="relative shrink-0 h-11 w-11 sm:h-12 sm:w-12 rounded-md overflow-hidden bg-muted/40 ring-1 ring-border/50"
+                class="relative shrink-0 h-14 w-14 sm:h-16 sm:w-16 rounded-xl overflow-hidden bg-muted/40 ring-1 ring-border/50"
               >
                 <ProductImage :url="productImageMap.get(i.product_id)" :model="i.model" compact />
               </div>
@@ -656,7 +654,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                 <p class="font-mono text-sm font-semibold truncate" :title="i.model">
                   {{ i.model }}
                 </p>
-                <p class="text-[11px] text-muted-foreground tabular-nums truncate">
+                <p class="mt-1 text-xs leading-relaxed text-muted-foreground tabular-nums break-words">
                   {{ t('customer.checkout.colorCode') }} {{ i.color_code }}
                   <span class="opacity-50 mx-1">·</span>
                   {{ t('customer.checkout.stockLevel') }} {{ i.stock_level }}
@@ -714,7 +712,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
             <h2 class="text-sm font-semibold text-foreground">
               {{ isOnBehalf ? t('customer.checkout.accountSectionTitle') : t('customer.checkout.subAccountLabel') }}
             </h2>
-            <span class="text-[10px] font-semibold text-amber-700 uppercase tracking-wider ml-0.5">
+            <span class="text-[10px] font-semibold text-primary uppercase tracking-wider ml-0.5">
               {{ t('customer.checkout.required') }}
             </span>
             <span
@@ -1034,7 +1032,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                   >
                     <Check v-if="subId === s.id" class="h-3 w-3 text-primary-foreground" />
                   </div>
-                  <div class="flex-1 min-w-0">
+                  <div class="flex-1 min-w-[7rem]">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="font-mono text-sm font-semibold truncate">
                         {{ s.account_name }}
@@ -1316,11 +1314,11 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
     </Card>
 
     <!-- ============ 右侧：结算面板（桌面） ============ -->
-    <aside class="lg:sticky lg:top-16 lg:self-start space-y-3">
+    <aside class="lg:sticky lg:top-20 lg:self-start space-y-3">
       <Card class="overflow-hidden">
         <CardContent class="p-0">
           <!-- header：与小卡片保持同语言 -->
-          <div class="px-5 py-3.5 border-b bg-gradient-to-br from-primary/[0.06] via-primary/[0.02] to-transparent">
+          <div class="px-5 py-4 border-b border-border/50 bg-muted/25">
             <div class="flex items-center gap-2">
               <div class="h-7 w-7 rounded-lg bg-primary/10 flex items-center justify-center">
                 <Receipt class="h-3.5 w-3.5 text-primary" />
@@ -1329,7 +1327,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                 <p class="text-sm font-semibold leading-tight">
                   {{ t('customer.checkout.summaryTitle') }}
                 </p>
-                <p class="text-[10px] text-muted-foreground leading-snug">
+                <p class="mt-1 text-xs text-muted-foreground leading-relaxed">
                   {{ t('customer.checkout.summarySubtitle') }}
                 </p>
               </div>
@@ -1424,45 +1422,62 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
       </Card>
     </aside>
 
-    <!-- ============ 移动端底部固定摘要条 ============ -->
+    <!-- 与底部导航对齐的悬浮结算卡片 -->
     <div
-      class="lg:hidden fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-0 left-0 right-0 z-40 bg-background/95 backdrop-blur border-t shadow-[0_-2px_8px_rgba(0,0,0,0.06)]"
+      class="checkout-actions fixed inset-x-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-3xl border border-border/70 bg-card p-2 md:inset-x-4 md:bottom-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden"
     >
-      <div class="px-3 py-2.5 flex items-center gap-2.5">
-        <div class="flex-1 min-w-0">
-          <p class="text-[9px] uppercase tracking-wider text-muted-foreground">
-            {{ t('customer.checkout.totalBoxes') }} · {{ t('customer.checkout.totalM2') }}
-          </p>
-          <p class="font-bold text-xs tabular-nums truncate">{{ totalBoxes }} ящ. · {{ fmtM2(totalM2) }}</p>
-          <p v-if="!isTestOrder" class="text-xs font-semibold">
-            {{ priceTotal === null ? t('pricing.pending') : orderMoney(priceTotal, 'USD') }}
-          </p>
-          <p v-if="isOnBehalf && selectedParent" class="text-[10px] text-amber-700 truncate font-mono">
-            代客 → {{ selectedParent.account_name }}
-          </p>
-          <p v-if="selectedSub" class="text-[10px] text-muted-foreground truncate font-mono">
-            → {{ selectedSub.account_name }}
-          </p>
-        </div>
-        <Button
-          class="h-10 px-4 shadow-md shadow-primary/20"
-          size="lg"
-          :disabled="!canSubmit || submitting"
-          @click="onSubmit"
+      <div class="min-w-0 flex-1 pl-2">
+        <p
+          v-if="!isTestOrder"
+          class="truncate text-sm font-semibold tabular-nums"
+          aria-live="polite"
+          :title="
+            pricing.loading.value
+              ? t('pricing.loading')
+              : priceTotal === null
+                ? t('pricing.pending')
+                : orderMoney(priceTotal, 'USD')
+          "
         >
-          <Loader2 v-if="submitting" class="mr-1.5 h-3.5 w-3.5 animate-spin" />
-          <CheckCircle2 v-else class="mr-1.5 h-3.5 w-3.5" />
           {{
-            submitting
-              ? t('customer.checkout.submitting')
-              : t(isTestOrder ? 'testCustomer.submit' : 'customer.checkout.submit')
+            pricing.loading.value
+              ? t('pricing.loading')
+              : priceTotal === null
+                ? t('pricing.pending')
+                : orderMoney(priceTotal, 'USD')
           }}
-        </Button>
+        </p>
+        <p
+          class="truncate text-xs leading-5 tabular-nums"
+          :class="isTestOrder ? 'font-semibold text-foreground' : 'text-muted-foreground'"
+        >
+          {{ totalBoxes }} {{ t('customer.catalog.box') }} · {{ fmtM2(totalM2) }}
+        </p>
       </div>
+      <Button
+        class="min-h-11 h-auto max-w-[58%] shrink-0 gap-1.5 rounded-2xl whitespace-normal px-3 py-2 text-xs font-semibold leading-4 shadow-none sm:text-sm"
+        size="lg"
+        :disabled="!canSubmit || submitting"
+        @click="onSubmit"
+      >
+        <Loader2 v-if="submitting" class="h-4 w-4 shrink-0 animate-spin" />
+        <CheckCircle2 v-else class="h-4 w-4 shrink-0" />
+        {{
+          submitting
+            ? t('customer.checkout.submitting')
+            : t(isTestOrder ? 'testCustomer.submit' : 'customer.checkout.submit')
+        }}
+      </Button>
     </div>
   </div>
 </template>
 <style scoped>
+.checkout-actions {
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    var(--shadow-float);
+}
+
 /* 附件 carousel 切换动画 */
 .att-fade-enter-active,
 .att-fade-leave-active {

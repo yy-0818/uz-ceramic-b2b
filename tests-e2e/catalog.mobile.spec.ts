@@ -321,3 +321,148 @@ for (const lang of ['ru', 'uz', 'en']) {
     await expect(dialog).not.toContainText('__MISSING.')
   })
 }
+
+for (const [theme, locale, width] of [
+  ['light', 'en', 1440],
+  ['dark', 'en', 1440],
+  ['light', 'uz', 390],
+  ['dark', 'ru', 320],
+] as const) {
+  test(`commerce refinement ${theme} ${locale} at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 })
+    await page.addInitScript(
+      ({ theme, locale }) => {
+        localStorage.setItem('app:theme', theme)
+        localStorage.setItem('app:locale', locale)
+      },
+      { theme, locale },
+    )
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: catalogMock.replace("role: 'admin'", "role: 'customer'"),
+      }),
+    )
+    const capture = async (stage: string) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+      await expect(page.locator('main')).not.toContainText('__MISSING.')
+      await page.screenshot({
+        path: `/tmp/commerce-${testInfo.project.name}-${width}-${theme}-${stage}.png`,
+        fullPage: true,
+        animations: 'disabled',
+        scale: 'css',
+      })
+    }
+    await page.goto('/catalog')
+    await expect(page.locator('main').getByRole('button', { name: /12F/ })).toBeVisible()
+    await capture('categories')
+    await page.getByRole('searchbox').fill('B60F002')
+    await expect(page.getByRole('button', { name: 'B60F002', exact: true })).toBeVisible()
+    await capture('products')
+    await page.getByRole('button', { name: 'B60F002', exact: true }).click()
+    const form = page.locator('#catalog-specification')
+    await expect(form).toBeVisible()
+    await capture('detail')
+    await form.getByRole('button', { name: /.+/ }).last().click()
+    await page.locator('main header button[aria-expanded]').first().click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByRole('spinbutton')).toHaveValue('1')
+    await dialog.getByRole('spinbutton').locator('..').getByRole('button').last().click()
+    await expect(dialog.getByRole('spinbutton')).toHaveValue('2')
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await capture('cart')
+    await dialog.locator('footer button').click()
+    await expect(page).toHaveURL(/\/checkout$/)
+    await expect(page.getByRole('button', { name: /Second showroom/ })).toBeVisible()
+    await page.getByRole('button', { name: /Second showroom/ }).click()
+    await capture('checkout')
+    const submit = page.locator(width >= 1024 ? 'aside button' : 'div.fixed button').last()
+    await expect(submit).toBeEnabled()
+    await expect(submit).toBeInViewport()
+    if (width < 768) {
+      const action = (await submit.boundingBox())!
+      const actionBar = (await page.locator('.checkout-actions').boundingBox())!
+      expect(actionBar.height).toBeLessThanOrEqual(72)
+      const navigation = (await page.getByRole('navigation').last().boundingBox())!
+      expect(action.y + action.height).toBeLessThanOrEqual(navigation.y + 1)
+    }
+  })
+}
+
+for (const reducedMotion of [false, true]) {
+  test(`material layout opens on demand and remains usable with reduced motion ${reducedMotion}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 })
+    await page.emulateMedia({ reducedMotion: reducedMotion ? 'reduce' : 'no-preference' })
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: catalogMock.replace("role: 'admin'", "role: 'customer'"),
+      }),
+    )
+    await page.goto('/catalog')
+    await page.getByRole('searchbox').fill('A12F004')
+    await page.getByRole('button', { name: 'A12F004', exact: true }).click()
+    const preview = page.getByRole('button', { name: '铺贴预览', exact: true })
+    await expect(preview).toBeVisible()
+    expect(
+      await page.evaluate(() =>
+        performance.getEntriesByType('resource').some((entry) => /three.*\.js|ProductMaterialPreview/.test(entry.name)),
+      ),
+    ).toBe(false)
+    await preview.click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toContainText('实际光泽、尺寸与颜色以实物为准')
+    await expect(dialog.getByText('正在加载预览…', { exact: true })).toBeHidden({ timeout: 15000 })
+    if (reducedMotion) {
+      await expect(dialog.locator('canvas')).toHaveCount(0)
+      await expect(dialog.getByText('静态铺贴示意', { exact: true })).toBeVisible()
+      await expect(dialog.locator('img')).toHaveCount(16)
+    } else {
+      await expect(dialog.locator('canvas')).toBeVisible()
+    }
+    await dialog.getByRole('button', { name: '错缝', exact: true }).click()
+    await expect(dialog.getByRole('button', { name: '错缝', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    const spacing = dialog.getByRole('slider', { name: '缝隙间距' })
+    await spacing.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(spacing).toHaveValue('5')
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.screenshot({
+      path: `/tmp/material-preview-${reducedMotion ? 'static' : 'interactive'}.png`,
+      animations: 'disabled',
+    })
+    if (!reducedMotion) {
+      await dialog.locator('canvas').dispatchEvent('webglcontextlost')
+      await expect(dialog.locator('canvas')).toHaveCount(0)
+      await expect(dialog.getByText('静态铺贴示意', { exact: true })).toBeVisible()
+    }
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.locator('canvas')).toHaveCount(0)
+    await preview.click()
+    await expect(page.getByRole('slider', { name: '缝隙间距' })).toHaveValue('4')
+    await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click()
+    await page.locator('#catalog-specification').getByRole('button', { name: '加入购物车' }).click()
+    await expect(page.getByRole('status')).toContainText('已加入 1 箱')
+  })
+}
+
+test('preview image failure shows a usable fallback and keeps the cart available', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock.replace("role: 'admin'", "role: 'customer'"),
+    }),
+  )
+  await page.route('https://images.example/tile.png', (route) => route.abort())
+  await page.goto('/catalog')
+  await page.getByRole('searchbox').fill('A12F004')
+  await page.getByRole('button', { name: 'A12F004', exact: true }).click()
+  await page.getByRole('button', { name: '铺贴预览', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('status')).toContainText('图片加载失败')
+  await expect(dialog.locator('canvas')).toHaveCount(0)
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await page.locator('#catalog-specification').getByRole('button', { name: '加入购物车' }).click()
+  await expect(page.getByRole('status')).toContainText('已加入 1 箱')
+})
