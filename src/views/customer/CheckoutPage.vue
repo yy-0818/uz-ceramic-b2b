@@ -56,7 +56,7 @@ const attachments = useOrderAttachments()
 const products = useProducts()
 
 /**
- * 是否为「代客下单」模式——即非 customer 角色（admin / checker / 等）
+ * 是否为「代客下单」模式——即非 customer 角色（admin）
  * 通过 CheckoutPage 给任意客户下单。这种模式下，前置「客户选择器」必选父账号。
  *
  * - customer：parentAccountId = account.parent_id ?? account.id，走自己那条线
@@ -64,7 +64,7 @@ const products = useProducts()
  */
 const isTestOrder = computed(() => role.value === 'test_customer')
 const simulated = ref(false)
-const isOnBehalf = computed(() => role.value === 'admin' || role.value === 'checker')
+const isOnBehalf = computed(() => role.value === 'admin')
 
 const remark = ref('')
 const submitting = ref(false)

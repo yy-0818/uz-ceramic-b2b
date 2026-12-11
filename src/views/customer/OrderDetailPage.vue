@@ -2,7 +2,7 @@
   src/views/customer/OrderDetailPage.vue
   客户/员工通用订单详情页
   - 客户：只读
-  - 审核员/财务/仓库：根据角色显示操作按钮
+  - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
 import { orderMoney, quotedTotal } from '@/lib/orderPricing'
@@ -189,11 +189,9 @@ const onShare = async () => {
   }
 }
 
-const canAudit = computed(
-  () => (appUser.value?.role === 'checker' || isAdmin.value) && order.value?.status === 'pending',
-)
 const canAccount = computed(
-  () => (appUser.value?.role === 'finance' || isAdmin.value) && order.value?.status === 'audited',
+  () =>
+    (appUser.value?.role === 'finance' || isAdmin.value) && ['pending', 'audited'].includes(order.value?.status ?? ''),
 )
 const canShip = computed(
   () => (appUser.value?.role === 'warehouse' || isAdmin.value) && order.value?.status === 'accounted',
@@ -203,7 +201,7 @@ const canCancel = computed(
 )
 
 const acting = ref(false)
-const doTransition = async (to: 'audited' | 'accounted' | 'shipped' | 'cancelled') => {
+const doTransition = async (to: 'accounted' | 'shipped' | 'cancelled') => {
   acting.value = true
   try {
     await ordersApi.transition(orderId.value, to)
@@ -482,21 +480,12 @@ const statusVariant = (s?: string) => {
 
         <!-- 操作按钮 -->
         <div
-          v-if="canAudit || canAccount || canShip || canCancel || order"
+          v-if="canAccount || canShip || canCancel || order"
           class="px-5 sm:px-6 py-4 flex flex-wrap gap-2 bg-muted/20 border-t"
         >
           <Button
-            v-if="canAudit"
-            :disabled="acting"
-            class="shadow-md shadow-primary/20"
-            @click="doTransition('audited')"
-          >
-            <Loader2 v-if="acting" class="mr-2 h-4 w-4 animate-spin" />
-            {{ t('orders.action.audit') }}
-          </Button>
-          <Button
             v-if="canAccount"
-            :disabled="acting"
+            :disabled="acting || total === null"
             @click="doTransition('accounted')"
             class="shadow-md shadow-primary/20"
           >

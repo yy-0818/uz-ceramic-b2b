@@ -8,9 +8,9 @@
 // ============================================================================
 
 const RELATIVE_THRESHOLDS = {
-  now: 30 * 1000,       // 30秒内
-  minute: 60 * 1000,     // 1分钟内
-  hour: 60 * 60 * 1000,  // 1小时内
+  now: 30 * 1000, // 30秒内
+  minute: 60 * 1000, // 1分钟内
+  hour: 60 * 60 * 1000, // 1小时内
   day: 24 * 60 * 60 * 1000, // 1天内
 }
 
@@ -102,11 +102,7 @@ export function formatChatDateDivider(isoString: string): string {
 }
 
 function isSameDay(a: Date, b: Date): boolean {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  )
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
 }
 
 // ============================================================================
@@ -133,11 +129,7 @@ export function formatM2(value: number): string {
 /**
  * 金额格式化（俄语区域）
  */
-export function formatCurrency(
-  value: number,
-  currency = 'UZS',
-  locale = 'ru-RU'
-): string {
+export function formatCurrency(value: number, currency = 'UZS', locale = 'ru-RU'): string {
   return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
@@ -201,10 +193,7 @@ export function capitalize(text: string): string {
  */
 export function capitalizeName(name: string | null | undefined): string {
   if (!name) return ''
-  return name
-    .split(' ')
-    .map(capitalize)
-    .join(' ')
+  return name.split(' ').map(capitalize).join(' ')
 }
 
 // ============================================================================
@@ -212,8 +201,8 @@ export function capitalizeName(name: string | null | undefined): string {
 // ============================================================================
 
 export const ORDER_STATUS_LABELS: Record<string, string> = {
-  pending: 'Ожидает',
-  audited: 'Проверено',
+  pending: 'К учёту',
+  audited: 'К учёту',
   accounted: 'Учтено',
   shipped: 'Отгружено',
   cancelled: 'Отменено',

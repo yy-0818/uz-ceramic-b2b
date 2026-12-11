@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * OrderRowSkeleton —— 订单行占位
- * 用于 OrderHistoryPage / WarehousePage / AuditListPage
+ * 用于 OrderHistoryPage / WarehousePage
  */
 import Card from '@/components/ui/Card.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'

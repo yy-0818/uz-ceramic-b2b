@@ -1,6 +1,6 @@
 <!--
   src/views/finance/FinancePage.vue
-  财务：对 audited 订单进行登记（伪资金流），并查看流水
+  财务：对待记账订单进行登记（伪资金流），并查看流水
 -->
 <script setup lang="ts">
 import { orderMoney, quotedTotal } from '@/lib/orderPricing'
@@ -46,7 +46,7 @@ const recordError = ref<string | null>(null)
 const confirming = ref<string | null>(null)
 
 const refresh = async () => {
-  await ordersApi.fetchByStatus('audited')
+  await ordersApi.fetchByStatus(['pending', 'audited'])
 }
 
 onMounted(refresh)
@@ -164,13 +164,23 @@ const goBack = usePageBack()
             <TableRow v-for="o in ordersApi.items.value" :key="o.id">
               <TableCell class="font-mono text-sm">{{ o.order_no }}</TableCell>
               <TableCell class="text-sm">{{ o.account?.account_name }}</TableCell>
-              <TableCell class="font-medium tabular-nums">{{ fmt(totalAmount(o), o.currency) }}</TableCell>
+              <TableCell class="font-medium tabular-nums">
+                {{ fmt(totalAmount(o), o.currency) }}
+                <p v-if="totalAmount(o) === null" class="mt-1 max-w-xs text-xs text-muted-foreground">
+                  {{ t('customer.pay.amountPendingHint') }}
+                </p>
+              </TableCell>
               <TableCell class="text-right space-x-1">
-                <Button size="sm" variant="outline" @click="openDialog(o, 'debit')">
+                <Button size="sm" variant="outline" :disabled="totalAmount(o) === null" @click="openDialog(o, 'debit')">
                   <Plus class="h-3.5 w-3.5 mr-1" />
                   {{ t('finance.debit') }}
                 </Button>
-                <Button size="sm" variant="outline" @click="openDialog(o, 'credit')">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  :disabled="totalAmount(o) === null"
+                  @click="openDialog(o, 'credit')"
+                >
                   <Plus class="h-3.5 w-3.5 mr-1" />
                   {{ t('finance.credit') }}
                 </Button>
@@ -178,7 +188,7 @@ const goBack = usePageBack()
                   size="sm"
                   class="shadow-md shadow-primary/20"
                   :loading="confirming === o.id"
-                  :disabled="Boolean(confirming)"
+                  :disabled="Boolean(confirming) || totalAmount(o) === null"
                   @click="onAccountConfirmed(o)"
                 >
                   {{ t('finance.confirmAccounted') }}

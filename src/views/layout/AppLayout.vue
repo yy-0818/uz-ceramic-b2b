@@ -13,7 +13,6 @@ import {
   Package,
   Filter,
   FileText,
-  ClipboardCheck,
   Landmark,
   Truck,
   Database,
@@ -55,7 +54,6 @@ const navItems = computed<NavItem[]>(() => {
     items.push({ name: t('nav.allProducts'), to: '/admin/products', icon: Database })
     items.push({ name: t('nav.assign'), to: '/admin/assign', icon: Filter })
     items.push({ name: t('nav.accounts'), to: '/admin/accounts', icon: Users })
-    items.push({ name: t('nav.audit'), to: '/audit', icon: ClipboardCheck })
     items.push({ name: t('nav.finance'), to: '/finance', icon: Landmark })
     items.push({ name: t('nav.fulfillment'), to: '/warehouse', icon: Truck })
   }

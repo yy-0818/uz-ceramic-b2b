@@ -29,8 +29,8 @@ const { t } = useI18n()
 const router = useRouter()
 const ordersApi = useOrders()
 const { appUser } = useAuth()
-const statusFilter = ref<'all' | 'pending' | 'audited' | 'accounted' | 'shipped' | 'cancelled'>('all')
-const STATUSES = ['all', 'pending', 'audited', 'accounted', 'shipped', 'cancelled'] as const
+const statusFilter = ref<'all' | 'pending' | 'accounted' | 'shipped' | 'cancelled'>('all')
+const STATUSES = ['all', 'pending', 'accounted', 'shipped', 'cancelled'] as const
 const keyword = ref('')
 
 /**
@@ -50,7 +50,12 @@ const refresh = async () => {
   }, 8000)
   try {
     // 按 statusFilter 拉：'all' → undefined，其他 → 对应状态
-    const target = statusFilter.value === 'all' ? undefined : statusFilter.value
+    const target =
+      statusFilter.value === 'all'
+        ? undefined
+        : statusFilter.value === 'pending'
+          ? (['pending', 'audited'] as const)
+          : statusFilter.value
     await ordersApi.fetchByStatus(target)
   } finally {
     clearTimeout(timer)

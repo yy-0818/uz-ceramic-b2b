@@ -100,3 +100,12 @@ describe('role-aware routing', () => {
     expect(auth.ensure).not.toHaveBeenCalled()
   })
 })
+
+it('redirects the retired review URL to orders without an audit route', async () => {
+  auth.uid = 'admin'
+  auth.role = 'admin'
+  const router = createAppRouter(createMemoryHistory())
+  expect(router.hasRoute('audit')).toBe(false)
+  await router.push('/audit')
+  expect(router.currentRoute.value.path).toBe('/orders')
+})

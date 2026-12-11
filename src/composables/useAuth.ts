@@ -65,7 +65,6 @@ export interface AppUser {
 
 export type Permission =
   | 'order:create'
-  | 'order:audit'
   | 'order:ship'
   | 'invoice:accounting'
   | 'finance:view'
@@ -77,7 +76,6 @@ export type Permission =
 const rolePermissionMap: Record<UserRole, Permission[]> = {
   admin: [
     'order:create',
-    'order:audit',
     'order:ship',
     'invoice:accounting',
     'finance:view',

@@ -2,8 +2,8 @@
  * v-permission 元素级权限指令
  *
  * 用法：
- *   <Button v-permission="'order:audit'">审核</Button>
- *   <Button v-permission="['order:audit','order:ship']">操作</Button>
+ *   <Button v-permission="'invoice:accounting'">记账</Button>
+ *   <Button v-permission="['invoice:accounting','order:ship']">操作</Button>
  *   <Button v-permission:guest="'order:create'">下单（仅非客户）</Button>
  */
 import type { Directive } from 'vue'

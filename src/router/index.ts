@@ -134,13 +134,8 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'nav.accountsImport', parent: '/admin/accounts', roles: ['admin'] },
       },
 
-      // 审核员
-      {
-        path: 'audit',
-        name: 'audit',
-        component: () => import('@/views/checker/AuditListPage.vue'),
-        meta: { title: 'nav.audit', roles: ['admin'] },
-      },
+      // 兼容旧书签，审核流程已移除。
+      { path: 'audit', redirect: '/orders' },
 
       // 财务
       {

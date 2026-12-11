@@ -3,8 +3,8 @@
  *
  * 核心能力：
  *  - 客户：拉自己的订单 + 提交新订单（生成 order_no）
- *  - 审核/财务/仓库：按状态筛选订单
- *  - 状态机更新（pending → audited → accounted → shipped）
+ *  - 财务/仓库：按状态筛选订单
+ *  - 状态机更新（pending → accounted → shipped）
  *
  * 状态提升到模块单例：同一页面多次进入 / 页面间共享时，数据只从 Supabase 拉取一次。
  */
@@ -13,6 +13,7 @@ import { supabase } from '@/lib/supabase'
 import { quotedTotal, type PriceSnapshot } from '@/lib/orderPricing'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 
+/** audited 仅用于读取历史订单，新流程不再生成。 */
 export type OrderStatus = 'pending' | 'audited' | 'accounted' | 'shipped' | 'cancelled'
 
 // Module-level singleton state
@@ -39,7 +40,6 @@ export interface OrderRow {
   status: OrderStatus
   remark: string | null
   created_at: string
-  audited_at: string | null
   accounted_at: string | null
   shipped_at: string | null
   account?: { account_name: string; company_name: string }
@@ -85,7 +85,7 @@ export function useOrders() {
   const fetchMine = async () => fetchByStatus(undefined)
 
   /** 员工：按状态拉所有订单 */
-  const fetchByStatus = async (status?: OrderStatus) => {
+  const fetchByStatus = async (status?: OrderStatus | readonly OrderStatus[]) => {
     const revision = ++requestRevision
     loading.value = true
     error.value = null
@@ -95,7 +95,8 @@ export function useOrders() {
         '*, account:accounts!orders_account_id_fkey(account_name, company_name), sub_account:accounts!orders_sub_account_id_fkey(id, account_name, inn), items:order_items(*, product:products(model, category, conversion_rate))',
       )
       .order('created_at', { ascending: false })
-    if (status) q = q.eq('status', status)
+    if (typeof status === 'string') q = q.eq('status', status)
+    else if (status) q = q.in('status', [...status])
     const { data, error: e } = await q
     if (revision !== requestRevision) return []
     loading.value = false
@@ -179,30 +180,15 @@ export function useOrders() {
    * 状态机转移
    * 由数据库触发器负责校验合法性 + 写入日志 + 扣减库存
    */
-  const transition = async (orderId: string, to: OrderStatus, note?: string) => {
+  const transition = async (orderId: string, to: Exclude<OrderStatus, 'audited'>) => {
     const patch: any = { status: to }
     // 标记执行人
-    if (to === 'audited') patch.audited_by = (await supabase.auth.getUser()).data.user?.id
     if (to === 'accounted') patch.accounted_by = (await supabase.auth.getUser()).data.user?.id
     if (to === 'shipped') patch.shipped_by = (await supabase.auth.getUser()).data.user?.id
 
     // Supabase v2 类型在 Update 含可选字段时与 Partial<Row> 兼容性有限，此处做一次明确断言
 
     const { error: e } = await (supabase.from('orders') as any).update(patch).eq('id', orderId)
-    if (e) throw e
-  }
-
-  /** 审核员改价（更新 order_items.unit_price） */
-  const updateItemPrice = async (itemId: string, unitPrice: number) => {
-    const { error: e } = await (supabase.from('order_items') as any).update({ unit_price: unitPrice }).eq('id', itemId)
-    if (e) throw e
-  }
-
-  /** 审核员改量（更新 order_items.boxes） */
-  const updateItemBoxes = async (itemId: string, boxes: number) => {
-    if (boxes <= 0) throw new Error('箱数必须 > 0')
-
-    const { error: e } = await (supabase.from('order_items') as any).update({ boxes }).eq('id', itemId)
     if (e) throw e
   }
 
@@ -217,8 +203,6 @@ export function useOrders() {
     fetchById,
     submit,
     transition,
-    updateItemPrice,
-    updateItemBoxes,
     $reset: resetOrders,
   }
 }
