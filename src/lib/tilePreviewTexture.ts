@@ -10,40 +10,63 @@ export interface TextureOptions {
   x: number
   y: number
 }
-/** Identify a dark catalog caption band by its straight boundary and light lettering. */
+/** Find a straight, near-black or near-white footer with contrasting lettering. */
 export function catalogTextureRows({ data, width, height }: ImageData) {
-  let captionStart = height
-  let lettering = 0
-  for (let y = height - 1; y >= Math.floor(height * 0.68); y--) {
-    let dark = 0
-    let light = 0
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4
-      const brightest = Math.max(data[i], data[i + 1], data[i + 2])
-      if (data[i + 3] >= 250 && brightest <= 16) dark++
-      if (data[i + 3] >= 250 && Math.min(data[i], data[i + 1], data[i + 2]) >= 110) light++
+  const minimum = Math.max(3, Math.ceil(height * 0.008))
+  for (const darkBand of [true, false]) {
+    let lettering = 0
+    let letterRows = 0
+    for (let y = height - 1; y >= Math.floor(height * 0.7); y--) {
+      let background = 0
+      let ink = 0
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4
+        if (data[i + 3] < 250) continue
+        const brightest = Math.max(data[i], data[i + 1], data[i + 2])
+        const darkest = Math.min(data[i], data[i + 1], data[i + 2])
+        if (darkBand ? brightest <= 18 : darkest >= 232) background++
+        if (darkBand ? darkest >= 105 : brightest <= 150) ink++
+      }
+      if (background < width * 0.72) {
+        const start = y + 1
+        if (height - start >= minimum && letterRows >= 2 && lettering >= width * 0.045) return start
+        break
+      }
+      if (ink >= 2) {
+        lettering += ink
+        letterRows++
+      }
     }
-    if (dark < width * 0.72) {
-      const fraction = (height - captionStart) / height
-      return fraction >= 0.04 && fraction <= 0.3 && lettering >= width * 0.12 ? captionStart : height
-    }
-    captionStart = y
-    lettering += light
   }
   return height
 }
 
-export function catalogTextureHeight(image: HTMLImageElement) {
+export function analyzeTilePreviewImage(image: HTMLImageElement, catalog: boolean) {
   const sample = document.createElement('canvas')
   sample.width = Math.min(384, image.naturalWidth)
-  sample.height = Math.min(512, image.naturalHeight)
+  sample.height = Math.min(640, image.naturalHeight)
   const context = sample.getContext('2d')
-  if (!context) return image.naturalHeight
+  if (!context) return { sourceHeight: image.naturalHeight, lightTile: false }
   context.drawImage(image, 0, 0, sample.width, sample.height)
-  const rows = catalogTextureRows(context.getImageData(0, 0, sample.width, sample.height))
-  if (rows === sample.height) return image.naturalHeight
-  // Stay above the resampled boundary so the compressed black edge never tiles.
-  return Math.max(1, Math.floor(((rows - 1) / sample.height) * image.naturalHeight))
+  const pixels = context.getImageData(0, 0, sample.width, sample.height)
+  const rows = catalog ? catalogTextureRows(pixels) : sample.height
+  // Stay above the resampled boundary so compressed edges never tile.
+  const sourceHeight =
+    rows === sample.height
+      ? image.naturalHeight
+      : Math.max(1, Math.floor(((rows - 1) / sample.height) * image.naturalHeight))
+  const { data } = pixels
+  let brightness = 0
+  let count = 0
+  for (let y = 2; y < rows; y += 4) {
+    for (let x = 2; x < sample.width; x += 4) {
+      const i = (y * sample.width + x) * 4
+      const alpha = data[i + 3] / 255
+      brightness += alpha * (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) + (1 - alpha) * 255
+      count++
+    }
+  }
+  return { sourceHeight, lightTile: count > 0 && brightness / count >= 145 }
 }
 
 /** Keep transparent photos opaque and preserve complete images unless cropping is requested. */

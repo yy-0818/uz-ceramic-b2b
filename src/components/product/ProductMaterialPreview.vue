@@ -10,7 +10,7 @@ import { useI18n } from '@/lib/i18n'
 import { productImageUrl } from '@/lib/productImages'
 import { createTilePreviewLayout } from '@/lib/tilePreviewLayout'
 import PreviewRange from './PreviewRange.vue'
-import { catalogTextureHeight, createTilePreviewTexture, type TextureFit } from '@/lib/tilePreviewTexture'
+import { analyzeTilePreviewImage, createTilePreviewTexture, type TextureFit } from '@/lib/tilePreviewTexture'
 import type { createTilePreviewScene } from '@/lib/tilePreviewScene'
 
 const props = defineProps<{ url: string; model: string }>()
@@ -65,6 +65,7 @@ let objectUrl: string | undefined
 let cancelImage: (() => void) | undefined
 let generation = 0
 let sourceHeight = 0
+const lightTile = ref(false)
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 const groutOptions = computed(() => [
   { value: '#b4b0a8', label: t('materialPreview.groutGray') },
@@ -124,7 +125,9 @@ function loadImage() {
       return
     }
     try {
-      sourceHeight = localTexture.value ? image.naturalHeight : catalogTextureHeight(image)
+      const analysis = analyzeTilePreviewImage(image, !localTexture.value)
+      sourceHeight = analysis.sourceHeight
+      lightTile.value = analysis.lightTile
     } catch {
       onError()
       return
@@ -294,7 +297,12 @@ onBeforeUnmount(() => {
       <div class="min-w-0 space-y-2">
         <div
           ref="host"
-          class="relative h-[min(54dvh,26rem)] min-h-44 overflow-hidden rounded-xl border border-border/60 bg-[radial-gradient(ellipse_at_50%_35%,#faf9f6,#e3e0da)] dark:bg-[radial-gradient(ellipse_at_50%_35%,#3e4247,#25272b)] lg:h-[min(72dvh,54rem)]"
+          class="relative h-[min(54dvh,26rem)] min-h-44 overflow-hidden rounded-xl border border-border/60 [&>canvas]:drop-shadow-[0_4px_7px_rgba(0,0,0,0.24)] lg:h-[min(72dvh,54rem)]"
+          :class="
+            lightTile
+              ? 'bg-[radial-gradient(ellipse_at_50%_35%,#626972,#3d434c)]'
+              : 'bg-[radial-gradient(ellipse_at_50%_35%,#f7f8f9,#d4d8de)]'
+          "
           :aria-label="t('materialPreview.title')"
           role="img"
         >
@@ -307,7 +315,11 @@ onBeforeUnmount(() => {
             {{ t('materialPreview.loading') }}
           </div>
           <div v-if="flat && !failed" class="absolute inset-0 flex items-center justify-center p-5">
-            <svg :viewBox="`0 0 ${layout.width} ${layout.height}`" class="h-full w-full" aria-hidden="true">
+            <svg
+              :viewBox="`0 0 ${layout.width} ${layout.height}`"
+              class="h-full w-full drop-shadow-[0_4px_7px_rgba(0,0,0,0.24)]"
+              aria-hidden="true"
+            >
               <rect :width="layout.width" :height="layout.height" :fill="grout" />
               <svg
                 v-for="(tile, index) in layout.tiles"
