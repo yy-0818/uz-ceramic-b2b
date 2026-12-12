@@ -1,4 +1,8 @@
-<script setup lang="ts" generic="Value extends string | number">
+<script
+  setup
+  lang="ts"
+  generic="Value extends string | number, Option extends { value: Value; label: string; disabled?: boolean }"
+>
 import { Check, ChevronDown } from 'lucide-vue-next'
 import {
   SelectContent,
@@ -16,7 +20,7 @@ import { cn } from '@/lib/utils'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
-  options: readonly { value: Value; label: string; disabled?: boolean }[]
+  options: readonly Option[]
   disabled?: boolean
   class?: string
 }>()
@@ -59,9 +63,12 @@ const select = (key: string) => {
             :key="encode(option.value)"
             :value="encode(option.value)"
             :disabled="option.disabled"
-            class="relative flex min-h-10 cursor-default select-none items-center rounded-xl py-2 pl-3 pr-9 text-sm outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:font-semibold sm:min-h-9"
+            class="relative flex min-h-10 cursor-default select-none items-center gap-2 rounded-xl py-2 pl-3 pr-9 text-sm outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:font-semibold sm:min-h-9"
           >
-            <SelectItemText>{{ option.label }}</SelectItemText>
+            <span class="min-w-0 flex-1">
+              <SelectItemText>{{ option.label }}</SelectItemText>
+            </span>
+            <slot name="option-extra" :option="option" />
             <SelectItemIndicator class="absolute right-3 text-primary"><Check class="h-4 w-4" /></SelectItemIndicator>
           </SelectItem>
         </SelectViewport>

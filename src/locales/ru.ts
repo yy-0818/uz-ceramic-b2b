@@ -46,6 +46,7 @@ export default {
     gap: 'Ширина шва',
   },
   productMedia: {
+    viewSlide: 'Смотреть фото {n}',
     previous: 'Предыдущее изображение',
     next: 'Следующее изображение',
     pause: 'Остановить слайд-шоу',
@@ -133,6 +134,7 @@ export default {
     failed: 'Не удалось выполнить действие. Повторите попытку.',
   },
   orderingUi: {
+    addedTotal: 'Добавлено (всего {n} кор.)',
     choose: 'Выбрать вариант',
     grade: 'Сорт',
     color: 'Тон',

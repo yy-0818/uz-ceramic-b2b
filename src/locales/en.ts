@@ -46,6 +46,7 @@ export default {
     gap: 'Joint spacing',
   },
   productMedia: {
+    viewSlide: 'View image {n}',
     previous: 'Previous image',
     next: 'Next image',
     pause: 'Pause slides',
@@ -132,6 +133,7 @@ export default {
     failed: 'Action failed. Try again.',
   },
   orderingUi: {
+    addedTotal: 'Added ({n} boxes total)',
     choose: 'Options',
     grade: 'Grade',
     color: 'Shade',

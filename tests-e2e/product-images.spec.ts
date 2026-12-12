@@ -70,7 +70,9 @@ test('catalog loads small, detail and zoom images only as needed; viewer works o
   await expect(page.locator(`img[src="${base}/list.webp"]`)).toBeVisible()
   expect(requests).not.toContain(`${base}/zoom.webp`)
   await page.getByText('A12F004', { exact: true }).click()
-  await expect(page.locator(`img[src="${base}/detail.webp"]`)).toBeVisible()
+  await expect(
+    page.getByRole('img', { name: 'A12F004', exact: true }).and(page.locator(`img[src="${base}/detail.webp"]`)),
+  ).toBeVisible()
   expect(requests).not.toContain(`${base}/zoom.webp`)
   const opener = page.getByRole('button', { name: '放大查看 A12F004' })
   await opener.focus()
@@ -79,14 +81,28 @@ test('catalog loads small, detail and zoom images only as needed; viewer works o
   await expect(dialog.locator(`img[src="${base}/zoom.webp"]`)).toBeVisible()
   await expect(dialog).toHaveCSS('opacity', '1')
   const initialBounds = await dialog.boundingBox()
+  expect(initialBounds).toEqual({ x: 0, y: 0, width: 390, height: 844 })
   const zoomIn = dialog.getByRole('button', { name: '放大', exact: true })
   const viewport = dialog.locator('div[tabindex="0"]')
   const imageArea = (await viewport.boundingBox())!
   expect((await zoomIn.boundingBox())!.y).toBeGreaterThan(imageArea.y + imageArea.height)
   await zoomIn.click()
   await expect(dialog).toContainText('150%')
+  const centerError = (factor: number) =>
+    viewport.evaluate(
+      (element, factor) =>
+        Math.max(
+          Math.abs(element.scrollLeft - (element.clientWidth * (factor - 1)) / 2),
+          Math.abs(element.scrollTop - (element.clientHeight * (factor - 1)) / 2),
+        ),
+      factor,
+    )
+  await expect.poll(() => centerError(1.5)).toBeLessThan(2)
   await dialog.getByRole('button', { name: '放大', exact: true }).click()
   await expect(dialog).toContainText('200%')
+  await expect.poll(() => centerError(2)).toBeLessThan(2)
+  await dialog.getByRole('button', { name: '缩小', exact: true }).click()
+  await expect.poll(() => centerError(1.5)).toBeLessThan(2)
   expect(await dialog.boundingBox()).toEqual(initialBounds)
 
   await page.evaluate(() => {
@@ -103,6 +119,27 @@ test('catalog loads small, detail and zoom images only as needed; viewer works o
   await dialog.getByRole('button', { name: '适应窗口' }).click()
   await expect(dialog).toContainText('100%')
   expect(await dialog.boundingBox()).toEqual(initialBounds)
+  const cdp = await page.context().newCDPSession(page)
+  const midpoint = { x: bounds.x + bounds.width * 0.6, y: bounds.y + bounds.height * 0.4 }
+  const touches = (radius: number) => [
+    { id: 1, x: midpoint.x - radius, y: midpoint.y },
+    { id: 2, x: midpoint.x + radius, y: midpoint.y },
+  ]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touches(30) })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touches(60) })
+  await expect(dialog).toContainText('200%')
+  const pinchError = await viewport.evaluate((element, point) => {
+    const rect = element.getBoundingClientRect()
+    return Math.max(
+      Math.abs(element.scrollLeft - (point.x - rect.left)),
+      Math.abs(element.scrollTop - (point.y - rect.top)),
+    )
+  }, midpoint)
+  expect(pinchError).toBeLessThan(3)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touches(30) })
+  await expect(dialog).toContainText('100%')
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
   await page.screenshot({ path: test.info().outputPath('viewer-mobile.png'), fullPage: true })
   await page.keyboard.press('Escape')
   await expect(dialog).not.toBeVisible()
@@ -139,6 +176,17 @@ test('single uploads generate all three WebP sizes in the browser', async ({ pag
 })
 
 test('visible galleries load all small slides together, pause, and only zoom the selected slide', async ({ page }) => {
+  let releaseImage!: () => void
+  const imageGate = new Promise<void>((resolve) => {
+    releaseImage = resolve
+  })
+  await page.route(`${base}/detail.webp`, async (route) => {
+    await imageGate
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320"><path fill="#743c30" d="M0 0h640v320H0z"/></svg>',
+    })
+  })
   const otherBase = `https://images.example/assets/v1/${'b'.repeat(64)}`
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({
@@ -169,9 +217,27 @@ test('visible galleries load all small slides together, pause, and only zoom the
   await expect(page.locator(`img[src="${otherBase}/list.webp"]`)).toBeVisible()
   await page.getByText('A12F004', { exact: true }).click()
   await expect.poll(() => requests.includes(`${otherBase}/detail.webp`)).toBe(true)
-  await page.getByRole('button', { name: '下一张图片' }).click()
+  await expect(page.getByRole('heading', { name: 'A12F004', exact: true })).toHaveCount(1)
+  const next = page.getByRole('button', { name: '下一张图片' })
+  const detailImage = page.getByRole('img', { name: 'A12F004' })
+  const firstThumbnail = page.getByRole('button', { name: '查看第 1 张图片' })
+  const secondThumbnail = page.getByRole('button', { name: '查看第 2 张图片' })
+  await expect(firstThumbnail).toHaveAttribute('aria-pressed', 'true')
+  const trigger = page.getByRole('button', { name: '放大查看 A12F004' })
+  const loadingBounds = await trigger.boundingBox()
+  releaseImage()
+  await expect.poll(() => detailImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(640)
+  const bounds = (await detailImage.boundingBox())!
+  expect(bounds).toEqual(loadingBounds)
+  expect((await next.boundingBox())!.y).toBeGreaterThan(bounds.y + bounds.height)
+  await secondThumbnail.click()
+  await expect(secondThumbnail).toHaveAttribute('aria-pressed', 'true')
+  await expect(detailImage).toHaveAttribute('src', `${otherBase}/detail.webp`)
+  await firstThumbnail.click()
+  await next.click()
   await page.getByRole('button', { name: '放大查看 A12F004' }).click()
   await expect(page.getByRole('dialog').locator(`img[src="${otherBase}/zoom.webp"]`)).toBeVisible()
+  await expect(page.getByRole('dialog')).toContainText('2/2')
   expect(requests).not.toContain(`${base}/zoom.webp`)
   await page.setViewportSize({ width: 320, height: 740 })
   const dialog = page.getByRole('dialog')
@@ -181,7 +247,11 @@ test('visible galleries load all small slides together, pause, and only zoom the
   expect((await dialog.getByRole('button', { name: '放大', exact: true }).boundingBox())!.y).toBeGreaterThan(
     image.y + image.height,
   )
+  const overlay = page.locator('.dialog-lightbox-overlay')
+  await expect(overlay).toHaveCSS('animation-name', 'none')
+  const backdrop = await overlay.elementHandle()
   await previous.click()
+  expect(await overlay.evaluate((element, original) => element === original, backdrop)).toBe(true)
   await expect(page.getByRole('dialog').locator(`img[src="${base}/zoom.webp"]`)).toBeVisible()
 })
 
@@ -221,7 +291,10 @@ test('clicking the product image opens a larger preview above the product dialog
   await expect(detail.getByText('查看大图', { exact: true })).toHaveCount(0)
   await expect(detail).toHaveCSS('opacity', '1')
   const detailBounds = (await detail.boundingBox())!
+  const detailBackdrop = await page.locator('.dialog-overlay').elementHandle()
   await imageTrigger.click()
+  const overlay = page.locator('.dialog-lightbox-overlay')
+  await expect(overlay).toHaveCSS('animation-name', 'none')
 
   const preview = page.getByRole('dialog', { name: 'A12F004' })
   await expect(preview.locator(`img[src="${base}/zoom.webp"]`)).toBeVisible()
@@ -236,4 +309,8 @@ test('clicking the product image opens a larger preview above the product dialog
 
   await preview.getByRole('button', { name: '关闭' }).click()
   await expect(imageTrigger).toBeVisible()
+  await expect(overlay).toHaveCount(0)
+  expect(
+    await page.locator('.dialog-overlay').evaluate((element, original) => element === original, detailBackdrop),
+  ).toBe(true)
 })

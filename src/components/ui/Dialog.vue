@@ -23,6 +23,7 @@ const props = withDefaults(
     busy?: boolean
     focusContent?: boolean
     lightbox?: boolean
+    mobileFullscreen?: boolean
     bottomSheet?: boolean
     size?: 'sm' | 'md' | 'lg' | 'xl'
   }>(),
@@ -112,7 +113,7 @@ const onCloseAutoFocus = (event: Event) => {
           bottomSheet
             ? 'z-[104] bg-black/25'
             : lightbox
-              ? 'z-[102] bg-slate-950/80'
+              ? 'dialog-lightbox-overlay z-[102] bg-black/30 dark:bg-black/55'
               : 'z-[100] bg-black/30 dark:bg-black/55'
         "
       />
@@ -120,11 +121,13 @@ const onCloseAutoFocus = (event: Event) => {
         :style="viewportStyle"
         class="dialog-positioner pointer-events-none fixed inset-x-0 top-0 flex h-dvh justify-center"
         :class="
-          bottomSheet
-            ? 'z-[105] items-end'
-            : lightbox
-              ? 'z-[103] items-center p-2 sm:p-5'
-              : 'z-[101] items-center p-3 sm:p-6'
+          mobileFullscreen && lightbox
+            ? 'dialog-fullscreen-positioner z-[103] items-center p-2 sm:p-5'
+            : bottomSheet
+              ? 'z-[105] items-end'
+              : lightbox
+                ? 'z-[103] items-center p-2 sm:p-5'
+                : 'z-[101] items-center p-3 sm:p-6'
         "
       >
         <DialogContent
@@ -133,6 +136,8 @@ const onCloseAutoFocus = (event: Event) => {
             cn(
               'dialog-content pointer-events-auto relative flex max-h-full w-full min-h-0 min-w-0 flex-col overflow-hidden surface-dialog rounded-2xl border border-border/60 bg-card text-foreground',
               sizes[size],
+              lightbox && 'dialog-lightbox-content',
+              mobileFullscreen && lightbox && 'dialog-fullscreen-content',
               bottomSheet &&
                 'dialog-bottom-sheet max-h-[82%] rounded-b-none border-b-0 pb-[env(safe-area-inset-bottom)]',
               props.class,
@@ -178,6 +183,18 @@ const onCloseAutoFocus = (event: Event) => {
 </template>
 
 <style>
+@media (max-width: 639px), (max-width: 1023px) and (pointer: coarse) {
+  .dialog-positioner.dialog-fullscreen-positioner {
+    padding: 0;
+  }
+  .dialog-content.dialog-fullscreen-content {
+    height: 100%;
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
 .dialog-overlay[data-state='open'] {
   animation: dialog-overlay-in 180ms ease-out;
 }
@@ -189,6 +206,11 @@ const onCloseAutoFocus = (event: Event) => {
 }
 .dialog-content[data-state='closed'] {
   animation: dialog-content-in 140ms ease-in reverse;
+}
+/* The viewer and its backdrop mount together, including inside a product dialog. */
+.dialog-lightbox-overlay[data-state],
+.dialog-lightbox-content[data-state] {
+  animation: none;
 }
 .dialog-bottom-sheet[data-state='open'] {
   animation-name: dialog-sheet-in;

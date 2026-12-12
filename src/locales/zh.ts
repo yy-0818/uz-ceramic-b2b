@@ -45,6 +45,7 @@ export default {
     gap: '缝隙间距',
   },
   productMedia: {
+    viewSlide: '查看第 {n} 张图片',
     previous: '上一张图片',
     next: '下一张图片',
     pause: '暂停轮播',
@@ -132,6 +133,7 @@ export default {
     failed: '操作失败，请稍后重试',
   },
   orderingUi: {
+    addedTotal: '已加入（共 {n} 箱）',
     choose: '选规格',
     grade: '等级',
     color: '色号',

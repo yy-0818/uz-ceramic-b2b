@@ -45,6 +45,7 @@ export default {
     gap: 'Chok oralig‘i',
   },
   productMedia: {
+    viewSlide: '{n}-rasmni ko‘rish',
     previous: 'Oldingi rasm',
     next: 'Keyingi rasm',
     pause: 'Slayd-shouni to‘xtatish',
@@ -133,6 +134,7 @@ export default {
     failed: 'Amal bajarilmadi. Qayta urinib ko‘ring.',
   },
   orderingUi: {
+    addedTotal: 'Qo‘shildi (jami {n} quti)',
     choose: 'Variantni tanlash',
     grade: 'Nav',
     color: 'Rang kodi',

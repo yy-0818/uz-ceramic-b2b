@@ -12,6 +12,8 @@ const props = withDefaults(
     model: string
     variant?: ImageVariant
     zoomable?: boolean
+    mobileFullscreen?: boolean
+    showcase?: boolean
     lazy?: boolean
     compact?: boolean
     mediaClass?: string
@@ -25,12 +27,20 @@ const root = ref<HTMLElement | null>(null)
 const gallery = computed(() => productImageGallery(props.url, props.urls))
 const count = computed(() => gallery.value.length)
 const index = ref(0)
+function selectSlide(position: number) {
+  index.value = position
+  stopped.value = true
+}
 const failed = ref(new Set<string>())
 const open = ref(false)
 const hovering = ref(false)
 const focused = ref(false)
 const stopped = ref(false)
 const current = computed(() => gallery.value[index.value])
+function openViewer(event: MouseEvent) {
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true })
+  open.value = true
+}
 function step(delta: number) {
   index.value = (index.value + delta + count.value) % count.value
 }
@@ -61,7 +71,10 @@ onDeactivated(() => {
     @focusin="focused = true"
     @focusout="focused = !!root?.contains($event.relatedTarget as Node)"
   >
-    <div class="relative h-full w-full overflow-hidden bg-muted/30" :class="mediaClass">
+    <div
+      class="relative h-full w-full overflow-hidden"
+      :class="[mediaClass, showcase ? 'bg-gradient-to-br from-muted/25 to-muted/75' : 'bg-muted/30']"
+    >
       <template v-if="loaded || !lazy">
         <img
           v-for="(imageUrl, position) in gallery"
@@ -92,23 +105,52 @@ onDeactivated(() => {
         type="button"
         :aria-label="t('productMedia.enlarge', { model })"
         class="absolute inset-0 z-[1] !cursor-zoom-in rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-        @click.stop="open = true"
+        @click.stop="openViewer"
       />
       <slot name="badge" />
+    </div>
+    <div
+      v-if="showcase && (count > 1 || $slots.preview)"
+      class="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain border-t border-border/50 bg-muted/25 px-3 py-2 sm:px-4"
+    >
+      <slot name="preview" />
+      <button
+        v-for="(imageUrl, position) in gallery"
+        :key="imageUrl"
+        type="button"
+        :aria-label="t('productMedia.viewSlide', { n: position + 1 })"
+        :aria-pressed="position === index"
+        class="grid h-12 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border bg-card p-0.5 text-muted-foreground hover:border-primary/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        :class="position === index ? 'border-primary ring-1 ring-inset ring-primary' : 'border-border/80'"
+        @click="selectSlide(position)"
+      >
+        <ImageOff v-if="failed.has(imageUrl)" class="h-4 w-4" aria-hidden="true" />
+        <img
+          v-else
+          :src="productImageUrl(imageUrl, variant) ?? undefined"
+          alt=""
+          decoding="async"
+          draggable="false"
+          class="h-full w-full rounded-[5px] object-cover"
+        />
+      </button>
     </div>
     <div
       v-if="$slots.caption || count > 1"
       :class="
         $slots.caption
           ? ['flex min-w-0 items-center justify-between gap-1.5', captionClass]
-          : 'absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background/90 p-1 shadow-sm'
+          : showcase
+            ? 'flex justify-end border-t border-border/50 px-3 py-1'
+            : 'absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background/90 p-1 shadow-sm'
       "
     >
       <slot name="caption" />
       <div v-if="count > 1" class="flex shrink-0 items-center rounded-md bg-muted/60 text-muted-foreground" @click.stop>
         <button
           type="button"
-          class="grid h-8 w-6 place-items-center rounded-md hover:bg-muted hover:text-foreground"
+          class="grid place-items-center rounded-md hover:bg-muted hover:text-foreground"
+          :class="mobileFullscreen ? 'h-11 w-9' : 'h-8 w-6'"
           :aria-label="t('productMedia.previous')"
           @click="step(-1)"
         >
@@ -117,7 +159,8 @@ onDeactivated(() => {
         <span class="px-0.5 text-center text-[10px] tabular-nums">{{ index + 1 }}/{{ count }}</span>
         <button
           type="button"
-          class="grid h-8 w-6 place-items-center rounded-md hover:bg-muted hover:text-foreground"
+          class="grid place-items-center rounded-md hover:bg-muted hover:text-foreground"
+          :class="mobileFullscreen ? 'h-11 w-9' : 'h-8 w-6'"
           :aria-label="t('productMedia.next')"
           @click="step(1)"
         >
@@ -125,7 +168,8 @@ onDeactivated(() => {
         </button>
         <button
           type="button"
-          class="grid h-8 w-6 place-items-center rounded-md hover:bg-muted hover:text-foreground"
+          class="grid place-items-center rounded-md hover:bg-muted hover:text-foreground"
+          :class="mobileFullscreen ? 'h-11 w-9' : 'h-8 w-6'"
           :aria-label="t(stopped ? 'productMedia.play' : 'productMedia.pause')"
           @click="stopped = !stopped"
         >
@@ -133,6 +177,13 @@ onDeactivated(() => {
         </button>
       </div>
     </div>
-    <Viewer v-if="open && current" v-model:open="open" :url="current" :urls="gallery" :model="model" />
+    <Viewer
+      v-if="open && current"
+      v-model:open="open"
+      :url="current"
+      :urls="gallery"
+      :model="model"
+      :mobile-fullscreen="mobileFullscreen"
+    />
   </div>
 </template>
