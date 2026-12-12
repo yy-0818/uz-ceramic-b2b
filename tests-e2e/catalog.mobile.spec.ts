@@ -513,7 +513,11 @@ for (const staticMode of [false, true]) {
     if (!staticMode) {
       const canvasBounds = (await dialog.locator('canvas').boundingBox())!
       await page.mouse.move(canvasBounds.x + canvasBounds.width / 2, canvasBounds.y + canvasBounds.height / 2)
-      await page.mouse.wheel(0, -120)
+      if (testInfo.project.name === 'mobile-safari') {
+        await dialog.locator('canvas').dispatchEvent('wheel', { deltaY: -120 })
+      } else {
+        await page.mouse.wheel(0, -120)
+      }
       await expect(dialog.getByRole('button', { name: /透视|俯视/ })).toHaveCount(0)
       await dialog.locator('[role="img"]').scrollIntoViewIfNeeded()
       const rendered = await dialog.locator('canvas').screenshot()
