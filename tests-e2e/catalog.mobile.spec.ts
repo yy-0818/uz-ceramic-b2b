@@ -411,12 +411,13 @@ for (const reducedMotion of [false, true]) {
     ).toBe(false)
     await preview.click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog).toContainText('实际光泽、尺寸与颜色以实物为准')
+    await expect(dialog.getByRole('button')).toHaveCount(3)
+    await expect(dialog.getByRole('button', { name: /俯视|透视|重置视角/ })).toHaveCount(0)
     await expect(dialog.getByText('正在加载预览…', { exact: true })).toBeHidden({ timeout: 15000 })
     if (reducedMotion) {
       await expect(dialog.locator('canvas')).toHaveCount(0)
       await expect(dialog.getByText('静态铺贴示意', { exact: true })).toBeVisible()
-      await expect(dialog.locator('img')).toHaveCount(16)
+      await expect(dialog.locator('svg image')).toHaveCount(16)
     } else {
       await expect(dialog.locator('canvas')).toBeVisible()
     }
@@ -466,3 +467,125 @@ test('preview image failure shows a usable fallback and keeps the cart available
   await page.locator('#catalog-specification').getByRole('button', { name: '加入购物车' }).click()
   await expect(page.getByRole('status')).toContainText('已加入 1 箱')
 })
+
+for (const staticMode of [false, true]) {
+  test(`layout proportions, grout, crop and local texture work in ${staticMode ? 'static' : '3D'} preview`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ reducedMotion: staticMode ? 'reduce' : 'no-preference' })
+    await page.addInitScript((dark) => localStorage.setItem('app:theme', dark ? 'dark' : 'light'), staticMode)
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: catalogMock.replace("role: 'admin'", "role: 'customer'"),
+      }),
+    )
+    await page.route('https://images.example/tile.png', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1200"><defs><linearGradient id="stone"><stop stop-color="#e7e0d4"/><stop offset="1" stop-color="#f6f2e9"/></linearGradient></defs><path fill="url(#stone)" d="M0 0h600v1200H0z"/><g fill="none" stroke="#b7ac9c" opacity=".5"><path d="M-80 900Q200 800 180 500T700 40" stroke-width="5"/><path d="M-40 910Q220 815 192 505T720 60" stroke-width="2"/><path d="M50 1250Q260 1060 430 1030T670 700" stroke-width="3"/></g></svg>',
+      }),
+    )
+    await page.goto('/catalog')
+    await page.getByRole('searchbox').fill('A12F004')
+    await page.getByRole('button', { name: 'A12F004', exact: true }).click()
+    await page.getByRole('button', { name: '铺贴预览', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('正在加载预览…')).toBeHidden()
+    await dialog.locator('summary').click()
+    await dialog.getByRole('spinbutton', { name: /砖宽/ }).fill('600')
+    await dialog.getByRole('spinbutton', { name: /砖长/ }).fill('1200')
+    await expect(dialog.getByRole('spinbutton', { name: /砖宽/ })).toHaveValue('600')
+    await expect(dialog.getByRole('spinbutton', { name: /砖长/ })).toHaveValue('1200')
+    await dialog.getByRole('spinbutton', { name: /砖宽/ }).fill('0')
+    await expect(dialog.getByRole('alert')).toContainText('50–3000')
+    await dialog.getByRole('spinbutton', { name: /砖宽/ }).fill('600')
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await dialog.getByRole('button', { name: '错缝', exact: true }).click()
+    await dialog.getByRole('combobox', { name: '填缝颜色' }).click()
+    await page.getByRole('option', { name: '米色', exact: true }).click()
+    await dialog.locator('[role="img"]').scrollIntoViewIfNeeded()
+    await page.screenshot({
+      path: `/tmp/tile-layout-${testInfo.project.name}-${staticMode ? 'static' : 'top'}.png`,
+      scale: 'css',
+    })
+    if (!staticMode) {
+      const canvasBounds = (await dialog.locator('canvas').boundingBox())!
+      await page.mouse.move(canvasBounds.x + canvasBounds.width / 2, canvasBounds.y + canvasBounds.height / 2)
+      await page.mouse.wheel(0, -120)
+      await expect(dialog.getByRole('button', { name: /透视|俯视/ })).toHaveCount(0)
+      await dialog.locator('[role="img"]').scrollIntoViewIfNeeded()
+      const rendered = await dialog.locator('canvas').screenshot()
+      const pixels = await page.evaluate(async (png) => {
+        const image = new Image()
+        image.src = `data:image/png;base64,${png}`
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = image.naturalWidth
+        canvas.height = image.naturalHeight
+        const context = canvas.getContext('2d')!
+        context.drawImage(image, 0, 0)
+        const data = context.getImageData(0, 0, canvas.width, canvas.height).data
+        let dark = 0
+        let stone = 0
+        for (let i = 0; i < data.length; i += 4) {
+          const [r, g, b, alpha] = [data[i], data[i + 1], data[i + 2], data[i + 3]]
+          if (alpha > 128 && r < 60 && g < 60 && b < 60) dark++
+          if (alpha > 128 && r > 150 && b > 100 && r - b > 8 && g - b > 3) stone++
+        }
+        return { dark: dark / (data.length / 4), stone: stone / (data.length / 4) }
+      }, rendered.toString('base64'))
+      expect(pixels.dark).toBeLessThan(0.02)
+      expect(pixels.stone).toBeGreaterThan(0.03)
+      await page.screenshot({ path: `/tmp/tile-layout-${testInfo.project.name}-perspective.png`, scale: 'css' })
+      await dialog.locator('canvas').dispatchEvent('webglcontextlost')
+    }
+    await expect(dialog.locator('svg image')).toHaveCount(18)
+    const board = dialog.locator('[role="img"] > div > svg')
+    await expect(board).toHaveAttribute('viewBox', '0 0 2412 4812')
+    await expect(board.locator(':scope > rect')).toHaveAttribute('fill', '#c9b99f')
+    const file = dialog.locator('input[type="file"]')
+    await file.setInputFiles({ name: 'wrong.txt', mimeType: 'text/plain', buffer: Buffer.from('invalid') })
+    await expect(dialog.getByRole('alert')).toContainText('5 MB')
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 120
+      canvas.height = 60
+      const context = canvas.getContext('2d')!
+      context.fillStyle = '#ff0000'
+      context.fillRect(0, 0, 60, 60)
+      context.fillStyle = '#0000ff'
+      context.fillRect(60, 0, 60, 60)
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    await file.setInputFiles({ name: 'texture.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
+    await expect(dialog.getByRole('button', { name: '恢复商品图片' })).toBeVisible()
+    const readCentre = async () => {
+      const href = await dialog.locator('svg image').first().getAttribute('href')
+      return page.evaluate(async (source) => {
+        const image = new Image()
+        image.src = source!
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 1
+        const context = canvas.getContext('2d')!
+        context.drawImage(image, 0, 0, 1, 1)
+        return [...context.getImageData(0, 0, 1, 1).data]
+      }, href)
+    }
+    await dialog.getByRole('combobox', { name: '图片显示' }).click()
+    await page.getByRole('option', { name: '铺满裁切', exact: true }).click()
+    const horizontal = dialog.getByRole('slider', { name: '水平裁切' })
+    await horizontal.fill('0')
+    await expect.poll(async () => (await readCentre())[0]).toBeGreaterThan(240)
+    await horizontal.fill('100')
+    await expect.poll(async () => (await readCentre())[2]).toBeGreaterThan(240)
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await dialog.getByRole('button', { name: '恢复商品图片' }).click()
+    await expect(dialog.getByRole('button', { name: '恢复商品图片' })).toHaveCount(0)
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(page.locator('canvas')).toHaveCount(0)
+  })
+}

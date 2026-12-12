@@ -1,0 +1,201 @@
+import * as T from 'three'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import type { TilePreviewLayout, PreviewTile } from './tilePreviewLayout'
+
+/** A shallow chamfer catches light without pretending to reproduce a measured material. */
+function tileGeometry(tile: PreviewTile, layout: TilePreviewLayout) {
+  const w = tile.width / 1000
+  const h = tile.height / 1000
+  const bevel = 0.0005
+  const left = tile.offsetX === 0 ? bevel : 0
+  const right = tile.offsetX + tile.width >= layout.tileWidth - 0.01 ? bevel : 0
+  const front = tile.offsetY === 0 ? bevel : 0
+  const back = tile.offsetY + tile.height >= layout.tileHeight - 0.01 ? bevel : 0
+  const positions: number[] = []
+  const uvs: number[] = []
+  const indices: number[] = []
+  const geometry = new T.BufferGeometry()
+  const top = [
+    [left, 0.009, front],
+    [left, 0.009, h - back],
+    [w - right, 0.009, h - back],
+    [w - right, 0.009, front],
+  ]
+  const rim = [
+    [0, 0.0085, 0],
+    [0, 0.0085, h],
+    [w, 0.0085, h],
+    [w, 0.0085, 0],
+  ]
+  const bottom = [
+    [0, 0, 0],
+    [0, 0, h],
+    [w, 0, h],
+    [w, 0, 0],
+  ]
+  const quad = (points: number[][]) => {
+    const start = positions.length / 3
+    for (const [x, y, z] of points) {
+      positions.push(x, y, z)
+      uvs.push((x * 1000 + tile.offsetX) / layout.tileWidth, 1 - (z * 1000 + tile.offsetY) / layout.tileHeight)
+    }
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
+  }
+  quad(top)
+  geometry.addGroup(0, 6, 0)
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4
+    quad([top[i], rim[i], rim[j], top[j]])
+    quad([rim[i], bottom[i], bottom[j], rim[j]])
+  }
+  geometry.addGroup(6, indices.length - 6, 1)
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
+  geometry.setIndex(indices)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+export function createTilePreviewScene(host: HTMLElement, onFailure: () => void) {
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
+  const coarse = window.matchMedia('(pointer: coarse)').matches
+  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.25 : 1.75))
+  renderer.outputColorSpace = T.SRGBColorSpace
+  renderer.toneMapping = T.NeutralToneMapping
+  const scene = new T.Scene()
+  const camera = new T.PerspectiveCamera(38, 1, 0.01, 200)
+  const controls = new OrbitControls(camera, renderer.domElement)
+  controls.enablePan = false
+  controls.touches.TWO = T.TOUCH.DOLLY_ROTATE
+  controls.minPolarAngle = 0.005
+  controls.maxPolarAngle = Math.PI * 0.46
+  controls.target.set(0, 0, 0)
+  scene.add(new T.HemisphereLight(0xffffff, 0xc4c0b8, 2.4))
+  const light = new T.DirectionalLight(0xffffff, 2)
+  light.position.set(-3, 7, 4)
+  scene.add(light)
+  const group = new T.Group()
+  scene.add(group)
+  // Product photographs already contain lighting; preserve their sRGB colour on the top face.
+  const face = new T.MeshBasicMaterial({ toneMapped: false })
+  const edge = new T.MeshStandardMaterial({ color: 0xccc8c0, roughness: 0.95 })
+  const grout = new T.MeshBasicMaterial({ color: 0xb4b0a8, toneMapped: false })
+  let texture: T.CanvasTexture | undefined
+  let disposed = false
+  let fitting = false
+  let adjusting = false
+  let previousDistance = 0
+  let previousSize = ''
+  let radius = 1
+  let distance = 5
+  const render = () => {
+    if (!disposed && document.visibilityState !== 'hidden') renderer.render(scene, camera)
+  }
+  const fit = (reframe = true) => {
+    fitting = true
+    const vFov = T.MathUtils.degToRad(camera.fov)
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect)
+    distance = (radius / Math.sin(Math.min(vFov, hFov) / 2)) * 1.08
+    controls.minDistance = Math.max(0.05, distance * 0.25)
+    controls.maxDistance = distance * 2.5
+    camera.far = Math.max(100, distance * 5)
+    if (reframe) {
+      const direction = previousDistance
+        ? camera.position.clone().normalize()
+        : new T.Vector3(0.65, 1, 0.85).normalize()
+      camera.position.copy(direction.multiplyScalar(distance))
+    }
+    camera.updateProjectionMatrix()
+    controls.update()
+    previousDistance = camera.position.length()
+    fitting = false
+    render()
+  }
+  const change = () => {
+    const current = camera.position.length()
+    // Pinch/wheel zoom gradually brings the board overhead; dragging still rotates freely.
+    if (!fitting && !adjusting && previousDistance > 0 && Math.abs(current - previousDistance) > 0.00001) {
+      const spherical = new T.Spherical().setFromVector3(camera.position)
+      spherical.phi = T.MathUtils.lerp(0.005, 0.82, T.MathUtils.clamp((current / distance - 0.3) / 0.7, 0, 1))
+      camera.position.setFromSpherical(spherical)
+      adjusting = true
+      controls.update()
+      adjusting = false
+    }
+    previousDistance = current
+    render()
+  }
+  const clear = () => {
+    for (const child of group.children) (child as T.Mesh).geometry.dispose()
+    group.clear()
+  }
+  const resize = () => {
+    if (disposed) return
+    const { width, height } = host.getBoundingClientRect()
+    if (!width || !height) return
+    camera.aspect = width / height
+    renderer.setSize(width, height)
+    fit()
+  }
+  const lost = (event: Event) => {
+    event.preventDefault()
+    onFailure()
+  }
+  renderer.domElement.setAttribute('aria-hidden', 'true')
+  renderer.domElement.addEventListener('webglcontextlost', lost)
+  host.appendChild(renderer.domElement)
+  controls.addEventListener('change', change)
+  document.addEventListener('visibilitychange', render)
+  const observer = new ResizeObserver(resize)
+  observer.observe(host)
+  resize()
+  return {
+    setLayout(layout: TilePreviewLayout) {
+      if (disposed) return
+      clear()
+      const base = new T.Mesh(new T.BoxGeometry(layout.width / 1000, 0.018, layout.height / 1000), grout)
+      base.position.y = -0.009
+      group.add(base)
+      for (const tile of layout.tiles) {
+        const mesh = new T.Mesh(tileGeometry(tile, layout), [face, edge])
+        mesh.position.set((tile.x - layout.width / 2) / 1000, 0, (tile.y - layout.height / 2) / 1000)
+        group.add(mesh)
+      }
+      radius = Math.hypot(layout.width / 2000, layout.height / 2000, 0.02)
+      const size = `${layout.tileWidth}:${layout.tileHeight}`
+      fit(size !== previousSize)
+      previousSize = size
+    },
+    setTexture(canvas: HTMLCanvasElement) {
+      if (disposed) return
+      // GPU texture dimensions are immutable after upload. Recreate when the crop changes.
+      texture?.dispose()
+      texture = new T.CanvasTexture(canvas)
+      texture.colorSpace = T.SRGBColorSpace
+      texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
+      face.map = texture
+      face.needsUpdate = true
+      render()
+    },
+    setGrout(color: string) {
+      grout.color.set(color)
+      render()
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      observer.disconnect()
+      renderer.domElement.removeEventListener('webglcontextlost', lost)
+      document.removeEventListener('visibilitychange', render)
+      controls.dispose()
+      clear()
+      face.dispose()
+      edge.dispose()
+      grout.dispose()
+      texture?.dispose()
+      renderer.dispose()
+      renderer.forceContextLoss()
+      renderer.domElement.remove()
+    },
+  }
+}

@@ -1,160 +1,189 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Loader2, RotateCcw } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { ImagePlus, Loader2 } from 'lucide-vue-next'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
 import { useI18n } from '@/lib/i18n'
 import { productImageUrl } from '@/lib/productImages'
-import type * as THREE from 'three'
+import { createTilePreviewLayout } from '@/lib/tilePreviewLayout'
+import PreviewRange from './PreviewRange.vue'
+import { createTilePreviewTexture, type TextureFit } from '@/lib/tilePreviewTexture'
+import type { createTilePreviewScene } from '@/lib/tilePreviewScene'
 
 const props = defineProps<{ url: string; model: string }>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const host = ref<HTMLElement | null>(null)
-const loading = ref(true)
+const imageLoading = ref(true)
+const sceneLoading = ref(true)
 const flat = ref(false)
 const failed = ref(false)
 const staggered = ref(false)
 const gap = ref(4)
-const source = computed(() => productImageUrl(props.url, 'detail')!)
+const textureFit = ref<TextureFit>('contain')
+const manualSize = ref(false)
+const grout = ref('#b4b0a8')
+const width = ref<string | number>(600)
+const height = ref<string | number>(600)
+const size = ref({ width: 600, height: 600 })
+const sizeValid = computed(() =>
+  [width.value, height.value].every(
+    (value) => Number.isFinite(Number(value)) && Number(value) >= 50 && Number(value) <= 3000,
+  ),
+)
+watch([width, height], () => {
+  if (sizeValid.value) size.value = { width: Number(width.value), height: Number(height.value) }
+})
+const layout = computed(() => createTilePreviewLayout(size.value.width, size.value.height, gap.value, staggered.value))
+const original = computed(() => productImageUrl(props.url, 'detail')!)
+const imageSource = ref(original.value)
+const textureImage = shallowRef<HTMLImageElement | null>(null)
+const textureCanvas = shallowRef<HTMLCanvasElement | null>(null)
+const staticSource = ref(imageSource.value)
+const cropX = ref(50)
+const cropY = ref(50)
+const cropZoom = ref(1)
+const fileError = ref('')
+const localTexture = ref(false)
+const loading = computed(() => imageLoading.value || (!flat.value && sceneLoading.value))
 let disposed = false
-let release: (() => void) | undefined
-let rebuild: (() => void) | undefined
-let reset: (() => void) | undefined
-let observer: ResizeObserver | undefined
+let scene: ReturnType<typeof createTilePreviewScene> | undefined
+let objectUrl: string | undefined
+let cancelImage: (() => void) | undefined
+let generation = 0
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+const groutOptions = computed(() => [
+  { value: '#b4b0a8', label: t('materialPreview.groutGray') },
+  { value: '#e9e7e1', label: t('materialPreview.groutWhite') },
+  { value: '#c9b99f', label: t('materialPreview.groutBeige') },
+  { value: '#53534f', label: t('materialPreview.groutDark') },
+])
 function fallback() {
   flat.value = true
-  loading.value = false
-  observer?.disconnect()
-  release?.()
-  release = undefined
-  rebuild = undefined
-  reset = undefined
+  sceneLoading.value = false
+  scene?.dispose()
+  scene = undefined
 }
-watch([gap, staggered], () => rebuild?.())
-onMounted(async () => {
-  if (reduced.matches) return fallback()
+function updateTexture() {
+  if (!textureImage.value || disposed) return
+  const image = textureImage.value
   try {
-    const [T, { OrbitControls }] = await Promise.all([
-      import('three'),
-      import('three/addons/controls/OrbitControls.js'),
-    ])
-    if (disposed || !host.value) return
-    const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
-    renderer.outputColorSpace = T.SRGBColorSpace
-    const scene = new T.Scene()
-    const camera = new T.PerspectiveCamera(42, 1, 0.1, 40)
-    camera.position.set(5, 7, 8)
-    const controls = new OrbitControls(camera, renderer.domElement)
-    controls.enablePan = false
-    controls.minDistance = 4
-    controls.maxDistance = 16
-    controls.maxPolarAngle = Math.PI * 0.46
-    controls.target.set(0, 0, 0)
-    controls.update()
-    scene.add(new T.HemisphereLight(0xffffff, 0x777777, 3))
-    const light = new T.DirectionalLight(0xffffff, 2)
-    light.position.set(2, 6, 3)
-    scene.add(light)
-    const tiles = new T.Group()
-    scene.add(tiles)
-    const geometry = new T.BoxGeometry(1, 0.035, 1)
-    const edge = new T.MeshStandardMaterial({ color: 0xc5c3be, roughness: 1 })
-    const face = new T.MeshStandardMaterial({ roughness: 1, metalness: 0 })
-    const materials = [edge, edge, face, edge, edge, edge]
-    const textureResource: { value?: THREE.Texture } = {}
-    let timeout: ReturnType<typeof setTimeout> | undefined
-    const render = () => {
-      if (!disposed && !flat.value && document.visibilityState !== 'hidden') renderer.render(scene, camera)
-    }
-    const resize = () => {
-      if (!host.value || disposed) return
-      const { width, height } = host.value.getBoundingClientRect()
-      if (!width || !height) return
-      camera.aspect = width / height
-      camera.updateProjectionMatrix()
-      renderer.setSize(width, height)
-      render()
-    }
-    const lost = (event: Event) => {
-      event.preventDefault()
-      fallback()
-    }
-    const visibility = () => render()
-    const motion = () => {
-      if (reduced.matches) fallback()
-    }
-    release = () => {
-      controls.dispose()
-      geometry.dispose()
-      face.dispose()
-      edge.dispose()
-      clearTimeout(timeout)
-      textureResource.value?.dispose()
-      renderer.domElement.removeEventListener('webglcontextlost', lost)
-      document.removeEventListener('visibilitychange', visibility)
-      reduced.removeEventListener('change', motion)
-      renderer.dispose()
-      renderer.domElement.remove()
-    }
-    host.value.appendChild(renderer.domElement)
-    renderer.domElement.setAttribute('aria-hidden', 'true')
-    renderer.domElement.addEventListener('webglcontextlost', lost)
-    document.addEventListener('visibilitychange', visibility)
-    reduced.addEventListener('change', motion)
-    controls.addEventListener('change', render)
-    reset = () => {
-      controls.reset()
-      render()
-    }
-    rebuild = () => {
-      tiles.clear()
-      const spacing = 1 + gap.value / 100
-      for (let row = 0; row < 4; row++) {
-        for (let col = 0; col < 4; col++) {
-          const tile = new T.Mesh(geometry, materials)
-          tile.position.set((col - 1.5 + (staggered.value && row % 2 ? 0.5 : 0)) * spacing, 0, (row - 1.5) * spacing)
-          tiles.add(tile)
-        }
-      }
-      render()
-    }
-    observer = new ResizeObserver(resize)
-    observer.observe(host.value)
-    resize()
-    const texture = await new Promise<THREE.Texture>((resolve, reject) => {
-      timeout = setTimeout(() => reject(new Error('Preview image timeout')), 12000)
-      textureResource.value = new T.TextureLoader().load(
-        source.value,
-        (loaded) => {
-          clearTimeout(timeout)
-          if (disposed || flat.value) loaded.dispose()
-          resolve(loaded)
-        },
-        undefined,
-        reject,
-      )
+    const canvas = createTilePreviewTexture(image, {
+      ratio: size.value.width / size.value.height,
+      maxEdge: window.matchMedia('(pointer: coarse)').matches ? 1024 : 2048,
+      fit: textureFit.value,
+      zoom: cropZoom.value,
+      x: cropX.value / 100,
+      y: cropY.value / 100,
     })
-    if (disposed || flat.value) {
-      texture.dispose()
+    staticSource.value = canvas.toDataURL('image/jpeg', 0.9)
+    textureCanvas.value = canvas
+    scene?.setTexture(canvas)
+  } catch {
+    textureImage.value = null
+    fallback()
+  }
+}
+function loadImage() {
+  cancelImage?.()
+  const current = ++generation
+  imageLoading.value = true
+  failed.value = false
+  textureImage.value = null
+  textureCanvas.value = null
+  staticSource.value = imageSource.value
+  const image = new Image()
+  image.crossOrigin = 'anonymous'
+  const timeout = setTimeout(onError, 12000)
+  function onError() {
+    clearTimeout(timeout)
+    if (disposed || current !== generation) return
+    imageLoading.value = false
+    fallback()
+  }
+  image.onload = () => {
+    clearTimeout(timeout)
+    if (disposed || current !== generation) return
+    if (image.naturalWidth * image.naturalHeight > 40_000_000) {
+      onError()
       return
     }
-    texture.colorSpace = T.SRGBColorSpace
-    texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
-    face.map = texture
-    face.needsUpdate = true
-    loading.value = false
-    rebuild()
+    if (!manualSize.value && !localTexture.value) {
+      const ratio = image.naturalWidth / image.naturalHeight
+      width.value = Math.max(50, Math.round(Math.min(1, ratio) * 600))
+      height.value = Math.max(50, Math.round(Math.min(1, 1 / ratio) * 600))
+      size.value = { width: Number(width.value), height: Number(height.value) }
+    }
+    textureImage.value = image
+    imageLoading.value = false
+    updateTexture()
+  }
+  image.onerror = onError
+  cancelImage = () => {
+    clearTimeout(timeout)
+    image.onload = null
+    image.onerror = null
+    image.src = ''
+  }
+  image.src = imageSource.value
+}
+function chooseTexture(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    fileError.value = t('materialPreview.fileError')
+    return
+  }
+  fileError.value = ''
+  if (objectUrl) URL.revokeObjectURL(objectUrl)
+  objectUrl = URL.createObjectURL(file)
+  localTexture.value = true
+  cropX.value = cropY.value = 50
+  cropZoom.value = 1
+  imageSource.value = objectUrl
+}
+function restoreTexture() {
+  if (objectUrl) URL.revokeObjectURL(objectUrl)
+  objectUrl = undefined
+  localTexture.value = false
+  fileError.value = ''
+  cropX.value = cropY.value = 50
+  cropZoom.value = 1
+  imageSource.value = original.value
+}
+function motionChange() {
+  if (reduced.matches) fallback()
+}
+watch(imageSource, loadImage)
+watch([size, cropX, cropY, cropZoom, textureFit], updateTexture)
+watch(layout, (next) => scene?.setLayout(next))
+watch(grout, (color) => scene?.setGrout(color))
+onMounted(async () => {
+  loadImage()
+  reduced.addEventListener('change', motionChange)
+  if (reduced.matches) return fallback()
+  try {
+    const { createTilePreviewScene } = await import('@/lib/tilePreviewScene')
+    if (disposed || flat.value || !host.value) return
+    scene = createTilePreviewScene(host.value, fallback)
+    scene.setLayout(layout.value)
+    scene.setGrout(grout.value)
+    if (textureCanvas.value) scene.setTexture(textureCanvas.value)
+    sceneLoading.value = false
   } catch {
     if (!disposed) fallback()
   }
 })
 onBeforeUnmount(() => {
   disposed = true
-  observer?.disconnect()
-  release?.()
+  cancelImage?.()
+  reduced.removeEventListener('change', motionChange)
+  scene?.dispose()
+  if (objectUrl) URL.revokeObjectURL(objectUrl)
 })
 </script>
 
@@ -162,44 +191,47 @@ onBeforeUnmount(() => {
   <Dialog
     :open="true"
     :title="`${t('materialPreview.title')} · ${model}`"
-    :description="t('materialPreview.notice')"
-    size="xl"
+    size="lg"
     focus-content
     @update:open="!$event && emit('close')"
   >
     <div class="space-y-4">
       <div
         ref="host"
-        class="relative h-[min(45dvh,24rem)] min-h-48 overflow-hidden rounded-2xl bg-muted/40"
+        class="relative h-[min(40dvh,24rem)] min-h-48 overflow-hidden rounded-2xl bg-muted/40"
         :aria-label="t('materialPreview.title')"
         role="img"
       >
         <div
           v-if="loading"
           role="status"
-          class="absolute inset-0 flex items-center justify-center gap-2 text-sm text-muted-foreground"
+          class="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-card/80 text-sm text-muted-foreground"
         >
           <Loader2 class="h-4 w-4 animate-spin" />
           {{ t('materialPreview.loading') }}
         </div>
-        <div v-if="flat && !failed" class="absolute inset-0 flex items-center justify-center overflow-hidden p-5">
-          <div class="w-full max-w-sm" :style="{ display: 'grid', gap: `${gap}px` }">
-            <div
-              v-for="row in 4"
-              :key="row"
-              class="grid grid-cols-4"
-              :style="{ gap: `${gap}px`, transform: staggered && row % 2 === 0 ? 'translateX(12.5%)' : undefined }"
+        <div v-if="flat && !failed" class="absolute inset-0 flex items-center justify-center p-5">
+          <svg :viewBox="`0 0 ${layout.width} ${layout.height}`" class="h-full w-full" aria-hidden="true">
+            <rect :width="layout.width" :height="layout.height" :fill="grout" />
+            <svg
+              v-for="(tile, index) in layout.tiles"
+              :key="index"
+              :x="tile.x"
+              :y="tile.y"
+              :width="tile.width"
+              :height="tile.height"
+              :viewBox="`${tile.offsetX} ${tile.offsetY} ${tile.width} ${tile.height}`"
+              overflow="hidden"
             >
-              <img
-                v-for="col in 4"
-                :key="col"
-                :src="source"
-                alt=""
-                class="aspect-square w-full object-cover"
+              <image
+                :href="staticSource"
+                :width="layout.tileWidth"
+                :height="layout.tileHeight"
+                :preserveAspectRatio="textureFit === 'cover' ? 'xMidYMid slice' : 'xMidYMid meet'"
                 @error="failed = true"
               />
-            </div>
-          </div>
+            </svg>
+          </svg>
         </div>
         <p
           v-if="flat && failed"
@@ -209,7 +241,7 @@ onBeforeUnmount(() => {
           {{ t('productMedia.loadFailed') }}
         </p>
       </div>
-      <p class="text-xs leading-relaxed text-muted-foreground">
+      <p class="text-[11px] leading-relaxed text-muted-foreground">
         {{ t(flat ? 'materialPreview.static' : 'materialPreview.gesture') }}
       </p>
       <div class="flex flex-wrap items-center gap-2">
@@ -219,15 +251,88 @@ onBeforeUnmount(() => {
         <Button variant="outline" :aria-pressed="staggered" @click="staggered = true">
           {{ t('materialPreview.staggered') }}
         </Button>
-        <Button v-if="!flat" variant="ghost" @click="reset?.()">
-          <RotateCcw class="mr-2 h-4 w-4" />
-          {{ t('materialPreview.reset') }}
-        </Button>
       </div>
-      <label class="flex items-center gap-3 text-sm">
+      <label class="flex min-w-0 items-center gap-3 text-sm">
         <span class="shrink-0">{{ t('materialPreview.gap') }}</span>
-        <input v-model.number="gap" type="range" min="1" max="8" step="1" class="h-11 min-w-0 flex-1 accent-primary" />
+        <PreviewRange v-model="gap" :min="1" :max="8" :label="t('materialPreview.gap')" />
+        <span class="w-10 shrink-0 text-right text-xs tabular-nums" aria-hidden="true">{{ gap }} mm</span>
       </label>
+      <details class="rounded-xl border border-border/60 px-3">
+        <summary class="cursor-pointer py-3 text-sm font-medium">{{ t('materialPreview.settings') }}</summary>
+        <div class="space-y-4 pb-4">
+          <label class="grid min-w-0 gap-1 text-sm">
+            <span>{{ t('materialPreview.grout') }}</span>
+            <Select v-model="grout" :options="groutOptions" :aria-label="t('materialPreview.grout')" />
+          </label>
+          <p class="text-xs leading-relaxed text-muted-foreground">{{ t('materialPreview.sizeHint') }}</p>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="grid min-w-0 gap-1 text-sm">
+              {{ t('materialPreview.width') }} (mm)
+              <Input
+                v-model="width"
+                type="number"
+                inputmode="numeric"
+                min="50"
+                max="3000"
+                :aria-invalid="!sizeValid"
+                @update:model-value="manualSize = true"
+              />
+            </label>
+            <label class="grid min-w-0 gap-1 text-sm">
+              {{ t('materialPreview.height') }} (mm)
+              <Input
+                v-model="height"
+                type="number"
+                inputmode="numeric"
+                min="50"
+                max="3000"
+                :aria-invalid="!sizeValid"
+                @update:model-value="manualSize = true"
+              />
+            </label>
+          </div>
+          <p v-if="!sizeValid" role="alert" class="text-xs text-destructive">{{ t('materialPreview.sizeError') }}</p>
+          <label
+            class="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border text-sm font-medium focus-within:ring-2 focus-within:ring-ring"
+          >
+            <ImagePlus class="h-4 w-4" />
+            {{ t('materialPreview.upload') }}
+            <input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" @change="chooseTexture" />
+          </label>
+          <p v-if="fileError" role="alert" class="text-xs text-destructive">{{ fileError }}</p>
+          <Button v-if="localTexture" variant="ghost" class="w-full" @click="restoreTexture">
+            {{ t('materialPreview.restore') }}
+          </Button>
+          <label v-if="textureImage" class="grid gap-1 text-sm">
+            {{ t('materialPreview.imageFit') }}
+            <Select
+              v-model="textureFit"
+              :aria-label="t('materialPreview.imageFit')"
+              :options="[
+                { value: 'contain', label: t('materialPreview.contain') },
+                { value: 'cover', label: t('materialPreview.cover') },
+              ]"
+            />
+          </label>
+          <template v-if="textureImage && textureFit === 'cover'">
+            <label v-for="axis in ['x', 'y', 'zoom'] as const" :key="axis" class="flex items-center gap-3 text-sm">
+              <span class="w-24 shrink-0">
+                {{ t(`materialPreview.crop${axis === 'x' ? 'X' : axis === 'y' ? 'Y' : 'Zoom'}`) }}
+              </span>
+              <PreviewRange
+                :model-value="axis === 'x' ? cropX : axis === 'y' ? cropY : cropZoom"
+                :min="axis === 'zoom' ? 1 : 0"
+                :max="axis === 'zoom' ? 3 : 100"
+                :step="axis === 'zoom' ? 0.1 : 1"
+                :label="t(`materialPreview.crop${axis === 'x' ? 'X' : axis === 'y' ? 'Y' : 'Zoom'}`)"
+                @update:model-value="
+                  axis === 'x' ? (cropX = $event) : axis === 'y' ? (cropY = $event) : (cropZoom = $event)
+                "
+              />
+            </label>
+          </template>
+        </div>
+      </details>
     </div>
   </Dialog>
 </template>

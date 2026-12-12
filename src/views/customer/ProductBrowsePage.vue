@@ -169,6 +169,7 @@ onDeactivated(() => {
 const view = ref<'categories' | 'models' | 'colors'>('categories')
 const selectedCategory = ref<string>('')
 const selectedModel = ref<ProductWithColors | null>(null)
+const previewImage = computed(() => selectedModel.value?.image_url || selectedModel.value?.image_urls?.[0] || null)
 watch(selectedModel, () => {
   materialPreviewOpen.value = false
 })
@@ -660,7 +661,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
             </div>
           </template>
         </ProductImage>
-        <div v-if="selectedModel.image_url" class="border-t border-border/50 p-3">
+        <div v-if="previewImage" class="border-t border-border/50 p-3">
           <Button variant="outline" class="w-full" @click="materialPreviewOpen = true">
             {{ t('materialPreview.title') }}
           </Button>
@@ -735,8 +736,8 @@ const onLineBtn = (item: CartRow, delta: number) => {
     </div>
 
     <MaterialPreview
-      v-if="materialPreviewOpen && view === 'colors' && selectedModel?.image_url"
-      :url="selectedModel.image_url"
+      v-if="materialPreviewOpen && view === 'colors' && selectedModel && previewImage"
+      :url="previewImage"
       :model="selectedModel.model"
       @close="materialPreviewOpen = false"
     />
