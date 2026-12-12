@@ -80,7 +80,14 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
   const face = new T.MeshBasicMaterial({ toneMapped: false })
   const edge = new T.MeshStandardMaterial({ color: 0xccc8c0, roughness: 0.95 })
   const grout = new T.MeshBasicMaterial({ color: 0xb4b0a8, toneMapped: false })
-  let texture: T.CanvasTexture | undefined
+  let faces: T.MeshBasicMaterial[] = []
+  let tiles: T.Mesh<T.BufferGeometry, T.Material[]>[] = []
+  const releaseFaces = () => {
+    for (const material of faces) {
+      material.map?.dispose()
+      material.dispose()
+    }
+  }
   let disposed = false
   let fitting = false
   let adjusting = false
@@ -138,6 +145,7 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
   const clear = () => {
     for (const child of group.children) (child as T.Mesh).geometry.dispose()
     group.clear()
+    tiles = []
   }
   const resize = () => {
     if (disposed) return
@@ -167,10 +175,11 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
       const base = new T.Mesh(new T.BoxGeometry(layout.width / 1000, 0.018, layout.height / 1000), grout)
       base.position.y = -0.009
       group.add(base)
-      for (const tile of layout.tiles) {
-        const mesh = new T.Mesh(tileGeometry(tile, layout), [face, edge])
+      for (const [index, tile] of layout.tiles.entries()) {
+        const mesh = new T.Mesh(tileGeometry(tile, layout), [faces[index % faces.length] ?? face, edge])
         mesh.position.set((tile.x - layout.width / 2) / 1000, 0, (tile.y - layout.height / 2) / 1000)
         group.add(mesh)
+        tiles.push(mesh)
       }
       halfWidth = layout.width / 2000
       halfDepth = layout.height / 2000
@@ -178,15 +187,16 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
       fit(size !== previousSize)
       previousSize = size
     },
-    setTexture(canvas: HTMLCanvasElement) {
+    setTextures(canvases: HTMLCanvasElement[]) {
       if (disposed) return
-      // GPU texture dimensions are immutable after upload. Recreate when the crop changes.
-      texture?.dispose()
-      texture = new T.CanvasTexture(canvas)
-      texture.colorSpace = T.SRGBColorSpace
-      texture.anisotropy = Math.min(coarse ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
-      face.map = texture
-      face.needsUpdate = true
+      releaseFaces()
+      faces = canvases.map((canvas) => {
+        const texture = new T.CanvasTexture(canvas)
+        texture.colorSpace = T.SRGBColorSpace
+        texture.anisotropy = Math.min(coarse ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
+        return new T.MeshBasicMaterial({ map: texture, toneMapped: false })
+      })
+      tiles.forEach((tile, index) => (tile.material[0] = faces[index % faces.length] ?? face))
       render()
     },
     setGrout(color: string) {
@@ -204,7 +214,7 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
       face.dispose()
       edge.dispose()
       grout.dispose()
-      texture?.dispose()
+      releaseFaces()
       renderer.dispose()
       renderer.forceContextLoss()
       renderer.domElement.remove()

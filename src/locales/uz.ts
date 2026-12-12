@@ -12,9 +12,9 @@ export default {
     boxUnit: 'quti uchun',
   },
   materialPreview: {
-    cover: 'Qirqib to‘ldirish',
-    contain: 'To‘liq rasm',
-    imageFit: 'Rasm ko‘rinishi',
+    splitRows: 'Rasmdagi qatorlar',
+    splitColumns: 'Rasmdagi ustunlar',
+    splitAuto: 'Avto',
     perspective: 'Perspektiva',
     top: 'Tepadan',
     grout: 'Chok rangi',

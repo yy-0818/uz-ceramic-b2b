@@ -12,9 +12,9 @@ export default {
     boxUnit: 'за ящик',
   },
   materialPreview: {
-    cover: 'Заполнить с обрезкой',
-    contain: 'Фото целиком',
-    imageFit: 'Отображение фото',
+    splitRows: 'Ряды на фото',
+    splitColumns: 'Столбцы на фото',
+    splitAuto: 'Авто',
     perspective: 'Перспектива',
     top: 'Сверху',
     grout: 'Цвет шва',

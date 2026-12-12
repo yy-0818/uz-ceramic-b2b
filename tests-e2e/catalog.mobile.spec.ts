@@ -602,26 +602,39 @@ for (const staticMode of [false, true]) {
     })
     await file.setInputFiles({ name: 'texture.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
     await expect(sheet.getByRole('button', { name: '恢复商品图片' })).toBeVisible()
-    const readCentre = async () => {
+    const readTexturePixel = async (y = 0.5) => {
       const href = await dialog.locator('svg image').first().getAttribute('href')
-      return page.evaluate(async (source) => {
-        const image = new Image()
-        image.src = source!
-        await image.decode()
-        const canvas = document.createElement('canvas')
-        canvas.width = canvas.height = 1
-        const context = canvas.getContext('2d')!
-        context.drawImage(image, 0, 0, 1, 1)
-        return [...context.getImageData(0, 0, 1, 1).data]
-      }, href)
+      return page.evaluate(
+        async ({ source, y }) => {
+          const image = new Image()
+          image.src = source!
+          await image.decode()
+          const canvas = document.createElement('canvas')
+          canvas.width = canvas.height = 1
+          const context = canvas.getContext('2d')!
+          const x = Math.floor(image.naturalWidth / 2)
+          context.drawImage(image, x, Math.floor(y * image.naturalHeight), 1, 1, 0, 0, 1, 1)
+          return [...context.getImageData(0, 0, 1, 1).data]
+        },
+        { source: href, y },
+      )
     }
-    await sheet.getByRole('combobox', { name: '图片显示' }).click()
-    await page.getByRole('option', { name: '铺满裁切', exact: true }).click()
+    await expect(sheet.getByRole('combobox', { name: '图片显示' })).toHaveCount(0)
     const horizontal = sheet.getByRole('slider', { name: '水平裁切' })
+    expect((await readTexturePixel(0.05))[1]).toBeLessThan(30)
+    expect((await readTexturePixel(0.95))[1]).toBeLessThan(30)
     await horizontal.fill('0')
-    await expect.poll(async () => (await readCentre())[0]).toBeGreaterThan(240)
+    await expect.poll(async () => (await readTexturePixel())[0]).toBeGreaterThan(240)
     await horizontal.fill('100')
-    await expect.poll(async () => (await readCentre())[2]).toBeGreaterThan(240)
+    await expect.poll(async () => (await readTexturePixel())[2]).toBeGreaterThan(240)
+    await sheet.getByRole('combobox', { name: '拼图列数' }).click()
+    await page.getByRole('option', { name: '2', exact: true }).click()
+    await expect.poll(async () => (await readTexturePixel())[0]).toBeGreaterThan(240)
+    const textures = await dialog
+      .locator('svg image')
+      .evaluateAll((images) => images.slice(0, 3).map((image) => image.getAttribute('href')))
+    expect(textures[0]).not.toEqual(textures[1])
+    expect(textures[0]).toEqual(textures[2])
     await expect(sheet.getByRole('alert')).toHaveCount(0)
     expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
     await sheet.getByRole('button', { name: '恢复商品图片' }).click()

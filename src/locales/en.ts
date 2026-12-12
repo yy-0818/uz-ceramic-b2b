@@ -13,9 +13,9 @@ export default {
     boxUnit: 'per box',
   },
   materialPreview: {
-    cover: 'Crop to fill',
-    contain: 'Full image',
-    imageFit: 'Image fit',
+    splitRows: 'Image rows',
+    splitColumns: 'Image columns',
+    splitAuto: 'Auto',
     perspective: 'Perspective',
     top: 'Top view',
     grout: 'Grout colour',

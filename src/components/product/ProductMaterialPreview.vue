@@ -10,7 +10,8 @@ import { useI18n } from '@/lib/i18n'
 import { productImageUrl } from '@/lib/productImages'
 import { createTilePreviewLayout } from '@/lib/tilePreviewLayout'
 import PreviewRange from './PreviewRange.vue'
-import { analyzeTilePreviewImage, createTilePreviewTexture, type TextureFit } from '@/lib/tilePreviewTexture'
+import { analyzeTilePreviewImage, createTilePreviewTexture } from '@/lib/tilePreviewTexture'
+import { tileFaces } from '@/lib/tilePreviewFaces'
 import type { createTilePreviewScene } from '@/lib/tilePreviewScene'
 
 const props = defineProps<{ url: string; model: string }>()
@@ -33,7 +34,6 @@ const flat = ref(false)
 const failed = ref(false)
 const staggered = ref(false)
 const gap = ref(4)
-const textureFit = ref<TextureFit>('contain')
 const manualSize = ref(false)
 const grout = ref('#b4b0a8')
 const width = ref<string | number>(600)
@@ -51,8 +51,28 @@ const layout = computed(() => createTilePreviewLayout(size.value.width, size.val
 const original = computed(() => productImageUrl(props.url, 'detail')!)
 const imageSource = ref(original.value)
 const textureImage = shallowRef<HTMLImageElement | null>(null)
-const textureCanvas = shallowRef<HTMLCanvasElement | null>(null)
-const staticSource = ref(imageSource.value)
+const textureCanvases = shallowRef<HTMLCanvasElement[]>([])
+const staticSources = ref([imageSource.value])
+const imageAnalysis = shallowRef<ReturnType<typeof analyzeTilePreviewImage> | null>(null)
+const columns = ref(0)
+const rows = ref(0)
+const faces = computed(() => {
+  const image = textureImage.value
+  const analysis = imageAnalysis.value
+  if (!image || !analysis) return []
+  return tileFaces(
+    analysis.columns,
+    analysis.rows,
+    image.naturalWidth,
+    analysis.sourceHeight,
+    columns.value,
+    rows.value,
+  )
+})
+const splitOptions = computed(() => [
+  { value: 0, label: t('materialPreview.splitAuto') },
+  ...Array.from({ length: 8 }, (_, index) => ({ value: index + 1, label: String(index + 1) })),
+])
 const cropX = ref(50)
 const cropY = ref(50)
 const cropZoom = ref(1)
@@ -64,7 +84,6 @@ let scene: ReturnType<typeof createTilePreviewScene> | undefined
 let objectUrl: string | undefined
 let cancelImage: (() => void) | undefined
 let generation = 0
-let sourceHeight = 0
 const lightTile = ref(false)
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 const groutOptions = computed(() => [
@@ -83,18 +102,20 @@ function updateTexture() {
   if (!textureImage.value || disposed) return
   const image = textureImage.value
   try {
-    const canvas = createTilePreviewTexture(image, {
-      sourceHeight,
-      ratio: size.value.width / size.value.height,
-      maxEdge: window.matchMedia('(pointer: coarse)').matches ? 1024 : 2048,
-      fit: textureFit.value,
-      zoom: cropZoom.value,
-      x: cropX.value / 100,
-      y: cropY.value / 100,
-    })
-    staticSource.value = canvas.toDataURL('image/jpeg', 0.9)
-    textureCanvas.value = canvas
-    scene?.setTexture(canvas)
+    const maxEdge = window.matchMedia('(pointer: coarse)').matches ? 1024 : 2048
+    const canvases = faces.value.map((face) =>
+      createTilePreviewTexture(image, {
+        face,
+        ratio: size.value.width / size.value.height,
+        maxEdge: Math.round(maxEdge / Math.sqrt(faces.value.length)),
+        zoom: cropZoom.value,
+        x: cropX.value / 100,
+        y: cropY.value / 100,
+      }),
+    )
+    staticSources.value = canvases.map((canvas) => canvas.toDataURL('image/jpeg', 0.9))
+    textureCanvases.value = canvases
+    scene?.setTextures(canvases)
   } catch {
     textureImage.value = null
     fallback()
@@ -106,8 +127,11 @@ function loadImage() {
   imageLoading.value = true
   failed.value = false
   textureImage.value = null
-  textureCanvas.value = null
-  staticSource.value = imageSource.value
+  imageAnalysis.value = null
+  textureCanvases.value = []
+  staticSources.value = [imageSource.value]
+  scene?.setTextures([])
+  columns.value = rows.value = 0
   const image = new Image()
   image.crossOrigin = 'anonymous'
   const timeout = setTimeout(onError, 12000)
@@ -126,21 +150,14 @@ function loadImage() {
     }
     try {
       const analysis = analyzeTilePreviewImage(image, !localTexture.value)
-      sourceHeight = analysis.sourceHeight
+      imageAnalysis.value = analysis
       lightTile.value = analysis.lightTile
     } catch {
       onError()
       return
     }
-    if (!manualSize.value && !localTexture.value) {
-      const ratio = image.naturalWidth / sourceHeight
-      width.value = Math.max(50, Math.round(Math.min(1, ratio) * 600))
-      height.value = Math.max(50, Math.round(Math.min(1, 1 / ratio) * 600))
-      size.value = { width: Number(width.value), height: Number(height.value) }
-    }
     textureImage.value = image
     imageLoading.value = false
-    updateTexture()
   }
   image.onerror = onError
   cancelImage = () => {
@@ -181,7 +198,14 @@ function motionChange() {
   if (reduced.matches) fallback()
 }
 watch(imageSource, loadImage)
-watch([size, cropX, cropY, cropZoom, textureFit], updateTexture)
+watch(faces, ([face]) => {
+  if (!face || manualSize.value || localTexture.value) return
+  const ratio = face.width / face.height
+  width.value = Math.max(50, Math.round(Math.min(1, ratio) * 600))
+  height.value = Math.max(50, Math.round(Math.min(1, 1 / ratio) * 600))
+  size.value = { width: Number(width.value), height: Number(height.value) }
+})
+watch([faces, size, cropX, cropY, cropZoom], updateTexture)
 watch(layout, (next) => scene?.setLayout(next))
 watch(grout, (color) => scene?.setGrout(color))
 onMounted(async () => {
@@ -194,7 +218,7 @@ onMounted(async () => {
     scene = createTilePreviewScene(host.value, fallback)
     scene.setLayout(layout.value)
     scene.setGrout(grout.value)
-    if (textureCanvas.value) scene.setTexture(textureCanvas.value)
+    scene.setTextures(textureCanvases.value)
     sceneLoading.value = false
   } catch {
     if (!disposed) fallback()
@@ -255,18 +279,17 @@ onBeforeUnmount(() => {
       <Button v-if="localTexture" variant="ghost" class="w-full" @click="restoreTexture">
         {{ t('materialPreview.restore') }}
       </Button>
-      <label v-if="textureImage" class="grid gap-1 text-sm">
-        {{ t('materialPreview.imageFit') }}
-        <Select
-          v-model="textureFit"
-          :aria-label="t('materialPreview.imageFit')"
-          :options="[
-            { value: 'contain', label: t('materialPreview.contain') },
-            { value: 'cover', label: t('materialPreview.cover') },
-          ]"
-        />
-      </label>
-      <template v-if="textureImage && textureFit === 'cover'">
+      <div v-if="textureImage" class="grid grid-cols-2 gap-3">
+        <label class="grid min-w-0 gap-1 text-sm">
+          {{ t('materialPreview.splitRows') }}
+          <Select v-model="rows" :options="splitOptions" :aria-label="t('materialPreview.splitRows')" />
+        </label>
+        <label class="grid min-w-0 gap-1 text-sm">
+          {{ t('materialPreview.splitColumns') }}
+          <Select v-model="columns" :options="splitOptions" :aria-label="t('materialPreview.splitColumns')" />
+        </label>
+      </div>
+      <template v-if="textureImage">
         <label v-for="axis in ['x', 'y', 'zoom'] as const" :key="axis" class="flex items-center gap-3 text-sm">
           <span class="w-24 shrink-0">
             {{ t(`materialPreview.crop${axis === 'x' ? 'X' : axis === 'y' ? 'Y' : 'Zoom'}`) }}
@@ -332,10 +355,10 @@ onBeforeUnmount(() => {
                 overflow="hidden"
               >
                 <image
-                  :href="staticSource"
+                  :href="staticSources[index % staticSources.length]"
                   :width="layout.tileWidth"
                   :height="layout.tileHeight"
-                  :preserveAspectRatio="textureFit === 'cover' ? 'xMidYMid slice' : 'xMidYMid meet'"
+                  preserveAspectRatio="xMidYMid slice"
                   @error="failed = true"
                 />
               </svg>

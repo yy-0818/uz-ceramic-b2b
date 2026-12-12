@@ -12,9 +12,9 @@ export default {
     boxUnit: '每箱',
   },
   materialPreview: {
-    cover: '铺满裁切',
-    contain: '完整图片',
-    imageFit: '图片显示',
+    splitRows: '拼图行数',
+    splitColumns: '拼图列数',
+    splitAuto: '自动',
     perspective: '透视',
     top: '俯视',
     grout: '填缝颜色',
