@@ -424,7 +424,7 @@ for (const reducedMotion of [false, true]) {
     ).toBe(false)
     await preview.click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('button')).toHaveCount(3)
+    await expect(dialog.getByRole('button')).toHaveCount(4)
     await expect(dialog.getByRole('button', { name: /俯视|透视|重置视角/ })).toHaveCount(0)
     await expect(dialog.getByText('正在加载预览…', { exact: true })).toBeHidden({ timeout: 15000 })
     if (reducedMotion) {
@@ -497,27 +497,50 @@ for (const staticMode of [false, true]) {
     await page.route('https://images.example/tile.png', (route) =>
       route.fulfill({
         contentType: 'image/svg+xml',
-        body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1200"><defs><linearGradient id="stone"><stop stop-color="#e7e0d4"/><stop offset="1" stop-color="#f6f2e9"/></linearGradient></defs><path fill="url(#stone)" d="M0 0h600v1200H0z"/><g fill="none" stroke="#b7ac9c" opacity=".5"><path d="M-80 900Q200 800 180 500T700 40" stroke-width="5"/><path d="M-40 910Q220 815 192 505T720 60" stroke-width="2"/><path d="M50 1250Q260 1060 430 1030T670 700" stroke-width="3"/></g></svg>',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1380"><defs><linearGradient id="stone"><stop stop-color="#e7e0d4"/><stop offset="1" stop-color="#f6f2e9"/></linearGradient></defs><path fill="url(#stone)" d="M0 0h600v1200H0z"/><g fill="none" stroke="#b7ac9c" opacity=".5"><path d="M-80 900Q200 800 180 500T700 40" stroke-width="5"/><path d="M-40 910Q220 815 192 505T720 60" stroke-width="2"/><path d="M50 1250Q260 1060 430 1030T670 700" stroke-width="3"/></g><path fill="#000" d="M0 1200h600v180H0z"/><path fill="none" stroke="#fff" stroke-width="9" d="M35 1260l12 45 12-28 12 28 12-45m12 12 15-12v45m14-35q24-24 24 0l-24 35h26"/></svg>',
       }),
     )
     await page.goto('/catalog')
     await page.getByRole('searchbox').fill('A12F004')
     await page.getByRole('button', { name: 'A12F004', exact: true }).click()
     await page.getByRole('button', { name: '铺贴预览', exact: true }).click()
-    const dialog = page.getByRole('dialog')
+    const dialog = page.getByRole('dialog', { name: '铺贴预览 · A12F004', includeHidden: true })
     await expect(dialog.getByText('正在加载预览…')).toBeHidden()
-    await dialog.locator('summary').click()
-    await dialog.getByRole('spinbutton', { name: /砖宽/ }).fill('600')
-    await dialog.getByRole('spinbutton', { name: /砖长/ }).fill('1200')
-    await expect(dialog.getByRole('spinbutton', { name: /砖宽/ })).toHaveValue('600')
-    await expect(dialog.getByRole('spinbutton', { name: /砖长/ })).toHaveValue('1200')
-    await dialog.getByRole('spinbutton', { name: /砖宽/ }).fill('0')
-    await expect(dialog.getByRole('alert')).toContainText('50–3000')
-    await dialog.getByRole('spinbutton', { name: /砖宽/ }).fill('600')
-    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    const opener = dialog.getByRole('button', { name: '更多设置' })
+    await expect(dialog).toHaveCSS('opacity', '1')
+    const stage = dialog.locator('[role="img"]')
+    const previewBounds = await stage.boundingBox()
     await dialog.getByRole('button', { name: '错缝', exact: true }).click()
-    await dialog.getByRole('combobox', { name: '填缝颜色' }).click()
+    await opener.click()
+    const sheet = page.getByRole('dialog', { name: '更多设置' })
+    await expect(sheet).toBeVisible()
+    await expect
+      .poll(() =>
+        sheet.evaluate((el) => {
+          const viewport = window.visualViewport
+          const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
+          return Math.abs(el.getBoundingClientRect().bottom - bottom)
+        }),
+      )
+      .toBeLessThan(1)
+    expect(await stage.boundingBox()).toEqual(previewBounds)
+    const inferredWidth = Number(await sheet.getByRole('spinbutton', { name: /砖宽/ }).inputValue())
+    expect(inferredWidth).toBeGreaterThanOrEqual(300)
+    expect(inferredWidth).toBeLessThanOrEqual(302)
+    await sheet.getByRole('spinbutton', { name: /砖宽/ }).fill('600')
+    await sheet.getByRole('spinbutton', { name: /砖长/ }).fill('1200')
+    await expect(sheet.getByRole('spinbutton', { name: /砖宽/ })).toHaveValue('600')
+    await expect(sheet.getByRole('spinbutton', { name: /砖长/ })).toHaveValue('1200')
+    await sheet.getByRole('spinbutton', { name: /砖宽/ }).fill('0')
+    await expect(sheet.getByRole('alert')).toContainText('50–3000')
+    await sheet.getByRole('spinbutton', { name: /砖宽/ }).fill('600')
+    await expect(sheet.getByRole('alert')).toHaveCount(0)
+    await sheet.getByRole('combobox', { name: '填缝颜色' }).click()
     await page.getByRole('option', { name: '米色', exact: true }).click()
+    await page.keyboard.press('Escape')
+    await expect(sheet).toBeHidden()
+    await expect(opener).toBeFocused()
+    expect(await stage.boundingBox()).toEqual(previewBounds)
     await dialog.locator('[role="img"]').scrollIntoViewIfNeeded()
     await page.screenshot({
       path: `/tmp/tile-layout-${testInfo.project.name}-${staticMode ? 'static' : 'top'}.png`,
@@ -562,9 +585,10 @@ for (const staticMode of [false, true]) {
     const board = dialog.locator('[role="img"] > div > svg')
     await expect(board).toHaveAttribute('viewBox', '0 0 2412 4812')
     await expect(board.locator(':scope > rect')).toHaveAttribute('fill', '#c9b99f')
-    const file = dialog.locator('input[type="file"]')
+    await opener.click()
+    const file = sheet.locator('input[type="file"]')
     await file.setInputFiles({ name: 'wrong.txt', mimeType: 'text/plain', buffer: Buffer.from('invalid') })
-    await expect(dialog.getByRole('alert')).toContainText('5 MB')
+    await expect(sheet.getByRole('alert')).toContainText('5 MB')
     const png = await page.evaluate(() => {
       const canvas = document.createElement('canvas')
       canvas.width = 120
@@ -577,7 +601,7 @@ for (const staticMode of [false, true]) {
       return canvas.toDataURL('image/png').split(',')[1]
     })
     await file.setInputFiles({ name: 'texture.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })
-    await expect(dialog.getByRole('button', { name: '恢复商品图片' })).toBeVisible()
+    await expect(sheet.getByRole('button', { name: '恢复商品图片' })).toBeVisible()
     const readCentre = async () => {
       const href = await dialog.locator('svg image').first().getAttribute('href')
       return page.evaluate(async (source) => {
@@ -591,17 +615,22 @@ for (const staticMode of [false, true]) {
         return [...context.getImageData(0, 0, 1, 1).data]
       }, href)
     }
-    await dialog.getByRole('combobox', { name: '图片显示' }).click()
+    await sheet.getByRole('combobox', { name: '图片显示' }).click()
     await page.getByRole('option', { name: '铺满裁切', exact: true }).click()
-    const horizontal = dialog.getByRole('slider', { name: '水平裁切' })
+    const horizontal = sheet.getByRole('slider', { name: '水平裁切' })
     await horizontal.fill('0')
     await expect.poll(async () => (await readCentre())[0]).toBeGreaterThan(240)
     await horizontal.fill('100')
     await expect.poll(async () => (await readCentre())[2]).toBeGreaterThan(240)
-    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await expect(sheet.getByRole('alert')).toHaveCount(0)
     expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
-    await dialog.getByRole('button', { name: '恢复商品图片' }).click()
-    await expect(dialog.getByRole('button', { name: '恢复商品图片' })).toHaveCount(0)
+    await sheet.getByRole('button', { name: '恢复商品图片' }).click()
+    await expect(sheet.getByRole('button', { name: '恢复商品图片' })).toHaveCount(0)
+    await sheet.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(sheet).toBeHidden()
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await dialog.locator('summary').click()
+    await expect(dialog.getByRole('spinbutton', { name: /砖长/ })).toHaveValue('1200')
     await dialog.getByRole('button', { name: '关闭', exact: true }).click()
     await expect(page.locator('canvas')).toHaveCount(0)
   })

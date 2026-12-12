@@ -59,7 +59,7 @@ function tileGeometry(tile: PreviewTile, layout: TilePreviewLayout) {
 export function createTilePreviewScene(host: HTMLElement, onFailure: () => void) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
   const coarse = window.matchMedia('(pointer: coarse)').matches
-  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.25 : 1.75))
+  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2))
   renderer.outputColorSpace = T.SRGBColorSpace
   renderer.toneMapping = T.NeutralToneMapping
   const scene = new T.Scene()
@@ -86,25 +86,35 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
   let adjusting = false
   let previousDistance = 0
   let previousSize = ''
-  let radius = 1
+  let halfWidth = 1
+  let halfDepth = 1
   let distance = 5
   const render = () => {
     if (!disposed && document.visibilityState !== 'hidden') renderer.render(scene, camera)
   }
   const fit = (reframe = true) => {
     fitting = true
-    const vFov = T.MathUtils.degToRad(camera.fov)
-    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect)
-    distance = (radius / Math.sin(Math.min(vFov, hFov) / 2)) * 1.08
+    const direction = previousDistance ? camera.position.clone().normalize() : new T.Vector3(0.54, 1, 0.84).normalize()
+    const right = new T.Vector3().crossVectors(camera.up, direction).normalize()
+    const up = new T.Vector3().crossVectors(direction, right)
+    const vertical = Math.tan(T.MathUtils.degToRad(camera.fov) / 2) * 0.86
+    const horizontal = vertical * camera.aspect
+    // Fit the projected corners instead of reserving space for a bounding sphere.
+    distance = Math.max(
+      ...[-halfWidth, halfWidth].flatMap((x) =>
+        [-halfDepth, halfDepth].map((z) => {
+          const corner = new T.Vector3(x, 0, z)
+          return (
+            corner.dot(direction) +
+            Math.max(Math.abs(corner.dot(right)) / horizontal, Math.abs(corner.dot(up)) / vertical)
+          )
+        }),
+      ),
+    )
     controls.minDistance = Math.max(0.05, distance * 0.25)
     controls.maxDistance = distance * 2.5
     camera.far = Math.max(100, distance * 5)
-    if (reframe) {
-      const direction = previousDistance
-        ? camera.position.clone().normalize()
-        : new T.Vector3(0.65, 1, 0.85).normalize()
-      camera.position.copy(direction.multiplyScalar(distance))
-    }
+    if (reframe) camera.position.copy(direction.multiplyScalar(distance))
     camera.updateProjectionMatrix()
     controls.update()
     previousDistance = camera.position.length()
@@ -116,7 +126,7 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
     // Pinch/wheel zoom gradually brings the board overhead; dragging still rotates freely.
     if (!fitting && !adjusting && previousDistance > 0 && Math.abs(current - previousDistance) > 0.00001) {
       const spherical = new T.Spherical().setFromVector3(camera.position)
-      spherical.phi = T.MathUtils.lerp(0.005, 0.82, T.MathUtils.clamp((current / distance - 0.3) / 0.7, 0, 1))
+      spherical.phi = T.MathUtils.lerp(0.005, Math.PI / 4, T.MathUtils.clamp((current / distance - 0.3) / 0.7, 0, 1))
       camera.position.setFromSpherical(spherical)
       adjusting = true
       controls.update()
@@ -131,7 +141,8 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
   }
   const resize = () => {
     if (disposed) return
-    const { width, height } = host.getBoundingClientRect()
+    const width = host.clientWidth
+    const height = host.clientHeight
     if (!width || !height) return
     camera.aspect = width / height
     renderer.setSize(width, height)
@@ -161,7 +172,8 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
         mesh.position.set((tile.x - layout.width / 2) / 1000, 0, (tile.y - layout.height / 2) / 1000)
         group.add(mesh)
       }
-      radius = Math.hypot(layout.width / 2000, layout.height / 2000, 0.02)
+      halfWidth = layout.width / 2000
+      halfDepth = layout.height / 2000
       const size = `${layout.tileWidth}:${layout.tileHeight}`
       fit(size !== previousSize)
       previousSize = size
@@ -172,7 +184,7 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
       texture?.dispose()
       texture = new T.CanvasTexture(canvas)
       texture.colorSpace = T.SRGBColorSpace
-      texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
+      texture.anisotropy = Math.min(coarse ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
       face.map = texture
       face.needsUpdate = true
       render()

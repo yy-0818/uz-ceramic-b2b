@@ -70,11 +70,11 @@ function move(event: PointerEvent) {
     size="xl"
     focus-content
     lightbox
-    class="max-w-6xl border-0 bg-transparent shadow-none [&>header]:sr-only [&_.dialog-body]:overflow-hidden [&_.dialog-body]:p-0 [&>button]:bg-card/90 [&>button]:text-foreground [&>button]:shadow-sm"
+    class="max-w-screen-2xl [&>header]:py-2.5 [&>header]:min-h-[3.5rem] sm:[&>header]:px-4 [&_.dialog-body]:flex [&_.dialog-body]:flex-col [&_.dialog-body]:overflow-hidden [&_.dialog-body]:p-0"
     @update:open="emit('update:open', $event)"
   >
     <div
-      class="relative h-[min(calc(100dvh-6rem),80dvh,96vw,48rem)] touch-none overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-950 text-slate-100"
+      class="relative h-[min(84dvh,65rem)] min-h-0 touch-none overflow-hidden border-b border-slate-700/80 bg-slate-950 text-slate-100"
     >
       <div
         v-if="failed"
@@ -124,73 +124,67 @@ function move(event: PointerEvent) {
         <Loader2 class="h-5 w-5 animate-spin" aria-hidden="true" />
         <span class="sr-only">{{ t('productMedia.loading') }}</span>
       </div>
-      <div class="pointer-events-none absolute inset-x-2 bottom-2 flex flex-wrap items-center justify-center gap-2">
-        <div
-          v-if="gallery.length > 1"
-          class="pointer-events-auto flex shrink-0 items-center rounded-full border bg-card/90 px-0.5 text-foreground shadow-sm backdrop-blur-md"
-        >
-          <Button
-            variant="ghost"
-            size="icon"
-            class="h-11 w-11 rounded-full"
-            :aria-label="t('productMedia.previous')"
-            @click="step(-1)"
-          >
-            <ChevronLeft class="h-4 w-4" />
-          </Button>
-          <span class="min-w-8 text-center text-xs tabular-nums" aria-live="polite">
-            {{ gallery.indexOf(selected) + 1 }}/{{ gallery.length }}
-          </span>
-          <Button
-            variant="ghost"
-            size="icon"
-            class="h-11 w-11 rounded-full"
-            :aria-label="t('productMedia.next')"
-            @click="step(1)"
-          >
-            <ChevronRight class="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
     </div>
-    <div
-      v-if="!failed"
-      class="mx-auto mt-2 flex w-fit items-center rounded-full border bg-card/90 px-0.5 text-foreground shadow-sm backdrop-blur-md"
-    >
-      <Button
-        variant="ghost"
-        size="icon"
-        class="h-11 w-11 rounded-full"
-        :disabled="scale <= 1 || loading"
-        :aria-label="t('productMedia.zoomOut')"
-        @click="zoom(scale - 0.5)"
-      >
-        <ZoomOut class="h-4 w-4" />
-      </Button>
-      <span class="w-9 text-center text-xs tabular-nums sm:w-12" aria-live="polite">
-        {{ Math.round(scale * 100) }}%
-      </span>
-      <Button
-        variant="ghost"
-        size="icon"
-        class="h-11 w-11 rounded-full"
-        :disabled="scale >= 3 || loading"
-        :aria-label="t('productMedia.zoomIn')"
-        @click="zoom(scale + 0.5)"
-      >
-        <ZoomIn class="h-4 w-4" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        class="h-11 w-11 rounded-full"
-        :disabled="scale === 1"
-        :title="t('productMedia.fit')"
-        :aria-label="t('productMedia.fit')"
-        @click="zoom(1)"
-      >
-        <RotateCcw class="h-4 w-4" />
-      </Button>
+    <div class="flex shrink-0 flex-wrap items-center justify-center gap-1 px-1 py-1.5 sm:gap-3 sm:py-2">
+      <div v-if="gallery.length > 1" class="flex shrink-0 items-center rounded-full border bg-muted/60">
+        <Button
+          variant="ghost"
+          size="icon"
+          class="h-11 w-11 rounded-full"
+          :aria-label="t('productMedia.previous')"
+          @click="step(-1)"
+        >
+          <ChevronLeft class="h-4 w-4" />
+        </Button>
+        <span class="min-w-7 text-center text-xs tabular-nums" aria-live="polite">
+          {{ gallery.indexOf(selected) + 1 }}/{{ gallery.length }}
+        </span>
+        <Button
+          variant="ghost"
+          size="icon"
+          class="h-11 w-11 rounded-full"
+          :aria-label="t('productMedia.next')"
+          @click="step(1)"
+        >
+          <ChevronRight class="h-4 w-4" />
+        </Button>
+      </div>
+      <div v-if="!failed" class="flex shrink-0 items-center rounded-full border bg-muted/60">
+        <Button
+          variant="ghost"
+          size="icon"
+          class="h-11 w-11 rounded-full"
+          :disabled="scale <= 1 || loading"
+          :aria-label="t('productMedia.zoomOut')"
+          @click="zoom(scale - 0.5)"
+        >
+          <ZoomOut class="h-4 w-4" />
+        </Button>
+        <span class="w-8 text-center text-xs tabular-nums sm:w-12" aria-live="polite">
+          {{ Math.round(scale * 100) }}%
+        </span>
+        <Button
+          variant="ghost"
+          size="icon"
+          class="h-11 w-11 rounded-full"
+          :disabled="scale >= 3 || loading"
+          :aria-label="t('productMedia.zoomIn')"
+          @click="zoom(scale + 0.5)"
+        >
+          <ZoomIn class="h-4 w-4" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          class="h-11 w-11 rounded-full"
+          :disabled="scale === 1"
+          :title="t('productMedia.fit')"
+          :aria-label="t('productMedia.fit')"
+          @click="zoom(1)"
+        >
+          <RotateCcw class="h-4 w-4" />
+        </Button>
+      </div>
     </div>
   </Dialog>
 </template>

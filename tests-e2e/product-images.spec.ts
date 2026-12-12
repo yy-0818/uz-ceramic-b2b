@@ -173,7 +173,15 @@ test('visible galleries load all small slides together, pause, and only zoom the
   await page.getByRole('button', { name: '放大查看 A12F004' }).click()
   await expect(page.getByRole('dialog').locator(`img[src="${otherBase}/zoom.webp"]`)).toBeVisible()
   expect(requests).not.toContain(`${base}/zoom.webp`)
-  await page.getByRole('dialog').getByRole('button', { name: '上一张图片' }).click()
+  await page.setViewportSize({ width: 320, height: 740 })
+  const dialog = page.getByRole('dialog')
+  const image = (await dialog.locator('div[tabindex="0"]').boundingBox())!
+  const previous = dialog.getByRole('button', { name: '上一张图片' })
+  expect((await previous.boundingBox())!.y).toBeGreaterThan(image.y + image.height)
+  expect((await dialog.getByRole('button', { name: '放大', exact: true }).boundingBox())!.y).toBeGreaterThan(
+    image.y + image.height,
+  )
+  await previous.click()
   await expect(page.getByRole('dialog').locator(`img[src="${base}/zoom.webp"]`)).toBeVisible()
 })
 
@@ -221,11 +229,8 @@ test('clicking the product image opens a larger preview above the product dialog
   const previewBounds = (await preview.boundingBox())!
   expect(previewBounds.width).toBeGreaterThan(detailBounds.width)
 
-  const y = Math.min(839, detailBounds.y + detailBounds.height - 5)
-  expect(y).toBeGreaterThan(previewBounds.y + previewBounds.height)
-  const coveringElement = await page.evaluate(
-    (y) => document.elementFromPoint(window.innerWidth / 2, y)?.classList.contains('z-[102]'),
-    y,
+  const coveringElement = await page.evaluate(() =>
+    document.elementFromPoint(2, window.innerHeight / 2)?.classList.contains('z-[102]'),
   )
   expect(coveringElement).toBe(true)
 

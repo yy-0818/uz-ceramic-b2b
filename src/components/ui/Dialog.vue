@@ -23,6 +23,7 @@ const props = withDefaults(
     busy?: boolean
     focusContent?: boolean
     lightbox?: boolean
+    bottomSheet?: boolean
     size?: 'sm' | 'md' | 'lg' | 'xl'
   }>(),
   { busy: false, size: 'md' },
@@ -107,12 +108,24 @@ const onCloseAutoFocus = (event: Event) => {
     <DialogPortal>
       <DialogOverlay
         class="dialog-overlay fixed inset-0"
-        :class="lightbox ? 'z-[102] bg-slate-950/80' : 'z-[100] bg-black/30 dark:bg-black/55'"
+        :class="
+          bottomSheet
+            ? 'z-[104] bg-black/25'
+            : lightbox
+              ? 'z-[102] bg-slate-950/80'
+              : 'z-[100] bg-black/30 dark:bg-black/55'
+        "
       />
       <div
         :style="viewportStyle"
-        class="dialog-positioner pointer-events-none fixed inset-x-0 top-0 flex h-dvh items-center justify-center"
-        :class="lightbox ? 'z-[103] p-2 sm:p-5' : 'z-[101] p-3 sm:p-6'"
+        class="dialog-positioner pointer-events-none fixed inset-x-0 top-0 flex h-dvh justify-center"
+        :class="
+          bottomSheet
+            ? 'z-[105] items-end'
+            : lightbox
+              ? 'z-[103] items-center p-2 sm:p-5'
+              : 'z-[101] items-center p-3 sm:p-6'
+        "
       >
         <DialogContent
           :id="id"
@@ -120,6 +133,8 @@ const onCloseAutoFocus = (event: Event) => {
             cn(
               'dialog-content pointer-events-auto relative flex max-h-full w-full min-h-0 min-w-0 flex-col overflow-hidden surface-dialog rounded-2xl border border-border/60 bg-card text-foreground',
               sizes[size],
+              bottomSheet &&
+                'dialog-bottom-sheet max-h-[82%] rounded-b-none border-b-0 pb-[env(safe-area-inset-bottom)]',
               props.class,
             )
           "
@@ -174,6 +189,20 @@ const onCloseAutoFocus = (event: Event) => {
 }
 .dialog-content[data-state='closed'] {
   animation: dialog-content-in 140ms ease-in reverse;
+}
+.dialog-bottom-sheet[data-state='open'] {
+  animation-name: dialog-sheet-in;
+}
+.dialog-bottom-sheet[data-state='closed'] {
+  animation: dialog-sheet-in 180ms ease-in reverse;
+}
+@keyframes dialog-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
 .dialog-body > form > .dialog-actions:last-child {
   margin-top: 1.5rem;
