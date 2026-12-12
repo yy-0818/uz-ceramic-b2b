@@ -139,7 +139,7 @@ const onCloseAutoFocus = (event: Event) => {
               {{ description || title || t('common.dialogTitle') }}
             </DialogDescription>
           </header>
-          <div class="dialog-body min-h-0 flex-auto overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+          <div class="dialog-body min-h-0 flex-auto overflow-y-auto overscroll-none px-4 py-4 sm:px-6 sm:py-5">
             <slot />
           </div>
           <footer

@@ -60,6 +60,7 @@
 
   * {
     @apply border-border;
+    overscroll-behavior: none;
   }
   ::selection {
     background: hsl(var(--primary) / 0.16);
@@ -109,6 +110,9 @@
     font-feature-settings:
       'rlig' 1,
       'calt' 1;
+  }
+  #app {
+    min-height: 100dvh;
   }
 
   /* GPU-composited theme transitions — no JS reflow, pure CSS */

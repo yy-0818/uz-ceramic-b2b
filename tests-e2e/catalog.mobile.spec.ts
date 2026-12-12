@@ -362,6 +362,17 @@ for (const [theme, locale, width] of [
     await page.getByRole('button', { name: 'B60F002', exact: true }).click()
     const form = page.locator('#catalog-specification')
     await expect(form).toBeVisible()
+    const titleRow = page.getByRole('heading', { name: 'B60F002', exact: true, level: 2 }).locator('..').locator('..')
+    await expect(titleRow.getByRole('button')).toHaveCount(0)
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)).toBe('none')
+    if (width < 768) {
+      const bottomPadding = await page.locator('main').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))
+      expect(bottomPadding).toBeLessThanOrEqual(80)
+      await form.getByRole('button', { name: /.+/ }).last().scrollIntoViewIfNeeded()
+      const action = (await form.getByRole('button', { name: /.+/ }).last().boundingBox())!
+      const navigation = (await page.locator('.mobile-nav').boundingBox())!
+      expect(action.y + action.height).toBeLessThanOrEqual(navigation.y)
+    }
     await capture('detail')
     await form.getByRole('button', { name: /.+/ }).last().click()
     await page.locator('main header button[aria-expanded]').first().click()
@@ -404,6 +415,8 @@ for (const reducedMotion of [false, true]) {
     await page.getByRole('button', { name: 'A12F004', exact: true }).click()
     const preview = page.getByRole('button', { name: '铺贴预览', exact: true })
     await expect(preview).toBeVisible()
+    const titleRow = page.getByRole('heading', { name: 'A12F004', level: 2 }).locator('..').locator('..')
+    await expect(titleRow.getByRole('button', { name: '铺贴预览', exact: true })).toBeVisible()
     expect(
       await page.evaluate(() =>
         performance.getEntriesByType('resource').some((entry) => /three.*\.js|ProductMaterialPreview/.test(entry.name)),

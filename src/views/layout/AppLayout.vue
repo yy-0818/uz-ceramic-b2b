@@ -334,9 +334,11 @@ watch(
       <main
         class="flex-1 min-w-0 p-3 sm:p-4 md:p-7 max-w-screen-2xl mx-auto w-full md:pb-8"
         :class="
-          route.path.startsWith('/admin/accounts')
-            ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]'
-            : 'pb-[calc(10rem+env(safe-area-inset-bottom))]'
+          isGuest
+            ? 'pb-4'
+            : route.path.startsWith('/admin/accounts')
+              ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]'
+              : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))]'
         "
       >
         <div ref="pageContent" class="flow-root">

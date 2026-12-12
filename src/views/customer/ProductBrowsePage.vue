@@ -9,7 +9,7 @@
 <script setup lang="ts">
 import Select from '@/components/ui/Select.vue'
 import { ref, computed, onActivated, onDeactivated, watch, reactive, defineAsyncComponent } from 'vue'
-import { Search, Plus, Minus, ChevronLeft, Box, ShoppingCart, Trash2, SlidersHorizontal } from 'lucide-vue-next'
+import { Search, Plus, Minus, ChevronLeft, Box, Boxes, ShoppingCart, Trash2, SlidersHorizontal } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { useRouter } from 'vue-router'
 
@@ -17,7 +17,6 @@ import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Input from '@/components/ui/Input.vue'
-import Badge from '@/components/ui/Badge.vue'
 import CategoryCardSkeleton from '@/components/ui/CategoryCardSkeleton.vue'
 import ProductPagination from '@/components/product/ProductPagination.vue'
 import CatalogProductCard from '@/components/product/CatalogProductCard.vue'
@@ -442,7 +441,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
 </script>
 
 <template>
-  <div class="space-y-4 pb-6 sm:space-y-5 sm:pb-8">
+  <div class="space-y-4 sm:space-y-5">
     <header class="sticky top-16 z-20 space-y-2 rounded-2xl border border-border/60 bg-card p-3 shadow-sm sm:p-4">
       <div class="flex items-center gap-2">
         <Button
@@ -636,6 +635,23 @@ const onLineBtn = (item: CartRow, delta: number) => {
     >
       <!-- Hero：型号大图 + 信息 -->
       <Card class="overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 p-4 sm:p-5">
+          <div class="min-w-0 flex-1 basis-28">
+            <p class="mb-1 text-xs font-medium text-muted-foreground">{{ selectedModel.category }}</p>
+            <h2 class="break-all font-mono text-xl font-semibold tracking-tight sm:text-2xl">
+              {{ selectedModel.model }}
+            </h2>
+          </div>
+          <Button
+            v-if="previewImage"
+            variant="outline"
+            class="min-h-11 max-w-full shrink-0 gap-2 rounded-xl border-primary/20 bg-primary/5 px-3 text-primary hover:bg-primary/10"
+            @click="materialPreviewOpen = true"
+          >
+            <Boxes class="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span class="whitespace-normal text-left">{{ t('materialPreview.title') }}</span>
+          </Button>
+        </div>
         <ProductImage
           :key="selectedModel.product_id"
           :url="selectedModel.image_url"
@@ -644,36 +660,25 @@ const onLineBtn = (item: CartRow, delta: number) => {
           variant="detail"
           :lazy="false"
           zoomable
-          media-class="aspect-square !h-auto max-h-[60vh]"
-          caption-class="border-t border-border/50 p-4 sm:p-5"
+          media-class="aspect-[4/3] !h-auto max-h-[52dvh] sm:aspect-square sm:max-h-[60dvh]"
+        />
+        <p
+          v-if="selectedModel.remark"
+          class="border-t border-border/50 p-4 text-sm leading-relaxed text-muted-foreground sm:p-5"
         >
-          <template #badge>
-            <Badge class="absolute left-3 top-3 bg-background/90 px-2 py-0.5 text-xs backdrop-blur">
-              {{ selectedModel.category }}
-            </Badge>
-          </template>
-          <template #caption>
-            <div class="min-w-0 flex-1">
-              <h2 class="truncate font-mono text-xl font-semibold leading-tight" :title="selectedModel.model">
-                {{ selectedModel.model }}
-              </h2>
-              <p v-if="selectedModel.remark" class="mt-0.5 text-xs text-muted-foreground">{{ selectedModel.remark }}</p>
-            </div>
-          </template>
-        </ProductImage>
-        <div v-if="previewImage" class="border-t border-border/50 p-3">
-          <Button variant="outline" class="w-full" @click="materialPreviewOpen = true">
-            {{ t('materialPreview.title') }}
-          </Button>
-        </div>
+          {{ selectedModel.remark }}
+        </p>
       </Card>
 
       <Card v-if="colorsInModel.length === 0" class="p-5 text-center text-sm text-muted-foreground">
         {{ t('customer.catalog.noColors') }}
       </Card>
-      <Card v-else class="p-4 sm:p-6 lg:sticky lg:top-56">
+      <Card v-else class="p-4 sm:p-6 lg:sticky lg:top-40">
         <form id="catalog-specification" class="space-y-5" @submit.prevent="addSpecification">
-          <h3 class="text-base font-semibold">{{ t('orderingUi.choose') }}</h3>
+          <h3 class="flex items-center gap-2 text-base font-semibold">
+            <Box class="h-5 w-5 text-primary" aria-hidden="true" />
+            {{ t('orderingUi.choose') }}
+          </h3>
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="grid gap-1.5 text-sm font-medium">
               {{ t('orderingUi.grade') }}
@@ -697,10 +702,14 @@ const onLineBtn = (item: CartRow, delta: number) => {
               />
             </label>
           </div>
-          <div v-if="specification" class="flex flex-wrap gap-x-4 gap-y-1 rounded-lg bg-muted/50 px-3 py-2 text-sm">
-            <span class="font-medium">{{ t('orderingUi.available', { n: specification.boxes }) }}</span>
-            <span>{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</span>
-            <span v-if="inCart" class="text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</span>
+          <div v-if="specification" class="grid gap-2 rounded-xl border border-border/50 bg-muted/30 p-3 text-sm">
+            <span class="font-semibold tabular-nums" :class="remaining > 0 ? 'text-primary' : 'text-muted-foreground'">
+              {{ t('orderingUi.available', { n: specification.boxes }) }}
+            </span>
+            <div class="flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <span>{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</span>
+              <span v-if="inCart">{{ t('orderingUi.inCart', { n: inCart }) }}</span>
+            </div>
           </div>
           <div class="grid items-end gap-3 sm:grid-cols-[minmax(7rem,10rem)_1fr]">
             <label class="grid gap-1.5 text-sm font-medium">
@@ -716,7 +725,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
                 class="h-11 text-base"
               />
             </label>
-            <p class="flex items-center justify-between gap-2 text-sm sm:min-h-11 sm:justify-start">
+            <p class="flex min-h-11 items-center justify-between gap-2 rounded-xl bg-primary/5 px-3 text-sm">
               <span class="text-muted-foreground">{{ t('orderingUi.subtotal') }}</span>
               <strong class="tabular-nums">{{ fmtM2(canAdd ? enteredBoxes * conversionRate : 0) }}</strong>
             </p>
