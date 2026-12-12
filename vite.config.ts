@@ -1,9 +1,21 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'node:path'
+import { randomUUID } from 'node:crypto'
+
+const appVersion = randomUUID()
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    {
+      name: 'app-version',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version: appVersion }) })
+      },
+    },
+  ],
+  define: { 'import.meta.env.APP_VERSION': JSON.stringify(appVersion) },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
