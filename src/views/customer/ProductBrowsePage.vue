@@ -7,6 +7,7 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import { productImageUrl } from '@/lib/productImages'
 import Select from '@/components/ui/Select.vue'
 import { ref, computed, onActivated, onBeforeUnmount, onDeactivated, watch, reactive, defineAsyncComponent } from 'vue'
 import {
@@ -263,6 +264,22 @@ const matchingModels = computed(() => {
     )
 })
 
+const productPanel = ref<HTMLElement>()
+const relatedModels = computed(() => {
+  const current = selectedModel.value
+  if (!current?.category) return []
+  const ids = new Set(stockFilteredProducts.value.map((row) => row.product?.id))
+  return allProducts.value
+    .filter(
+      (p) =>
+        p.category === current.category &&
+        p.product_id !== current.product_id &&
+        ids.has(p.product_id) &&
+        (p.image_url || p.image_urls?.length),
+    )
+    .slice(0, 10)
+})
+
 const modelPage = ref(1)
 const modelPageSize = 48
 const pagedModels = computed(() =>
@@ -378,6 +395,11 @@ const openModel = (p: ProductWithColors) => {
   view.value = 'colors'
 }
 
+function openRelated(item: ProductWithColors) {
+  openModel(item)
+  productPanel.value?.scrollIntoView({ block: 'start' })
+}
+
 const back = () => {
   if (view.value === 'colors') {
     selectedModel.value = null
@@ -482,10 +504,10 @@ const onLineBtn = (item: CartRow, delta: number) => {
 </script>
 
 <template>
-  <div class="space-y-4 tabular-nums sm:space-y-5">
+  <div class="space-y-4 tabular-nums sm:space-y-5" :class="{ '!space-y-2.5 sm:!space-y-4': view === 'colors' }">
     <header
       class="sticky top-16 z-20 space-y-2 rounded-[16px] border border-border/60 bg-card p-3 shadow-sm sm:p-4"
-      :class="{ 'bg-gradient-to-r from-primary/10 via-card to-card': view === 'colors' }"
+      :class="{ 'bg-gradient-to-r from-primary/10 via-card to-card max-sm:p-2': view === 'colors' }"
     >
       <div class="flex items-center gap-2">
         <Button
@@ -685,7 +707,8 @@ const onLineBtn = (item: CartRow, delta: number) => {
     <!-- 第 3 级：型号详情（hero + 色号卡片） -->
     <div
       v-else-if="view === 'colors' && selectedModel"
-      class="grid items-start gap-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] lg:gap-6"
+      ref="productPanel"
+      class="grid scroll-mt-40 items-start gap-2.5 sm:gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(23rem,1fr)] xl:gap-6"
     >
       <Card class="overflow-hidden">
         <ProductImage
@@ -699,13 +722,15 @@ const onLineBtn = (item: CartRow, delta: number) => {
           mobile-fullscreen
           showcase
           :media-class="
-            previewImage ? 'aspect-[16/10] !h-auto max-h-[52dvh] sm:aspect-video sm:max-h-[60dvh]' : '!h-24 sm:!h-36'
+            previewImage
+              ? 'aspect-[16/10] !h-auto max-h-[31svh] sm:max-h-[54svh] lg:aspect-[5/3] lg:max-h-[62svh]'
+              : '!h-24 sm:!h-36'
           "
         >
           <template v-if="previewImage" #preview>
             <Button
               variant="outline"
-              class="h-12 shrink-0 gap-1.5 rounded-lg border-primary/20 bg-primary/5 px-2.5 text-xs text-primary hover:bg-primary/10"
+              class="h-11 shrink-0 gap-1.5 rounded-xl border-primary/20 bg-primary/5 px-2.5 text-xs sm:px-4 sm:text-sm text-primary hover:bg-primary/10"
               @click="materialPreviewOpen = true"
             >
               <Boxes class="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -726,11 +751,13 @@ const onLineBtn = (item: CartRow, delta: number) => {
       </Card>
       <Card v-else class="overflow-hidden lg:sticky lg:top-40">
         <form id="catalog-specification" class="divide-y divide-border/60" @submit.prevent="addSpecification">
-          <h2 class="flex items-center gap-2 bg-primary/5 px-3 py-2 text-sm font-semibold sm:px-6 sm:py-3 sm:text-base">
+          <h2
+            class="sr-only sm:not-sr-only sm:flex sm:items-center sm:gap-2 sm:bg-primary/5 sm:px-6 sm:py-4 sm:text-base sm:font-semibold"
+          >
             <Box class="h-4 w-4 text-primary sm:h-5 sm:w-5" aria-hidden="true" />
             {{ t('orderingUi.choose') }}
           </h2>
-          <div class="space-y-2 px-3 py-2.5 sm:space-y-3 sm:px-6 sm:py-4">
+          <div class="space-y-2 px-3 py-2.5 sm:space-y-4 sm:px-6 sm:py-5">
             <div class="grid grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] gap-2 sm:gap-3">
               <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
                 {{ t('orderingUi.grade') }}
@@ -760,7 +787,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
             </div>
             <div
               v-if="specification"
-              class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-[#f0f7f4] px-2.5 py-2 text-xs dark:bg-primary/10"
+              class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-[#f0f7f4] px-2.5 py-2 text-xs sm:px-4 sm:py-3 sm:text-sm dark:bg-primary/10"
             >
               <span
                 class="inline-flex items-center gap-1.5 font-semibold"
@@ -773,7 +800,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
               <span v-if="inCart" class="text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</span>
             </div>
           </div>
-          <div class="space-y-2 bg-muted/20 px-3 py-2.5 sm:px-6 sm:py-4">
+          <div class="space-y-2 bg-muted/20 px-3 py-2.5 sm:space-y-4 sm:px-6 sm:py-5">
             <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-end gap-2 sm:gap-3">
               <div>
                 <label for="catalog-quantity" class="mb-1 block text-xs font-medium sm:text-sm">
@@ -817,7 +844,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
                 class="flex min-h-11 flex-wrap items-center justify-between gap-x-2 rounded-xl border border-border/60 bg-card px-2.5 py-1.5 text-xs"
               >
                 <span class="text-muted-foreground">{{ t('orderingUi.subtotal') }}</span>
-                <strong class="text-sm font-semibold text-primary sm:text-base">
+                <strong class="text-sm font-semibold text-primary sm:text-lg">
                   {{ fmtM2(canAdd ? enteredBoxes * conversionRate : 0) }}
                 </strong>
               </p>
@@ -846,6 +873,31 @@ const onLineBtn = (item: CartRow, delta: number) => {
           </div>
         </form>
       </Card>
+      <section v-if="relatedModels.length" class="min-w-0 pt-2 lg:col-span-2">
+        <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold sm:text-base">
+          {{ t('orderingUi.related') }}
+          <span class="rounded-md bg-primary/10 px-2 py-0.5 text-xs text-primary">{{ selectedModel.category }}</span>
+        </h2>
+        <div class="flex gap-3 overflow-x-auto overscroll-x-contain pb-3">
+          <button
+            v-for="item in relatedModels"
+            :key="item.product_id"
+            type="button"
+            class="group w-32 shrink-0 overflow-hidden rounded-xl border border-border/60 bg-card text-left transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:w-48 xl:w-[calc((100%-3.75rem)/6)]"
+            @click="openRelated(item)"
+          >
+            <img
+              :src="productImageUrl(item.image_url || item.image_urls?.[0], 'list') ?? undefined"
+              alt=""
+              loading="lazy"
+              class="aspect-[5/3] w-full object-cover"
+            />
+            <span class="block truncate px-3 py-2 font-mono text-sm font-semibold group-hover:text-primary">
+              {{ item.model }}
+            </span>
+          </button>
+        </div>
+      </section>
     </div>
 
     <MaterialPreview

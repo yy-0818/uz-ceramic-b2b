@@ -44,3 +44,21 @@ describe('catalog caption detection', () => {
     expect(catalogTextureRows(catalogSample(2, 0, 242))).toBe(height)
   })
 })
+
+it('removes a white caption with faint print and a colored export frame', () => {
+  const image = catalogSample(30, 245, 164)
+  for (let y = height - 30; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (y >= height - 4 || x < 2 || x >= width - 2) image.data.set([12, 175, 188, 255], (y * width + x) * 4)
+    }
+  }
+  expect(catalogTextureRows(image)).toBe(height - 30)
+})
+
+it('does not treat the vertical frame alone as lettering', () => {
+  const image = catalogSample(30, 245)
+  for (let y = height - 30; y < height; y++) {
+    for (const x of [0, width - 1]) image.data.set([12, 175, 188, 255], (y * width + x) * 4)
+  }
+  expect(catalogTextureRows(image)).toBe(height)
+})

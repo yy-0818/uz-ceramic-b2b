@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTilePreviewLayout, tileTextureCrop } from '@/lib/tilePreviewLayout'
+import { createTilePreviewLayout, tileFaceIndex, tileTextureCrop } from '@/lib/tilePreviewLayout'
 
 describe('shared tile preview layout', () => {
   for (const [width, height] of [
@@ -66,4 +66,16 @@ describe('texture cover cropping', () => {
     expect(crop.x + crop.width).toBe(800)
     expect(crop.y + crop.height).toBe(1200)
   })
+})
+
+it('offsets four-face sheets across rows and preserves placement when grout changes', () => {
+  for (const staggered of [true, false]) {
+    const pattern = (gap: number) => {
+      const layout = createTilePreviewLayout(600, 1200, gap, staggered)
+      return layout.tiles.map((_, index) => tileFaceIndex(layout, index, 4))
+    }
+    expect(pattern(1)).toEqual(pattern(8))
+    expect(pattern(4).slice(0, 4)).toEqual([0, 1, 2, 3])
+    expect(pattern(4)[staggered ? 5 : 4]).toBe(1)
+  }
 })

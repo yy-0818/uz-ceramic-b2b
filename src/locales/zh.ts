@@ -133,6 +133,7 @@ export default {
     failed: '操作失败，请稍后重试',
   },
   orderingUi: {
+    related: '同系列商品',
     addedTotal: '已加入（共 {n} 箱）',
     choose: '选规格',
     grade: '等级',

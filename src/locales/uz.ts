@@ -134,6 +134,7 @@ export default {
     failed: 'Amal bajarilmadi. Qayta urinib ko‘ring.',
   },
   orderingUi: {
+    related: 'Shu seriyadagi boshqa modellar',
     addedTotal: 'Qo‘shildi (jami {n} quti)',
     choose: 'Variantni tanlash',
     grade: 'Nav',

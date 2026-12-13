@@ -8,7 +8,7 @@ import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import { useI18n } from '@/lib/i18n'
 import { productImageUrl } from '@/lib/productImages'
-import { createTilePreviewLayout } from '@/lib/tilePreviewLayout'
+import { createTilePreviewLayout, tileFaceIndex } from '@/lib/tilePreviewLayout'
 import PreviewRange from './PreviewRange.vue'
 import { analyzeTilePreviewImage, createTilePreviewTexture } from '@/lib/tilePreviewTexture'
 import { tileFaces } from '@/lib/tilePreviewFaces'
@@ -312,7 +312,9 @@ onBeforeUnmount(() => {
     :open="true"
     :title="`${t('materialPreview.title')} · ${model}`"
     size="xl"
-    class="max-w-7xl [&>header]:bg-muted/30 [&>header]:py-3 sm:[&>header]:py-4 [&_.dialog-body]:p-2 sm:[&_.dialog-body]:p-4"
+    lightbox
+    mobile-fullscreen
+    class="max-w-screen-2xl max-sm:[&_.dialog-body]:pb-[max(12px,env(safe-area-inset-bottom))] [&>header]:bg-muted/30 [&>header]:py-3 sm:[&>header]:py-4 [&_.dialog-body]:p-2 sm:[&_.dialog-body]:p-4"
     focus-content
     @update:open="!$event && emit('close')"
   >
@@ -320,10 +322,10 @@ onBeforeUnmount(() => {
       <div class="min-w-0 space-y-2">
         <div
           ref="host"
-          class="relative h-[min(54dvh,26rem)] min-h-44 overflow-hidden rounded-xl border border-border/60 [&>canvas]:drop-shadow-[0_4px_7px_rgba(0,0,0,0.24)] lg:h-[min(72dvh,54rem)]"
+          class="relative h-[calc(100dvh-21rem-env(safe-area-inset-bottom))] sm:h-[min(54dvh,26rem)] min-h-44 overflow-hidden rounded-xl border border-border/60 [&>canvas]:drop-shadow-[0_4px_7px_rgba(0,0,0,0.24)] lg:h-[min(72dvh,54rem)]"
           :class="
             lightTile
-              ? 'bg-[radial-gradient(ellipse_at_50%_35%,#626972,#3d434c)]'
+              ? 'bg-[radial-gradient(ellipse_at_50%_35%,#77817f,#444f50)]'
               : 'bg-[radial-gradient(ellipse_at_50%_35%,#f7f8f9,#d4d8de)]'
           "
           :aria-label="t('materialPreview.title')"
@@ -355,7 +357,7 @@ onBeforeUnmount(() => {
                 overflow="hidden"
               >
                 <image
-                  :href="staticSources[index % staticSources.length]"
+                  :href="staticSources[tileFaceIndex(layout, index, staticSources.length)]"
                   :width="layout.tileWidth"
                   :height="layout.tileHeight"
                   preserveAspectRatio="xMidYMid slice"
@@ -376,7 +378,7 @@ onBeforeUnmount(() => {
           {{ t(flat ? 'materialPreview.static' : 'materialPreview.gesture') }}
         </p>
       </div>
-      <div class="min-w-0 space-y-4 rounded-xl border border-border/60 bg-muted/25 p-3 lg:p-4">
+      <div class="min-w-0 space-y-2 rounded-2xl border border-border/60 bg-muted/25 p-2 lg:space-y-4 lg:p-4">
         <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
           <Button
             variant="ghost"
@@ -400,6 +402,27 @@ onBeforeUnmount(() => {
           <PreviewRange v-model="gap" :min="1" :max="8" :label="t('materialPreview.gap')" />
           <span class="w-10 shrink-0 text-right text-xs tabular-nums" aria-hidden="true">{{ gap }} mm</span>
         </label>
+        <div class="flex items-center justify-between gap-2 px-1 text-sm">
+          <span>{{ t('materialPreview.grout') }}</span>
+          <div class="flex">
+            <button
+              v-for="option in groutOptions"
+              :key="option.value"
+              type="button"
+              :aria-label="option.label"
+              :title="option.label"
+              :aria-pressed="grout === option.value"
+              class="grid h-10 w-10 place-items-center rounded-lg hover:bg-muted"
+              @click="grout = option.value"
+            >
+              <span
+                class="h-6 w-6 rounded-full border border-black/15"
+                :class="{ 'ring-2 ring-primary ring-offset-2 ring-offset-card': grout === option.value }"
+                :style="{ backgroundColor: option.value }"
+              />
+            </button>
+          </div>
+        </div>
         <details v-if="desktop" class="group rounded-lg border border-border/60 bg-card px-3">
           <summary
             class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden"

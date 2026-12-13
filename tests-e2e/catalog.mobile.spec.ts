@@ -434,7 +434,11 @@ for (const reducedMotion of [false, true]) {
     ).toBe(false)
     await preview.click()
     const dialog = page.getByRole('dialog')
-    await expect(dialog.getByRole('button')).toHaveCount(4)
+    await expect(dialog.getByRole('button')).toHaveCount(8)
+    const beige = dialog.getByRole('button', { name: '米色', exact: true })
+    await beige.click()
+    await expect(beige).toHaveAttribute('aria-pressed', 'true')
+    await expect(dialog.getByRole('button', { name: '暖灰' })).toHaveAttribute('aria-pressed', 'false')
     await expect(dialog.getByRole('button', { name: /俯视|透视|重置视角/ })).toHaveCount(0)
     await expect(dialog.getByText('正在加载预览…', { exact: true })).toBeHidden({ timeout: 15000 })
     if (reducedMotion) {
@@ -668,3 +672,22 @@ for (const staticMode of [false, true]) {
     await expect(page.locator('canvas')).toHaveCount(0)
   })
 }
+
+test('same-series shortcuts respect stock and reset the selected quantity', async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1600, height: 960 })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: stockRangeMock }),
+  )
+  await page.goto('/catalog')
+  await page.getByRole('searchbox').fill('STOCK-49')
+  await page.getByRole('button', { name: 'STOCK-49', exact: true }).click()
+  await expect(page.getByRole('heading', { name: /同系列商品/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^STOCK-(0|100|101)$/ })).toHaveCount(0)
+  await page.locator('#catalog-quantity').fill('12')
+  await page.getByRole('button', { name: 'STOCK-50', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'STOCK-50', exact: true })).toBeVisible()
+  await expect(page.locator('#catalog-quantity')).toHaveValue('1')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  )
+})

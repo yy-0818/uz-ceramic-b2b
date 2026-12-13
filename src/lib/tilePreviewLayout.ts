@@ -55,3 +55,13 @@ export function tileTextureCrop(
   const height = width / ratio
   return { x: (imageWidth - width) * x, y: (imageHeight - height) * y, width, height }
 }
+
+/** Keep a stable pattern across grout edits, without repeating four-face sheets in vertical stripes. */
+export function tileFaceIndex(layout: TilePreviewLayout, index: number, count: number) {
+  if (count <= 1) return 0
+  const tile = layout.tiles[index]
+  const row = Math.round(tile.y / (layout.tileHeight + (layout.height - 4 * layout.tileHeight) / 3))
+  const column = Math.floor((tile.x - tile.offsetX) / (layout.tileWidth + (layout.width - 4 * layout.tileWidth) / 3))
+  const stride = count <= 4 ? 1 : 4
+  return (column + row * stride + count) % count
+}

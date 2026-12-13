@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import type { TilePreviewLayout, PreviewTile } from './tilePreviewLayout'
+import { tileFaceIndex, type TilePreviewLayout, type PreviewTile } from './tilePreviewLayout'
 
 /** A shallow chamfer catches light without pretending to reproduce a measured material. */
 function tileGeometry(tile: PreviewTile, layout: TilePreviewLayout) {
@@ -92,6 +92,7 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
   let fitting = false
   let adjusting = false
   let previousDistance = 0
+  let activeLayout: TilePreviewLayout | undefined
   let previousSize = ''
   let halfWidth = 1
   let halfDepth = 1
@@ -101,10 +102,10 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
   }
   const fit = (reframe = true) => {
     fitting = true
-    const direction = previousDistance ? camera.position.clone().normalize() : new T.Vector3(0.54, 1, 0.84).normalize()
+    const direction = previousDistance ? camera.position.clone().normalize() : new T.Vector3(0.26, 1, 0.96).normalize()
     const right = new T.Vector3().crossVectors(camera.up, direction).normalize()
     const up = new T.Vector3().crossVectors(direction, right)
-    const vertical = Math.tan(T.MathUtils.degToRad(camera.fov) / 2) * 0.86
+    const vertical = Math.tan(T.MathUtils.degToRad(camera.fov) / 2) * 0.93
     const horizontal = vertical * camera.aspect
     // Fit the projected corners instead of reserving space for a bounding sphere.
     distance = Math.max(
@@ -172,11 +173,15 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
     setLayout(layout: TilePreviewLayout) {
       if (disposed) return
       clear()
+      activeLayout = layout
       const base = new T.Mesh(new T.BoxGeometry(layout.width / 1000, 0.018, layout.height / 1000), grout)
       base.position.y = -0.009
       group.add(base)
       for (const [index, tile] of layout.tiles.entries()) {
-        const mesh = new T.Mesh(tileGeometry(tile, layout), [faces[index % faces.length] ?? face, edge])
+        const mesh = new T.Mesh(tileGeometry(tile, layout), [
+          faces[tileFaceIndex(layout, index, faces.length)] ?? face,
+          edge,
+        ])
         mesh.position.set((tile.x - layout.width / 2) / 1000, 0, (tile.y - layout.height / 2) / 1000)
         group.add(mesh)
         tiles.push(mesh)
@@ -196,7 +201,9 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
         texture.anisotropy = Math.min(coarse ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
         return new T.MeshBasicMaterial({ map: texture, toneMapped: false })
       })
-      tiles.forEach((tile, index) => (tile.material[0] = faces[index % faces.length] ?? face))
+      const layout = activeLayout
+      if (layout)
+        tiles.forEach((tile, index) => (tile.material[0] = faces[tileFaceIndex(layout, index, faces.length)] ?? face))
       render()
     },
     setGrout(color: string) {

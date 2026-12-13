@@ -45,3 +45,39 @@ describe('catalog tile faces', () => {
     expect(tileFaces(columns, rows, 480, 80, 4, 1).map((face) => face.x)).toEqual([0, 121, 241, 361])
   })
 })
+
+it('excludes a cyan separator of equal brightness and the outer frame on both axes', () => {
+  const image = sample(380, 336, () => 42)
+  for (let x = 0; x < image.width; x++) image.data.set([0, 56, 56, 255], (168 * image.width + x) * 4)
+  const faces = tileFaces(detectFaceAxis(image, 336, true), detectFaceAxis(image, 336, false), 380, 336)
+  expect(faces).toHaveLength(2)
+  expect(faces[0].y + faces[0].height).toBeLessThan(168)
+  expect(faces[1].y).toBeGreaterThan(168)
+  expect(faces[0].x).toBeGreaterThan(0)
+  expect(faces[0].x + faces[0].width).toBeLessThan(380)
+})
+
+it('splits nine faces when thin white columns blend into alternating light stone', () => {
+  const image = sample(300, 180, (x, y) => {
+    if (y === 60 || y === 120) return 255
+    if (x === 100 || x === 200) return 235
+    return x > 100 && x < 200 && y % 2 === 0 ? 232 : 155
+  })
+  const columns = detectFaceAxis(image, 180, true)
+  const rows = detectFaceAxis(image, 180, false)
+  const faces = tileFaces(columns, rows, 300, 180)
+  expect(faces).toHaveLength(9)
+  for (const face of faces) {
+    for (const x of [100, 200]) expect(face.x > x || face.x + face.width < x).toBe(true)
+    for (const y of [60, 120]) expect(face.y > y || face.y + face.height < y).toBe(true)
+  }
+})
+
+it('does not infer columns from three rows alone or one partial guide', () => {
+  const image = sample(300, 180, (x, y) => {
+    if (y === 60 || y === 120 || x === 100) return 255
+    return x < 200 ? 140 : 200
+  })
+  expect(detectFaceAxis(image, 180, true).seams).toEqual([])
+  expect(detectFaceAxis(image, 180, false).seams).toHaveLength(2)
+})

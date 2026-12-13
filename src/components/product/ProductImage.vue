@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onDeactivated, ref, watch } from 'vue'
-import { ChevronLeft, ChevronRight, ImageOff, Pause, Play } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, ImageOff, ZoomIn, Pause, Play } from 'lucide-vue-next'
 import { productImageUrl, productImageGallery, type ImageVariant } from '@/lib/productImages'
 import { useVisibleCarousel } from '@/composables/useVisibleCarousel'
 import { useI18n } from '@/lib/i18n'
@@ -65,7 +65,7 @@ onDeactivated(() => {
   <div
     ref="root"
     class="relative"
-    :class="{ 'h-full w-full': !mediaClass }"
+    :class="{ 'h-full w-full': !mediaClass, 'grid grid-cols-[minmax(0,1fr)_auto] items-center': showcase }"
     @mouseenter="hovering = true"
     @mouseleave="hovering = false"
     @focusin="focused = true"
@@ -73,7 +73,7 @@ onDeactivated(() => {
   >
     <div
       class="relative h-full w-full overflow-hidden"
-      :class="[mediaClass, showcase ? 'bg-gradient-to-br from-muted/25 to-muted/75' : 'bg-muted/30']"
+      :class="[mediaClass, showcase ? 'col-span-2 bg-gradient-to-br from-muted/25 to-muted/75' : 'bg-muted/30']"
     >
       <template v-if="loaded || !lazy">
         <img
@@ -111,16 +111,25 @@ onDeactivated(() => {
     </div>
     <div
       v-if="showcase && (count > 1 || $slots.preview)"
-      class="flex min-w-0 gap-2 overflow-x-auto overscroll-x-contain border-t border-border/50 bg-muted/25 px-3 py-2 sm:px-4"
+      class="flex min-w-0 items-center gap-2 overflow-x-auto overscroll-x-contain px-2 py-2 sm:px-4 sm:py-3"
     >
       <slot name="preview" />
       <button
-        v-for="(imageUrl, position) in gallery"
+        v-if="count === 1 && zoomable && current && !failed.has(current)"
+        type="button"
+        class="ml-auto flex h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-muted-foreground hover:bg-muted"
+        @click.stop="openViewer"
+      >
+        <ZoomIn class="h-4 w-4" />
+        {{ t('productMedia.zoomIn') }}
+      </button>
+      <button
+        v-for="(imageUrl, position) in count > 1 ? gallery : []"
         :key="imageUrl"
         type="button"
         :aria-label="t('productMedia.viewSlide', { n: position + 1 })"
         :aria-pressed="position === index"
-        class="grid h-12 w-14 shrink-0 place-items-center overflow-hidden rounded-lg border bg-card p-0.5 text-muted-foreground hover:border-primary/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        class="grid h-11 w-12 sm:w-16 shrink-0 place-items-center overflow-hidden rounded-lg border bg-card p-0.5 text-muted-foreground hover:border-primary/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         :class="position === index ? 'border-primary ring-1 ring-inset ring-primary' : 'border-border/80'"
         @click="selectSlide(position)"
       >
@@ -141,7 +150,7 @@ onDeactivated(() => {
         $slots.caption
           ? ['flex min-w-0 items-center justify-between gap-1.5', captionClass]
           : showcase
-            ? 'flex justify-end border-t border-border/50 px-3 py-1'
+            ? 'flex justify-end pr-2 sm:pr-4'
             : 'absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background/90 p-1 shadow-sm'
       "
     >
