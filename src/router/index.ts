@@ -139,6 +139,12 @@ const routes: RouteRecordRaw[] = [
 
       // 财务
       {
+        path: 'finance/balances',
+        name: 'balances',
+        component: () => import('@/views/finance/BalancesPage.vue'),
+        meta: { title: 'funds.title', roles: ['admin', 'customer', 'fin_customer'] },
+      },
+      {
         path: 'finance',
         name: 'finance',
         component: () => import('@/views/finance/FinancePage.vue'),

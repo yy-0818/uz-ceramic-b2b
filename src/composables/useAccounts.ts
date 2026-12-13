@@ -1,5 +1,5 @@
 /**
- * 客户目录直接读取 UziERP，本地仅维护身份关联、登录邮箱和主联系选择。
+ * 客户目录读取流水账，本地仅维护身份关联、登录邮箱和主联系选择。
  * 同时发起的目录请求合并，之后每次读取都重新请求外部来源。
  * 历史导入解析器仅保留为纯数据转换工具；身份关联仅由管理员显式同步。
  */
@@ -26,12 +26,17 @@ export interface Account {
   mfo: string
   inn: string
   director: string
+  contract_company?: string | null
   contract_no: string | null
   contract_date: string | null
   uzi_erp_customer_id: string | null
   uzi_erp_archived?: boolean
   uzi_erp_category_key?: string | null
-  source?: 'uzi_erp' | 'unavailable'
+  source?: 'ledger' | 'uzi_erp' | 'unavailable'
+  last_ship?: string | null
+  activity?: import('@/lib/categoryActivity').Activity
+  ledger_customer_id?: number
+  balance_currency?: 'USD' | 'UZS'
   balance: number
   status: AccountStatus
   is_main: boolean

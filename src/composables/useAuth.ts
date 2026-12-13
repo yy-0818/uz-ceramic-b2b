@@ -157,7 +157,7 @@ async function loadProfile(uid: string, revision: number) {
     if (['customer', 'fin_customer'].includes(userRow.role)) {
       const directory = await readCustomerDirectory()
       const live = directory.find((row) => row.id === accountRow?.id)
-      if (!live || live.status !== 'active') throw new Error('客户已停用或不在 UziERP 客户库中，请联系管理员。')
+      if (!live || live.status !== 'active') throw new Error('客户已停用或不在流水账客户库中，请联系管理员。')
       accountRow = live as unknown as Account
     }
     // A request from the previous login must never restore that user's profile.

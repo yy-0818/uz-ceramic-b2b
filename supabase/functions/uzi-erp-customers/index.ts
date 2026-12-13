@@ -2,11 +2,18 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
   projectCustomers,
   scopeCustomers,
-  validateCustomers,
+  type ErpCustomer,
   validateIdentityTransitions,
   type LocalAccount,
 } from '../_shared/live-customers.ts'
-import { readCustomerSnapshot } from '../_shared/customer-snapshot.ts'
+import {
+  ledgerDirectory,
+  financialSnapshot,
+  attachLedger,
+  balanceRows,
+  platformPending,
+  creditFor,
+} from '../_shared/ledger-directory.ts'
 import { withLedger, readAll, readLedgerCatalog, quoteOrder } from '../_shared/ledger-price-service.ts'
 import { readExchangeRates } from '../_shared/cbu-exchange-rate.ts'
 import { findLedgerCustomer } from '../_shared/ledger-pricing.ts'
@@ -24,7 +31,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
   let request: {
-    action?: 'list' | 'sync' | 'create-order' | 'quote' | 'price-config' | 'refresh-cache'
+    action?: 'balances' | 'list' | 'sync' | 'create-order' | 'quote' | 'price-config' | 'refresh-cache'
     source?: 'erp' | 'ledger'
     includeArchived?: boolean
     includePricing?: boolean
@@ -42,7 +49,7 @@ Deno.serve(async (req) => {
   if (
     !request ||
     (request.action &&
-      !['list', 'sync', 'create-order', 'quote', 'price-config', 'refresh-cache'].includes(request.action))
+      !['balances', 'list', 'sync', 'create-order', 'quote', 'price-config', 'refresh-cache'].includes(request.action))
   ) {
     return json(
       { code: 'UNSUPPORTED_ACTION', error: '后台不支持此操作，请检查前端与 uzi-erp-customers 的部署版本是否一致。' },
@@ -53,50 +60,41 @@ Deno.serve(async (req) => {
   if (!jwt) return json({ error: 'missing authorization header' }, 401)
   const b2bUrl = Deno.env.get('SUPABASE_URL') ?? ''
   const b2bKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  const erpUrl = Deno.env.get('UZI_ERP_SUPABASE_URL') ?? ''
-  const erpKey = Deno.env.get('UZI_ERP_SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  if (!b2bUrl || !b2bKey || !erpUrl || !erpKey) return json({ error: '外部客户服务尚未配置' }, 503)
-  let parsed: URL
-  try {
-    parsed = new URL(erpUrl)
-  } catch {
-    return json({ error: 'UziERP URL is invalid' }, 503)
-  }
-  if (parsed.protocol !== 'https:') return json({ error: 'UziERP URL must use HTTPS' }, 503)
+  if (!b2bUrl || !b2bKey) return json({ error: '后台未配置' }, 503)
+  const directorySource = ledgerDirectory('{}')
   const admin = createClient(b2bUrl, b2bKey, { auth: { autoRefreshToken: false, persistSession: false } })
-  const readLedger = () => withLedger(createClient, (key) => Deno.env.get(key), readLedgerCatalog)
+  const ledgerEnv = (key: string) => Deno.env.get(key.startsWith('LEDGER_') ? 'B2B_' + key : key)
+  const fromLedger = <T>(fn: (source: any) => Promise<T>) => withLedger(createClient, ledgerEnv, fn)
+  const readLedger = () => fromLedger(readLedgerCatalog)
+  const readDirectory = () => fromLedger((source) => directorySource.read(source))
+
   if (request.action === 'refresh-cache') {
     const source = request.source
     if (source !== undefined && source !== 'erp' && source !== 'ledger') {
       return json({ error: 'Invalid refresh source' }, 400)
     }
+    if (source === 'erp') return json({ error: 'Retired source' }, 403)
     const token = Deno.env.get(
-      source === 'erp'
-        ? 'ACCOUNT_DIRECTORY_ERP_EVENT_TOKEN'
-        : source === 'ledger'
-          ? 'ACCOUNT_DIRECTORY_LEDGER_EVENT_TOKEN'
-          : 'ACCOUNT_DIRECTORY_REFRESH_TOKEN',
+      source === 'ledger' ? 'ACCOUNT_DIRECTORY_LEDGER_EVENT_TOKEN' : 'ACCOUNT_DIRECTORY_REFRESH_TOKEN',
     )
     if (!token || req.headers.get('x-account-directory-token') !== token) return json({ error: 'Forbidden' }, 403)
     const observed = new Date().toISOString()
+    // Keep the historical cache slot name for database compatibility.
     const readSources = {
-      erp: async () => {
-        const rows = await readCustomerSnapshot(parsed.origin, erpKey)
-        if (!rows.length) throw new Error('UziERP customer directory is empty')
-        return rows
-      },
-      ledger: async () => {
-        const catalog = await readLedger()
-        if (!catalog.tables.length || !catalog.prices.length) throw new Error('Ledger price catalog is empty')
-        return catalog
-      },
+      erp: readDirectory,
+      ledger: async () =>
+        fromLedger(async (client) => {
+          const catalog = await readLedgerCatalog(client)
+          if (!catalog.tables.length || !catalog.prices.length) throw Error('Ledger price catalog is empty')
+          return { ...catalog, origin: 'ledger-v2', finance: await financialSnapshot(client) }
+        }),
       rates: async () => {
         const rows = await readExchangeRates()
-        if (!rows.length) throw new Error('CBU rates are empty')
+        if (!rows.length) throw Error('CBU rates are empty')
         return rows
       },
     }
-    const sources = source ? [source] : (['erp', 'ledger', 'rates'] as const)
+    const sources = source ? (['erp', 'ledger'] as const) : (['erp', 'ledger', 'rates'] as const)
     const results = await Promise.allSettled(sources.map((key) => readSources[key]()))
     const snapshots: Record<string, unknown> = {}
     const failures: string[] = []
@@ -124,6 +122,7 @@ Deno.serve(async (req) => {
   // Trusted server maintenance may read prices without impersonating
   // a customer. Order creation and customer-scoped quotes still need a user.
   const maintenanceAction =
+    request.action === 'balances' ||
     ['sync', 'price-config'].includes(request.action ?? '') ||
     (request.action === 'list' && request.includePricing === true)
   let serviceSync = maintenanceAction && jwt === b2bKey
@@ -157,29 +156,25 @@ Deno.serve(async (req) => {
   if (request.action === 'price-config') {
     if (profile.role !== 'admin') return json({ error: '仅管理员可读取完整价格表' }, 403)
     try {
-      const result = await withLedger(
-        createClient,
-        (key) => Deno.env.get(key),
-        async (source) => {
-          const [catalog, customers, accounts] = await Promise.all([
-            readLedgerCatalog(source),
-            readCustomerSnapshot(parsed.origin, erpKey),
-            readAll(() =>
-              admin
-                .from('accounts')
-                .select('id,parent_id,uzi_erp_customer_id', { count: 'exact' })
-                .not('parent_id', 'is', null)
-                .eq('uzi_erp_archived', false)
-                .order('id'),
-            ),
-          ])
-          return {
-            ...accountPricing(catalog, customers, accounts),
-            ledger_customers: catalog.customers,
-            assignments: catalog.assignments,
-          }
-        },
-      )
+      const result = await withLedger(createClient, ledgerEnv, async (source) => {
+        const [catalog, customers, accounts] = await Promise.all([
+          readLedgerCatalog(source),
+          directorySource.read(source),
+          readAll(() =>
+            admin
+              .from('accounts')
+              .select('id,parent_id,uzi_erp_customer_id', { count: 'exact' })
+              .not('parent_id', 'is', null)
+              .eq('uzi_erp_archived', false)
+              .order('id'),
+          ),
+        ])
+        return {
+          ...accountPricing(catalog, customers, accounts),
+          ledger_customers: catalog.customers,
+          assignments: catalog.assignments,
+        }
+      })
       return json(result)
     } catch (error) {
       console.error('[pricing] read failed', error instanceof Error ? error.message : 'unknown')
@@ -223,59 +218,61 @@ Deno.serve(async (req) => {
       )
         return json({ error: '客户关联已变化，请重新选择客户' }, 409)
 
-      const query = new URLSearchParams({
-        select: 'id,category,tax_number,customer_name,account_level,is_active',
-        id: `eq.${sub.uzi_erp_customer_id}`,
-        limit: '2',
-      })
-      const sourceResponse = await fetch(`${parsed.origin}/rest/v1/contract_customers?${query}`, {
-        signal: AbortSignal.timeout(15_000),
-        headers: { apikey: erpKey, Authorization: `Bearer ${erpKey}`, Accept: 'application/json' },
-      })
-      if (!sourceResponse.ok) throw new Error(`UziERP 客户校验失败 (${sourceResponse.status})`)
-      const sourceRows = await sourceResponse.json()
-      if (!Array.isArray(sourceRows) || sourceRows.length !== 1) {
-        return json({ error: '客户已停用、移除或身份不唯一，请联系管理员同步客户资料' }, 409)
-      }
-      const [customer] = validateCustomers(sourceRows)
-      if (
-        !customer.is_active ||
-        customer.category !== parent.uzi_erp_category_key ||
-        customer.id !== sub.uzi_erp_customer_id
-      )
-        return json({ error: '客户类别或状态已变化，请管理员先同步客户资料' }, 409)
+      const validated = await fromLedger(async (source) => {
+        const customer = (await directorySource.read(source, sub.uzi_erp_customer_id))[0]
+        if (!customer) return json({ error: '客户已停用、移除或身份不唯一，请联系管理员同步客户资料' }, 409)
+        if (
+          !customer.is_active ||
+          customer.category !== parent.uzi_erp_category_key ||
+          customer.id !== sub.uzi_erp_customer_id
+        )
+          return json({ error: '客户类别或状态已变化，请管理员先同步客户资料' }, 409)
 
-      const taxNumber = String(customer.tax_number ?? '').trim()
-      const snapshot = {
-        account: { account_name: customer.category, company_name: customer.category },
-        sub_account: {
-          id: sub.id,
-          account_name: customer.customer_name,
-          inn: ['', '-', '0', '无'].includes(taxNumber) ? '-' : taxNumber,
-          account_type: ['1_public', '2_cash', '3_export'][customer.account_level - 1],
-          uzi_erp_customer_id: customer.id,
-        },
-        captured_at: new Date().toISOString(),
-      }
-      if (request.country !== undefined && (typeof request.country !== 'string' || request.country.length > 128))
-        return json({ error: '出口地区无效' }, 400)
-      const quote = await withLedger(
-        createClient,
-        (key) => Deno.env.get(key),
-        (source) =>
-          quoteOrder(
-            admin,
-            source,
-            authUserId!,
-            parent.id,
-            sub.id,
-            request.items!,
-            request.country?.trim() ?? '',
-            new Date(),
-            customer,
-          ),
-      )
-      if (request.action === 'quote') return json({ quote })
+        const taxNumber = String(customer.tax_number ?? '').trim()
+        const snapshot = {
+          account: { account_name: customer.category, company_name: customer.category },
+          sub_account: {
+            id: sub.id,
+            account_name: customer.customer_name,
+            inn: ['', '-', '0', '无'].includes(taxNumber) ? '-' : taxNumber,
+            account_type: ['1_public', '2_cash', '3_export'][customer.account_level - 1],
+            uzi_erp_customer_id: customer.id,
+          },
+          captured_at: new Date().toISOString(),
+        }
+        if (request.country !== undefined && (typeof request.country !== 'string' || request.country.length > 128))
+          return json({ error: '出口地区无效' }, 400)
+        const quote = await quoteOrder(
+          admin,
+          source,
+          authUserId!,
+          parent.id,
+          sub.id,
+          request.items!,
+          request.country?.trim() ?? '',
+          new Date(),
+          customer,
+        )
+        if (request.action === 'quote') return json({ quote })
+        {
+          const [credits, amounts] = await Promise.all([
+            (async () => {
+              const result = await source.rpc('b2b_credit')
+              if (result.error || !Array.isArray(result.data)) throw Error('授信读取失败')
+              return result.data
+            })(),
+            platformPending(admin, [parent.id]),
+          ])
+          const pending = amounts.get(parent.id)
+          Object.assign(snapshot, {
+            ledger_customer_id: customer.ledger_customer_id,
+            category_credit: creditFor(customer, credits, pending === undefined ? 0 : pending),
+          })
+        }
+        return { snapshot, quote }
+      })
+      if (validated instanceof Response) return validated
+      const { snapshot, quote } = validated
       const { data: order, error } = await admin.rpc('create_live_customer_order', {
         p_caller: authUserId,
         p_account: parent.id,
@@ -293,21 +290,30 @@ Deno.serve(async (req) => {
     }
   }
   try {
-    const cachedDirectory = profile.role === 'admin' && request.includePricing === true
     const cache = new Map<string, { payload: unknown; changed_at: string; observed_at: string }>()
-    if (cachedDirectory) {
+    {
       const { data, error } = await admin
         .from('account_directory_cache')
         .select('source,payload,changed_at,observed_at')
       if (error) throw new Error(error.message)
       for (const row of data ?? []) cache.set(row.source, row)
     }
-    const cachedErp = cache.get('erp')
+    if (
+      (cache.get('ledger')?.payload as { origin?: string })?.origin !== 'ledger-v2' ||
+      Date.now() - Date.parse(cache.get('ledger')!.observed_at) > 600000
+    )
+      cache.delete('ledger')
+    const saved = cache.get('erp')
+    const cachedErp =
+      saved &&
+      Array.isArray(saved.payload) &&
+      saved.payload.length &&
+      saved.payload.every((row) => Number.isSafeInteger(row.ledger_customer_id)) &&
+      Date.now() - Date.parse(saved.observed_at) < 600000
+        ? saved
+        : undefined
     const syncing = request.action === 'sync'
-    const customers =
-      !syncing && cachedErp
-        ? (cachedErp.payload as Awaited<ReturnType<typeof readCustomerSnapshot>>)
-        : await readCustomerSnapshot(parsed.origin, erpKey)
+    const customers = !syncing && cachedErp ? (cachedErp.payload as ErpCustomer[]) : await readDirectory()
     const currentIdentities: LocalAccount[] = []
     for (let offset = 0; ; offset += PAGE_SIZE) {
       const { data, error: accountsError } = await admin
@@ -323,6 +329,23 @@ Deno.serve(async (req) => {
       if ((data ?? []).length < PAGE_SIZE) break
     }
 
+    if (request.action === 'balances') {
+      const savedLedger = cache.get('ledger')
+      const cached = (savedLedger?.payload as { finance?: { balances?: unknown[] } })?.finance?.balances
+      const useCache =
+        Array.isArray(cached) && cached.length > 0 && savedLedger && savedLedger.observed_at === cachedErp?.observed_at
+      const balances = useCache
+        ? cached
+        : await fromLedger(async (source) => {
+            const { data, error } = await source.rpc('b2b_balances')
+            if (error || !Array.isArray(data) || !data.length) throw Error('余额读取失败')
+            return data
+          })
+      return json({
+        rows: balanceRows(customers, balances, currentIdentities, profile),
+        retrieved_at: useCache ? savedLedger.observed_at : new Date().toISOString(),
+      })
+    }
     let identities = currentIdentities
     if (request.action === 'sync') {
       validateIdentityTransitions(customers, identities)
@@ -335,18 +358,49 @@ Deno.serve(async (req) => {
       if (identityError) throw new Error(identityError.message)
       identities = data ?? []
     }
-    const live = projectCustomers(customers, identities ?? [])
+    // A category change cannot implicitly grant access to the new group's finances.
+    const parentsById = new Map<string, string | null | undefined>(
+      (identities ?? [])
+        .filter((a: LocalAccount) => !a.parent_id)
+        .map((a: LocalAccount) => [a.id, a.uzi_erp_category_key]),
+    )
+    const links = new Map<string, string | null>(
+      (identities ?? []).flatMap((a: LocalAccount) =>
+        a.uzi_erp_customer_id ? [[a.uzi_erp_customer_id, a.parent_id] as const] : [],
+      ),
+    )
+    const live = projectCustomers(
+      customers.filter((c) => parentsById.get(links.get(c.id) ?? '') === c.category),
+      identities ?? [],
+    )
     const accounts = scopeCustomers(live, profile.role, profile.account_id, request.includeArchived === true)
-    if (cachedDirectory && syncing) {
+    if (syncing) {
       const { error } = await admin.rpc('store_account_directory_cache', {
         p_snapshots: { erp: customers },
         p_observed_at: snapshotStartedAt,
       })
       if (error) console.error('[account-directory] sync cache write failed', error.message)
     }
+    {
+      const ledgerCache = cache.get('ledger')
+      const finance =
+        ledgerCache && Date.now() - Date.parse(ledgerCache.observed_at) < 600000
+          ? (ledgerCache.payload as { finance?: Awaited<ReturnType<typeof financialSnapshot>> }).finance
+          : null
+      const parents = [...new Set(accounts.flatMap((a) => (a.parent_id && !a.uzi_erp_archived ? [a.parent_id] : [])))]
+      const pending = finance ? await platformPending(admin, parents) : new Map()
+      attachLedger(accounts, customers, finance ?? null, pending)
+      if (profile.role === 'admin' && request.includePricing && finance?.activity?.length) {
+        const stats = new Map(finance.activity.map((r) => [r.category, r]))
+        if (customers.every((c) => stats.has(c.category))) {
+          for (const a of accounts)
+            if (!a.parent_id && !a.uzi_erp_archived) Object.assign(a, { activity: stats.get(a.account_name) })
+        }
+      }
+    }
     const directory = {
       accounts,
-      source: 'uzi_erp',
+      source: 'ledger',
       retrieved_at: !syncing && cachedErp ? cachedErp.observed_at : new Date().toISOString(),
     }
     if (profile.role !== 'admin' || request.includePricing !== true) return json(directory)
@@ -376,12 +430,12 @@ Deno.serve(async (req) => {
     const message = error instanceof Error ? error.message : '客户目录处理失败'
     console.error('[uzi-erp-customers] live read failed:', message)
     const status = /客户组|客户列表；为避免误归档|请管理员确认|快照已过时/.test(message) ? 409 : 502
-    return json({ error: status === 409 ? message : '暂时无法读取 UziERP 客户资料，请稍后重试' }, status)
+    return json({ error: status === 409 ? message : '暂时无法读取客户资料，请稍后重试' }, status)
   }
 })
 function accountPricing(
   catalog: Awaited<ReturnType<typeof readLedgerCatalog>>,
-  customers: Awaited<ReturnType<typeof readCustomerSnapshot>>,
+  customers: ErpCustomer[],
   accounts: Pick<LocalAccount, 'id' | 'parent_id' | 'uzi_erp_customer_id' | 'uzi_erp_archived'>[],
 ) {
   const customersById = new Map(customers.map((customer) => [customer.id, customer]))

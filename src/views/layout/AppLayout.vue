@@ -51,6 +51,7 @@ const navItems = computed<NavItem[]>(() => {
   if (['customer', 'fin_customer'].includes(appUser.value?.role ?? '') || isAdmin.value) {
     items.push({ name: t('nav.catalog'), to: '/catalog', icon: Package })
     items.push({ name: t('nav.orders'), to: '/orders', icon: FileText })
+    if (!isAdmin.value) items.push({ name: t('funds.title'), to: '/finance/balances', icon: Landmark })
   }
   if (isAdmin.value) {
     items.push({ name: t('nav.allProducts'), to: '/admin/products', icon: Database })

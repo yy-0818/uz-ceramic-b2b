@@ -1,4 +1,10 @@
 export interface ErpCustomer {
+  ledger_customer_id?: number
+  use_status?: string
+  contract_no?: string | null
+  contract_company?: string | null
+  contract_date?: string | null
+  price_code?: string | null
   id: string
   category: string
   customer_name: string
@@ -10,6 +16,7 @@ export interface LocalAccount {
   id: string
   parent_id: string | null
   uzi_erp_customer_id?: string | null
+  uzi_erp_archived?: boolean
   uzi_erp_category_key?: string | null
   account_name: string
   company_name: string
@@ -42,14 +49,14 @@ export function validateCustomers(rows: unknown[]): ErpCustomer[] {
       typeof row.is_active !== 'boolean' ||
       ids.has(row.id.toLowerCase())
     ) {
-      throw new Error('UziERP 客户数据无效或 ID 重复，请检查来源数据')
+      throw new Error('外部客户数据无效或 ID 重复，请检查来源数据')
     }
     ids.add(row.id.toLowerCase())
     return { ...row, id: row.id.toLowerCase(), category: row.category.trim(), customer_name: row.customer_name.trim() }
   })
 }
 
-/** Live ERP attributes override local identity rows; unavailable sources are
+/** Live Ledger attributes override local identity rows; unavailable sources are
  * never silently replaced by stale local customer information. */
 export function projectCustomers(customers: ErpCustomer[], identities: LocalAccount[]): LocalAccount[] {
   identities = identities.filter((account) => !account.legacy_retired_at)
@@ -95,18 +102,18 @@ export function projectCustomers(customers: ErpCustomer[], identities: LocalAcco
       account_type: row ? types[row.account_level - 1]! : '1_public',
       status: (row ? row.is_active : group!.some((customer) => customer.is_active)) ? 'active' : 'inactive',
       uzi_erp_archived: false,
-      source: 'uzi_erp',
+      source: (row ?? group?.[0])?.ledger_customer_id ? 'ledger' : 'uzi_erp',
     }
   })
 }
 
 /**
- * Category labels are mutable ERP attributes, while a B2B parent account may
+ * Category labels are mutable Ledger attributes, while a B2B parent account may
  * own a login. Refuse changes that would split, merge, or silently remove a
  * login-bound customer's scope; an administrator must resolve those moves.
  */
 export function validateIdentityTransitions(customers: ErpCustomer[], identities: LocalAccount[]): void {
-  if (!customers.length) throw new Error('UziERP 返回空客户列表；为避免误归档，已停止身份同步')
+  if (!customers.length) throw new Error('流水账返回空客户列表；为避免误归档，已停止身份同步')
   identities = identities.filter((account) => !account.legacy_retired_at)
   const identityByErpId = new Map(
     identities
@@ -138,16 +145,16 @@ export function validateIdentityTransitions(customers: ErpCustomer[], identities
     )
     const incomingMembers = incomingByParent.get(parentId) ?? []
     if (currentMembers.length && !incomingMembers.length) {
-      throw new Error(`登录客户组“${label}”已不在 ERP 快照中；请管理员确认后再归档`)
+      throw new Error(`登录客户组“${label}”已不在流水账快照中；请管理员确认后再归档`)
     }
     const targetCategories = new Set(incomingMembers.map((customer) => customer.category))
     if (targetCategories.size > 1) {
-      throw new Error(`登录客户组“${label}”被拆分到多个 ERP 类别；请管理员先确认登录范围`)
+      throw new Error(`登录客户组“${label}”被拆分到多个流水账类别；请管理员先确认登录范围`)
     }
     const incomingIds = new Set(incomingMembers.map((customer) => customer.id))
     const removedMember = currentMembers.find((account) => !incomingIds.has(account.uzi_erp_customer_id!))
     if (removedMember) {
-      throw new Error(`登录客户组“${label}”中的 ERP 客户已移除；请管理员先确认登录范围`)
+      throw new Error(`登录客户组“${label}”中的流水账客户已移除；请管理员先确认登录范围`)
     }
   }
 

@@ -1,7 +1,7 @@
 import { pathToFileURL } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 
-import { normalizeInventory } from '../supabase/functions/_shared/ledger-inventory.mjs'
+import { normalizeInventory, readStock } from '../supabase/functions/_shared/ledger-inventory.mjs'
 
 export { normalizeInventory }
 
@@ -15,22 +15,29 @@ async function main() {
   const flags = process.argv.slice(2)
   if (flags.some((flag) => flag !== '--write')) throw new Error('仅支持 --write 参数')
   const options = { auth: { persistSession: false, autoRefreshToken: false } }
-  const sourceUrl = required('LEDGER_SUPABASE_URL')
-  const ledger = createClient(sourceUrl, required('LEDGER_SUPABASE_ANON_KEY'), {
+  const sourceUrl = required('B2B_LEDGER_SUPABASE_URL')
+  const ledger = createClient(sourceUrl, required('B2B_LEDGER_SUPABASE_ANON_KEY'), {
     ...options,
     db: { schema: 'ledger' },
   })
-  const { error: loginError } = await ledger.auth.signInWithPassword({
-    email: required('LEDGER_INVENTORY_EMAIL'),
-    password: required('LEDGER_INVENTORY_PASSWORD'),
-  })
-  if (loginError) throw new Error('流水账库存读取账号登录失败')
-
   const fetchedAt = new Date().toISOString()
-  const { data, error } = await ledger.rpc('stock_summary')
-  if (error) throw new Error(`读取流水账库存失败：${error.message}`)
+  let data
+  try {
+    data = await readStock(ledger, {
+      email: required('B2B_LEDGER_INVENTORY_EMAIL'),
+      password: required('B2B_LEDGER_INVENTORY_PASSWORD'),
+    })
+  } finally {
+    await ledger.auth.signOut({ scope: 'local' })
+  }
   const products = normalizeInventory(data)
-  console.log(JSON.stringify({ cutoff: data.cutoff, products: products.length, stockRows: products.reduce((n, p) => n + p.colors.length, 0) }))
+  console.log(
+    JSON.stringify({
+      cutoff: data.cutoff,
+      products: products.length,
+      stockRows: products.reduce((n, p) => n + p.colors.length, 0),
+    }),
+  )
 
   if (flags.includes('--write')) {
     const destinationUrl = required('B2B_SUPABASE_URL')

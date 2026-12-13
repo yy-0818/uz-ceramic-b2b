@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rankCategories } from '@/lib/categoryActivity'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   DropdownMenuRoot,
@@ -88,29 +89,56 @@ const stockTargets = ref<string[]>([])
 const tempPassword = ref<string | null>(null)
 const inviteResult = ref<{ url: string; loginEmail: string; expiresAt: string; token: string } | null>(null)
 const categoryName = (parent: Account) =>
-  parent.source === 'uzi_erp' ? parent.account_name : parent.uzi_erp_category_key || parent.account_name
+  parent.source === 'ledger' || parent.source === 'uzi_erp'
+    ? parent.account_name
+    : parent.uzi_erp_category_key || parent.account_name
 const categories = computed(() => {
-  const groups = new Map<string, number>()
+  const groups = new Map<string, Parameters<typeof rankCategories>[0][number]>()
   for (const parent of parents.value) {
-    const category = categoryName(parent)
-    groups.set(category, (groups.get(category) ?? 0) + 1 + children(parent.id).length)
+    const name = categoryName(parent)
+    const group = groups.get(name) ?? { name, count: 0, last: '', activity: undefined }
+    const list = children(parent.id)
+    group.count += list.length
+    if (!parent.uzi_erp_archived) {
+      group.activity ??= parent.activity
+      for (const child of list)
+        if (!child.uzi_erp_archived && child.last_ship && child.last_ship > group.last) group.last = child.last_ship
+    }
+    groups.set(name, group)
   }
-  return [...groups.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name))
+  const snapshot = Date.parse(customerDirectoryUpdatedAt.value ?? '')
+  const today = Math.floor(((Number.isFinite(snapshot) ? snapshot : Date.now()) + 5 * 3600000) / 86400000)
+  const rows = rankCategories([...groups.values()])
+  const byShipment = rows[0]?.score == null
+  return rows.map((row) => {
+    const age = today - Date.parse(row.last) / 86400000
+    const recent = byShipment && Number.isFinite(age) ? 100 * Math.max(0, 1 - Math.max(0, age) / 90) : 0
+    return { ...row, progress: row.score ?? recent }
+  })
 })
+const ranked = computed(() => categories.value[0]?.score != null)
+const currentStats = computed(() => categories.value.find((c) => c.name === selectedCategory.value)?.activity)
+const positions = computed(() => new Map(categories.value.map((c, i) => [c.name, i])))
 const allCustomerCount = computed(() => categories.value.reduce((sum, category) => sum + category.count, 0))
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase()
-  return parents.value.filter((parent) => {
-    if (selectedCategory.value !== null && categoryName(parent) !== selectedCategory.value) return false
-    if (!query) return true
-    return (
-      categoryName(parent).toLowerCase().includes(query) ||
-      parent.account_name.toLowerCase().includes(query) ||
-      subs.value.some(
-        (sub) => sub.parent_id === parent.id && `${sub.account_name} ${sub.inn}`.toLowerCase().includes(query),
+  return [...parents.value]
+    .sort((a, b) => positions.value.get(categoryName(a))! - positions.value.get(categoryName(b))!)
+    .filter((parent) => {
+      if (selectedCategory.value !== null && categoryName(parent) !== selectedCategory.value) return false
+      if (!query) return true
+      return (
+        categoryName(parent).toLowerCase().includes(query) ||
+        parent.account_name.toLowerCase().includes(query) ||
+        subs.value.some(
+          (sub) =>
+            sub.parent_id === parent.id &&
+            `${sub.account_name} ${sub.inn} ${sub.contract_company ?? ''} ${sub.contract_no ?? ''}`
+              .toLowerCase()
+              .includes(query),
+        )
       )
-    )
-  })
+    })
 })
 const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)))
 const paged = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
@@ -322,7 +350,7 @@ onBeforeUnmount(() => {
           {{ t('externalCustomers.description') }}
         </p>
         <div v-if="loaded" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <Badge variant="secondary" class="hidden sm:inline-flex">UziERP</Badge>
+          <Badge variant="secondary" class="hidden sm:inline-flex">Ledger</Badge>
           <span>{{ t('externalCustomers.count', { parents: parents.length, customers: subs.length }) }}</span>
           <span class="tabular-nums">{{ t('externalCustomers.updated', { time: updatedAt }) }}</span>
         </div>
@@ -367,9 +395,14 @@ onBeforeUnmount(() => {
     <div class="accounts-workspace min-w-0">
       <aside class="accounts-sidebar min-w-0 rounded-xl border bg-card">
         <div class="border-b px-4 py-3">
-          <h2 class="text-sm font-semibold">{{ t('externalCustomers.categories') }}</h2>
+          <h2 :title="ranked ? t('activity.rule') : undefined" class="text-sm font-semibold">
+            {{ t('externalCustomers.categories') }}
+          </h2>
           <p v-if="loaded" class="mt-0.5 text-xs text-muted-foreground">
-            {{ categories.length }} {{ t('externalCustomers.categoryUnit') }}
+            {{ categories.length }} {{ t('externalCustomers.categoryUnit') }} ·
+            {{
+              ranked ? t('activity.title') : categories.some((c) => c.last) ? t('activity.recent') : t('activity.name')
+            }}
           </p>
         </div>
         <nav
@@ -403,7 +436,17 @@ onBeforeUnmount(() => {
             :aria-current="selectedCategory === category.name ? 'page' : undefined"
             @click="selectedCategory = category.name"
           >
-            <span class="truncate">{{ category.name }}</span>
+            <span class="flex min-w-0 flex-1 items-center gap-2">
+              <span class="truncate" :title="category.name">{{ category.name }}</span>
+              <span class="h-1 w-9 shrink-0 overflow-hidden rounded-full bg-primary/15" aria-hidden="true">
+                <span
+                  class="block h-full rounded-full bg-primary motion-safe:transition-[width]"
+                  :style="{ width: category.progress + '%' }"
+                ></span>
+              </span>
+              <span class="sr-only" v-if="category.score != null">{{ t('activity.title') }} {{ category.score }}</span>
+              <span class="sr-only" v-else-if="category.last">{{ t('activity.recent') }} {{ category.last }}</span>
+            </span>
             <span class="category-count">{{ category.count }}</span>
           </button>
           <p v-if="!categories.length && !loading" class="px-3 py-4 text-xs text-muted-foreground">
@@ -422,6 +465,12 @@ onBeforeUnmount(() => {
               <p v-if="loaded" class="mt-0.5 text-xs text-muted-foreground">
                 {{ filtered.length }} {{ t('externalCustomers.customerGroupUnit') }}
               </p>
+            </div>
+            <div v-if="currentStats && ranked" class="flex flex-wrap gap-x-5 gap-y-1 text-xs tabular-nums">
+              <span>{{ t('activity.days') }} · {{ currentStats.sale_days }}</span>
+              <span>{{ t('activity.sales') }} · {{ currentStats.sales_usd.toLocaleString() }} USD</span>
+              <span>{{ t('activity.paid') }} · {{ currentStats.receipts_usd.toLocaleString() }} USD</span>
+              <span>{{ t('activity.recent') }} · {{ currentStats.last_sale ?? '—' }}</span>
             </div>
             <label class="flex min-h-10 items-center gap-2 text-xs text-muted-foreground sm:ml-auto">
               <input v-model="includeArchived" type="checkbox" />
@@ -532,6 +581,22 @@ onBeforeUnmount(() => {
                       <span v-if="sub.inn && sub.inn !== '-'" class="whitespace-nowrap text-xs text-muted-foreground">
                         {{ t('admin.accounts.subInnLabel') }} {{ sub.inn }}
                       </span>
+                    </div>
+                    <div
+                      v-if="sub.account_type !== '2_cash' && !sub.uzi_erp_archived"
+                      class="mt-1 space-y-1 text-xs leading-relaxed break-words"
+                    >
+                      <p>
+                        <span class="text-muted-foreground">{{ t('funds.company') }} ·</span>
+                        {{ sub.contract_company || '—' }}
+                      </p>
+                      <p>
+                        <span class="text-muted-foreground">{{ t('funds.contract') }} ·</span>
+                        {{ sub.contract_no || '—' }}
+                        <span v-if="sub.contract_no && sub.contract_date" class="text-muted-foreground">
+                          · {{ sub.contract_date }}
+                        </span>
+                      </p>
                     </div>
                   </div>
                   <Badge :variant="sub.status === 'active' ? 'secondary' : 'outline'">
@@ -758,7 +823,7 @@ onBeforeUnmount(() => {
 }
 @media (min-width: 1024px) {
   .accounts-workspace {
-    grid-template-columns: 14rem minmax(0, 1fr);
+    grid-template-columns: 15rem minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
   .accounts-category-nav {
@@ -768,6 +833,7 @@ onBeforeUnmount(() => {
   }
 }
 .category-item {
+  flex-shrink: 0;
   position: relative;
   display: flex;
   align-items: center;
@@ -831,5 +897,19 @@ onBeforeUnmount(() => {
 }
 .account-action[data-highlighted] {
   background: hsl(var(--muted));
+}
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 600px) {
+  .accounts-admin-page {
+    overflow-y: auto;
+    padding-bottom: 5rem;
+  }
+  .accounts-workspace {
+    flex: none;
+    grid-template-rows: auto;
+  }
+  .accounts-list {
+    flex: none;
+    overflow-y: visible;
+  }
 }
 </style>

@@ -50,7 +50,7 @@ export async function invokeCustomerService<T>(body: Record<string, unknown>): P
   return data as T
 }
 
-/** Coalesce simultaneous requests only; each later read goes back to UziERP. */
+/** Coalesce simultaneous requests only; each later read goes back to Ledger. */
 export function readCustomerDirectory(includeArchived = false, sync = false): Promise<Account[]> {
   return requestCustomerDirectory(includeArchived, sync, false).accounts
 }

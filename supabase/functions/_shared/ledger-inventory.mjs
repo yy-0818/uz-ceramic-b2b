@@ -1,4 +1,8 @@
-const gradeLevels = new Map([['1级', 1], ['优等品', 1], ['2级', 2]])
+const gradeLevels = new Map([
+  ['1级', 1],
+  ['优等品', 1],
+  ['2级', 2],
+])
 const uncolored = '无色号'
 
 function wholeBoxes(value) {
@@ -38,6 +42,15 @@ export function normalizeInventory(snapshot) {
       colors: [],
     }
     product.rates[level - 1] ??= conversion(row.spec)
+    const counts = [row.now_boxes, row.resv_boxes, row.pend_boxes]
+    if (
+      counts.some(
+        (value) =>
+          !['string', 'number'].includes(typeof value) || !String(value).trim() || !Number.isFinite(Number(value)),
+      )
+    ) {
+      throw new Error('库存快照缺少实物、预留或订单占用箱数')
+    }
     product.available[level - 1] += Number(row.now_boxes) - Number(row.resv_boxes) - Number(row.pend_boxes)
     products.set(model, product)
   }
@@ -64,4 +77,16 @@ export function normalizeInventory(snapshot) {
     })
     return { ...product, conversion_rate: rates[0] ?? rates[1], conversion_rate_level2: rates[1], colors }
   })
+}
+
+// Reauthenticate only the read, never retry a target database write.
+export async function readStock(source, credentials) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const { error: loginError } = await source.auth.signInWithPassword(credentials)
+    if (loginError) throw new Error('流水账库存读取账号登录失败')
+    const { data, error, status } = await source.rpc('stock_summary', {})
+    if (!error) return data
+    if (status !== 401 || error.code === '42501') throw new Error('库存读取失败 ' + (error.code ?? status))
+  }
+  throw new Error('流水账库存登录已过期')
 }

@@ -1,11 +1,11 @@
 # ZP · B2B
 
-面向乌兹别克斯坦 ZP 工厂的陶瓷 B2B 下单平台，覆盖客户商品浏览、整箱下单、订单审核、财务记账和仓库发货。客户主数据读取 UziERP，库存和账户价格读取流水账系统。
+面向乌兹别克斯坦 ZP 工厂的陶瓷 B2B 下单平台，覆盖客户商品浏览、整箱下单、订单审核、财务记账和仓库发货。客户资料、库存和账户价格统一读取流水账系统。
 
 ## 功能概览
 
 - **商品与库存**：按分类、型号、等级和色号浏览商品，整箱选购并换算平方米；支持多图轮播、按需加载、图片放大和批量图片导入。
-- **客户与账户**：读取 UziERP 客户目录，显式同步平台身份关联；管理客户邀请、登录邮箱、密码和库存可见范围。
+- **客户与账户**：读取流水账客户目录，显式同步平台身份关联；管理客户邀请、登录邮箱、密码和库存可见范围。
 - **账户计价**：按所选具体账户、商品类别、等级和地区实时查询流水账价格；提交时服务端重新核价，订单保存客户与报价快照。
 - **订单处理**：客户下单、管理员代下单、附件上传、审核补价、财务记账、仓库发货和状态审计。
 - **聊天与通知**：客户会话、后台客服工作区、订单卡片、消息未读数及通知中心。
@@ -22,7 +22,7 @@
 | 界面 | Tailwind CSS、Radix Vue、自有 UI 组件、Lucide 图标 |
 | 国际化 | `src/lib/i18n.ts` 轻量查表运行时，支持 `ru` / `uz` / `zh` |
 | 后端 | Supabase PostgreSQL、Auth、RLS、Storage、Realtime、Edge Functions |
-| 外部来源 | UziERP 客户目录、流水账库存与价格、乌兹别克斯坦央行汇率 |
+| 外部来源 | 流水账客户目录、库存与价格、乌兹别克斯坦央行汇率 |
 | 验证 | Vitest、Vue Test Utils、PGlite、Playwright、Python 图片流程测试 |
 
 ## 本地开发
@@ -45,7 +45,7 @@ cp .env.example .env.local
 | `VITE_SENTRY_ENVIRONMENT` | 可选；监控环境名称 |
 | `VITE_SENTRY_RELEASE` | 可选；监控版本标识 |
 
-所有 `VITE_*` 值会进入浏览器构建产物，只能填写可公开的前端配置。服务角色密钥、ERP / 流水账凭据和定时任务令牌应保存在服务端或 Supabase Secrets 中。
+所有 `VITE_*` 值会进入浏览器构建产物，只能填写可公开的前端配置。服务角色密钥、流水账凭据和定时任务令牌应保存在服务端或 Supabase Secrets 中。
 
 ```sh
 npm run dev
@@ -101,14 +101,14 @@ GitHub Actions 包含类型检查、Vitest、Lint、变更文件格式、图片�
 
 ### 客户身份与目录
 
-- UziERP 是客户名称、税号、类别、账户类型和启停状态的来源；B2B 保存稳定 ERP UUID、登录绑定、库存权限和历史关联。
+- 流水账是客户名称、税号、类别、账户类型和启停状态的来源；B2B 保存由流水账数字 ID 编码的稳定 UUID、登录绑定、库存权限和历史关联。
 - 管理员“同步客户关联”才会整理本地身份；普通刷新不改变登录授权。有登录绑定的客户组重组会经过额外校验。
 - 账号管理读取目录缓存，通过来源事件、后台补偿刷新和 Realtime 更新。正式报价及下单仍实时校验来源资料。
 - 账户类型为 `1_public` / `2_cash` / `3_export`，订单明确记录父账户及所选子账户。
 
 ### 库存与可见范围
 
-- 流水账 `ledger.stock_summary()` 提供库存，按完整型号匹配；同步保留商品 ID、图片及已有客户组配置。
+- 流水账 `ledger.stock_summary()` 提供库存（与客户目录和价格表共用服务端配置 `B2B_LEDGER_SUPABASE_URL`、`B2B_LEDGER_SUPABASE_ANON_KEY`、`B2B_LEDGER_INVENTORY_EMAIL` 和 `B2B_LEDGER_INVENTORY_PASSWORD`），按完整型号匹配；同步保留商品 ID、图片及已有客户组配置。
 - 一级与优等品汇总为一级，二级独立计算；扣除预留和待装货后按整箱销售。
 - 库存组通过映射关联客户主账户，可见范围由分配配置和 RLS 控制。
 - 定时同步每五分钟执行，失败保留上次成功快照。B2B 发货仍使用既有账户分配库存扣减逻辑。
@@ -144,7 +144,7 @@ supabase db push
 
 仓库配置包含现有项目 ID；使用其他环境时先核对目标项目。历史迁移包含演示数据和指定员工迁移，`20261208000001_staff_access.sql` 还会校验指定超级管理员；全新项目应先审阅这些前提并制定初始化方案。开发数据重置是独立维护操作，不属于常规启动步骤。
 
-接入步骤分别见 [UziERP 客户与身份关联](docs/UZI_ERP_CUSTOMER_SYNC.md)、[流水账库存同步](docs/LEDGER_INVENTORY_SYNC.md) 和 [账户价格与目录缓存](supabase/LEDGER_ORDER_PRICING.md)。
+接入步骤分别见 [流水账库存同步](docs/LEDGER_INVENTORY_SYNC.md) 和 [账户价格与目录缓存](supabase/LEDGER_ORDER_PRICING.md)。
 
 ### Edge Functions
 
@@ -201,7 +201,6 @@ docs/                   # 专题说明和操作记录
 
 ## 专题文档
 
-- [UziERP 客户读取、身份关联与邀请恢复](docs/UZI_ERP_CUSTOMER_SYNC.md)
 - [流水账库存同步](docs/LEDGER_INVENTORY_SYNC.md)
 - [账户价格、订单计价与目录缓存](supabase/LEDGER_ORDER_PRICING.md)
 - [商品图片处理、批量导入与图库](docs/PRODUCT_IMAGE_WORKFLOW.md)

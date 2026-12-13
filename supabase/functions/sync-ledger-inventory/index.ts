@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { createClient } from 'npm:@supabase/supabase-js@2.110.8'
-import { normalizeInventory } from '../_shared/ledger-inventory.mjs'
+import { normalizeInventory, readStock } from '../_shared/ledger-inventory.mjs'
 
 const encoder = new TextEncoder()
 const options = { auth: { persistSession: false, autoRefreshToken: false } }
@@ -24,20 +24,20 @@ Deno.serve(async (request) => {
   }
 
   try {
-    const sourceUrl = required('LEDGER_SUPABASE_URL')
+    const sourceUrl = required('B2B_LEDGER_SUPABASE_URL')
     const targetUrl = required('SUPABASE_URL')
     if (new URL(sourceUrl).origin === new URL(targetUrl).origin) throw new Error('Source and target must be different')
-    const source = createClient(sourceUrl, required('LEDGER_SUPABASE_ANON_KEY'), { ...options, db: { schema: 'ledger' } })
-    const target = createClient(targetUrl, required('SUPABASE_SERVICE_ROLE_KEY'), options)
-    const { error: loginError } = await source.auth.signInWithPassword({
-      email: required('LEDGER_INVENTORY_EMAIL'),
-      password: required('LEDGER_INVENTORY_PASSWORD'),
+    const source = createClient(sourceUrl, required('B2B_LEDGER_SUPABASE_ANON_KEY'), {
+      ...options,
+      db: { schema: 'ledger' },
     })
-    if (loginError) throw new Error(`Ledger login failed: ${loginError.code ?? loginError.status}`)
+    const target = createClient(targetUrl, required('SUPABASE_SERVICE_ROLE_KEY'), options)
     try {
       const fetchedAt = new Date().toISOString()
-      const { data: snapshot, error: readError } = await source.rpc('stock_summary')
-      if (readError) throw new Error(`Ledger stock read failed: ${readError.message}`)
+      const snapshot = await readStock(source, {
+        email: required('B2B_LEDGER_INVENTORY_EMAIL'),
+        password: required('B2B_LEDGER_INVENTORY_PASSWORD'),
+      })
       const products = normalizeInventory(snapshot)
       const { data, error: writeError } = await target.rpc('sync_ledger_inventory', {
         p_fetched_at: fetchedAt,

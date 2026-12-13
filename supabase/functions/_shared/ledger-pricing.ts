@@ -147,10 +147,18 @@ export function resolveLedgerPrice(
 
 // 复用所选账户的实时资料定位已有客户—价格表关系，不再维护 B2B 价格绑定。
 export function findLedgerCustomer(
-  customer: { customer_name: string; account_level: number; category?: string },
+  customer: { customer_name: string; account_level: number; category?: string; ledger_customer_id?: number },
   rows: LedgerCustomer[],
 ): LedgerCustomer | null {
   const account = ['开票公账', '现金美金', '出口美金'][customer.account_level - 1]
+  if (customer.ledger_customer_id != null) {
+    return (
+      rows.find(
+        (r) =>
+          r.id === customer.ledger_customer_id && r.account === account && r.category?.trim() === customer.category,
+      ) ?? null
+    )
+  }
   const matches = rows.filter((r) => r.account === account && r.name.trim() === customer.customer_name.trim())
   if (matches.length === 1) return matches[0]!
   const grouped = matches.filter((r) => r.category?.trim() === customer.category?.trim())

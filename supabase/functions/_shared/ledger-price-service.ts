@@ -35,18 +35,40 @@ export async function withLedger<T>(
   const url = required('LEDGER_SUPABASE_URL')
   if (new URL(url).protocol !== 'https:' || new URL(url).origin === new URL(required('SUPABASE_URL')).origin)
     throw new Error('流水账来源地址无效')
-  const source = createClient(url, required('LEDGER_SUPABASE_ANON_KEY'), {
+  const credentials = { email: required('LEDGER_INVENTORY_EMAIL'), password: required('LEDGER_INVENTORY_PASSWORD') }
+  let reauth: Promise<string> | undefined
+  const source: any = createClient(url, required('LEDGER_SUPABASE_ANON_KEY'), {
     auth: { persistSession: false, autoRefreshToken: false },
     db: { schema: 'ledger' },
     global: {
-      fetch: (input: RequestInfo | URL, init?: RequestInit) =>
-        fetch(input, { ...init, signal: AbortSignal.timeout(15_000) }),
+      fetch: async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const send = (opts?: RequestInit) => fetch(input, { ...opts, signal: AbortSignal.timeout(15_000) })
+        const response = await send(init)
+        const endpoint = new URL(input instanceof Request ? input.url : input)
+        if (
+          response.status !== 401 ||
+          endpoint.origin !== new URL(url).origin ||
+          !endpoint.pathname.startsWith('/rest/v1/')
+        )
+          return response
+        const body = await response
+          .clone()
+          .json()
+          .catch(() => null)
+        if (body?.code === '42501') return response
+        // This client performs only Ledger reads. B2B writes run outside this callback.
+        reauth ??= source.auth
+          .signInWithPassword(credentials)
+          .then(({ data }: any) => data?.session?.access_token ?? '')
+        const token = await reauth
+        if (!token) return response
+        const headers = new Headers(init?.headers)
+        headers.set('Authorization', 'Bearer ' + token)
+        return send({ ...init, headers })
+      },
     },
   })
-  const { error } = await source.auth.signInWithPassword({
-    email: env('LEDGER_PRICING_EMAIL') ?? required('LEDGER_INVENTORY_EMAIL'),
-    password: env('LEDGER_PRICING_PASSWORD') ?? required('LEDGER_INVENTORY_PASSWORD'),
-  })
+  const { error } = await source.auth.signInWithPassword(credentials)
   if (error) throw new Error('流水账价格服务登录失败')
   try {
     return await work(source)
@@ -92,7 +114,13 @@ export async function quoteOrder(
   items: unknown[],
   country = '',
   now = new Date(),
-  selectedCustomer: { id: string; customer_name: string; account_level: number; category: string },
+  selectedCustomer: {
+    ledger_customer_id?: number
+    id: string
+    customer_name: string
+    account_level: number
+    category: string
+  },
 ) {
   // 先核对账户权限和商品可见性；类别和面积只接受数据库当前值。
   const { data: context, error } = await admin.rpc('ledger_price_order_context', {
@@ -107,12 +135,16 @@ export async function quoteOrder(
     source
       .from('customers')
       .select('id,name,account,category,check_mode', { count: 'exact' })
-      .eq('name', selectedCustomer.customer_name)
+      .eq(
+        selectedCustomer.ledger_customer_id ? 'id' : 'name',
+        selectedCustomer.ledger_customer_id ?? selectedCustomer.customer_name,
+      )
       .eq('account', ['开票公账', '现金美金', '出口美金'][selectedCustomer.account_level - 1])
       .is('deleted_at', null)
       .order('id'),
   )
   const customer = findLedgerCustomer(selectedCustomer, customers)
+  if (selectedCustomer.ledger_customer_id && !customer) throw Error('流水账客户身份已变化')
   const [codes, assignments] = await Promise.all([
     readAll(() => source.from('price_products').select('code,grp', { count: 'exact' }).order('code')),
     customer

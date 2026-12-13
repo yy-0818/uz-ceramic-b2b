@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 import { transpileModule, ModuleKind } from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
+import * as ledgerDirectory from '../supabase/functions/_shared/ledger-directory'
 import * as liveCustomers from '../supabase/functions/_shared/live-customers'
-import { readCustomerSnapshot } from '../supabase/functions/_shared/customer-snapshot'
 import * as pricing from '../supabase/functions/_shared/ledger-pricing'
 import { staffOriginAllowed } from '../supabase/functions/_shared/staff-origin'
 
@@ -18,6 +18,7 @@ const identities = [
 ]
 const source = {
   id: erp,
+  ledger_customer_id: 1,
   category: 'Group',
   customer_name: 'Buyer',
   tax_number: null,
@@ -56,6 +57,7 @@ async function endpoint(name: string) {
       const chain: any = {
         select: () =>
           table === 'account_directory_cache' ? Promise.resolve({ data: state.cache, error: null }) : chain,
+        in: () => chain,
         is: () => chain,
         order: () => chain,
         neq: () => chain,
@@ -73,7 +75,10 @@ async function endpoint(name: string) {
                 : identities.find((row) => row.id === id),
           error: null,
         }),
-        range: async () => ({ data: state.tables[table] ?? identities, error: null }),
+        range: async () =>
+          table === 'orders'
+            ? { data: [], count: 0, error: null }
+            : { data: state.tables[table] ?? identities, error: null },
       }
       return chain
     }),
@@ -89,7 +94,9 @@ async function endpoint(name: string) {
   const createClient = vi
     .fn()
     .mockImplementation((_url, _key, options) => (options?.global?.headers?.Authorization ? maintenance : admin))
-  const request = vi.fn(async () => new Response(JSON.stringify([source]), { headers: { 'content-range': '0-0/1' } }))
+  const request = vi.fn(
+    async (_id?: string) => new Response(JSON.stringify([source]), { headers: { 'content-range': '0-0/1' } }),
+  )
   const resolveInviteAuthUser = vi.fn(async () => ({ userId: 'buyer-user', mode: 'create' }))
   let handler!: (request: Request) => Promise<Response>
   const original = await readFile(new URL(`../supabase/functions/${name}/index.ts`, import.meta.url), 'utf8')
@@ -124,13 +131,14 @@ async function endpoint(name: string) {
       if (specifier.endsWith('ledger-pricing.ts')) return pricing
       if (specifier.endsWith('ledger-price-service.ts'))
         return {
-          withLedger: async (_factory: unknown, _env: unknown, work: (source: unknown) => unknown) => work({}),
+          withLedger: async (_factory: unknown, _env: unknown, work: (source: unknown) => unknown) =>
+            work({ rpc: async () => ({ data: [] }) }),
           quoteOrder,
           readAll: async (query: () => any) => (await query().range()).data,
           readLedgerCatalog: async () => {
             if (state.pricingUnavailable) throw new Error('ledger unavailable')
             return {
-              customers: [{ id: 1, name: 'Buyer', account: '开票公账', check_mode: '核价' }],
+              customers: [{ id: 1, name: 'Buyer', category: 'Group', account: '开票公账', check_mode: '核价' }],
               assignments: [
                 { id: 20, customer_id: 1, grade: '1级', country: '', table_id: 1, valid_from: '2026-01-01' },
               ],
@@ -140,9 +148,13 @@ async function endpoint(name: string) {
             }
           },
         }
+      if (specifier.endsWith('ledger-directory.ts'))
+        return {
+          ...ledgerDirectory,
+          ledgerDirectory: () => ({ read: async (_source: unknown, id?: string) => (await request(id)).json() }),
+          financialSnapshot: async () => ({ balances: [], credits: [] }),
+        }
       if (specifier.endsWith('live-customers.ts')) return liveCustomers
-      if (specifier.endsWith('customer-snapshot.ts'))
-        return { readCustomerSnapshot: (origin: string, key: string) => readCustomerSnapshot(origin, key, request) }
       if (specifier.endsWith('invite-auth.ts')) return { resolveInviteAuthUser }
       if (specifier.endsWith('staff-origin.ts')) return { staffOriginAllowed }
       throw new Error(`Unexpected import: ${specifier}`)
@@ -227,7 +239,7 @@ describe('live directory and order endpoints', () => {
       items: [{ product_id: 'product', boxes: 1 }],
     })
     expect(response.status).toBe(200)
-    expect(new URL(e.request.mock.calls[0]![0] as string).searchParams.get('id')).toBe(`eq.${erp}`)
+    expect(e.request).toHaveBeenCalledWith(erp)
     expect(e.rpc).toHaveBeenCalledTimes(1)
     expect(e.rpc).toHaveBeenCalledWith(
       'create_live_customer_order',
@@ -308,11 +320,15 @@ describe('price quote endpoint', () => {
   })
   it('serves cached sources without calling ERP or Ledger', async () => {
     const e = await endpoint('uzi-erp-customers')
-    const observed_at = '2026-12-09T12:00:00Z'
+    const observed_at = new Date().toISOString()
     e.state.pricingUnavailable = true
     e.state.cache = [
       { source: 'erp', payload: [source], observed_at },
-      { source: 'ledger', payload: { tables: [], prices: [], codes: [], customers: [], assignments: [] }, observed_at },
+      {
+        source: 'ledger',
+        payload: { origin: 'ledger-v2', tables: [], prices: [], codes: [], customers: [], assignments: [] },
+        observed_at,
+      },
       { source: 'rates', payload: [{ currency: 'USD', uzsPerUnit: 12000, change: -10 }], observed_at },
     ]
     const response = await e.call({ action: 'list', includePricing: true })
@@ -343,18 +359,15 @@ describe('price quote endpoint', () => {
     expect((await e.call({ action }, 'actor', 'erp-event')).status).toBe(403)
     expect((await e.call({ action, source: 'rates' }, 'actor', 'server-key')).status).toBe(400)
     expect((await e.call({ action, source: 'ledger' }, 'actor', 'ledger-event')).status).toBe(200)
-    expect(e.request).not.toHaveBeenCalled()
-    expect(e.rpc).toHaveBeenLastCalledWith(
-      'store_account_directory_cache',
-      expect.objectContaining({ p_snapshots: { ledger: expect.any(Object) } }),
-    )
-    e.state.pricingUnavailable = true
-    expect((await e.call({ action, source: 'erp' }, 'actor', 'erp-event')).status).toBe(200)
     expect(e.request).toHaveBeenCalledTimes(1)
     expect(e.rpc).toHaveBeenLastCalledWith(
       'store_account_directory_cache',
-      expect.objectContaining({ p_snapshots: { erp: [source] } }),
+      expect.objectContaining({
+        p_snapshots: { erp: [source], ledger: expect.objectContaining({ origin: 'ledger-v2' }) },
+      }),
     )
+    expect((await e.call({ action, source: 'erp' }, 'actor', 'erp-event')).status).toBe(403)
+    expect(e.request).toHaveBeenCalledTimes(1)
   })
   it('keeps the administrator directory available when Ledger pricing fails', async () => {
     const e = await endpoint('uzi-erp-customers')

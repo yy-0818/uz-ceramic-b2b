@@ -1,0 +1,110 @@
+// @vitest-environment node
+import { it, expect, vi } from 'vitest'
+import {
+  ledgerDirectory,
+  balanceRows,
+  attachLedger,
+  creditFor,
+  platformPending,
+} from '../supabase/functions/_shared/ledger-directory'
+import { findLedgerCustomer } from '../supabase/functions/_shared/ledger-pricing'
+import { normalizeInventory, readStock } from '../supabase/functions/_shared/ledger-inventory.mjs'
+const uuid = 'a1111111-1111-4111-8111-111111111111'
+const row = { id: 8, category: 'Group', name: 'A', account: '现金美金', use_status: '在用' }
+const directory = ledgerDirectory(JSON.stringify({ 8: uuid }))
+const customer = directory.convert([row])[0]!
+it('retains approved identities and never uses a name to override a Ledger id', () => {
+  expect(customer.id).toBe(uuid)
+  const [other] = directory.convert([{ ...row, id: 9, use_status: '停用' }])
+  expect(other?.id).not.toBe(uuid)
+  expect(other?.is_active).toBe(false)
+  expect(findLedgerCustomer(customer, [{ ...row, id: 9, check_mode: '' }])).toBeNull()
+  expect(findLedgerCustomer(customer, [{ ...row, name: 'B', check_mode: '' }])?.id).toBe(8)
+  expect(() => ledgerDirectory(JSON.stringify({ 8: uuid, 9: uuid }))).toThrow()
+  expect(() => directory.convert([row, row])).toThrow()
+})
+it('only exposes scoped balances, uses signed shared credit and deducts open local orders once', async () => {
+  const lines = [{ account_id: 'p', currency: 'USD', order_items: [{ unit_price: 2, line_total: 20 }] }]
+  const q: any = { select: () => q, in: () => q, order: () => q, range: () => ({ data: lines, count: 1 }) }
+  const pending = await platformPending({ from: () => q }, ['p'])
+  const credits = [{ category: 'Group', customer_ids: [8, 9], available_usd: -2, credit_usd: -15 }]
+  expect(creditFor(customer, credits, pending.get('p')!)).toMatchObject({ remaining_usd: -22, credit_usd: -15 })
+  const accounts: any[] = [{ parent_id: 'p', uzi_erp_customer_id: uuid }]
+  attachLedger(
+    accounts,
+    [customer],
+    {
+      credits,
+      balances: [
+        { customer_id: 8, balance: -5, currency: 'USD' },
+        { customer_id: 9, balance: 320, currency: 'UZS' },
+      ],
+    },
+    pending,
+  )
+  expect(accounts[0].balance).toBe(-5)
+  expect(accounts[0].category_credit).not.toHaveProperty('customer_ids')
+})
+it('re-authenticates once on 401 but never retries a permission denial', async () => {
+  const login = vi.fn(async () => ({ error: null }))
+  const rpc = vi.fn().mockResolvedValueOnce({ error: {}, status: 401 }).mockResolvedValueOnce({ data: 'ok' })
+  const client = { auth: { signInWithPassword: login }, rpc }
+  expect(await readStock(client, {})).toBe('ok')
+  expect(login).toHaveBeenCalledTimes(2)
+  rpc.mockResolvedValueOnce({ status: 401, error: { code: '42501' } })
+  await expect(readStock(client, {})).rejects.toThrow('42501')
+  expect(rpc).toHaveBeenCalledTimes(3)
+})
+it('subtracts holds and orders once and refuses incomplete stock snapshots', () => {
+  const item = { grade: '1级', model: 'A', now_boxes: 20, resv_boxes: 5, pend_boxes: 4 }
+  const snapshot = { cutoff: '2026-12-10', rows: [item], colors: [{ model: 'A', color: 'red', b: 10, r: 5, p: 4 }] }
+  expect(normalizeInventory(snapshot)[0].colors.map((x: any) => x.boxes)).toEqual([10, 1])
+  expect(() => normalizeInventory({ ...snapshot, rows: [{ ...item, pend_boxes: null }] })).toThrow()
+})
+
+it('returns contract fields for public and export accounts and strips cash contracts at ingestion', () => {
+  const extra = { company: 'Factory', cur_contract_no: 'N-21', cur_contract_on: '2026-10-01' }
+  for (const account of ['开票公账', '出口美金']) {
+    expect(directory.convert([{ ...row, ...extra, account }])[0]).toMatchObject({
+      contract_company: 'Factory',
+      contract_no: 'N-21',
+      contract_date: '2026-10-01',
+    })
+  }
+  const cash = directory.convert([{ ...row, ...extra }])[0]
+  expect(cash).not.toHaveProperty('contract_company')
+  expect(cash).not.toHaveProperty('contract_no')
+})
+it('scopes funds by the authenticated root, excludes unrelated or moved accounts and preserves missing values', () => {
+  const customers = directory.convert([
+    row,
+    { ...row, id: 9, account: '开票公账' },
+    { ...row, id: 10, category: 'Moved' },
+    { ...row, id: 11 },
+  ])
+  const links: any[] = [
+    { id: 'p', status: 'active', uzi_erp_category_key: 'Group' },
+    ...customers.map((c) => ({
+      parent_id: c.ledger_customer_id === 11 ? 'other' : 'p',
+      id: 'sub' + c.ledger_customer_id,
+      status: 'active',
+      uzi_erp_customer_id: c.id,
+    })),
+  ]
+  const balances = [
+    { customer_id: 8, balance: -42, currency: 'USD' },
+    { customer_id: 9, balance: 55, currency: 'USD' },
+    { customer_id: 11, balance: 900, currency: 'USD' },
+  ]
+  for (const [role, account_id] of [
+    ['customer', 'p'],
+    ['fin_customer', 'sub8'],
+  ] as const) {
+    const visible = balanceRows(customers, balances, links, { role, account_id })
+    expect(visible.map((x) => x.id)).toEqual([8, 9])
+    expect(visible.map((x) => x.balance)).toEqual([-42, null])
+  }
+  expect(balanceRows(customers, balances, links, { role: 'admin', account_id: 'root' })).toHaveLength(4)
+  links[0].uzi_erp_archived = true
+  expect(() => balanceRows(customers, balances, links, { role: 'customer', account_id: 'p' })).toThrow()
+})

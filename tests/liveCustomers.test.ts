@@ -117,7 +117,7 @@ describe('live customer projection and authorization', () => {
       ),
     ).toThrow('合并')
     expect(() => validateIdentityTransitions([], [parent, child])).toThrow('空客户列表')
-    expect(() => validateIdentityTransitions([source({ id: 'second' })], [parent, child])).toThrow('不在 ERP 快照')
+    expect(() => validateIdentityTransitions([source({ id: 'second' })], [parent, child])).toThrow('不在流水账快照')
   })
   it('does not reactivate archived identities or their children during an ordinary read', () => {
     const parent = identity({ uzi_erp_archived: true })
