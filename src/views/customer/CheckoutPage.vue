@@ -470,7 +470,9 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
   -->
 
   <!-- ===================== 顶部 hero ===================== -->
-  <header class="relative overflow-hidden rounded-2xl border border-border/60 bg-card px-4 sm:px-6 py-4 sm:py-5 mb-4">
+  <header
+    class="glass relative overflow-hidden rounded-2xl border border-border/60 bg-card px-4 sm:px-6 py-4 sm:py-5 mb-4"
+  >
     <div class="relative flex items-start gap-2">
       <Button size="icon" variant="ghost" class="h-8 w-8 shrink-0 -ml-1" @click="goBack">
         <ArrowLeft class="h-4 w-4" />
@@ -1314,8 +1316,8 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
     </Card>
 
     <!-- ============ 右侧：结算面板（桌面） ============ -->
-    <aside class="lg:sticky lg:top-20 lg:self-start space-y-3">
-      <Card class="overflow-hidden">
+    <aside class="lg:sticky lg:top-24 lg:self-start space-y-3">
+      <Card class="glass overflow-hidden">
         <CardContent class="p-0">
           <!-- header：与小卡片保持同语言 -->
           <div class="px-5 py-4 border-b border-border/50 bg-muted/25">
@@ -1424,7 +1426,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
 
     <!-- 与底部导航对齐的悬浮结算卡片 -->
     <div
-      class="checkout-actions fixed inset-x-2 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-3xl border border-border/70 bg-card p-2 md:inset-x-4 md:bottom-[calc(0.75rem+env(safe-area-inset-bottom))] lg:hidden"
+      class="checkout-actions glass fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-3xl border border-border/70 bg-card p-2 md:left-[15rem] md:right-4 lg:hidden"
     >
       <div class="min-w-0 flex-1 pl-2">
         <p

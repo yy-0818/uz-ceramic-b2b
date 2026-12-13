@@ -86,9 +86,7 @@ const statusVariant = (s?: string) => {
 <template>
   <div class="space-y-4 pb-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header
-      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
-    >
+    <header class="glass relative overflow-hidden border px-4 sm:px-6 py-4 sm:py-5">
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 

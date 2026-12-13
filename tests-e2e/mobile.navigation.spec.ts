@@ -156,7 +156,7 @@ test('mobile navigation reveals dot openings only over page content', async ({ p
     element.style.display = 'none'
     element.parentElement!.style.minHeight = '200vh'
   })
-  await expect(header).toHaveCSS('background-image', 'none')
+  await expect(header).toHaveCSS('background-image', /linear-gradient/)
   await expect(toolbar).toHaveCSS('background-image', 'none')
 
   await content.evaluate((element) => {
@@ -165,13 +165,13 @@ test('mobile navigation reveals dot openings only over page content', async ({ p
   })
   await expect(toolbar).toHaveCSS('background-image', /radial-gradient/)
   await expect(toolbar).toHaveCSS('background-size', '3px 3px')
-  await expect(toolbar).toHaveCSS('backdrop-filter', /blur\(2px\)/)
-  await expect(header).toHaveCSS('background-image', 'none')
+  await expect(toolbar).toHaveCSS('backdrop-filter', /blur\(18px\)/)
+  await expect(header).toHaveCSS('background-image', /linear-gradient/)
 
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await expect(header).toHaveCSS('background-image', /radial-gradient/)
-  await expect(header).toHaveCSS('background-size', '3px 3px')
-  await expect(header).toHaveCSS('backdrop-filter', /blur\(2px\)/)
+  await expect(header).toHaveClass(/app-header--scrolled/)
+  await expect(header).toHaveCSS('backdrop-filter', /blur\(24px\)/)
   await expect(toolbar).toHaveCSS('background-image', 'none')
   await toolbar.getByRole('button', { name: '更多' }).tap()
   await expect(page.getByRole('dialog')).toBeVisible()

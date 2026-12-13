@@ -32,6 +32,7 @@ const props = withDefaults(
 const emit = defineEmits<{ 'update:open': [value: boolean] }>()
 const { t } = useI18n()
 const id = `dialog-${useId()}`
+const origin = ref('50% 50%')
 const returnFocus = ref<HTMLElement | null>(null)
 const viewportStyle = ref<Record<string, string>>({})
 const route = inject(routeLocationKey, null)
@@ -67,7 +68,16 @@ if (route)
 watch(
   () => props.open,
   (open) => {
-    if (open && document.activeElement instanceof HTMLElement) returnFocus.value = document.activeElement
+    if (open && document.activeElement instanceof HTMLElement) {
+      const trigger = document.activeElement
+      returnFocus.value = trigger
+      const bounds = trigger.getBoundingClientRect()
+      const axis = (center: number, size: number) => Math.min(85, Math.max(15, (100 * center) / size))
+      origin.value =
+        trigger === document.body
+          ? '50% 50%'
+          : axis(bounds.x + bounds.width / 2, innerWidth) + '% ' + axis(bounds.y + bounds.height / 2, innerHeight) + '%'
+    }
   },
   { immediate: true, flush: 'sync' },
 )
@@ -132,9 +142,10 @@ const onCloseAutoFocus = (event: Event) => {
       >
         <DialogContent
           :id="id"
+          :style="{ transformOrigin: bottomSheet ? 'bottom center' : origin }"
           :class="
             cn(
-              'dialog-content pointer-events-auto relative flex max-h-full w-full min-h-0 min-w-0 flex-col overflow-hidden surface-dialog rounded-2xl border border-border/60 bg-card text-foreground',
+              'dialog-content glass pointer-events-auto relative flex max-h-full w-full min-h-0 min-w-0 flex-col overflow-hidden surface-dialog rounded-2xl border border-border/60 bg-card text-foreground',
               sizes[size],
               lightbox && 'dialog-lightbox-content',
               mobileFullscreen && lightbox && 'dialog-fullscreen-content',
@@ -202,10 +213,10 @@ const onCloseAutoFocus = (event: Event) => {
   animation: dialog-overlay-in 140ms ease-in reverse;
 }
 .dialog-content[data-state='open'] {
-  animation: dialog-content-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: dialog-content-in 330ms cubic-bezier(0.2, 0.82, 0.24, 1);
 }
 .dialog-content[data-state='closed'] {
-  animation: dialog-content-in 140ms ease-in reverse;
+  animation: dialog-content-out 155ms ease-in both;
 }
 /* The viewer and its backdrop mount together, including inside a product dialog. */
 .dialog-lightbox-overlay[data-state],
@@ -213,7 +224,7 @@ const onCloseAutoFocus = (event: Event) => {
   animation: none;
 }
 .dialog-bottom-sheet[data-state='open'] {
-  animation-name: dialog-sheet-in;
+  animation: dialog-sheet-in 360ms cubic-bezier(0.2, 0.86, 0.25, 1);
 }
 .dialog-bottom-sheet[data-state='closed'] {
   animation: dialog-sheet-in 180ms ease-in reverse;
@@ -248,6 +259,16 @@ const onCloseAutoFocus = (event: Event) => {
     flex: 1 1 auto;
   }
 }
+.dialog-overlay:not(.dialog-lightbox-overlay) {
+  -webkit-backdrop-filter: blur(5px) saturate(85%);
+  backdrop-filter: blur(5px) saturate(85%);
+}
+@keyframes dialog-content-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.94);
+  }
+}
 @keyframes dialog-overlay-in {
   from {
     opacity: 0;
@@ -259,7 +280,11 @@ const onCloseAutoFocus = (event: Event) => {
 @keyframes dialog-content-in {
   from {
     opacity: 0;
-    transform: translateY(16px) scale(0.985);
+    transform: translateY(12px) scale(0.89);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1);
   }
   to {
     opacity: 1;

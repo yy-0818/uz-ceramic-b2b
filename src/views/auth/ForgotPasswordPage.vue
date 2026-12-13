@@ -7,7 +7,7 @@ import { supabase } from '@/lib/supabase'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Label from '@/components/ui/Label.vue'
-import Card from '@/components/ui/Card.vue'
+import AuthShell from './AuthShell.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 import CardHeader from '@/components/ui/CardHeader.vue'
 import CardTitle from '@/components/ui/CardTitle.vue'
@@ -37,49 +37,54 @@ const submit = async () => {
 </script>
 
 <template>
-  <main
-    class="min-h-dvh w-full flex items-center justify-center bg-gradient-to-br from-slate-50 via-white to-slate-100 p-4"
-  >
-    <Card class="w-full max-w-md border-border/60 shadow-xl">
-      <CardHeader>
-        <button
-          type="button"
-          class="mb-2 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-          @click="router.push('/login')"
-        >
-          <ArrowLeft class="h-4 w-4" />
+  <AuthShell>
+    <CardHeader>
+      <button
+        type="button"
+        class="mb-2 inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        @click="router.push('/login')"
+      >
+        <ArrowLeft class="h-4 w-4" />
+        {{ t('auth.backToLogin') }}
+      </button>
+      <CardTitle class="flex items-center gap-3 text-2xl tracking-tight">
+        <Mail class="h-5 w-5 text-primary" />
+        {{ t('auth.forgotPasswordTitle') }}
+      </CardTitle>
+    </CardHeader>
+    <CardContent>
+      <div v-if="sent" class="space-y-4 text-center">
+        <CheckCircle2 class="mx-auto h-10 w-10 text-emerald-600" />
+        <p class="text-sm text-muted-foreground">{{ t('auth.recoveryEmailSent') }}</p>
+        <Button class="w-full h-auto min-h-12 whitespace-normal" @click="router.push('/login')">
           {{ t('auth.backToLogin') }}
-        </button>
-        <CardTitle class="flex items-center gap-2">
-          <Mail class="h-5 w-5 text-primary" />
-          {{ t('auth.forgotPasswordTitle') }}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div v-if="sent" class="space-y-4 text-center">
-          <CheckCircle2 class="mx-auto h-10 w-10 text-emerald-600" />
-          <p class="text-sm text-muted-foreground">{{ t('auth.recoveryEmailSent') }}</p>
-          <Button class="w-full" @click="router.push('/login')">{{ t('auth.backToLogin') }}</Button>
+        </Button>
+      </div>
+      <form v-else class="space-y-4" @submit.prevent="submit">
+        <p class="text-sm text-muted-foreground">{{ t('auth.forgotPasswordDesc') }}</p>
+        <div class="space-y-2">
+          <Label for="recovery-email">{{ t('auth.email') }}</Label>
+          <Input
+            class="h-12 rounded-2xl bg-card/75 text-base"
+            id="recovery-email"
+            v-model="email"
+            type="email"
+            autocomplete="email"
+            required
+          />
         </div>
-        <form v-else class="space-y-4" @submit.prevent="submit">
-          <p class="text-sm text-muted-foreground">{{ t('auth.forgotPasswordDesc') }}</p>
-          <div class="space-y-2">
-            <Label for="recovery-email">{{ t('auth.email') }}</Label>
-            <Input id="recovery-email" v-model="email" type="email" autocomplete="email" required />
-          </div>
-          <p
-            v-if="errorMessage"
-            class="rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            role="alert"
-          >
-            {{ errorMessage }}
-          </p>
-          <Button type="submit" class="w-full" :disabled="submitting || !email.trim()">
-            <Loader2 v-if="submitting" class="mr-2 h-4 w-4 animate-spin" />
-            {{ submitting ? t('auth.sendingRecoveryEmail') : t('auth.sendRecoveryEmail') }}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
-  </main>
+        <p
+          v-if="errorMessage"
+          class="rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          role="alert"
+        >
+          {{ errorMessage }}
+        </p>
+        <Button type="submit" class="w-full h-auto min-h-12 whitespace-normal" :disabled="submitting || !email.trim()">
+          <Loader2 v-if="submitting" class="mr-2 h-4 w-4 animate-spin" />
+          {{ submitting ? t('auth.sendingRecoveryEmail') : t('auth.sendRecoveryEmail') }}
+        </Button>
+      </form>
+    </CardContent>
+  </AuthShell>
 </template>

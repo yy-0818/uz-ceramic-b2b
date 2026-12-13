@@ -12,6 +12,7 @@ export default {
     boxUnit: 'quti uchun',
   },
   materialPreview: {
+    reflection: 'Oyna nuri',
     splitRows: 'Rasmdagi qatorlar',
     splitColumns: 'Rasmdagi ustunlar',
     splitAuto: 'Avto',
@@ -234,6 +235,7 @@ export default {
     resetReady: 'Vaqtinchalik parol yaratildi. Nusxalab mijozga yuboring.',
   },
   auth: {
+    showPassword: 'Parolni ko‘rsatish',
     brand: 'ZP · B2B',
     welcome: 'Xush kelibsiz',
     loginTitle: 'Kirish',
@@ -267,6 +269,7 @@ export default {
     backToLogin: 'Kirish',
   },
   nav: {
+    sidebar: 'Yon panel',
     workspaceSection: 'Ish maydoni',
     managementSection: 'Boshqaruv',
     supportSection: 'Aloqa',
@@ -664,6 +667,7 @@ export default {
     },
   },
   orders: {
+    submitted: 'Yuborildi',
     title: 'Buyurtmalarim',
     empty: "Buyurtmalar yo'q",
     searchPlaceholder: 'Buyurtma raqami / mijoz izlash…',

@@ -49,7 +49,7 @@ import {
 import { useChat } from '@/composables/useChat'
 import { useOrderStatusCache } from '@/composables/useOrderStatusCache'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const { appUser, isAdmin, account } = useAuth()
@@ -93,7 +93,8 @@ onMounted(refresh)
 
 const fmt = (n: number | null, decimals = 2) => orderMoney(n, order.value?.currency ?? 'UZS', decimals)
 
-const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString() : '—')
+const fmtDate = (s: string | null) =>
+  s ? new Date(s).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
 
 /**
  * 选 signed URL 兜底（早期订单 bucket 是 private / 路径漂移 / reset bug 删过 storage）
@@ -219,30 +220,26 @@ const totalM2 = computed(() => (order.value?.items ?? []).reduce((s, i) => s + N
 
 const goBack = usePageBack('/orders')
 
-const statusVariant = (s?: string) => {
-  switch (s) {
-    case 'pending':
-      return 'secondary'
-    case 'audited':
-      return 'default'
-    case 'accounted':
-      return 'default'
-    case 'shipped':
-      return 'default'
-    case 'cancelled':
-      return 'secondary'
-    default:
-      return 'secondary'
-  }
-}
+const progress = computed(() => {
+  const row = order.value
+  return row
+    ? [
+        { label: t('orders.submitted'), date: row.created_at, done: true },
+        {
+          label: t('orders.status.accounted'),
+          date: row.accounted_at,
+          done: ['accounted', 'shipped'].includes(row.status),
+        },
+        { label: t('orders.status.shipped'), date: row.shipped_at, done: row.status === 'shipped' },
+      ]
+    : []
+})
 </script>
 
 <template>
   <div class="space-y-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header
-      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
-    >
+    <header class="glass relative overflow-hidden rounded-2xl border px-4 sm:px-6 py-4 sm:py-5">
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -252,18 +249,19 @@ const statusVariant = (s?: string) => {
         </Button>
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
+            <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight">
               {{ t('orders.detail.title') }}
             </h1>
             <span v-if="order" class="font-mono text-xs text-muted-foreground">
               {{ order.order_no }}
             </span>
-            <Badge v-if="order" :variant="statusVariant(order.status) as any" class="text-[10px]">
+            <Badge v-if="order" :data-order-status="order.status" class="text-[10px]">
               {{ t(`orders.status.${order.status}`) }}
             </Badge>
           </div>
           <p v-if="order" class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl">
-            {{ fmtDate(order.created_at) }} · {{ order.items?.length ?? 0 }} 项 · {{ totalBoxes }} ящ.
+            {{ fmtDate(order.created_at) }} · {{ order.items?.length ?? 0 }} {{ t('orders.colItems') }} ·
+            {{ totalBoxes }} {{ t('customer.catalog.box') }}
           </p>
         </div>
       </div>
@@ -288,6 +286,23 @@ const statusVariant = (s?: string) => {
     <!-- ===================== 主区 ===================== -->
     <Card v-else class="overflow-hidden">
       <CardContent class="p-0">
+        <ol v-if="order.status !== 'cancelled'" class="grid gap-3 border-b p-5 sm:grid-cols-3 bg-primary/5">
+          <li
+            v-for="step in progress"
+            :key="step.label"
+            class="flex gap-3 items-center text-sm"
+            :class="step.done ? 'text-primary' : 'text-muted-foreground'"
+          >
+            <span
+              class="rounded-full border-2 border-current w-3 h-3 shrink-0"
+              :class="{ 'bg-primary ring-4 ring-primary/10': step.done }"
+            />
+            <div>
+              <strong>{{ step.label }}</strong>
+              <p v-if="step.date" class="text-xs text-muted-foreground">{{ fmtDate(step.date) }}</p>
+            </div>
+          </li>
+        </ol>
         <!-- 上：商品明细 -->
         <section class="px-5 sm:px-6 py-5 border-b">
           <div class="flex items-center gap-2 mb-3">
@@ -300,8 +315,8 @@ const statusVariant = (s?: string) => {
             </Badge>
           </div>
 
-          <div class="overflow-x-auto -mx-5 sm:mx-0">
-            <Table>
+          <div class="overflow-x-auto">
+            <Table class="order-lines">
               <TableHeader>
                 <TableRow>
                   <TableHead>{{ t('orders.colModel') }}</TableHead>
@@ -313,13 +328,15 @@ const statusVariant = (s?: string) => {
               </TableHeader>
               <TableBody>
                 <TableRow v-for="i in order.items" :key="i.id">
-                  <TableCell>
+                  <TableCell :data-label="t('orders.colModel')">
                     <p class="font-mono text-sm">{{ i.product?.model }}</p>
                     <p class="text-xs text-muted-foreground">{{ i.product?.category }}</p>
                   </TableCell>
-                  <TableCell class="tabular-nums">{{ i.boxes }}</TableCell>
-                  <TableCell class="tabular-nums">{{ Number(i.m2_total).toFixed(2) }}</TableCell>
-                  <TableCell>
+                  <TableCell :data-label="t('orders.colBoxes')" class="tabular-nums">{{ i.boxes }}</TableCell>
+                  <TableCell :data-label="t('orders.colM2')" class="tabular-nums">
+                    {{ Number(i.m2_total).toFixed(2) }}
+                  </TableCell>
+                  <TableCell :data-label="t('orders.colUnitPrice')">
                     <p v-if="isAdmin && i.price_snapshot" class="text-xs text-muted-foreground">
                       {{ i.price_snapshot.table_no || '—' }} · {{ i.price_snapshot.product_code || '—' }} ·
                       {{ i.price_snapshot.pricing_date }}
@@ -332,7 +349,7 @@ const statusVariant = (s?: string) => {
                     </span>
                     <span v-else class="text-muted-foreground text-xs">—</span>
                   </TableCell>
-                  <TableCell class="font-medium tabular-nums">
+                  <TableCell :data-label="t('orders.colLineTotal')" class="font-medium tabular-nums">
                     {{ i.line_total === null ? t('pricing.pending') : fmt(Number(i.line_total)) }}
                   </TableCell>
                 </TableRow>

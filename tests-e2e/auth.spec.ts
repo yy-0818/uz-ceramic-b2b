@@ -114,3 +114,32 @@ test.describe('Password recovery callbacks', () => {
     })
   }
 })
+
+test('material selection keeps the login form intact with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.goto('/login')
+  const email = page.locator('input[type="email"]')
+  await email.fill('sample@example.com')
+  const samples = page.getByRole('region', { name: 'ZP Ceramic' })
+  const second = samples.getByRole('button', { name: '02' })
+  await second.click()
+  await expect(second).toHaveAttribute('aria-pressed', 'true')
+  await expect(samples.locator('.scene')).toHaveCSS('animation-name', 'none')
+  await expect(email).toHaveValue('sample@example.com')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('login grid refracts along the mouse path and returns to rest', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 760 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/login')
+  const grid = page.locator('.showroom canvas')
+  await expect(grid).toBeVisible()
+  const frame = () => grid.evaluate((el: HTMLCanvasElement) => el.toDataURL())
+  const rest = await frame()
+  await page.mouse.move(300, 170)
+  await page.mouse.move(720, 180, { steps: 12 })
+  await expect.poll(async () => (await frame()) !== rest).toBe(true)
+  await expect.poll(async () => (await frame()) === rest).toBe(true)
+})

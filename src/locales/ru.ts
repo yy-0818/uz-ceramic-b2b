@@ -12,6 +12,7 @@ export default {
     boxUnit: 'за ящик',
   },
   materialPreview: {
+    reflection: 'Свет из окна',
     splitRows: 'Ряды на фото',
     splitColumns: 'Столбцы на фото',
     splitAuto: 'Авто',
@@ -234,6 +235,7 @@ export default {
     resetReady: 'Временный пароль создан. Скопируйте и передайте клиенту.',
   },
   auth: {
+    showPassword: 'Показать пароль',
     brand: 'ZP · B2B',
     welcome: 'Добро пожаловать',
     loginTitle: 'Вход в систему',
@@ -267,6 +269,7 @@ export default {
     backToLogin: 'Вернуться ко входу',
   },
   nav: {
+    sidebar: 'Боковая панель',
     workspaceSection: 'Рабочее пространство',
     managementSection: 'Управление',
     supportSection: 'Связь и настройки',
@@ -664,6 +667,7 @@ export default {
     },
   },
   orders: {
+    submitted: 'Заказ создан',
     title: 'Мои заказы',
     empty: 'Заказов пока нет',
     searchPlaceholder: 'Поиск по номеру / клиенту…',

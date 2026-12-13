@@ -313,7 +313,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="accounts-admin-page">
-    <header class="flex shrink-0 items-center justify-between gap-3 border-b px-1 pb-3">
+    <header class="glass flex shrink-0 items-center justify-between gap-3 p-3">
       <div class="min-w-0">
         <h1 class="truncate text-lg font-semibold tracking-tight sm:text-xl">
           {{ t('admin.accounts.title') }}

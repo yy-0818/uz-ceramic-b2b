@@ -129,7 +129,7 @@ onMounted(async () => {
 
 <template>
   <div class="max-w-3xl mx-auto w-full p-3 md:p-4">
-    <header class="flex items-center gap-2 mb-4">
+    <header class="glass flex flex-wrap items-center gap-2 mb-4 p-3">
       <Button variant="ghost" size="icon" @click="goBack">
         <ArrowLeft class="h-4 w-4" />
       </Button>

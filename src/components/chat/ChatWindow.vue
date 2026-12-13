@@ -25,6 +25,7 @@ const props = defineProps<{
   accountId?: string | null
   subjectOrderId?: string | null
   /** 起始位置 offset */
+  hideMobileTrigger?: boolean
   position?: { bottom?: string; right?: string }
   /** FAB 尺寸: sm=44px, md=56px */
   fabSize?: 'sm' | 'md'
@@ -289,6 +290,7 @@ const onShare = async () => {
       type="button"
       :class="[
         'chat-fab group fixed z-50 inline-flex items-center justify-center rounded-l-full rounded-r-none border border-r-0 border-primary/20 bg-primary text-primary-foreground shadow-xl transition-[background-color,box-shadow,transform] duration-200 hover:bg-primary/90 hover:shadow-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 active:scale-95',
+        hideMobileTrigger && 'max-md:hidden',
         fabSize === 'md' ? 'h-14 w-14' : 'h-11 w-12',
       ]"
       :style="{

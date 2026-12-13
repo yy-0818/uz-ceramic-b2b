@@ -7,7 +7,7 @@ import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
-import { Eye, Loader2, ListOrdered, History, ArrowLeft, Search } from 'lucide-vue-next'
+import { Eye, Loader2, History, ArrowLeft, Search } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -25,7 +25,7 @@ import Skeleton from '@/components/ui/Skeleton.vue'
 import { useOrders } from '@/composables/useOrders'
 import { useAuth } from '@/composables/useAuth'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const ordersApi = useOrders()
 const { appUser } = useAuth()
@@ -71,24 +71,8 @@ const selectStatus = (status: (typeof STATUSES)[number]) => {
   void refresh()
 }
 
-const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString() : '—')
-
-const statusVariant = (s: string) => {
-  switch (s) {
-    case 'pending':
-      return 'secondary'
-    case 'audited':
-      return 'default'
-    case 'accounted':
-      return 'default'
-    case 'shipped':
-      return 'default'
-    case 'cancelled':
-      return 'secondary'
-    default:
-      return 'secondary'
-  }
-}
+const fmtDate = (s: string | null) =>
+  s ? new Date(s).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
 
 const goBack = usePageBack()
 
@@ -116,9 +100,7 @@ const filteredOrders = computed(() => {
 <template>
   <div class="space-y-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header
-      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
-    >
+    <header class="glass relative overflow-hidden rounded-2xl border px-4 sm:px-6 py-4 sm:py-5">
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -128,21 +110,22 @@ const filteredOrders = computed(() => {
         </Button>
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
+            <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight">
               {{ t('orders.title') }}
             </h1>
-            <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">
-              History · {{ ordersApi.items.value.length }} 单
-            </span>
           </div>
-          <p class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl">
-            查看历史订单与当前状态；点击行右侧图标查看详情。
-          </p>
         </div>
-        <Button size="sm" variant="outline" class="shrink-0" :disabled="ordersApi.loading.value" @click="refresh">
+        <Button
+          size="sm"
+          variant="outline"
+          class="shrink-0"
+          :disabled="ordersApi.loading.value"
+          :aria-label="t('common.refresh')"
+          @click="refresh"
+        >
           <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
           <History v-else class="h-4 w-4" />
-          <span class="hidden sm:inline ml-1">刷新</span>
+          <span class="hidden sm:inline ml-1">{{ t('common.refresh') }}</span>
         </Button>
       </div>
     </header>
@@ -151,7 +134,7 @@ const filteredOrders = computed(() => {
     <Card class="overflow-hidden">
       <CardContent class="p-0">
         <!-- 搜索 + 状态过滤 -->
-        <div class="px-5 sm:px-6 py-3 border-b bg-background flex flex-col sm:flex-row gap-3">
+        <div class="px-3 sm:px-6 py-4 border-b bg-primary/5 flex flex-col gap-3">
           <!-- 搜索 -->
           <div class="relative flex-1 min-w-0">
             <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
@@ -159,11 +142,11 @@ const filteredOrders = computed(() => {
               v-model="keyword"
               type="text"
               :placeholder="t('orders.searchPlaceholder')"
-              class="w-full pl-8 pr-3 py-1.5 text-xs rounded-md bg-muted/40 border border-transparent focus:border-primary/40 focus:bg-background outline-none"
+              class="w-full pl-8 pr-3 py-3 text-sm rounded-full bg-card border border-transparent focus:border-primary/40 focus:bg-background outline-none"
             />
           </div>
           <!-- chips -->
-          <div class="flex gap-2 shrink-0">
+          <div class="flex flex-wrap gap-2 shrink-0">
             <Button
               v-for="s in STATUSES"
               :key="s"
@@ -185,88 +168,115 @@ const filteredOrders = computed(() => {
         </div>
 
         <!-- 表格 -->
-        <Table>
-          <colgroup>
-            <col style="width: 130px" />
-            <col style="width: 130px" />
-            <col style="width: 120px" />
-            <col style="width: 70px" />
-            <col style="width: 90px" />
-            <col style="width: 90px" />
-            <col style="width: 60px" />
-          </colgroup>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{{ t('orders.colNo') }}</TableHead>
-              <TableHead>{{ t('orders.colDate') }}</TableHead>
-              <TableHead>子账户</TableHead>
-              <TableHead>{{ t('orders.colItems') }}</TableHead>
-              <TableHead>{{ t('orders.colM2') }}</TableHead>
-              <TableHead>{{ t('orders.colStatus') }}</TableHead>
-              <TableHead class="text-right">{{ t('orders.colAction') }}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow v-for="o in filteredOrders" :key="o.id">
-              <TableCell class="font-mono text-sm">{{ o.order_no }}</TableCell>
-              <TableCell class="text-xs text-muted-foreground">{{ fmtDate(o.created_at) }}</TableCell>
-              <TableCell>
-                <span v-if="o.sub_account" class="font-mono text-xs">{{ o.sub_account.account_name }}</span>
-                <span v-else class="text-xs text-muted-foreground italic">—</span>
-              </TableCell>
-              <TableCell>{{ o.items?.length ?? 0 }}</TableCell>
-              <TableCell>
-                {{ (o.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0).toFixed(2) }} м²
-              </TableCell>
-              <TableCell>
-                <Badge :variant="statusVariant(o.status) as any">
-                  {{ t(`orders.status.${o.status}`) }}
-                </Badge>
-              </TableCell>
-              <TableCell class="text-right">
-                <Button size="sm" variant="ghost" @click="router.push(`/orders/${o.id}`)">
-                  <Eye class="h-4 w-4" />
-                </Button>
-              </TableCell>
-            </TableRow>
-            <!-- skeleton -->
-            <TableEmpty v-if="!forceShowEmpty && !ordersApi.fetched.value && ordersApi.items.value.length === 0">
-              <table class="w-full">
-                <tr v-for="i in 5" :key="i" class="border-b">
-                  <td class="p-4"><Skeleton class="h-4 w-24" /></td>
-                  <td class="p-4"><Skeleton class="h-3 w-28" /></td>
-                  <td class="p-4"><Skeleton class="h-3 w-20" /></td>
-                  <td class="p-4"><Skeleton class="h-3 w-10" /></td>
-                  <td class="p-4"><Skeleton class="h-3 w-16" /></td>
-                  <td class="p-4"><Skeleton class="h-6 w-16 rounded-full" /></td>
-                  <td class="p-4 text-right"><Skeleton class="h-8 w-8 rounded" /></td>
-                </tr>
-              </table>
-            </TableEmpty>
-            <TableEmpty v-else-if="filteredOrders.length === 0 && ordersApi.items.value.length > 0">
-              <div class="py-8 text-center">
-                <p class="text-sm text-muted-foreground">{{ t('orders.noResults') }}</p>
-                <p class="text-[11px] text-muted-foreground mt-1">换个关键词试试</p>
-              </div>
-            </TableEmpty>
-            <TableEmpty v-else-if="ordersApi.items.value.length === 0">
-              <div class="space-y-2 py-3 text-center">
-                <p class="text-sm">{{ t('orders.empty') }}</p>
-                <p v-if="ordersApi.error.value" class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed">
-                  {{ ordersApi.error.value }}
-                </p>
-                <p
-                  v-if="!ordersApi.error.value && forceShowEmpty"
-                  class="text-[11px] text-muted-foreground max-w-md mx-auto leading-relaxed"
-                >
-                  加载超时（>8s）。当前角色：
-                  <b>{{ appUser?.role ?? 'unknown' }}</b>
-                  。 如应为 admin 但看到空列表，请检查 public.users 里该用户的 role 是否为 'admin'。
-                </p>
-              </div>
-            </TableEmpty>
-          </TableBody>
-        </Table>
+        <div v-if="filteredOrders.length" class="lg:hidden divide-y">
+          <RouterLink
+            v-for="o in filteredOrders"
+            :key="o.id"
+            :to="'/orders/' + o.id"
+            class="block p-4 pr-12 space-y-2 hover:bg-accent [overflow-wrap:anywhere]"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <strong>{{ o.order_no }}</strong>
+              <Badge :data-order-status="o.status">{{ t('orders.status.' + o.status) }}</Badge>
+            </div>
+            <p class="text-xs text-muted-foreground">
+              {{ fmtDate(o.created_at) }} · {{ o.sub_account?.account_name || '—' }}
+            </p>
+            <div class="flex justify-between text-sm tabular-nums">
+              <span>{{ t('orders.colItems') }} · {{ o.items?.length ?? 0 }}</span>
+              <strong>
+                {{ (o.items ?? []).reduce((sum, i) => sum + Number(i.m2_total ?? 0), 0).toFixed(2) }} м² ›
+              </strong>
+            </div>
+          </RouterLink>
+        </div>
+        <div :class="{ 'hidden lg:block': filteredOrders.length }">
+          <Table>
+            <colgroup>
+              <col style="width: 130px" />
+              <col style="width: 130px" />
+              <col style="width: 120px" />
+              <col style="width: 70px" />
+              <col style="width: 90px" />
+              <col style="width: 90px" />
+              <col style="width: 60px" />
+            </colgroup>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{{ t('orders.colNo') }}</TableHead>
+                <TableHead>{{ t('orders.colDate') }}</TableHead>
+                <TableHead>{{ t('customer.orderHistory.subAccount') }}</TableHead>
+                <TableHead>{{ t('orders.colItems') }}</TableHead>
+                <TableHead>{{ t('orders.colM2') }}</TableHead>
+                <TableHead>{{ t('orders.colStatus') }}</TableHead>
+                <TableHead class="text-right">{{ t('orders.colAction') }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="o in filteredOrders" :key="o.id">
+                <TableCell class="font-mono text-sm">{{ o.order_no }}</TableCell>
+                <TableCell class="text-xs text-muted-foreground">{{ fmtDate(o.created_at) }}</TableCell>
+                <TableCell>
+                  <span v-if="o.sub_account" class="font-mono text-xs">{{ o.sub_account.account_name }}</span>
+                  <span v-else class="text-xs text-muted-foreground italic">—</span>
+                </TableCell>
+                <TableCell>{{ o.items?.length ?? 0 }}</TableCell>
+                <TableCell>
+                  {{ (o.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0).toFixed(2) }} м²
+                </TableCell>
+                <TableCell>
+                  <Badge :data-order-status="o.status">
+                    {{ t(`orders.status.${o.status}`) }}
+                  </Badge>
+                </TableCell>
+                <TableCell class="text-right">
+                  <Button size="sm" variant="ghost" @click="router.push(`/orders/${o.id}`)">
+                    <Eye class="h-4 w-4" />
+                  </Button>
+                </TableCell>
+              </TableRow>
+              <!-- skeleton -->
+              <TableEmpty
+                :columns="7"
+                v-if="!forceShowEmpty && !ordersApi.fetched.value && ordersApi.items.value.length === 0"
+              >
+                <table class="w-full">
+                  <tr v-for="i in 5" :key="i" class="border-b">
+                    <td class="p-4"><Skeleton class="h-4 w-24" /></td>
+                    <td class="p-4"><Skeleton class="h-3 w-28" /></td>
+                    <td class="p-4"><Skeleton class="h-3 w-20" /></td>
+                    <td class="p-4"><Skeleton class="h-3 w-10" /></td>
+                    <td class="p-4"><Skeleton class="h-3 w-16" /></td>
+                    <td class="p-4"><Skeleton class="h-6 w-16 rounded-full" /></td>
+                    <td class="p-4 text-right"><Skeleton class="h-8 w-8 rounded" /></td>
+                  </tr>
+                </table>
+              </TableEmpty>
+              <TableEmpty :columns="7" v-else-if="filteredOrders.length === 0 && ordersApi.items.value.length > 0">
+                <div class="py-8 text-center">
+                  <p class="text-sm text-muted-foreground">{{ t('orders.noResults') }}</p>
+                  <p class="text-[11px] text-muted-foreground mt-1">换个关键词试试</p>
+                </div>
+              </TableEmpty>
+              <TableEmpty :columns="7" v-else-if="ordersApi.items.value.length === 0">
+                <div class="space-y-2 py-3 text-center">
+                  <p class="text-sm">{{ t('orders.empty') }}</p>
+                  <p v-if="ordersApi.error.value" class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed">
+                    {{ ordersApi.error.value }}
+                  </p>
+                  <p
+                    v-if="!ordersApi.error.value && forceShowEmpty"
+                    class="text-[11px] text-muted-foreground max-w-md mx-auto leading-relaxed"
+                  >
+                    加载超时（>8s）。当前角色：
+                    <b>{{ appUser?.role ?? 'unknown' }}</b>
+                    。 如应为 admin 但看到空列表，请检查 public.users 里该用户的 role 是否为 'admin'。
+                  </p>
+                </div>
+              </TableEmpty>
+            </TableBody>
+          </Table>
+        </div>
       </CardContent>
     </Card>
   </div>

@@ -12,6 +12,7 @@ export default {
     boxUnit: '每箱',
   },
   materialPreview: {
+    reflection: '模拟窗光',
     splitRows: '拼图行数',
     splitColumns: '拼图列数',
     splitAuto: '自动',
@@ -232,6 +233,7 @@ export default {
     resetReady: '临时密码已生成。请复制后告知客户。',
   },
   auth: {
+    showPassword: '显示密码',
     brand: 'ZP · B2B',
     welcome: '欢迎',
     loginTitle: '登录',
@@ -265,6 +267,7 @@ export default {
     backToLogin: '返回登录',
   },
   nav: {
+    sidebar: '侧边导航',
     workspaceSection: '业务工作台',
     managementSection: '业务管理',
     supportSection: '沟通与设置',
@@ -670,6 +673,7 @@ export default {
     },
   },
   orders: {
+    submitted: '已提交',
     title: '我的订单',
     empty: '暂无订单',
     searchPlaceholder: '搜索订单号 / 客户名…',

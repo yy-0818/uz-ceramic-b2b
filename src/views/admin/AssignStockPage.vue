@@ -279,9 +279,7 @@ const onSubmit = async () => {
 <template>
   <div class="space-y-5">
     <!-- 顶部：渐变标题区 -->
-    <div
-      class="relative overflow-hidden rounded-xl border bg-gradient-to-br from-primary/5 via-background to-emerald-50/40 px-5 py-4"
-    >
+    <div class="glass relative overflow-hidden border px-5 py-4">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="flex items-start gap-3">
           <div class="grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/20">

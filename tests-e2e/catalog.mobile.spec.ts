@@ -185,10 +185,12 @@ test('customer searches across categories, reveals sold-out models and adds a co
   await expect(cart.getByRole('img', { name: 'A12F004' })).toBeVisible()
   await expect(cart.getByText('暂无图片', { exact: true })).toHaveCount(2)
   await expect(cart.getByRole('spinbutton').first()).not.toBeFocused()
+  await expect(cart).toHaveCSS('transform', 'none')
   const bounds = (await cart.boundingBox())!
   expect(Math.abs(bounds.x + bounds.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(2)
   await expect(cart.getByRole('spinbutton', { name: '数量' }).nth(1)).toHaveValue('2')
   await cart.getByText('去下单', { exact: true }).click()
+  await expect(cart).toBeHidden()
   await expect(page).toHaveURL(/\/checkout$/)
   await expect(page.getByRole('button', { name: '加入购物车' })).toHaveCount(0)
 
@@ -405,8 +407,9 @@ for (const [theme, locale, width] of [
       const action = (await submit.boundingBox())!
       const actionBar = (await page.locator('.checkout-actions').boundingBox())!
       expect(actionBar.height).toBeLessThanOrEqual(72)
-      const navigation = (await page.getByRole('navigation').last().boundingBox())!
-      expect(action.y + action.height).toBeLessThanOrEqual(navigation.y + 1)
+      await expect(page.locator('.mobile-nav')).toHaveCount(0)
+      expect(action.y + action.height).toBeLessThanOrEqual(page.viewportSize()!.height)
+      expect(actionBar.y + actionBar.height).toBeGreaterThanOrEqual(page.viewportSize()!.height - 24)
     }
   })
 }
@@ -571,6 +574,12 @@ for (const staticMode of [false, true]) {
       scale: 'css',
     })
     if (!staticMode) {
+      const skylight = dialog.getByRole('button', { name: '模拟窗光' })
+      const original = await dialog.locator('canvas').screenshot()
+      await skylight.click()
+      await expect(skylight).toHaveAttribute('aria-pressed', 'true')
+      expect((await dialog.locator('canvas').screenshot()).equals(original)).toBeFalsy()
+      await skylight.click()
       const canvasBounds = (await dialog.locator('canvas').boundingBox())!
       await page.mouse.move(canvasBounds.x + canvasBounds.width / 2, canvasBounds.y + canvasBounds.height / 2)
       if (testInfo.project.name === 'mobile-safari') {
@@ -690,4 +699,74 @@ test('same-series shortcuts respect stock and reset the selected quantity', asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
     page.viewportSize()!.width,
   )
+})
+
+test('catalog sidebar and cart summary preserve a selection through checkout', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock.replace("role: 'admin'", "role: 'customer'"),
+    }),
+  )
+  await page.setViewportSize({ width: 1280, height: 820 })
+  await page.goto('/catalog')
+  const toggle = page.getByRole('button', { name: '侧边导航' })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('.app-sidebar nav a').first()).toHaveAccessibleName(/.+/)
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.getByRole('searchbox').fill('B60F002')
+  await page.getByRole('button', { name: 'B60F002', exact: true }).click()
+  await page.locator('#catalog-specification').getByRole('button', { name: '加入购物车' }).click()
+  await page.locator('main header').getByRole('button', { name: '返回', exact: true }).click()
+  const dock = page.locator('.cart-dock')
+  await expect(dock).toContainText('1.44 м²')
+  await expect(dock).toBeInViewport()
+  expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await dock.getByRole('button', { name: '去下单' }).click()
+  await expect(page).toHaveURL(/\/checkout$/)
+  await expect(page.locator('main')).toContainText('B60F002')
+})
+
+test('admin gallery scrolls over clipped images and keeps a stable page height', async ({ page, isMobile }) => {
+  // WebKit mobile does not expose a wheel device. Check the chain and page movement separately.
+  const scroll = (dy: number) =>
+    isMobile ? page.evaluate((delta) => window.scrollBy(0, delta), dy) : page.mouse.wheel(0, dy)
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock.replace(
+        'records.v_products_with_colors = [product, other, soldOut]',
+        "records.v_products_with_colors = Array.from({length:96},(_,i)=>({...product,product_id:'p'+i,model:'ZP'+i}))",
+      ),
+    }),
+  )
+  await page.goto('/admin/products')
+  await page.getByRole('button', { name: '图册', exact: true }).click()
+  const photo = page.locator('.sample-face img').first()
+  await expect(photo).toHaveCSS('object-fit', 'cover')
+  const header = page.locator('.app-header')
+  const tools = page.locator('.catalog-tools')
+  await expect(tools).not.toHaveCSS('background-size', /3px 3px$/)
+  await page.evaluate(() => window.scrollTo(0, 6))
+  await expect(header).not.toHaveClass(/app-header--scrolled/)
+  await page.evaluate(() => window.scrollTo(0, 80))
+  await expect(header).toHaveClass(/app-header--scrolled/)
+  await expect(tools).not.toHaveCSS('background-size', /3px 3px$/)
+  const before = await page.evaluate(() => document.documentElement.scrollHeight)
+  await photo.hover()
+  await expect(page.locator('.sample-face').first()).toHaveCSS('overscroll-behavior-y', 'auto')
+  await scroll(750)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(400)
+  await expect(header).toHaveCSS('background-size', /3px 3px$/)
+  await expect(tools).toHaveCSS('background-size', /3px 3px$/)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(before)
+  await page.locator('.tile-card').nth(15).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  const y = await page.evaluate(() => scrollY)
+  await scroll(550)
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(y + 200)
 })

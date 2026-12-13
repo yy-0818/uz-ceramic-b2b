@@ -133,7 +133,7 @@ const onSubmit = async () => {
 <template>
   <div class="mx-auto space-y-4 p-4 md:p-6" :class="canManageStaff ? 'max-w-6xl' : 'max-w-2xl'">
     <h1 class="text-2xl font-semibold">{{ t('nav.settings') }}</h1>
-    <nav v-if="canManageStaff" :aria-label="t('nav.settings')" class="segmented-control">
+    <nav v-if="canManageStaff" :aria-label="t('nav.settings')" class="glass segmented-control">
       <RouterLink
         v-for="tab in [
           { to: '/settings', label: t('staff.profileTitle') },

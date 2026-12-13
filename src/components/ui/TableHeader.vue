@@ -9,7 +9,7 @@ const classes = computed(() =>
 </script>
 
 <template>
-  <tr :class="classes">
+  <thead :class="classes">
     <slot />
-  </tr>
+  </thead>
 </template>

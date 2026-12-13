@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CollectionCover from '@/components/product/CollectionCover.vue'
 import Select from '@/components/ui/Select.vue'
 import { confirmAction } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
@@ -221,15 +222,17 @@ const onBulkDone = async () => {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <header class="sticky top-16 z-20 space-y-2 rounded-xl border bg-card p-2.5 shadow-sm sm:p-3">
-      <div class="flex items-center gap-1.5 sm:gap-2">
+  <div class="collection space-y-4 md:space-y-6">
+    <CollectionCover :title="t('admin.products.title')" />
+    <header
+      class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 grid gap-3 p-3 lg:p-4"
+    >
+      <div class="flex items-center gap-1 sm:gap-3">
         <Button size="icon" variant="ghost" :aria-label="t('catalogUi.back')" class="shrink-0" @click="goBack">
           <ArrowLeft class="h-4 w-4" />
         </Button>
         <div class="min-w-0 flex-1">
-          <h1 class="truncate text-sm font-semibold sm:text-base">{{ t('admin.products.title') }}</h1>
-          <p class="text-xs tabular-nums text-muted-foreground" aria-live="polite">
+          <p class="text-sm font-medium tabular-nums text-foreground" aria-live="polite">
             <span v-if="showSkeleton" class="flex h-4 items-center">
               <Skeleton class="h-2.5 w-16" />
               <span class="sr-only">{{ t('common.loading') }}</span>
@@ -282,7 +285,7 @@ const onBulkDone = async () => {
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
         </Button>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 lg:gap-3">
         <div class="relative min-w-0 flex-1">
           <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -290,7 +293,7 @@ const onBulkDone = async () => {
             type="search"
             :aria-label="t('admin.productsAll.searchPh')"
             :placeholder="t('admin.productsAll.searchPh')"
-            class="h-11 pl-9 text-base sm:h-9 sm:text-sm"
+            class="h-11 rounded-full pl-9 text-base sm:text-sm"
           />
         </div>
         <Button
@@ -307,7 +310,7 @@ const onBulkDone = async () => {
           <Select
             v-model="categoryFilter"
             :aria-label="t('customer.catalog.classification')"
-            class="h-9 max-w-48"
+            class="h-11 max-w-48 rounded-full"
             :options="categoryOptions"
           />
           <Button
@@ -382,7 +385,7 @@ const onBulkDone = async () => {
     <div
       v-if="layout === 'gallery' && (showSkeleton || filtered.length > 0)"
       :aria-busy="showSkeleton"
-      class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4"
+      class="tile-grid grid grid-cols-2 gap-3 sm:grid-cols-3"
     >
       <template v-if="showSkeleton">
         <ProductCardSkeleton v-for="i in 8" :key="i" />

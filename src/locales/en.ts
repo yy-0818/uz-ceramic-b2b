@@ -13,6 +13,7 @@ export default {
     boxUnit: 'per box',
   },
   materialPreview: {
+    reflection: 'Window light',
     splitRows: 'Image rows',
     splitColumns: 'Image columns',
     splitAuto: 'Auto',
@@ -232,6 +233,7 @@ export default {
     resetReady: 'Password ready. Copy and share it privately.',
   },
   auth: {
+    showPassword: 'Show password',
     brand: 'ZP · B2B',
     welcome: 'Welcome',
     loginTitle: 'Log in',
@@ -265,6 +267,7 @@ export default {
     backToLogin: 'Back to login',
   },
   nav: {
+    sidebar: 'Sidebar',
     workspaceSection: 'Workspace',
     managementSection: 'Manage',
     supportSection: 'Support',
@@ -659,6 +662,7 @@ export default {
     },
   },
   orders: {
+    submitted: 'Submitted',
     title: 'My orders',
     empty: 'No orders yet',
     searchPlaceholder: 'Order no. / client…',

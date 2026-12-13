@@ -7,6 +7,7 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import CollectionCover from '@/components/product/CollectionCover.vue'
 import { productImageUrl } from '@/lib/productImages'
 import Select from '@/components/ui/Select.vue'
 import { ref, computed, onActivated, onBeforeUnmount, onDeactivated, watch, reactive, defineAsyncComponent } from 'vue'
@@ -504,9 +505,10 @@ const onLineBtn = (item: CartRow, delta: number) => {
 </script>
 
 <template>
-  <div class="space-y-4 tabular-nums sm:space-y-5" :class="{ '!space-y-2.5 sm:!space-y-4': view === 'colors' }">
+  <div class="catalog space-y-4 tabular-nums sm:space-y-5" :class="{ '!space-y-2.5 sm:!space-y-4': view === 'colors' }">
+    <CollectionCover v-if="view === 'categories' && !showModels" :title="t('customer.catalog.title')" />
     <header
-      class="sticky top-16 z-20 space-y-2 rounded-[16px] border border-border/60 bg-card p-3 shadow-sm sm:p-4"
+      class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 space-y-2 rounded-[16px] border border-border/60 bg-card p-3 shadow-sm sm:p-4"
       :class="{ 'bg-gradient-to-r from-primary/10 via-card to-card max-sm:p-2': view === 'colors' }"
     >
       <div class="flex items-center gap-2">
@@ -521,7 +523,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
           <ChevronLeft class="h-5 w-5" />
         </Button>
         <div class="min-w-0 flex-1">
-          <h1 class="truncate text-base font-semibold">
+          <h1 v-if="view !== 'categories' || showModels" class="truncate text-base sm:text-xl font-semibold">
             <span v-if="view === 'colors'" class="font-mono tracking-tight sm:text-xl">{{ selectedModel?.model }}</span>
             <span v-else-if="query">{{ t('catalogUi.searchResults') }}</span>
             <span v-else>{{ selectedCategory || t('customer.catalog.title') }}</span>
@@ -539,7 +541,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
         </div>
         <Button
           type="button"
-          class="h-11 max-w-[65%] shrink-0 gap-2 rounded-lg px-3 shadow-sm md:px-4"
+          class="h-11 max-w-[65%] shrink-0 gap-2 rounded-full px-3 shadow-sm md:px-4"
           :aria-label="t('common.cart')"
           :aria-expanded="cartDetailOpen"
           @click="cartDetailOpen = true"
@@ -564,7 +566,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
             type="search"
             :aria-label="t('catalogUi.searchAll')"
             :placeholder="t('catalogUi.searchAll')"
-            class="h-11 border-transparent bg-muted/60 pl-9 text-base sm:text-sm"
+            class="h-11 rounded-full border-border/50 bg-card/80 pl-9 text-base sm:text-sm"
           />
         </div>
         <Button
@@ -692,7 +694,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
           {{ t('catalogUi.stock.all') }}
         </Button>
       </div>
-      <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4">
+      <div v-else class="tile-grid grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         <CatalogProductCard
           v-for="p in pagedModels"
           :key="p.product_id"
@@ -749,7 +751,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
       <Card v-if="colorsInModel.length === 0" class="p-5 text-center text-sm text-muted-foreground">
         {{ t('customer.catalog.noColors') }}
       </Card>
-      <Card v-else class="overflow-hidden lg:sticky lg:top-40">
+      <Card v-else class="glass overflow-hidden lg:sticky lg:top-40">
         <form id="catalog-specification" class="divide-y divide-border/60" @submit.prevent="addSpecification">
           <h2
             class="sr-only sm:not-sr-only sm:flex sm:items-center sm:gap-2 sm:bg-primary/5 sm:px-6 sm:py-4 sm:text-base sm:font-semibold"
@@ -900,6 +902,23 @@ const onLineBtn = (item: CartRow, delta: number) => {
       </section>
     </div>
 
+    <div
+      v-if="cartHasItems && view !== 'colors'"
+      class="cart-dock glass sticky z-20 flex items-center justify-between gap-2 p-2"
+    >
+      <button
+        type="button"
+        class="flex flex-wrap items-center gap-x-3 px-2 text-sm font-semibold min-h-11"
+        @click="cartDetailOpen = true"
+      >
+        <ShoppingCart class="hidden sm:block w-5 h-5" />
+        <span>{{ cartTotalBoxes }} {{ t('customer.catalog.box') }}</span>
+        <span class="text-primary">{{ fmtM2(cartTotalM2) }}</span>
+      </button>
+      <Button class="min-h-11 h-auto whitespace-normal max-w-[55%]" @click="goCheckout">
+        {{ t('customer.cart.checkoutBtn') }}
+      </Button>
+    </div>
     <MaterialPreview
       v-if="materialPreviewOpen && view === 'colors' && selectedModel && previewImage"
       :url="previewImage"

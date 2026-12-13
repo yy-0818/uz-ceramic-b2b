@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
-import { ChevronDown, ImagePlus, Loader2, SlidersHorizontal } from 'lucide-vue-next'
+import { Sun, ChevronDown, ImagePlus, Loader2, SlidersHorizontal } from 'lucide-vue-next'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
@@ -19,6 +19,7 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const [DefineSettings, Settings] = createReusableTemplate()
 const desktop = useMediaQuery('(min-width: 1024px)')
+const reflection = ref(false)
 const settingsOpen = ref(false)
 watch(desktop, (wide) => {
   if (wide) settingsOpen.value = false
@@ -207,6 +208,7 @@ watch(faces, ([face]) => {
 })
 watch([faces, size, cropX, cropY, cropZoom], updateTexture)
 watch(layout, (next) => scene?.setLayout(next))
+watch(reflection, (value) => scene?.setReflection(value))
 watch(grout, (color) => scene?.setGrout(color))
 onMounted(async () => {
   loadImage()
@@ -374,9 +376,22 @@ onBeforeUnmount(() => {
             {{ t('productMedia.loadFailed') }}
           </p>
         </div>
-        <p class="px-2 pb-1 text-xs leading-relaxed text-muted-foreground">
-          {{ t(flat ? 'materialPreview.static' : 'materialPreview.gesture') }}
-        </p>
+        <div class="flex items-center gap-2 justify-between px-2 pb-1">
+          <p class="text-xs leading-relaxed text-muted-foreground">
+            {{ t(flat ? 'materialPreview.static' : 'materialPreview.gesture') }}
+          </p>
+          <Button
+            v-if="!flat && !loading"
+            size="sm"
+            class="shrink-0"
+            :variant="reflection ? 'default' : 'outline'"
+            :aria-pressed="reflection"
+            @click="reflection = !reflection"
+          >
+            <Sun class="size-4" />
+            {{ t('materialPreview.reflection') }}
+          </Button>
+        </div>
       </div>
       <div class="min-w-0 space-y-2 rounded-2xl border border-border/60 bg-muted/25 p-2 lg:space-y-4 lg:p-4">
         <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">

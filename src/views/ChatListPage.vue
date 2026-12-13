@@ -227,9 +227,7 @@ onBeforeUnmount(() => {
 
   <!-- 客户一对一 -->
   <div v-else class="space-y-3">
-    <header
-      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4"
-    >
+    <header class="glass relative overflow-hidden border px-4 sm:px-6 py-4">
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="relative">
         <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">

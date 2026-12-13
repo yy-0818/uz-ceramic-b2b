@@ -60,9 +60,7 @@ const goBack = usePageBack()
 <template>
   <div class="space-y-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header
-      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
-    >
+    <header class="glass relative overflow-hidden border px-4 sm:px-6 py-4 sm:py-5">
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -105,7 +103,7 @@ const goBack = usePageBack()
           </div>
         </div>
 
-        <Table>
+        <Table class="order-lines">
           <TableHeader>
             <TableRow>
               <TableHead>{{ t('orders.colNo') }}</TableHead>
@@ -117,11 +115,11 @@ const goBack = usePageBack()
           </TableHeader>
           <TableBody>
             <TableRow v-for="o in ordersApi.items.value" :key="o.id">
-              <TableCell class="font-mono text-sm">{{ o.order_no }}</TableCell>
-              <TableCell>{{ o.account?.account_name }}</TableCell>
-              <TableCell class="tabular-nums">{{ o.items?.length ?? 0 }}</TableCell>
-              <TableCell class="tabular-nums">{{ totalM2(o).toFixed(2) }} м²</TableCell>
-              <TableCell class="text-right">
+              <TableCell :data-label="t('orders.colNo')" class="font-mono text-sm">{{ o.order_no }}</TableCell>
+              <TableCell :data-label="t('orders.colAccount')">{{ o.account?.account_name }}</TableCell>
+              <TableCell :data-label="t('orders.colItems')" class="tabular-nums">{{ o.items?.length ?? 0 }}</TableCell>
+              <TableCell :data-label="t('orders.colM2')" class="tabular-nums">{{ totalM2(o).toFixed(2) }} м²</TableCell>
+              <TableCell :data-label="t('orders.colAction')" class="text-right">
                 <Button size="sm" :disabled="acting.has(o.id)" class="shadow-md shadow-primary/20" @click="onShip(o)">
                   <Loader2 v-if="acting.has(o.id)" class="h-4 w-4 mr-1 animate-spin" />
                   <Package v-else class="h-4 w-4 mr-1" />
@@ -129,7 +127,7 @@ const goBack = usePageBack()
                 </Button>
               </TableCell>
             </TableRow>
-            <TableEmpty v-if="ordersApi.loading.value && ordersApi.items.value.length === 0">
+            <TableEmpty :columns="5" v-if="ordersApi.loading.value && ordersApi.items.value.length === 0">
               <div class="space-y-2 py-2">
                 <div v-for="i in 5" :key="i" class="flex items-center gap-3">
                   <Skeleton class="h-4 w-24" />
@@ -140,7 +138,7 @@ const goBack = usePageBack()
                 </div>
               </div>
             </TableEmpty>
-            <TableEmpty v-else-if="ordersApi.items.value.length === 0">
+            <TableEmpty :columns="5" v-else-if="ordersApi.items.value.length === 0">
               {{ t('warehouse.empty') }}
             </TableEmpty>
           </TableBody>

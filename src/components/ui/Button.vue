@@ -5,11 +5,11 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center whitespace-nowrap gap-2 rounded-xl text-sm font-semibold ring-offset-background transition-[background-color,color,border-color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100',
+  'pressable inline-flex items-center justify-center whitespace-nowrap gap-2 rounded-full text-sm font-semibold ring-offset-background transition-[background-color,color,border-color,box-shadow,transform] duration-150 ease-out active:scale-[0.98] motion-reduce:transform-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground shadow-sm shadow-primary/10 hover:bg-primary/90',
+        default: 'liquid-action bg-primary text-primary-foreground shadow-sm shadow-primary/10 hover:bg-primary/90',
         destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
         outline: 'border border-border/80 bg-card hover:border-primary/25 hover:bg-accent hover:text-accent-foreground',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
@@ -18,8 +18,8 @@ const buttonVariants = cva(
       },
       size: {
         default: 'h-10 px-4 py-2',
-        sm: 'h-9 rounded-xl px-3',
-        lg: 'h-12 rounded-2xl px-6',
+        sm: 'h-9 rounded-full px-3',
+        lg: 'h-12 rounded-full px-6',
         icon: 'h-10 w-10',
       },
     },
@@ -41,11 +41,24 @@ const props = withDefaults(
   { variant: 'default', size: 'default', type: 'button' },
 )
 
+function highlight(event: PointerEvent) {
+  const el = event.currentTarget as HTMLElement
+  const box = el.getBoundingClientRect()
+  el.style.setProperty('--spot-x', event.clientX - box.left + 'px')
+  el.style.setProperty('--spot-y', event.clientY - box.top + 'px')
+}
 const classes = computed(() => cn(buttonVariants({ variant: props.variant, size: props.size }), props.class))
 </script>
 
 <template>
-  <button :type="type" :class="classes" :disabled="disabled || loading" :aria-busy="loading || undefined">
+  <button
+    @pointerenter="highlight"
+    @pointerdown="highlight"
+    :type="type"
+    :class="classes"
+    :disabled="disabled || loading"
+    :aria-busy="loading || undefined"
+  >
     <Loader2 v-if="loading" class="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
     <slot />
   </button>

@@ -9,6 +9,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import {
   LogOut,
+  PanelLeft,
   Factory,
   Package,
   Filter,
@@ -36,6 +37,7 @@ import ChatWindow from '@/components/chat/ChatWindow.vue'
 import NotificationBell from '@/components/chat/NotificationBell.vue'
 
 const { t } = useI18n()
+const compact = ref(false)
 const router = useRouter()
 const route = useRoute()
 const { account, appUser, isAdmin, signOut } = useAuth()
@@ -121,17 +123,16 @@ const roleLabel = computed(() =>
 )
 const moreOpen = ref(false)
 const headerScrolled = ref(false)
-const updateHeaderScroll = () => {
-  headerScrolled.value = window.scrollY > 4
-}
+const appHeader = ref<HTMLElement | null>(null)
+const toolsCovered = ref(false)
 const pageContent = ref<HTMLElement | null>(null)
 const mobileNav = ref<HTMLElement | null>(null)
 const mobileNavOverContent = ref(false)
 
 watch(
-  [pageContent, mobileNav],
-  ([content, toolbar], _, onCleanup) => {
-    if (!content || !toolbar) {
+  [pageContent, mobileNav, appHeader, () => route.fullPath],
+  ([content, toolbar, header], _, onCleanup) => {
+    if (!content || !header) {
       mobileNavOverContent.value = false
       return
     }
@@ -139,10 +140,26 @@ watch(
     let frame = 0
     const update = () => {
       frame = 0
-      const surface = toolbar.getBoundingClientRect()
-      const behind = content.getBoundingClientRect()
+      const tools = content.querySelector<HTMLElement>('.catalog-tools')
+      // Measure sections, never individual product cards.
+      const sections = tools?.parentElement
+        ? Array.from(tools.parentElement.children)
+            .filter((el) => el !== tools && !el.classList.contains('cart-dock'))
+            .map((el) => el.getBoundingClientRect())
+        : [content.getBoundingClientRect()]
+      const overlaps = (surface: DOMRect, behind: DOMRect) =>
+        surface.height > 0 &&
+        behind.height > 0 &&
+        behind.top < surface.bottom &&
+        behind.bottom > surface.top &&
+        behind.left < surface.right &&
+        behind.right > surface.left
+      const top = header.getBoundingClientRect()
+      const bar = tools?.getBoundingClientRect()
+      headerScrolled.value = sections.some((rect) => overlaps(top, rect))
+      toolsCovered.value = !!bar && sections.some((rect) => overlaps(bar, rect))
       mobileNavOverContent.value =
-        surface.height > 0 && behind.height > 0 && behind.top < surface.bottom && behind.bottom > surface.top
+        !!toolbar && overlaps(toolbar.getBoundingClientRect(), content.getBoundingClientRect())
     }
     const scheduleUpdate = () => {
       if (!frame) frame = requestAnimationFrame(update)
@@ -150,7 +167,8 @@ watch(
 
     const observer = new ResizeObserver(scheduleUpdate)
     observer.observe(content)
-    observer.observe(toolbar)
+    observer.observe(header)
+    if (toolbar) observer.observe(toolbar)
     window.addEventListener('scroll', scheduleUpdate, { passive: true })
     window.addEventListener('resize', scheduleUpdate)
     scheduleUpdate()
@@ -177,14 +195,11 @@ const refreshCustomers = async () => {
 }
 let customerTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
-  updateHeaderScroll()
-  window.addEventListener('scroll', updateHeaderScroll, { passive: true })
   void refreshCustomers()
   customerTimer = setInterval(() => void refreshCustomers(), 30_000)
   window.addEventListener('focus', refreshCustomers)
 })
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', updateHeaderScroll)
   clearInterval(customerTimer)
   window.removeEventListener('focus', refreshCustomers)
 })
@@ -224,54 +239,62 @@ watch(
 </script>
 
 <template>
-  <div class="min-h-dvh flex flex-col md:flex-row">
+  <div class="studio min-h-dvh flex flex-col md:flex-row">
     <!-- Desktop navigation uses the same role-aware destinations as mobile. -->
     <aside
-      class="app-sidebar hidden md:sticky top-0 md:flex w-64 shrink-0 border-r border-border/60 flex-col h-dvh self-start"
+      :class="{ compact }"
+      class="app-sidebar glass hidden md:sticky top-0 md:flex w-64 shrink-0 border-r border-border/60 flex-col h-dvh self-start"
     >
-      <div class="flex h-20 shrink-0 items-center gap-3 px-5">
-        <div
-          class="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm shadow-primary/10"
+      <div class="flex h-20 shrink-0 items-center justify-between px-4">
+        <span class="rail-label text-2xl font-bold tracking-tight">
+          <span class="text-primary">ZP</span>
+          B2B
+        </span>
+        <Button
+          variant="ghost"
+          size="icon"
+          :aria-label="t('nav.sidebar')"
+          :title="t('nav.sidebar')"
+          :aria-expanded="!compact"
+          @click="compact = !compact"
         >
-          <Factory class="h-5 w-5" />
-        </div>
-        <div>
-          <span class="block text-base font-semibold tracking-tight">ZP B2B</span>
-          <span class="mt-0.5 block text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-            {{ t('nav.platform') }}
-          </span>
-        </div>
+          <PanelLeft class="w-5 h-5" />
+        </Button>
       </div>
       <nav class="flex-1 min-h-0 overflow-y-auto px-3 pb-4">
         <div v-for="group in navigationGroups" :key="group.key" class="mt-4 first:mt-1">
-          <p class="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80">
+          <p
+            class="rail-label mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80"
+          >
             {{ group.title }}
           </p>
           <RouterLink
             v-for="item in group.items"
             :key="item.to"
             :to="item.to"
+            :title="item.name"
+            :aria-label="item.name"
             :aria-current="isActive(item.to) ? 'page' : undefined"
-            class="mb-1 flex items-center gap-3 rounded-xl border px-3 py-2.5 text-[13px] font-medium transition-[background-color,color,border-color] duration-150"
+            class="mb-1 flex items-center gap-3 rounded-full border px-3 py-2.5 text-[13px] font-medium transition-[background-color,color,border-color] duration-150"
             :class="
               isActive(item.to)
-                ? 'border-border/40 bg-card text-primary shadow-sm'
+                ? 'liquid-action border-transparent bg-primary text-primary-foreground'
                 : 'border-transparent text-muted-foreground hover:bg-muted/70 hover:text-foreground'
             "
           >
             <component :is="item.icon" class="h-[18px] w-[18px] shrink-0" :stroke-width="isActive(item.to) ? 2 : 1.7" />
-            <span>{{ item.name }}</span>
-            <span v-if="isActive(item.to)" class="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />
+            <span class="rail-label">{{ item.name }}</span>
+            <span v-if="isActive(item.to)" class="rail-label ml-auto h-1.5 w-1.5 rounded-full bg-current" />
           </RouterLink>
         </div>
       </nav>
-      <div class="mx-3 mb-3 flex items-center gap-3 rounded-xl border border-border/50 bg-card/70 p-3">
+      <div class="rail-account mx-3 mb-3 shrink-0 rounded-xl border border-border/50 bg-card/70">
         <div
           class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
         >
           {{ (appUser?.full_name || account?.account_name || 'C').slice(0, 1).toUpperCase() }}
         </div>
-        <div class="min-w-0 flex-1">
+        <div class="rail-label min-w-0">
           <p class="truncate text-xs font-semibold">
             {{ appUser?.full_name || account?.account_name || 'ZP B2B' }}
           </p>
@@ -290,10 +313,11 @@ watch(
       </div>
     </aside>
 
-    <div class="flex-1 flex flex-col min-w-0">
+    <div class="workspace flex-1 flex flex-col min-w-0" :class="{ 'tools-covered': toolsCovered }">
       <header
+        ref="appHeader"
         :class="{ 'app-header--scrolled': headerScrolled }"
-        class="app-header sticky top-0 z-40 min-h-16 shrink-0 border-b border-border/70 flex items-center justify-between gap-2 px-3 md:px-7"
+        class="app-header glass sticky top-0 z-40 min-h-16 shrink-0 border-b border-border/70 flex items-center justify-between gap-2 px-3 md:px-7"
       >
         <div class="flex items-center gap-2 min-w-0">
           <button
@@ -332,7 +356,7 @@ watch(
       </header>
 
       <main
-        class="flex-1 min-w-0 p-3 sm:p-4 md:p-7 max-w-screen-2xl mx-auto w-full md:pb-8"
+        class="flex-1 min-w-0 p-3 sm:p-4 md:p-4 md:pb-8 max-w-[144rem] mx-auto w-full"
         :class="
           isGuest
             ? 'pb-4'
@@ -360,7 +384,7 @@ watch(
 
       <!-- 移动端底部 nav：精简 4 个 + "更多" -->
       <nav
-        v-if="!isGuest"
+        v-if="!isGuest && route.path !== '/checkout'"
         ref="mobileNav"
         aria-label="Mobile navigation"
         class="mobile-nav md:hidden fixed inset-x-2 z-40"
@@ -436,14 +460,24 @@ watch(
     <ChatWindow
       v-if="appUser && !isGuest && !isTestCustomer"
       fab-size="sm"
-      :position="route.path === '/checkout' ? { bottom: 'var(--checkout-chat-bottom)' } : undefined"
+      :hide-mobile-trigger="
+        (route.path === '/catalog' || route.path === '/admin/products' || route.path.startsWith('/orders')) &&
+        primaryItems.some((item) => item.to === '/chat')
+      "
+      :position="
+        route.path === '/checkout'
+          ? { bottom: 'var(--checkout-chat-bottom)' }
+          : route.path === '/catalog'
+            ? { bottom: 'calc(9rem + env(safe-area-inset-bottom))' }
+            : undefined
+      "
     />
   </div>
 </template>
 
 <style scoped>
 :global(:root) {
-  --checkout-chat-bottom: calc(8.5rem + env(safe-area-inset-bottom));
+  --checkout-chat-bottom: calc(5.75rem + env(safe-area-inset-bottom));
 }
 
 @media (min-width: 768px) {
@@ -460,11 +494,102 @@ watch(
 
 .app-header {
   padding-top: env(safe-area-inset-top);
-  background-color: hsl(var(--background));
+  margin: 0.5rem 0.75rem 0;
+  top: 0.5rem;
+  min-height: 3.5rem;
+  border-radius: 1.65rem;
+}
+@media (min-width: 768px) {
+  .app-header {
+    margin: 1rem 1rem 0;
+    top: 1rem;
+    min-height: 4rem;
+    border-radius: 1.8rem;
+  }
+}
+.app-sidebar {
+  --rail-motion: 280ms cubic-bezier(0.2, 0.8, 0.25, 1);
+  transition: width var(--rail-motion);
+  overflow: clip;
+}
+.app-sidebar > div:first-child {
+  padding-inline: 14px;
+  gap: 4px;
+}
+.app-sidebar > div:first-child button {
+  flex: none;
+}
+.app-sidebar nav {
+  overflow-x: hidden;
+}
+.app-sidebar nav a {
+  height: 42px;
+  overflow: hidden;
+}
+.rail-label {
+  white-space: nowrap;
+  overflow: hidden;
+  transition: opacity 110ms 120ms;
+}
+.compact .rail-label {
+  opacity: 0;
+  transition-delay: 0ms;
+}
+.rail-account {
+  position: relative;
+  height: 62px;
+  transition: height var(--rail-motion);
+}
+.rail-account > div:first-child {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  transition:
+    left var(--rail-motion),
+    top var(--rail-motion);
+}
+.rail-account .rail-label {
+  position: absolute;
+  inset: 12px 54px auto 58px;
+}
+.rail-account > button {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  transition:
+    right var(--rail-motion),
+    bottom var(--rail-motion),
+    background-color 0.15s;
+}
+.compact .rail-account {
+  height: 94px;
+}
+.compact .rail-account > div:first-child {
+  left: calc(0.425rem - 2px);
+  top: 6px;
+}
+.compact .rail-account > button {
+  right: calc(0.425rem - 2px);
+  bottom: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-sidebar {
+    --rail-motion: 0s;
+  }
+  .rail-label {
+    transition: none;
+  }
 }
 
+.app-sidebar.compact {
+  width: 4.6rem;
+}
 .app-sidebar {
-  background-color: hsl(var(--background));
+  top: 1rem;
+  margin: 1rem 0 1rem 1rem;
+  height: calc(100dvh - 2rem);
+  border-radius: 1.8rem;
+  width: clamp(13rem, 20vw, 16rem);
 }
 
 /* Keep the floating surface inside the existing 3.5rem footer allowance. */
@@ -517,28 +642,49 @@ watch(
   box-shadow: inset 0 1px 0 var(--glass-highlight);
 }
 
-@supports ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
-  .app-header--scrolled {
-    /* Dot openings reveal the softened page only after scrolling. */
-    background-color: transparent;
-    background-image: radial-gradient(circle, hsl(var(--card) / 0.25) 0.45px, hsl(var(--card)) 0.8px);
-    background-size: 3px 3px;
-    -webkit-backdrop-filter: blur(2px) saturate(70%);
-    backdrop-filter: blur(2px) saturate(70%);
+.workspace {
+  --gutter: clamp(0.75rem, 3.75vw, 1rem);
+}
+@media (min-width: 768px) {
+  .workspace {
+    --gutter: clamp(1.5rem, 3.65vw, 6rem);
   }
+}
+.workspace > main {
+  padding-inline: var(--gutter);
+}
+.workspace > .app-header {
+  margin-inline: max(var(--gutter), calc(50% - 72rem + var(--gutter)));
+}
 
+@supports ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
+  .app-header.glass.app-header--scrolled,
+  .workspace.tools-covered :deep(.catalog-tools.glass) {
+    /* Perforated veil: each opening reveals the local blurred backdrop. */
+    background:
+      radial-gradient(ellipse 45% 160% at 22% -25%, hsl(var(--card) / 0.64), transparent),
+      radial-gradient(ellipse 32% 140% at 86% 115%, hsl(var(--card) / 0.48), transparent),
+      radial-gradient(circle, hsl(var(--card) / 0.38) 0.16px, hsl(var(--card) / 0.82) 1.12px);
+    background-size:
+      auto,
+      auto,
+      3px 3px;
+    -webkit-backdrop-filter: blur(24px) saturate(140%);
+    backdrop-filter: blur(24px) saturate(140%);
+  }
   .mobile-nav--over-content {
     /* Page colors show through the dot openings while content is underneath. */
     background-color: transparent;
-    background-image: radial-gradient(circle, hsl(var(--card) / 0.28) 0.45px, hsl(var(--card) / 0.98) 0.8px);
+    background-image: radial-gradient(circle, hsl(var(--card) / 0.28) 0.45px, hsl(var(--card) / 0.78) 0.8px);
     background-size: 3px 3px;
-    -webkit-backdrop-filter: blur(2px) saturate(120%);
-    backdrop-filter: blur(2px) saturate(120%);
+    -webkit-backdrop-filter: blur(18px) saturate(130%);
+    backdrop-filter: blur(18px) saturate(130%);
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .app-header--scrolled,
+  .app-header.glass.app-header--scrolled,
+  .workspace.tools-covered :deep(.catalog-tools.glass),
   .mobile-nav {
     background: hsl(var(--card));
     -webkit-backdrop-filter: none;

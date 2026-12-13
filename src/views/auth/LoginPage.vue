@@ -6,12 +6,12 @@
 import { ref, reactive, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
-import { Loader2, LockKeyhole, Mail, Factory } from 'lucide-vue-next'
+import { Loader2, LockKeyhole, Mail, Eye, EyeOff } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Label from '@/components/ui/Label.vue'
-import Card from '@/components/ui/Card.vue'
+import AuthShell from './AuthShell.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 import { bootstrapError } from '@/lib/supabase'
 import CardDescription from '@/components/ui/CardDescription.vue'
@@ -19,9 +19,8 @@ import CardHeader from '@/components/ui/CardHeader.vue'
 import CardTitle from '@/components/ui/CardTitle.vue'
 import { loginRedirect } from '@/router/navigation'
 import { useAuth } from '@/composables/useAuth'
-import { setLocale, localeOptions } from '@/lib/i18n'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const { signIn } = useAuth()
@@ -46,123 +45,92 @@ const onSubmit = async () => {
     submitting.value = false
   }
 }
+const revealed = ref(false)
 </script>
 
 <template>
-  <main class="min-h-dvh w-full flex items-center justify-center bg-background px-4 py-8">
-    <div class="w-full max-w-md">
-      <header class="mb-7 px-6 text-center">
-        <div class="relative flex flex-col items-center">
-          <div
-            class="h-16 w-16 rounded-[22px] bg-primary text-primary-foreground flex items-center justify-center mb-4 surface-float"
-          >
-            <Factory class="h-7 w-7" />
+  <AuthShell>
+    <CardHeader class="space-y-1 pb-2">
+      <CardTitle class="text-2xl sm:text-3xl tracking-tight">{{ t('auth.loginTitle') }}</CardTitle>
+      <CardDescription>{{ t('auth.loginDesc') }}</CardDescription>
+    </CardHeader>
+
+    <CardContent>
+      <form @submit.prevent="onSubmit" class="space-y-4" novalidate>
+        <div class="space-y-2">
+          <Label for="email">{{ t('auth.email') }}</Label>
+          <div class="relative">
+            <Mail class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+            <Input
+              id="email"
+              v-model="form.email"
+              type="email"
+              inputmode="email"
+              autocomplete="email"
+              :placeholder="t('auth.emailPh')"
+              class="pl-9 h-12 rounded-2xl bg-card/75 text-base"
+              required
+            />
           </div>
-          <h1 class="text-2xl font-semibold tracking-tight">{{ t('auth.brand') }}</h1>
-          <p class="text-sm text-muted-foreground mt-1">{{ t('auth.welcome') }}</p>
         </div>
-      </header>
 
-      <Card class="rounded-3xl border-border/50">
-        <CardHeader class="space-y-1 pb-2">
-          <CardTitle class="text-lg">{{ t('auth.loginTitle') }}</CardTitle>
-          <CardDescription>{{ t('auth.loginDesc') }}</CardDescription>
-        </CardHeader>
-
-        <CardContent>
-          <form @submit.prevent="onSubmit" class="space-y-4" novalidate>
-            <div class="space-y-2">
-              <Label for="email">{{ t('auth.email') }}</Label>
-              <div class="relative">
-                <Mail
-                  class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none"
-                />
-                <Input
-                  id="email"
-                  v-model="form.email"
-                  type="email"
-                  inputmode="email"
-                  autocomplete="email"
-                  :placeholder="t('auth.emailPh')"
-                  class="pl-9 h-11 text-base"
-                  required
-                />
-              </div>
-            </div>
-
-            <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <Label for="password">{{ t('auth.password') }}</Label>
-                <button
-                  type="button"
-                  class="text-xs text-primary hover:underline"
-                  @click="router.push('/forgot-password')"
-                >
-                  {{ t('auth.forgotPassword') }}
-                </button>
-              </div>
-              <div class="relative">
-                <LockKeyhole
-                  class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none"
-                />
-                <Input
-                  id="password"
-                  v-model="form.password"
-                  type="password"
-                  autocomplete="current-password"
-                  :placeholder="t('auth.passwordPh')"
-                  class="pl-9 h-11 text-base"
-                  required
-                />
-              </div>
-            </div>
-
-            <p
-              v-if="bootstrapError"
-              class="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2"
-              role="alert"
-            >
-              {{ bootstrapError }}
-            </p>
-
-            <p
-              v-if="errorMsg"
-              class="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2"
-              role="alert"
-            >
-              {{ errorMsg }}
-            </p>
-
-            <Button
-              type="submit"
-              class="w-full h-11 text-base font-medium"
-              :disabled="!canSubmit || submitting || !!bootstrapError"
-            >
-              <Loader2 v-if="submitting" class="mr-2 h-4 w-4 animate-spin" />
-              {{ submitting ? t('auth.logging') : t('auth.login') }}
-            </Button>
-          </form>
-
-          <div class="mt-6 flex flex-wrap items-center justify-center gap-1 text-xs" aria-label="Language">
-            <button
-              v-for="option in localeOptions"
-              :key="option.code"
-              type="button"
-              class="min-h-11 px-2 py-1 rounded-md hover:bg-muted transition"
-              :class="locale === option.code ? 'text-primary font-semibold' : 'text-muted-foreground'"
-              :aria-pressed="locale === option.code"
-              :lang="option.code"
-              @click="setLocale(option.code)"
-            >
-              {{ option.native }}
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <Label for="password">{{ t('auth.password') }}</Label>
+            <button type="button" class="text-xs text-primary hover:underline" @click="router.push('/forgot-password')">
+              {{ t('auth.forgotPassword') }}
             </button>
           </div>
-        </CardContent>
-      </Card>
+          <div class="relative">
+            <LockKeyhole
+              class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none"
+            />
+            <Input
+              id="password"
+              v-model="form.password"
+              :type="revealed ? 'text' : 'password'"
+              autocomplete="current-password"
+              :placeholder="t('auth.passwordPh')"
+              class="pl-9 pr-12 h-12 rounded-2xl bg-card/75 text-base"
+              required
+            />
+            <button
+              type="button"
+              class="absolute right-0 top-0 h-12 w-12 grid place-items-center"
+              :aria-label="t('auth.showPassword')"
+              :aria-pressed="revealed"
+              @click="revealed = !revealed"
+            >
+              <component :is="revealed ? EyeOff : Eye" class="w-4 h-4" />
+            </button>
+          </div>
+        </div>
 
-      <p class="text-center text-xs text-muted-foreground mt-6">
-        © {{ new Date().getFullYear() }} · {{ t('auth.copyright') }}
-      </p>
-    </div>
-  </main>
+        <p
+          v-if="bootstrapError"
+          class="text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2"
+          role="alert"
+        >
+          {{ bootstrapError }}
+        </p>
+
+        <p
+          v-if="errorMsg"
+          class="text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-md px-3 py-2"
+          role="alert"
+        >
+          {{ errorMsg }}
+        </p>
+
+        <Button
+          type="submit"
+          class="w-full h-12 rounded-full text-base font-medium"
+          :disabled="!canSubmit || submitting || !!bootstrapError"
+        >
+          <Loader2 v-if="submitting" class="mr-2 h-4 w-4 animate-spin" />
+          {{ submitting ? t('auth.logging') : t('auth.login') }}
+        </Button>
+      </form>
+    </CardContent>
+  </AuthShell>
 </template>

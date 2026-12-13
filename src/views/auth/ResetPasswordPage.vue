@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabase'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Label from '@/components/ui/Label.vue'
-import Card from '@/components/ui/Card.vue'
+import AuthShell from './AuthShell.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 import CardHeader from '@/components/ui/CardHeader.vue'
 import CardTitle from '@/components/ui/CardTitle.vue'
@@ -102,63 +102,73 @@ const submit = async () => {
 </script>
 
 <template>
-  <main
-    class="min-h-dvh w-full flex items-center justify-center bg-gradient-to-br from-slate-50 via-white to-slate-100 p-4"
-  >
-    <Card class="w-full max-w-md border-border/60 shadow-xl">
-      <CardHeader>
-        <CardTitle class="flex items-center gap-2">
-          <KeyRound class="h-5 w-5 text-primary" />
-          {{ t('auth.resetPasswordTitle') }}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div v-if="checking" class="py-5 text-center">
-          <Loader2 class="mx-auto h-7 w-7 animate-spin text-muted-foreground" />
+  <AuthShell>
+    <CardHeader>
+      <CardTitle class="flex items-center gap-3 text-2xl tracking-tight">
+        <KeyRound class="h-5 w-5 text-primary" />
+        {{ t('auth.resetPasswordTitle') }}
+      </CardTitle>
+    </CardHeader>
+    <CardContent>
+      <div v-if="checking" class="py-5 text-center">
+        <Loader2 class="mx-auto h-7 w-7 animate-spin text-muted-foreground" />
+      </div>
+      <div v-else-if="completed" class="space-y-4 text-center">
+        <CheckCircle2 class="mx-auto h-10 w-10 text-emerald-600" />
+        <p class="text-sm text-muted-foreground">{{ t('auth.passwordUpdated') }}</p>
+        <Button class="w-full h-auto min-h-12 whitespace-normal" @click="router.replace('/login')">
+          {{ t('auth.backToLogin') }}
+        </Button>
+      </div>
+      <div v-else-if="!hasRecoverySession" class="space-y-4 text-center">
+        <AlertCircle class="mx-auto h-10 w-10 text-destructive" />
+        <p class="text-sm text-muted-foreground" role="alert">
+          {{ errorMessage || t('auth.recoveryLinkInvalid') }}
+        </p>
+        <Button
+          class="w-full h-auto min-h-12 whitespace-normal"
+          variant="outline"
+          @click="router.replace('/forgot-password')"
+        >
+          {{ t('auth.requestAnotherRecoveryEmail') }}
+        </Button>
+      </div>
+      <form v-else class="space-y-4" @submit.prevent="submit">
+        <p class="text-sm text-muted-foreground">{{ t('auth.resetPasswordDesc') }}</p>
+        <div class="space-y-2">
+          <Label for="new-password">{{ t('auth.newPassword') }}</Label>
+          <Input
+            class="h-12 rounded-2xl bg-card/75 text-base"
+            id="new-password"
+            v-model="password"
+            type="password"
+            autocomplete="new-password"
+            required
+          />
         </div>
-        <div v-else-if="completed" class="space-y-4 text-center">
-          <CheckCircle2 class="mx-auto h-10 w-10 text-emerald-600" />
-          <p class="text-sm text-muted-foreground">{{ t('auth.passwordUpdated') }}</p>
-          <Button class="w-full" @click="router.replace('/login')">{{ t('auth.backToLogin') }}</Button>
+        <div class="space-y-2">
+          <Label for="new-password-again">{{ t('auth.confirmNewPassword') }}</Label>
+          <Input
+            class="h-12 rounded-2xl bg-card/75 text-base"
+            id="new-password-again"
+            v-model="passwordAgain"
+            type="password"
+            autocomplete="new-password"
+            required
+          />
         </div>
-        <div v-else-if="!hasRecoverySession" class="space-y-4 text-center">
-          <AlertCircle class="mx-auto h-10 w-10 text-destructive" />
-          <p class="text-sm text-muted-foreground" role="alert">
-            {{ errorMessage || t('auth.recoveryLinkInvalid') }}
-          </p>
-          <Button class="w-full" variant="outline" @click="router.replace('/forgot-password')">
-            {{ t('auth.requestAnotherRecoveryEmail') }}
-          </Button>
-        </div>
-        <form v-else class="space-y-4" @submit.prevent="submit">
-          <p class="text-sm text-muted-foreground">{{ t('auth.resetPasswordDesc') }}</p>
-          <div class="space-y-2">
-            <Label for="new-password">{{ t('auth.newPassword') }}</Label>
-            <Input id="new-password" v-model="password" type="password" autocomplete="new-password" required />
-          </div>
-          <div class="space-y-2">
-            <Label for="new-password-again">{{ t('auth.confirmNewPassword') }}</Label>
-            <Input
-              id="new-password-again"
-              v-model="passwordAgain"
-              type="password"
-              autocomplete="new-password"
-              required
-            />
-          </div>
-          <p
-            v-if="errorMessage"
-            class="rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            role="alert"
-          >
-            {{ errorMessage }}
-          </p>
-          <Button type="submit" class="w-full" :disabled="submitting">
-            <Loader2 v-if="submitting" class="mr-2 h-4 w-4 animate-spin" />
-            {{ submitting ? t('auth.savingPassword') : t('auth.saveNewPassword') }}
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
-  </main>
+        <p
+          v-if="errorMessage"
+          class="rounded-md border border-destructive/20 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          role="alert"
+        >
+          {{ errorMessage }}
+        </p>
+        <Button type="submit" class="w-full h-auto min-h-12 whitespace-normal" :disabled="submitting">
+          <Loader2 v-if="submitting" class="mr-2 h-4 w-4 animate-spin" />
+          {{ submitting ? t('auth.savingPassword') : t('auth.saveNewPassword') }}
+        </Button>
+      </form>
+    </CardContent>
+  </AuthShell>
 </template>

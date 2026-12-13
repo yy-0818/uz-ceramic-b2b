@@ -14,8 +14,7 @@ const { t } = useI18n()
 
 <template>
   <Card
-    class="cursor-pointer overflow-hidden transition-all hover:border-primary/40 hover:shadow-md hover:shadow-primary/5 active:scale-[0.98]"
-    style="content-visibility: auto; contain-intrinsic-size: auto 280px"
+    class="tile-card cursor-pointer overflow-hidden transition-all hover:border-primary/40 hover:shadow-md hover:shadow-primary/5 active:scale-[0.98]"
     @click="emit('open')"
   >
     <ProductImage
@@ -23,18 +22,16 @@ const { t } = useI18n()
       :urls="p.image_urls"
       :model="p.model"
       variant="list"
-      media-class="aspect-[4/3] !h-auto"
-      caption-class="px-3 pt-3"
+      media-class="sample-face aspect-square !h-auto"
+      caption-class="flex-wrap px-3 pt-3 sm:px-4 sm:pt-4"
     >
       <template #badge>
-        <Badge
-          class="absolute left-1.5 top-1.5 bg-background/85 px-1.5 py-0.5 text-[10px] text-foreground backdrop-blur"
-        >
+        <Badge class="absolute left-1.5 top-1.5 bg-background/85 px-1.5 py-0.5 text-[10px] text-foreground">
           {{ p.category }}
         </Badge>
       </template>
       <template #caption>
-        <p class="min-w-0 flex-1 text-sm font-semibold tracking-tight leading-tight" :title="p.model">
+        <p class="min-w-[7ch] flex-1 text-sm sm:text-base font-bold tracking-tight leading-tight" :title="p.model">
           <button
             type="button"
             class="block w-full truncate text-left focus-visible:outline-primary"
@@ -45,7 +42,7 @@ const { t } = useI18n()
         </p>
       </template>
     </ProductImage>
-    <CardContent class="space-y-2 px-3 pb-3 pt-2">
+    <CardContent class="space-y-2 px-3 pb-3 pt-2 sm:px-4 sm:pb-4">
       <p v-if="p.remark" class="line-clamp-1 text-xs text-muted-foreground" :title="p.remark">
         {{ p.remark }}
       </p>

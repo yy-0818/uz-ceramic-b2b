@@ -106,9 +106,7 @@ const goBack = usePageBack()
 <template>
   <div class="space-y-4">
     <!-- ===================== 顶部 hero ===================== -->
-    <header
-      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4 sm:py-5"
-    >
+    <header class="glass relative overflow-hidden border px-4 sm:px-6 py-4 sm:py-5">
       <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
       <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
 
@@ -151,7 +149,7 @@ const goBack = usePageBack()
           </div>
         </div>
 
-        <Table>
+        <Table class="order-lines">
           <TableHeader>
             <TableRow>
               <TableHead>{{ t('orders.colNo') }}</TableHead>
@@ -162,15 +160,15 @@ const goBack = usePageBack()
           </TableHeader>
           <TableBody>
             <TableRow v-for="o in ordersApi.items.value" :key="o.id">
-              <TableCell class="font-mono text-sm">{{ o.order_no }}</TableCell>
-              <TableCell class="text-sm">{{ o.account?.account_name }}</TableCell>
-              <TableCell class="font-medium tabular-nums">
+              <TableCell :data-label="t('orders.colNo')" class="font-mono text-sm">{{ o.order_no }}</TableCell>
+              <TableCell :data-label="t('orders.colAccount')" class="text-sm">{{ o.account?.account_name }}</TableCell>
+              <TableCell :data-label="t('orders.colTotal')" class="font-medium tabular-nums">
                 {{ fmt(totalAmount(o), o.currency) }}
                 <p v-if="totalAmount(o) === null" class="mt-1 max-w-xs text-xs text-muted-foreground">
                   {{ t('customer.pay.amountPendingHint') }}
                 </p>
               </TableCell>
-              <TableCell class="text-right space-x-1">
+              <TableCell :data-label="t('orders.colAction')" class="text-right space-x-1">
                 <Button size="sm" variant="outline" :disabled="totalAmount(o) === null" @click="openDialog(o, 'debit')">
                   <Plus class="h-3.5 w-3.5 mr-1" />
                   {{ t('finance.debit') }}
@@ -195,7 +193,7 @@ const goBack = usePageBack()
                 </Button>
               </TableCell>
             </TableRow>
-            <TableEmpty v-if="ordersApi.loading.value && ordersApi.items.value.length === 0">
+            <TableEmpty :columns="4" v-if="ordersApi.loading.value && ordersApi.items.value.length === 0">
               <div class="space-y-2 py-2">
                 <div v-for="i in 5" :key="i" class="flex items-center gap-3">
                   <Skeleton class="h-4 w-24" />
@@ -207,7 +205,7 @@ const goBack = usePageBack()
                 </div>
               </div>
             </TableEmpty>
-            <TableEmpty v-else-if="ordersApi.items.value.length === 0">
+            <TableEmpty :columns="4" v-else-if="ordersApi.items.value.length === 0">
               {{ t('finance.empty') }}
             </TableEmpty>
           </TableBody>

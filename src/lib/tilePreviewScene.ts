@@ -77,6 +77,10 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
   const group = new T.Group()
   scene.add(group)
   // Product photographs already contain lighting; preserve their sRGB colour on the top face.
+  // Intersect the reflected view ray with a virtual skylight above the board.
+  // Shared uniforms keep panes continuous across tiles, even after texture changes.
+  const reflection = { value: 0 }
+  const ceiling = { value: 1 }
   const face = new T.MeshBasicMaterial({ toneMapped: false })
   const edge = new T.MeshStandardMaterial({ color: 0xccc8c0, roughness: 0.95 })
   const grout = new T.MeshBasicMaterial({ color: 0xb4b0a8, toneMapped: false })
@@ -188,6 +192,7 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
       }
       halfWidth = layout.width / 2000
       halfDepth = layout.height / 2000
+      ceiling.value = Math.max(halfWidth, halfDepth) * 1.6
       const size = `${layout.tileWidth}:${layout.tileHeight}`
       fit(size !== previousSize)
       previousSize = size
@@ -199,11 +204,51 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
         const texture = new T.CanvasTexture(canvas)
         texture.colorSpace = T.SRGBColorSpace
         texture.anisotropy = Math.min(coarse ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
-        return new T.MeshBasicMaterial({ map: texture, toneMapped: false })
+        const material = new T.MeshBasicMaterial({ map: texture, toneMapped: false })
+        material.onBeforeCompile = (shader) => {
+          shader.uniforms.uReflection = reflection
+          shader.uniforms.uCeiling = ceiling
+          shader.vertexShader =
+            'varying vec3 vTileWorld;\n' +
+            shader.vertexShader.replace(
+              '#include <project_vertex>',
+              `
+            #include <project_vertex>
+            vTileWorld=(modelMatrix*vec4(transformed,1.0)).xyz;
+          `,
+            )
+          shader.fragmentShader =
+            `varying vec3 vTileWorld;
+            uniform float uReflection;
+            uniform float uCeiling;
+          ` +
+            shader.fragmentShader.replace(
+              '#include <opaque_fragment>',
+              `
+            if(uReflection>0.0){
+              vec3 eye=normalize(cameraPosition-vTileWorld);
+              vec3 ray=reflect(-eye,vec3(0.,1.,0.));
+              vec2 hit=vTileWorld.xz/uCeiling+ray.xz/max(ray.y,0.03);
+              vec2 uv=mat2(.96,.28,-.28,.96)*hit;
+              vec2 frame=abs(fract(uv*vec2(2.2,1.25))-.5);
+              float pane=1.-smoothstep(.42,.5,max(frame.x,frame.y));
+              float falloff=1.-smoothstep(.48,1.25,length((uv-vec2(-.45,-.88))*vec2(.8,1.)));
+              float fresnel=.095+.62*pow(1.-max(eye.y,0.),5.);
+              outgoingLight=mix(outgoingLight,vec3(1.,.964,.88),fresnel*(.12+pane*falloff));
+            }
+            #include <opaque_fragment>
+          `,
+            )
+        }
+        return material
       })
       const layout = activeLayout
       if (layout)
         tiles.forEach((tile, index) => (tile.material[0] = faces[tileFaceIndex(layout, index, faces.length)] ?? face))
+      render()
+    },
+    setReflection(enabled: boolean) {
+      reflection.value = enabled ? 1 : 0
       render()
     },
     setGrout(color: string) {

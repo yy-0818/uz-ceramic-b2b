@@ -68,3 +68,15 @@ test('order detail offers accounting directly and has no review action', async (
   await expect(page.getByRole('button', { name: '发货', exact: true })).toBeVisible()
   expect(await page.evaluate(() => Reflect.get(window, '__lastOrderUpdate'))).toMatchObject({ status: 'accounted' })
 })
+
+test('order columns align on desktop and become labeled fields on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/orders')
+  await expect(page.locator('thead > tr > th')).toHaveCount(7)
+  await expect(page.locator('tr > tr')).toHaveCount(0)
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.locator('main a[href="/orders/NEW-ORDER"]').click()
+  await expect(page.locator('table.order-lines thead')).toHaveCSS('clip-path', 'inset(100%)')
+  await expect(page.locator('table.order-lines td[data-label]')).toHaveCount(5)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})

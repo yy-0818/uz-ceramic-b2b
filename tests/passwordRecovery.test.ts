@@ -13,7 +13,10 @@ const authMocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: authMocks } }))
-vi.mock('@/lib/i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
+vi.mock('@/lib/i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/i18n')>()),
+  useI18n: () => ({ locale: 'zh', t: (key: string) => key }),
+}))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 
 import ForgotPasswordPage from '@/views/auth/ForgotPasswordPage.vue'

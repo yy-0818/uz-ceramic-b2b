@@ -35,3 +35,13 @@ for (const lang of ['ru', 'uz', 'en'] as const) {
     await expect(page.locator('body')).not.toContainText('__MISSING.')
   })
 }
+
+test('password recovery shares the login layout and locale at narrow widths', async ({ page }) => {
+  await page.route('**/auth/v1/**', (route) => route.fulfill({ status: 401, json: {} }))
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.goto('/forgot-password')
+  await page.getByRole('button', { name: 'English', exact: true }).click()
+  await expect(page.locator('.showroom .login-glass #recovery-email')).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})

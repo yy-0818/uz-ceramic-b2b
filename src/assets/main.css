@@ -60,6 +60,9 @@
 
   * {
     @apply border-border;
+  }
+  /* Clipped thumbnails must pass wheel and touch scrolling to the document. */
+  html {
     overscroll-behavior: none;
   }
   ::selection {
@@ -254,5 +257,335 @@ html.theme-transition::view-transition-new(root) {
   textarea,
   [contenteditable]:not([contenteditable='false']) {
     font-size: max(16px, 1rem) !important;
+  }
+}
+
+/* Warm porcelain base. Only floating controls sample the underlying content. */
+.studio {
+  background-color: hsl(var(--background));
+  background-image: url('./graph-paper.svg');
+}
+.glass {
+  --frost: 18px;
+  --opacity: 0.6;
+  background: hsl(var(--card));
+  border: 1px solid var(--glass-highlight);
+  border-radius: 1.4rem;
+  box-shadow:
+    inset 0 1.5px 1px var(--glass-highlight),
+    inset 1px 0 2px hsl(var(--card) / 0.7),
+    inset -1px -2px 4px hsl(var(--foreground) / 0.07),
+    inset 0 -9px 18px hsl(var(--card) / 0.22),
+    0 1px 2px #152b2310,
+    0 12px 34px -16px #16392e40;
+}
+.glass.dialog-content {
+  border-radius: 2rem;
+  --opacity: 0.83;
+  --frost: 26px;
+}
+.glass.app-header,
+.glass.app-sidebar {
+  --opacity: 0.37;
+  --frost: 24px;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background:
+      radial-gradient(ellipse at 15% 0%, hsl(var(--card) / 0.44), transparent 55%),
+      linear-gradient(125deg, hsl(var(--card) / 0.26), transparent 43%, hsl(var(--card) / 0.21) 78%, transparent),
+      hsl(var(--card) / var(--opacity));
+    -webkit-backdrop-filter: blur(var(--frost)) saturate(135%);
+    backdrop-filter: blur(var(--frost)) saturate(135%);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .glass {
+    background: hsl(var(--card));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+.liquid-action {
+  background-image: linear-gradient(165deg, #ffffff28, transparent 48%, #00251e20);
+  box-shadow:
+    inset 0 1px 1px #ffffff70,
+    inset 0 -1px 2px #001e1722,
+    0 5px 12px -6px hsl(var(--primary) / 0.52);
+}
+.showroom {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(42vw, 28rem);
+  grid-template-rows: auto 1fr;
+  align-items: center;
+  gap: 2rem 4vw;
+  padding: max(1.5rem, env(safe-area-inset-top)) 6vw max(2rem, env(safe-area-inset-bottom));
+  isolation: isolate;
+  background: radial-gradient(ellipse at 30% 50%, #28775e, #074432 48%, #012720);
+}
+.showroom header {
+  grid-column: 1/-1;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #ffffff47;
+}
+.showroom header .glass {
+  --opacity: 0.88;
+}
+@media (max-width: 900px) {
+  .showroom {
+    grid-template-columns: 100%;
+    grid-template-rows: auto 1fr auto;
+    justify-items: center;
+    gap: 1rem;
+    padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+  }
+  .showroom header {
+    width: 100%;
+    justify-content: center;
+  }
+}
+.login-glass.glass {
+  --frost: 32px;
+  --opacity: 0.84;
+  border-radius: 2rem;
+  padding: clamp(0px, 1vw, 1rem);
+}
+.login-glass .text-muted-foreground {
+  color: hsl(var(--foreground) / 0.78);
+}
+.tile-card.surface-card {
+  border-radius: 1.2rem;
+  box-shadow: 0 8px 18px -12px #152e2944;
+}
+.cart-dock {
+  bottom: calc(4rem + env(safe-area-inset-bottom));
+  margin-inline: auto;
+  max-width: 48rem;
+  border-radius: 2rem;
+}
+@media (min-width: 768px) {
+  .cart-dock {
+    bottom: 1rem;
+  }
+  .tile-grid.grid {
+    gap: clamp(1rem, 1.5vw, 2rem);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(11rem, 16vw, 16rem)), 1fr));
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tile-card:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-float);
+  }
+  .tile-card img {
+    transition: scale 0.25s ease;
+  }
+  .tile-card:hover img {
+    scale: 1.04;
+  }
+}
+@media (max-width: 767px) {
+  .showroom {
+    padding-inline: 0.875rem;
+  }
+  .showroom header {
+    justify-content: center;
+  }
+  table.order-lines,
+  .order-lines > tbody,
+  .order-lines > tbody > tr,
+  .order-lines td[data-label] {
+    display: block;
+    width: 100%;
+  }
+  .order-lines thead {
+    position: absolute;
+    clip-path: inset(100%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .order-lines > tbody > tr {
+    padding-block: 0.75rem;
+  }
+  .order-lines td[data-label] {
+    text-align: right;
+    padding: 0.35rem 0;
+    overflow-wrap: anywhere;
+  }
+  .order-lines td[data-label]::before {
+    content: attr(data-label);
+    float: left;
+    color: hsl(var(--muted-foreground));
+    font-size: 0.8rem;
+    margin-right: 1rem;
+  }
+  .order-lines td[data-label]::after {
+    content: '';
+    display: block;
+    clear: both;
+  }
+}
+[data-order-status] {
+  gap: 0.45rem;
+  padding: 0.3rem 0.65rem;
+}
+[data-order-status]::before {
+  content: '';
+  background: currentColor;
+  width: 0.4rem;
+  height: 0.4rem;
+  border-radius: 50%;
+}
+[data-order-status='pending'],
+[data-order-status='audited'] {
+  @apply bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200;
+}
+[data-order-status='accounted'] {
+  @apply bg-sky-100 text-sky-900 dark:bg-sky-900/50 dark:text-sky-200;
+}
+[data-order-status='shipped'] {
+  @apply bg-emerald-100 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-200;
+}
+
+/* Keep feedback independent of transforms used by positioning and icon animations. */
+.pressable,
+.app-sidebar nav a,
+.app-header button {
+  transition:
+    scale 260ms cubic-bezier(0.2, 1.45, 0.35, 1),
+    translate 200ms ease,
+    filter 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+.pressable.liquid-action {
+  background-image:
+    radial-gradient(ellipse 7rem 3rem at var(--spot-x, 30%) var(--spot-y, 0%), #ffffff2e, transparent),
+    linear-gradient(165deg, #ffffff12, transparent 48%, #00251e28);
+}
+@media (hover: hover) {
+  .pressable:enabled:hover,
+  .app-header button:enabled:hover {
+    translate: 0 -1px;
+    filter: brightness(1.07);
+  }
+  .app-sidebar nav a:hover {
+    translate: 2px 0;
+  }
+}
+.pressable:enabled:active,
+.app-sidebar nav a:active,
+.app-header button:enabled:active {
+  scale: 0.955;
+  translate: 0 1px;
+  filter: brightness(0.95);
+  transition-duration: 80ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pressable,
+  .app-sidebar nav a,
+  .app-header button {
+    scale: none !important;
+    translate: none !important;
+  }
+}
+@media (min-width: 1920px) {
+  .tile-grid.grid {
+    grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  }
+}
+
+/* Cropping applies only to catalogue thumbnails. The viewer retains the full artwork. */
+.sample-face img {
+  object-fit: cover;
+  object-position: center;
+}
+.sample-face {
+  background-color: hsl(var(--muted));
+  background-image: url('./graph-paper.svg');
+}
+.collection-cover {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: clamp(1rem, 2.1vw, 2.6rem) clamp(1.25rem, 3vw, 4rem);
+  overflow: clip;
+  border-radius: 1.5rem;
+  background: #073e30 url('./graph-paper.svg');
+  background-size: 64px;
+  color: #fffdf4;
+}
+.collection-mark {
+  font-size: 0.66rem;
+  letter-spacing: 0.23em;
+  color: #abdbc1;
+  font-weight: 600;
+}
+.collection-cover h1 {
+  font:
+    500 clamp(1.65rem, 3.2vw, 4.5rem)/1.12 Georgia,
+    'Songti SC',
+    serif;
+  letter-spacing: -0.025em;
+  margin-top: 0.45rem;
+  overflow-wrap: anywhere;
+}
+.collection-cover::before {
+  content: '';
+  order: 1;
+  flex: 1;
+  border-top: 1px solid #b7d2bc75;
+}
+.sample-stack {
+  order: 2;
+  position: relative;
+  width: clamp(5rem, 14vw, 16rem);
+  aspect-ratio: 2.6;
+  flex: none;
+  perspective: 700px;
+  transform-style: preserve-3d;
+}
+.sample-stack i {
+  position: absolute;
+  inset: -18% 15%;
+  background: #b3c4ad url('./graph-paper.svg');
+  border: 1px solid #ffffffb5;
+  border-radius: 3px;
+  box-shadow:
+    0 3px #647868,
+    0 12px 18px #001b1480;
+  transform: translateY(19%) rotateX(57deg) rotateZ(-30deg);
+  transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sample-stack i:nth-child(2) {
+  background-color: #487566;
+  transform: rotateX(57deg) rotateZ(-30deg);
+}
+.sample-stack i:last-child {
+  background-color: #f7f2df;
+  transform: translateY(-19%) rotateX(57deg) rotateZ(-30deg);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .collection-cover:hover i:last-child {
+    transform: translateY(-30%) rotateX(50deg) rotateZ(-20deg);
+  }
+  .collection-cover:hover i:first-child {
+    transform: translateY(28%) rotateX(57deg) rotateZ(-40deg);
+  }
+}
+@media (min-width: 1440px) {
+  .collection .catalog-tools {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+}
+@media (max-width: 639px) {
+  .collection .catalog-tools p[aria-live] {
+    font-size: 0.72rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
   }
 }

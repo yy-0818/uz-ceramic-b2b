@@ -2,14 +2,14 @@
 import { computed } from 'vue'
 import { cn } from '@/lib/utils'
 
-const props = defineProps<{ class?: string }>()
-const classes = computed(() =>
-  cn('text-sm text-muted-foreground p-4', props.class),
-)
+const props = defineProps<{ class?: string; columns: number }>()
+const classes = computed(() => cn('text-sm text-muted-foreground p-4', props.class))
 </script>
 
 <template>
-  <p :class="classes">
-    <slot />
-  </p>
+  <tr>
+    <td :colspan="columns" :class="classes">
+      <slot />
+    </td>
+  </tr>
 </template>
