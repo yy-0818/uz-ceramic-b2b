@@ -132,12 +132,34 @@ const openCategory = (cat: string) => {
   search.value = ''
 }
 
-function setProductLink(product?: string, replace = true) {
-  const target = { path: '/catalog', query: { ...route.query, product }, hash: route.hash }
+function setProductLink(product?: string, replace = true, preserveSpec = false) {
+  const query = {
+    ...route.query,
+    product,
+    model: undefined,
+    color: preserveSpec ? route.query.color : undefined,
+    level: preserveSpec ? route.query.level : undefined,
+  }
+  const target = { path: '/catalog', query, hash: route.hash }
   void (replace ? router.replace(target) : router.push(target))
 }
 
 function syncModel(source: 'return' | 'refresh' | 'route') {
+  const model = route.query.model
+  if (typeof model === 'string' && model) {
+    if (source === 'return' || (source === 'route' && refreshInFlight)) {
+      selectedProductId.value = undefined
+      return
+    }
+    const match = products.value.find((product) => product.model === model)
+    selectedProductId.value = match?.product_id
+    if (!match) {
+      selectedCategory.value = undefined
+      search.value = model
+    }
+    setProductLink(match?.product_id, true, !!match)
+    return
+  }
   // A return via the catalog tab keeps the draft. Back within the catalog removes the selection.
   const requested = route.query.product
   const id = requested === undefined && source !== 'route' ? selectedProductId.value : requested
@@ -149,9 +171,10 @@ function syncModel(source: 'return' | 'refresh' | 'route') {
 }
 
 watch(
-  () => [route.path, route.query.product] as const,
-  ([path, id], [oldPath, oldId]) => {
-    if (path === '/catalog' && oldPath === path && id !== oldId && fetched.value) syncModel('route')
+  () => [route.path, route.query.product, route.query.model] as const,
+  ([path, id, model], [oldPath, oldId, oldModel]) => {
+    if (path === '/catalog' && oldPath === path && (id !== oldId || model !== oldModel) && fetched.value)
+      syncModel('route')
   },
 )
 
@@ -397,7 +420,13 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           />
           <ProductImage v-else :url="null" :model="selectedModel.model" media-class="!h-24 sm:!h-36 lg:!h-64" />
         </div>
-        <CatalogSpecification :key="selectedModel.product_id" :product="selectedModel" @added="cartPulse++" />
+        <CatalogSpecification
+          :key="selectedModel.product_id"
+          :product="selectedModel"
+          :initial-level="Number(route.query.level) || undefined"
+          :initial-color="typeof route.query.color === 'string' ? route.query.color : undefined"
+          @added="cartPulse++"
+        />
       </Card>
       <p v-if="selectedModel.remark" class="px-1 text-sm leading-relaxed text-muted-foreground">
         {{ selectedModel.remark }}

@@ -29,10 +29,49 @@ for (const role of ['admin', 'customer', 'fin_customer']) {
     await expect(page.locator('main tbody')).toContainText('D1')
     if (role !== 'admin') await expect(page.locator('main')).not.toContainText('West')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
-    await page.locator('input[type=date]').fill('2025-01-01')
+    await page.goto('/receipts?day=2025-01-02')
+    await page.getByRole('button', { name: '选择日期' }).click()
+    await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 })
+    await page.getByRole('dialog').getByText('1', { exact: true }).first().click()
     await expect(page.getByText('当天暂无匹配的入库')).toBeVisible()
   })
 }
+
+test('filters complete receipts and opens the matching catalog specification', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  const mock = uiSupabaseModule
+    .replace('if (window.__catalogGuest) records.v_products_with_colors', 'records.v_products_with_colors')
+    .replace(
+      "model: 'GUEST-001'",
+      `model:'A12F005',conversion_rate:1.44,total_boxes_level1:100,total_boxes_level2:0,
+      colors:['C2','D1'].map(color_code=>({stock_level:1,color_code,boxes:50}))`,
+    )
+    .replace(
+      'window.__directoryCalls =',
+      `
+      if(body.action==='stock-share') {
+        const first={model:'A12F005',color:'D1',level:1,boxes:100}
+        const second={...first,model:'B001',boxes:20}
+        return {data:{day:body.day,sheets:[{no:1,name:'W',items:[first,second]},{no:2,name:'I',items:[second]}]},error:null}
+      }
+      window.__directoryCalls =`,
+    )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/receipts?day=2025-01-02')
+  await page.getByRole('button', { name: '前一天' }).click()
+  await expect(page.getByLabel('选择日期')).toHaveText('2025/01/01')
+  await page.getByRole('button', { name: '展开全部' }).click()
+  await expect(page.locator('main table')).toHaveCount(2)
+  await page.getByRole('button', { name: '折叠全部' }).click()
+  await page.getByRole('searchbox').fill('a12')
+  await expect(page.locator('main')).toContainText('140 箱')
+  await expect(page.locator('main tfoot')).toHaveText('合计120')
+  await page.getByRole('link', { name: 'A12F005' }).click()
+  await expect(page).toHaveURL(/product=product-1/)
+  await expect(page.locator('#catalog-specification [role=combobox]').last()).toHaveText('D1')
+})
 
 test('customer receives a live receipt and the bell stops after reading it', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 })
@@ -67,7 +106,7 @@ test('customer receives a live receipt and the bell stops after reading it', asy
     r.fulfill({ contentType: 'application/javascript', body: mock }),
   )
   await page.goto('/receipts')
-  await expect(page.locator('input[type=date]')).toBeVisible()
+  await expect(page.getByRole('button', { name: '选择日期' })).toBeVisible()
   const bell = page.locator('header button[title="通知"]')
   await page.evaluate(() => Reflect.get(window, 'receiveReceipt')())
   await expect(bell).toHaveText('1')
@@ -75,7 +114,7 @@ test('customer receives a live receipt and the bell stops after reading it', asy
   await bell.click()
   await expect(page.locator('.notification-panel')).toBeInViewport({ ratio: 1 })
   await page.getByText('入库提醒', { exact: true }).click()
-  await expect(page.locator('input[type=date]')).toHaveValue('2025-03-10')
+  await expect(page.getByRole('button', { name: '选择日期' })).toHaveText('2025/03/10')
   await expect(bell.locator('svg')).toHaveCSS('animation-name', 'none')
   await expect(bell).toHaveText('')
 })

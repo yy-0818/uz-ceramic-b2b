@@ -244,7 +244,10 @@ watch(
 </script>
 
 <template>
-  <div class="studio min-h-dvh flex flex-col md:flex-row" :class="{ 'product-detail': productDetail }">
+  <div
+    class="studio min-h-dvh flex flex-col md:flex-row"
+    :class="{ 'product-detail': productDetail, 'daily-receipts': route.name === 'receipts' }"
+  >
     <!-- Desktop navigation uses the same role-aware destinations as mobile. -->
     <aside
       :class="{ compact }"
@@ -468,7 +471,10 @@ watch(
       v-if="appUser && !isGuest && !isTestCustomer"
       fab-size="sm"
       :hide-mobile-trigger="
-        (route.path === '/catalog' || route.path === '/admin/products' || route.path.startsWith('/orders')) &&
+        (route.name === 'receipts' ||
+          route.path === '/catalog' ||
+          route.path === '/admin/products' ||
+          route.path.startsWith('/orders')) &&
         primaryItems.some((item) => item.to === '/chat')
       "
       :position="
@@ -497,6 +503,15 @@ watch(
   }
   .product-detail .workspace {
     --gutter: clamp(3rem, 3.65vw, 6rem);
+  }
+}
+.daily-receipts :deep(.chat-fab:not(:hover, :focus-visible)) {
+  width: 1.75rem;
+  opacity: 0.65;
+}
+@media (max-width: 767px) {
+  .daily-receipts .workspace > main {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
   }
 }
 .product-detail :deep(.chat-fab) {

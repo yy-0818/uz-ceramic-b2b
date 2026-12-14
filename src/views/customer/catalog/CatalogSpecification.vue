@@ -9,15 +9,22 @@ import type { ProductWithColors } from '@/composables/useProducts'
 import { fmtM2 } from '@/lib/formatters'
 import { useI18n } from '@/lib/i18n'
 
-const props = defineProps<{ product: ProductWithColors }>()
+const props = defineProps<{ product: ProductWithColors; initialLevel?: number; initialColor?: string }>()
 const emit = defineEmits<{ added: [] }>()
 const { t } = useI18n()
 const cart = useCart()
 
 const colorsInModel = computed(() => (props.product.colors ?? []).filter((color) => color.boxes > 0))
 const grades = computed(() => [...new Set(colorsInModel.value.map((color) => color.stock_level))].sort())
-const grade = ref<number>()
-const colorCode = ref<string>()
+const grade = ref(props.initialLevel)
+const colorCode = ref(props.initialColor)
+const missingOption = computed(
+  () =>
+    props.initialLevel &&
+    !colorsInModel.value.some(
+      (option) => option.stock_level === props.initialLevel && option.color_code === props.initialColor,
+    ),
+)
 const quantity = ref<number | string>(1)
 const addedBoxes = ref(0)
 let addFeedbackTimer: ReturnType<typeof setTimeout> | undefined
@@ -118,6 +125,7 @@ const addSpecification = () => {
         {{ t('orderingUi.available', { n: remaining }) }}
       </span>
     </div>
+    <p v-if="missingOption" role="status" class="text-xs text-amber-700">{{ t('share.unavailable') }}</p>
     <div class="space-y-2">
       <div class="grid grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] gap-2 sm:gap-3">
         <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">

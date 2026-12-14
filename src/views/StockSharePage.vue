@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { PackagePlus, RefreshCw, Printer } from 'lucide-vue-next'
+import { ChevronRight, Info, PackagePlus, RefreshCw, Printer, Search } from 'lucide-vue-next'
+import { parseDate, today as localToday } from '@internationalized/date'
+import ReceiptDatePicker from './ReceiptDatePicker.vue'
+import Input from '@/components/ui/Input.vue'
 import { useI18n } from '@/lib/i18n'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 
 const props = defineProps<{ rules?: boolean }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 type Item = { model: string; level: number; color: string; boxes: number }
 type Sheet = {
   no?: number
@@ -22,14 +25,22 @@ type Sheet = {
   held?: number
   items: Item[]
 }
-const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tashkent' }).format(new Date())
+const today = () => localToday('Asia/Tashkent').toString()
+function validDay(value: unknown) {
+  try {
+    if (typeof value === 'string' && value <= today() && parseDate(value).toString() === value) return value
+  } catch {
+    return today()
+  }
+  return today()
+}
 const route = useRoute()
 const day = ref(today())
 watch(
   () => [route.query.day, route.query.batch],
   ([value], previous) => {
     if (props.rules || route.name !== 'receipts') return
-    const next = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && value <= today() ? value : today()
+    const next = validDay(value)
     if (previous && next === day.value) void load()
     day.value = next
   },
@@ -64,13 +75,34 @@ watch(day, load, { immediate: true })
 const rows = computed(() =>
   sheets.value
     .filter((s) => props.rules || s.items.length)
-    .map((s) => ({
+    .map((s, index) => ({
       ...s,
-      models: [...new Set(s.items.map((x) => x.model))],
+      index,
+      title: s.name ? `#${s.no ?? index + 1} · ${s.name}` : `${t('share.sheet')} #${s.no ?? index + 1}`,
       boxes: s.items.reduce((sum, x) => sum + x.boxes, 0),
     })),
 )
-const fmt = (n?: number) => (n ?? 0).toLocaleString()
+const fmt = (value = 0) => value.toLocaleString(locale.value)
+const total = computed(() => rows.value.reduce((sum, row) => sum + row.boxes, 0))
+const filter = ref('')
+const term = computed(() => filter.value.trim().toLowerCase())
+const matches = (item: Item) => item.model.toLowerCase().includes(term.value)
+const visible = computed(() => (term.value ? rows.value.filter((row) => row.items.some(matches)) : rows.value))
+const expanded = ref(new Set<number>())
+const allOpen = computed(() => visible.value.length > 0 && visible.value.every((row) => expanded.value.has(row.index)))
+function toggle(index: number) {
+  if (!expanded.value.delete(index)) expanded.value.add(index)
+}
+function toggleAll() {
+  const close = allOpen.value
+  for (const row of visible.value) {
+    if (close) expanded.value.delete(row.index)
+    else expanded.value.add(row.index)
+  }
+}
+watch([sheets, term], () => {
+  expanded.value = new Set(term.value || visible.value.length === 1 ? visible.value.map((row) => row.index) : [])
+})
 function printSheet(el: HTMLElement) {
   const popup = window.open('', '_blank')
   if (!popup) return
@@ -79,37 +111,27 @@ function printSheet(el: HTMLElement) {
   title.textContent = popup.document.title + ' ' + (el.dataset.name ?? '')
   const style = popup.document.createElement('style')
   style.textContent =
-    'body{font:14px sans-serif} table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;text-align:left;padding:8px}'
+    'body{font:14px sans-serif} table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;text-align:left;padding:8px} th:last-child,td:last-child{text-align:right} a{color:inherit;text-decoration:none}'
   popup.document.body.append(style, title, el.querySelector('table')!.cloneNode(true))
   popup.print()
 }
 </script>
 <template>
-  <Card class="min-w-0 overflow-hidden">
+  <Card v-if="rules" class="rules min-w-0 overflow-hidden">
     <div class="flex flex-wrap items-center gap-3 border-b p-4">
       <PackagePlus class="size-5 text-primary" />
       <div class="flex-1 min-w-44">
-        <h2 class="font-semibold">{{ rules ? t('share.rules') : t('share.daily') }}</h2>
-        <p class="text-xs text-muted-foreground mt-1">{{ rules ? t('share.auto') : t('share.hint') }}</p>
+        <h2 class="font-semibold">{{ t('share.rules') }}</h2>
+        <p class="text-xs text-muted-foreground mt-1">{{ t('share.auto') }}</p>
       </div>
-      <RouterLink v-if="rules" to="/receipts" class="text-primary text-sm font-medium">
-        {{ t('share.daily') }} →
-      </RouterLink>
-      <input
-        v-else
-        v-model="day"
-        :max="today()"
-        type="date"
-        class="rounded-xl border bg-background px-3 py-2 text-sm"
-        :aria-label="t('share.daily')"
-      />
+      <RouterLink to="/receipts" class="text-primary text-sm font-medium">{{ t('share.daily') }} →</RouterLink>
       <Button variant="outline" size="icon" :loading="loading" :aria-label="t('share.reload')" @click="load">
         <RefreshCw v-if="!loading" class="size-4" />
       </Button>
     </div>
     <p v-if="error" role="alert" class="p-4 text-destructive">{{ error }}</p>
     <p v-else-if="!loading && !rows.length" class="p-8 text-center text-muted-foreground">{{ t('share.empty') }}</p>
-    <div v-else-if="rules" class="overflow-auto max-h-[55vh]">
+    <div v-else class="overflow-auto max-h-[55vh]">
       <table class="w-full text-sm text-left">
         <thead class="sticky top-0 bg-muted">
           <tr>
@@ -145,59 +167,141 @@ function printSheet(el: HTMLElement) {
         </tbody>
       </table>
     </div>
-    <details
-      v-for="s in rules ? [] : rows"
-      :key="s.no ?? 'own'"
-      :open="rows.length === 1"
-      class="border-b"
-      :data-name="s.name"
+  </Card>
+  <section v-else class="flex min-w-0 flex-col gap-2.5" :aria-busy="loading">
+    <Card class="space-y-3 p-3 sm:p-5">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 class="flex items-center gap-2 text-lg font-semibold">
+          <PackagePlus class="size-5 shrink-0 text-[#165B43]" />
+          {{ t('share.daily') }}
+        </h2>
+        <ReceiptDatePicker v-model="day" :loading="loading" @reload="load" />
+      </div>
+      <p class="flex gap-2 rounded-[10px] bg-[#F6F8F7] p-2.5 text-xs leading-5 text-muted-foreground">
+        <Info class="mt-0.5 size-4 shrink-0 text-[#165B43]" />
+        {{ t('share.hint') }}
+      </p>
+      <div class="flex flex-wrap items-center gap-2">
+        <div
+          v-if="day && !loading && !error"
+          class="flex flex-wrap items-center gap-2 rounded-full bg-[#F0F7F4] px-3 py-2 text-sm font-semibold tabular-nums text-[#165B43]"
+          aria-live="polite"
+        >
+          {{ t('share.count', { n: fmt(rows.length) }) }}
+          <span class="h-3 border-l border-[#165B43]/25"></span>
+          {{ fmt(total) }} {{ t('share.boxes') }}
+        </div>
+        <label class="relative order-last w-full sm:order-none sm:ml-auto sm:w-60">
+          <Search class="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
+          <Input
+            v-model="filter"
+            type="search"
+            class="h-10 rounded-[10px] pl-9"
+            :placeholder="t('share.filter')"
+            :aria-label="t('share.filter')"
+          />
+        </label>
+        <Button
+          variant="ghost"
+          size="sm"
+          class="ml-auto px-2 text-[#165B43] sm:ml-0"
+          :disabled="!visible.length"
+          @click="toggleAll"
+        >
+          {{ t(allOpen ? 'common.collapseAll' : 'common.expandAll') }}
+        </Button>
+      </div>
+    </Card>
+    <p v-if="error" role="alert" class="p-4 text-destructive">{{ error }}</p>
+    <div v-else-if="loading" class="h-16 animate-pulse rounded-xl bg-muted" />
+    <p v-else-if="!visible.length" role="status" class="p-8 text-center text-muted-foreground">
+      {{ !day ? t('share.pick') : rows.length ? t('chat.noResults') : t('share.empty') }}
+    </p>
+    <Card
+      v-for="sheet in visible"
+      :key="sheet.index"
+      class="receipt overflow-hidden rounded-xl border-[#E5EAE8]"
+      :data-name="sheet.title"
     >
-      <summary class="cursor-pointer p-4 text-sm hover:bg-muted/40">
-        <strong v-if="s.name" class="mr-3">#{{ s.no }} · {{ s.name }}</strong>
-        <span class="font-semibold text-primary">{{ fmt(s.boxes) }} {{ t('share.boxes') }}</span>
-        <span class="block mt-2 break-words text-muted-foreground">{{ s.models.join(' · ') }}</span>
-      </summary>
-      <div class="overflow-auto px-3">
-        <table class="w-full text-sm text-left">
-          <thead class="bg-muted">
+      <button
+        type="button"
+        class="flex w-full items-center gap-2 px-3 py-4 text-left text-sm font-semibold hover:bg-[#F2F7F5] focus-visible:ring-2 focus-visible:ring-inset sm:px-5"
+        :class="{ 'bg-[#F0F7F4] shadow-[inset_3px_0_#165B43]': expanded.has(sheet.index) }"
+        :aria-expanded="expanded.has(sheet.index)"
+        @click="toggle(sheet.index)"
+      >
+        <ChevronRight
+          class="size-4 shrink-0 text-[#165B43] transition-transform"
+          :class="{ 'rotate-90': expanded.has(sheet.index) }"
+        />
+        <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{{ sheet.title }}</span>
+        <strong class="tabular-nums text-[#165B43] sm:text-base">{{ fmt(sheet.boxes) }} {{ t('share.boxes') }}</strong>
+      </button>
+      <div v-if="expanded.has(sheet.index)" class="px-3 pb-3 sm:px-5">
+        <div class="flex justify-end py-2">
+          <Button
+            variant="outline"
+            size="sm"
+            class="rounded-[10px] text-xs"
+            @click="printSheet(($event.currentTarget as HTMLElement).closest<HTMLElement>('.receipt')!)"
+          >
+            <Printer class="size-4" />
+            {{ t('share.print') }}
+          </Button>
+        </div>
+        <table class="w-full table-fixed text-center text-xs tabular-nums sm:text-sm">
+          <colgroup>
+            <col class="w-[36%]" />
+            <col class="w-[17%]" />
+            <col class="w-[21%]" />
+            <col class="w-[26%]" />
+          </colgroup>
+          <thead class="bg-[#F6F8F7] text-muted-foreground">
             <tr>
-              <th>{{ t('share.model') }}</th>
+              <th class="text-left">{{ t('share.model') }}</th>
               <th>{{ t('share.grade') }}</th>
               <th>{{ t('share.color') }}</th>
-              <th>{{ t('share.boxes') }}</th>
+              <th class="text-right">{{ t('share.boxes') }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(item, i) in s.items" :key="i" class="border-b">
-              <td>{{ item.model }}</td>
+            <tr
+              v-for="(item, index) in sheet.items"
+              :key="index"
+              class="border-b border-[#EEF2F0] hover:bg-[#F2F7F5]"
+              :class="{ 'bg-[#F0F7F4]': term && matches(item) }"
+            >
+              <td class="text-left">
+                <RouterLink
+                  class="font-semibold text-[#165B43] underline decoration-[#165B43]/30 underline-offset-4 hover:decoration-current"
+                  :to="{ name: 'catalog', query: { model: item.model, color: item.color, level: item.level } }"
+                >
+                  {{ item.model }}
+                </RouterLink>
+              </td>
               <td>{{ item.level }}</td>
               <td>{{ item.color || '—' }}</td>
-              <td>{{ fmt(item.boxes) }}</td>
+              <td class="text-right font-bold">{{ fmt(item.boxes) }}</td>
             </tr>
           </tbody>
-          <tfoot>
+          <tfoot class="bg-[#F0F7F4] text-[#165B43]">
             <tr>
-              <th colspan="3">{{ day }}</th>
-              <th>{{ fmt(s.boxes) }}</th>
+              <th colspan="3" class="text-left">{{ t('share.total') }}</th>
+              <th class="text-right">{{ fmt(sheet.boxes) }}</th>
             </tr>
           </tfoot>
         </table>
       </div>
-      <Button
-        variant="outline"
-        class="m-3"
-        @click="printSheet(($event.currentTarget as HTMLElement).closest('details')!)"
-      >
-        <Printer class="size-4" />
-        {{ t('share.print') }}
-      </Button>
-    </details>
-  </Card>
+    </Card>
+  </section>
 </template>
 <style scoped>
-th,
-td {
+.rules :is(th, td) {
   padding: 0.75rem;
   white-space: nowrap;
+}
+.receipt :is(th, td) {
+  @apply px-1 py-3 sm:px-3;
+  overflow-wrap: anywhere;
 }
 </style>
