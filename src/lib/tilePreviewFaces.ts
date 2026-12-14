@@ -184,3 +184,26 @@ export function tileFaces(
     x.map((column) => ({ x: column.offset, y: row.offset, width: column.length, height: row.length })),
   )
 }
+
+export type ShowroomLayout = FaceSplit & {
+  settings?: {
+    gap: number
+    grout: string
+    staggered: boolean
+    reflection: boolean
+    size?: { width: number; height: number }
+    cropX: number
+    cropY: number
+    cropZoom: number
+  }
+}
+
+export const defaultPaving = {
+  gap: 4,
+  grout: '#b4b0a8',
+  staggered: false,
+  reflection: false,
+  cropX: 50,
+  cropY: 50,
+  cropZoom: 1,
+}

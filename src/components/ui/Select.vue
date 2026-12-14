@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
   options: readonly Option[]
+  portalTarget?: HTMLElement
   disabled?: boolean
   class?: string
 }>()
@@ -49,7 +50,7 @@ const select = (key: string) => {
       </span>
       <SelectIcon as-child><ChevronDown class="h-4 w-4 shrink-0 text-muted-foreground" /></SelectIcon>
     </SelectTrigger>
-    <SelectPortal>
+    <SelectPortal :to="props.portalTarget ?? 'body'">
       <SelectContent
         position="popper"
         align="start"

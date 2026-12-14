@@ -422,47 +422,46 @@ async function waitForMaterialPreview(dialog: Locator) {
   await expect(stage).toBeVisible()
 }
 
-test('showroom stops drawing while the material preview loads and resumes on close', async ({ page }) => {
+test('showroom applies paving and window light to one canvas across all three scenes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({ contentType: 'application/javascript', body: catalogMock }),
   )
-  let releaseScene!: () => void
-  const gate = new Promise<void>((resolve) => {
-    releaseScene = resolve
-  })
-  await page.route(/\/src\/lib\/tilePreviewScene\.ts(?:\?.*)?$/, async (route) => {
-    await gate
-    await route.continue()
-  })
   await page.goto('/catalog?product=tile-01')
   const stage = page.locator('.stage canvas')
   await expect(stage).toBeVisible({ timeout: 18000 })
-  // Count WebGL clears on the showroom canvas alone, independent of the preview renderer.
-  const counter = await stage.evaluateHandle((canvas: HTMLCanvasElement) => {
-    const gl = canvas.getContext('webgl2')!
-    const clear = gl.clear.bind(gl)
-    const stats = { clears: 0 }
-    gl.clear = (mask) => {
-      stats.clears++
-      clear(mask)
-    }
-    return stats
-  })
-  const draws = () => counter.evaluate((stats) => stats.clears)
-  await expect.poll(draws).toBeGreaterThan(0)
-  await page.getByRole('button', { name: '铺贴预览', exact: true }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('img', { name: '铺贴预览' })).toHaveAttribute('aria-busy', 'true')
-  const paused = await draws()
-  await expect(dialog.getByRole('button', { name: '模拟窗光' })).toHaveCount(0)
-  releaseScene()
-  await waitForMaterialPreview(dialog)
-  await dialog.getByRole('button', { name: '模拟窗光' }).click()
-  expect(await draws()).toBe(paused)
-  await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
-  await expect.poll(draws).toBeGreaterThan(paused)
+  const node = await stage.elementHandle()
+  const specs = page.locator('#catalog-specification')
+  const specBounds = await specs.boundingBox()
+  const bounds = await stage.boundingBox()
+  await page.getByRole('button', { name: '铺贴设置', exact: true }).click()
+  await expect(page.locator('.paving-tools')).toBeVisible()
+  expect(await stage.boundingBox()).toEqual(bounds)
+  expect(await specs.boundingBox()).toEqual(specBounds)
+  const tools = page.locator('.paving-tools')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('button', { name: '自然光' }).click()
+  await page.getByRole('button', { name: '暖光模式' }).click()
+  await tools.getByRole('button', { name: '错缝' }).click()
+  await tools.getByRole('button', { name: '米色' }).click()
+  await tools.getByRole('slider', { name: '缝隙间距' }).press('ArrowRight')
+  await expect(page.getByRole('button', { name: '拼板预览' })).toHaveAttribute('aria-pressed', 'false')
+  for (const name of ['客厅地铺', '展墙', '悬浮单砖']) {
+    await page.getByRole('button', { name, exact: true }).click()
+    await expect(tools.getByRole('slider', { name: '缝隙间距' })).toHaveValue('5')
+    await expect(page.getByRole('button', { name: '模拟窗光' })).toBeVisible()
+    await expect(tools.getByRole('button', { name: '米色' })).toHaveAttribute('aria-pressed', 'true')
+    expect(await stage.evaluate((el, first) => el === first, node)).toBe(true)
+  }
+  await page.getByRole('button', { name: '沉浸展厅' }).click()
+  await expect(page.getByRole('dialog').locator('.paving-tools')).toBeVisible()
+  await tools.getByText('更多设置', { exact: true }).click()
+  await tools.getByRole('combobox', { name: '拼图列数' }).click()
+  await page.getByRole('option', { name: '2', exact: true }).click()
+  await expect(tools.getByText('2 个纹面')).toBeVisible()
+  expect(await stage.evaluate((el, first) => el === first, node)).toBe(true)
+  await tools.getByRole('button', { name: '关闭' }).click()
+  await expect(tools).toBeHidden()
 })
 
 for (const reducedMotion of [false, true]) {
@@ -475,6 +474,7 @@ for (const reducedMotion of [false, true]) {
         body: catalogMock.replace("role: 'admin'", "role: 'customer'"),
       }),
     )
+    await page.route(/\/src\/lib\/productShowroom\.ts(?:\?.*)?$/, (route) => route.abort())
     await page.goto('/catalog')
     await page.getByRole('searchbox').fill('A12F004')
     await page.getByRole('button', { name: 'A12F004', exact: true }).click()
@@ -523,10 +523,11 @@ for (const reducedMotion of [false, true]) {
     await expect(page.locator('[role=dialog] canvas')).toHaveCount(0)
     await preview.click()
     await waitForMaterialPreview(dialog)
-    await expect(page.getByRole('slider', { name: '缝隙间距' })).toHaveValue('4')
+    await expect(page.getByRole('slider', { name: '缝隙间距' })).toHaveValue('5')
+    await expect(beige).toHaveAttribute('aria-pressed', 'true')
+    await expect(dialog.getByRole('button', { name: '错缝', exact: true })).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click()
     if (reducedMotion) {
-      await page.getByRole('button', { name: '原图', exact: true }).click()
       const trigger = page.getByRole('button', { name: '放大查看 A12F004' })
       await trigger.click()
       const viewer = page.getByRole('dialog', { name: 'A12F004', exact: true })
@@ -549,6 +550,7 @@ test('preview image failure shows a usable fallback and keeps the cart available
     }),
   )
   await page.route('https://images.example/tile.png', (route) => route.abort())
+  await page.route(/\/src\/lib\/productShowroom\.ts(?:\?.*)?$/, (route) => route.abort())
   await page.goto('/catalog')
   await page.getByRole('searchbox').fill('A12F004')
   await page.getByRole('button', { name: 'A12F004', exact: true }).click()
@@ -580,6 +582,7 @@ for (const staticMode of [false, true]) {
         body: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1380"><defs><linearGradient id="stone"><stop stop-color="#e7e0d4"/><stop offset="1" stop-color="#f6f2e9"/></linearGradient></defs><path fill="url(#stone)" d="M0 0h600v1200H0z"/><g fill="none" stroke="#b7ac9c" opacity=".5"><path d="M-80 900Q200 800 180 500T700 40" stroke-width="5"/><path d="M-40 910Q220 815 192 505T720 60" stroke-width="2"/><path d="M50 1250Q260 1060 430 1030T670 700" stroke-width="3"/></g><path fill="#000" d="M0 1200h600v180H0z"/><path fill="none" stroke="#fff" stroke-width="9" d="M35 1260l12 45 12-28 12 28 12-45m12 12 15-12v45m14-35q24-24 24 0l-24 35h26"/></svg>',
       }),
     )
+    await page.route(/\/src\/lib\/productShowroom\.ts(?:\?.*)?$/, (route) => route.abort())
     await page.goto('/catalog')
     await page.getByRole('searchbox').fill('A12F004')
     await page.getByRole('button', { name: 'A12F004', exact: true }).click()
@@ -591,6 +594,7 @@ for (const staticMode of [false, true]) {
     const stage = dialog.locator('[role="img"]')
     const previewBounds = await stage.boundingBox()
     await dialog.getByRole('button', { name: '错缝', exact: true }).click()
+    await dialog.getByRole('button', { name: '米色', exact: true }).click()
     await opener.click()
     const sheet = page.getByRole('dialog', { name: '更多设置' })
     await expect(sheet).toBeVisible()
@@ -615,8 +619,7 @@ for (const staticMode of [false, true]) {
     await expect(sheet.getByRole('alert')).toContainText('50–3000')
     await sheet.getByRole('spinbutton', { name: /砖宽/ }).fill('600')
     await expect(sheet.getByRole('alert')).toHaveCount(0)
-    await sheet.getByRole('combobox', { name: '填缝颜色' }).click()
-    await page.getByRole('option', { name: '米色', exact: true }).click()
+    await expect(sheet.getByRole('combobox', { name: '填缝颜色' })).toHaveCount(0)
     await page.keyboard.press('Escape')
     await expect(sheet).toBeHidden()
     await expect(opener).toBeFocused()
@@ -873,9 +876,15 @@ test('admin gallery scrolls over clipped images and keeps a stable page height',
 test('showroom keeps the order draft across room, immersive and photo views', async ({ page, isMobile }) => {
   test.setTimeout(60000)
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
-    r.fulfill({ contentType: 'application/javascript', body: catalogMock }),
+    r.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock.replace(
+        "image_url: 'https://images.example/tile.png'",
+        "$&, image_urls: ['https://images.example/tile.png','https://images.example/tile2.png']",
+      ),
+    }),
   )
-  await page.route('https://images.example/tile.png', (r) =>
+  await page.route('https://images.example/tile*.png', (r) =>
     r.fulfill({
       headers: { 'Access-Control-Allow-Origin': '*' },
       ...(process.env.SHOWROOM_IMAGE
@@ -886,7 +895,7 @@ test('showroom keeps the order draft across room, immersive and photo views', as
           }),
     }),
   )
-  if (!isMobile) await page.setViewportSize({ width: 1440, height: 960 })
+  if (!isMobile) await page.setViewportSize({ width: 2280, height: 960 })
   await page.goto('/catalog?product=tile-01')
   const input = page.locator('#catalog-quantity')
   await input.fill('3')
@@ -911,25 +920,75 @@ test('showroom keeps the order draft across room, immersive and photo views', as
     return
   }
   await expect(page.locator('.stage')).toHaveAttribute('aria-busy', 'false')
+  if (!isMobile) {
+    const header = await page.locator('.catalog-tools').boundingBox()
+    const panel = await page.locator('#catalog-specification').locator('..').boundingBox()
+    expect(panel?.width).toBeCloseTo(header!.width, 0)
+    expect(panel?.x).toBeCloseTo(header!.x, 0)
+  }
+  const bounds = await stage.boundingBox()
+  const checkStage = async () => expect(await stage.boundingBox()).toEqual(bounds)
   await capture('tile')
+  const panel = page.getByRole('button', { name: '拼板预览' })
+  await panel.click()
+  await expect(panel).toHaveAttribute('aria-pressed', 'true')
+  await capture('panel')
+  await panel.click()
+  for (let i = 0; i < 16; i++) await stage.locator('..').press('ArrowRight')
+  await capture('back')
+  await stage.locator('..').press('Home')
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  const preview = page.getByRole('button', { name: '铺贴预览', exact: true })
+  // Compare the rendered tile without toolbar hover/focus styles.
+  const rect = (await stage.boundingBox())!
+  const image = () =>
+    page.screenshot({
+      clip: {
+        x: rect.x + rect.width * 0.25,
+        y: rect.y + rect.height * 0.3,
+        width: rect.width * 0.5,
+        height: rect.height * 0.4,
+      },
+    })
+  await stage.locator('..').press('ArrowRight')
+  await stage.locator('..').press('ArrowUp')
+  await capture('rotated')
+  const single = await image()
+  await preview.click()
+  await expect(preview).toHaveAttribute('aria-pressed', 'true')
+  await capture('board')
+  await page.getByRole('button', { name: '俯视', exact: true }).click()
+  await expect(page.getByRole('button', { name: '俯视', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await capture('board-top')
+  await preview.click()
+  await capture('restored')
+  await expect.poll(async () => (await image()).equals(single)).toBe(true)
   const before = await stage.screenshot()
   await stage.locator('..').press('ArrowRight')
   await expect.poll(async () => !(await stage.screenshot()).equals(before)).toBe(true)
   await page.getByRole('button', { name: '客厅地铺' }).click()
   await expect(page.getByRole('button', { name: '客厅地铺' })).toHaveAttribute('aria-pressed', 'true')
+  await checkStage()
   await capture('floor')
   await page.getByRole('button', { name: '沉浸展厅' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('canvas')).toBeVisible()
   await dialog.getByRole('button', { name: '展墙' }).click()
-  await dialog.getByRole('button', { name: '暖光模式' }).click()
+  await dialog.getByRole('button', { name: '自然光' }).click()
   await expect(dialog.getByRole('button', { name: '展墙' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(dialog.getByRole('button', { name: '暖光模式' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByRole('button', { name: '暖光模式' })).toBeVisible()
   await capture('wall')
   await dialog.getByRole('button', { name: '退出展厅' }).click()
   await expect(dialog).toBeHidden()
+  await checkStage()
   await page.getByRole('button', { name: '原图', exact: true }).click()
+  const photo = page.locator('.photo-stage')
+  await expect(photo.locator('button[aria-pressed]')).toHaveCount(2)
+  expect(await photo.boundingBox()).toEqual(bounds)
+  await photo.locator('button[aria-pressed]').last().click()
+  await expect(photo.getByText('2/2')).toBeVisible()
+  await capture('photo')
+  expect(await photo.boundingBox()).toEqual(bounds)
   await expect(input).toHaveValue('3')
   await page.getByRole('button', { name: '加入购物车' }).click()
   await expect(page.getByRole('status')).toContainText('已加入 3 箱')
@@ -986,35 +1045,33 @@ test('catalog faces are selectable and manual corrections follow the current mod
   await snap('gallery')
   await page.getByRole('button', { name: '悬浮单砖' }).click()
   await expect(face).toContainText('2 / 3')
-  const preview = page.getByRole('button', { name: '铺贴预览', exact: true })
+  const preview = page.getByRole('button', { name: '铺贴设置', exact: true })
   await preview.click()
-  const dialog = page.getByRole('dialog', { name: '铺贴预览 · J12G955', includeHidden: true })
-  await waitForMaterialPreview(dialog)
+  const dialog = page.locator('.paving-tools')
+  await expect(dialog).toBeVisible()
   await expect(dialog.getByText('3 个纹面')).toBeVisible()
   await snap('pattern')
   const top = dialog.getByRole('button', { name: '俯视', exact: true })
   await top.click()
-  await expect(top).toHaveAttribute('aria-pressed', 'true')
-  await dialog.locator('canvas').dispatchEvent('wheel', { deltaY: -120 })
-  await expect(top).toHaveAttribute('aria-pressed', 'true')
-  await top.click()
+  await expect(dialog.getByRole('button', { name: '透视', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await stage.locator('canvas').dispatchEvent('wheel', { deltaY: -120 })
+  await expect(dialog.getByRole('button', { name: '透视', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByRole('button', { name: '透视', exact: true }).click()
   await snap('overhead')
   await dialog.getByText('更多设置', { exact: true }).click()
-  const settings = isMobile ? page.getByRole('dialog', { name: '更多设置' }) : dialog
+  const settings = dialog
   const columns = settings.getByRole('combobox', { name: '拼图列数' })
   await columns.click()
   await page.getByRole('option', { name: '2', exact: true }).click()
-  if (isMobile) await settings.getByRole('button', { name: '关闭', exact: true }).click()
   await dialog.getByRole('button', { name: '关闭', exact: true }).click()
   await expect(face).toContainText('1 / 2')
   await expect(page.locator('#catalog-quantity')).toHaveValue('3')
   await preview.click()
-  await waitForMaterialPreview(dialog)
+  await expect(dialog).toBeVisible()
   await dialog.getByText('更多设置', { exact: true }).click()
   await expect(columns).toContainText('2')
   await columns.click()
   await page.getByRole('option', { name: '自动', exact: true }).click()
-  if (isMobile) await settings.getByRole('button', { name: '关闭', exact: true }).click()
   await dialog.getByRole('button', { name: '关闭', exact: true }).click()
   await expect(face).toContainText('1 / 3')
 })
@@ -1091,10 +1148,9 @@ test('narrow showroom and layout controls fit translated labels', async ({ page 
   await page.screenshot({ path: test.info().outputPath('narrow.png'), scale: 'css' })
   const button = (await page.locator('#catalog-specification button[type=submit]').boundingBox())!
   expect(button.y + button.height).toBeLessThanOrEqual((await page.locator('.mobile-nav').boundingBox())!.y)
-  await page.getByRole('button', { name: 'Раскладка плитки' }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('img', { name: 'Раскладка плитки' })).toHaveAttribute('aria-busy', 'false')
+  await page.getByRole('button', { name: 'Настройки укладки' }).click()
+  const dialog = page.locator('.paving-tools')
   await expect(dialog.getByText('Рисунков: 9')).toBeVisible()
-  expect(await dialog.locator('.dialog-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await page.screenshot({ path: test.info().outputPath('narrow-layout.png'), scale: 'css' })
 })

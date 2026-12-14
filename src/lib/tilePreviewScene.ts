@@ -2,7 +2,7 @@ import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { tileFaceIndex, type TilePreviewLayout } from './tilePreviewLayout'
 
-import { tileGeometry } from './tileGeometry'
+import { boardSurface, boardDistance, tileGeometry } from './tileGeometry'
 
 export function createTilePreviewScene(host: HTMLElement, onFailure: () => void, onView: (top: boolean) => void) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
@@ -52,22 +52,7 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void,
   }
   const fit = (reframe = true, preset?: T.Vector3) => {
     const direction = (preset ?? (fitted ? camera.position : perspective)).clone().normalize()
-    const right = new T.Vector3().crossVectors(camera.up, direction).normalize()
-    const up = new T.Vector3().crossVectors(direction, right)
-    const vertical = Math.tan(T.MathUtils.degToRad(camera.fov) / 2) * 0.93
-    const horizontal = vertical * camera.aspect
-    // Fit the projected corners instead of reserving space for a bounding sphere.
-    const distance = Math.max(
-      ...[-halfWidth, halfWidth].flatMap((x) =>
-        [-halfDepth, halfDepth].map((z) => {
-          const corner = new T.Vector3(x, 0, z)
-          return (
-            corner.dot(direction) +
-            Math.max(Math.abs(corner.dot(right)) / horizontal, Math.abs(corner.dot(up)) / vertical)
-          )
-        }),
-      ),
-    )
+    const distance = boardDistance(camera, direction, halfWidth, halfDepth)
     controls.minDistance = Math.max(0.05, distance * 0.25)
     controls.maxDistance = distance * 2.5
     camera.far = Math.max(100, distance * 5)
@@ -143,43 +128,7 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void,
         const texture = new T.CanvasTexture(canvas)
         texture.colorSpace = T.SRGBColorSpace
         texture.anisotropy = Math.min(coarse ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
-        const material = new T.MeshBasicMaterial({ map: texture, toneMapped: false })
-        material.onBeforeCompile = (shader) => {
-          shader.uniforms.uReflection = reflection
-          shader.uniforms.uCeiling = ceiling
-          shader.vertexShader =
-            'varying vec3 vTileWorld;\n' +
-            shader.vertexShader.replace(
-              '#include <project_vertex>',
-              `
-            #include <project_vertex>
-            vTileWorld=(modelMatrix*vec4(transformed,1.0)).xyz;
-          `,
-            )
-          shader.fragmentShader =
-            `varying vec3 vTileWorld;
-            uniform float uReflection;
-            uniform float uCeiling;
-          ` +
-            shader.fragmentShader.replace(
-              '#include <opaque_fragment>',
-              `
-            if(uReflection>0.0){
-              vec3 eye=normalize(cameraPosition-vTileWorld);
-              vec3 ray=reflect(-eye,vec3(0.,1.,0.));
-              vec2 hit=vTileWorld.xz/uCeiling+ray.xz/max(ray.y,0.03);
-              vec2 uv=mat2(.96,.28,-.28,.96)*hit;
-              vec2 frame=abs(fract(uv*vec2(2.2,1.25))-.5);
-              float pane=1.-smoothstep(.42,.5,max(frame.x,frame.y));
-              float falloff=1.-smoothstep(.48,1.25,length((uv-vec2(-.45,-.88))*vec2(.8,1.)));
-              float fresnel=.095+.62*pow(1.-max(eye.y,0.),5.);
-              outgoingLight=mix(outgoingLight,vec3(1.,.964,.88),fresnel*(.12+pane*falloff));
-            }
-            #include <opaque_fragment>
-          `,
-            )
-        }
-        return material
+        return boardSurface(texture, reflection, ceiling)
       })
       const layout = activeLayout
       if (layout)

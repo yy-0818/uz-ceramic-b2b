@@ -8,7 +8,7 @@
 -->
 <script setup lang="ts">
 import CollectionCover from '@/components/product/CollectionCover.vue'
-import type { FaceSplit } from '@/lib/tilePreviewFaces'
+import type { ShowroomLayout } from '@/lib/tilePreviewFaces'
 import { productImageUrl } from '@/lib/productImages'
 import Select from '@/components/ui/Select.vue'
 import { ref, computed, onActivated, onBeforeUnmount, onDeactivated, watch, reactive, defineAsyncComponent } from 'vue'
@@ -47,7 +47,7 @@ defineOptions({ name: 'ProductBrowsePage' })
 const productsApi = useProducts()
 const MaterialPreview = defineAsyncComponent(() => import('@/components/product/ProductMaterialPreview.vue'))
 const materialPreviewOpen = ref(false)
-const faceSplit = ref<FaceSplit>({ columns: 0, rows: 0 })
+const faceSplit = ref<ShowroomLayout>({ columns: 0, rows: 0 })
 const cart = useCart()
 const { isAdmin, role } = useAuth()
 type CartRow = CartItem
@@ -734,12 +734,8 @@ const onLineBtn = (item: CartRow, delta: number) => {
     </div>
 
     <!-- 第 3 级：展厅与下单 -->
-    <div
-      v-else-if="view === 'colors' && selectedModel"
-      ref="productPanel"
-      class="mx-auto max-w-[108rem] scroll-mt-40 space-y-5"
-    >
-      <Card class="grid overflow-hidden rounded-[1.4rem] lg:grid-cols-[minmax(0,1.65fr)_minmax(22rem,1fr)]">
+    <div v-else-if="view === 'colors' && selectedModel" ref="productPanel" class="w-full scroll-mt-40 space-y-5">
+      <Card class="grid overflow-hidden rounded-[1.4rem] lg:grid-cols-[minmax(0,1fr)_clamp(22rem,30vw,28rem)]">
         <div class="flex min-w-0 flex-col justify-center bg-muted/40">
           <ProductShowroom
             v-if="previewImage"
@@ -759,7 +755,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
         <form
           v-else
           id="catalog-specification"
-          class="flex min-w-0 flex-col justify-between gap-2 border-t border-border/70 p-3 min-[360px]:gap-3 sm:gap-5 sm:p-6 lg:border-l lg:border-t-0 xl:p-7"
+          class="flex min-w-0 flex-col justify-center gap-2 border-t border-border/70 p-3 min-[360px]:gap-3 sm:gap-4 sm:p-5 lg:border-l lg:border-t-0 xl:p-6"
           @submit.prevent="addSpecification"
         >
           <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

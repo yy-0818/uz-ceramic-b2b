@@ -12,6 +12,9 @@ export default {
     boxUnit: 'quti uchun',
   },
   studio: {
+    settings: 'Terish sozlamalari',
+    daylight: 'Tabiiy yorug‘lik',
+    panel: 'Plitkalar guruhini ko‘rish',
     layout: 'Terish',
     face: 'Naqsh',
     previousFace: 'Oldingi naqsh',

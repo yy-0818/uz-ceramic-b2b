@@ -13,6 +13,9 @@ export default {
     boxUnit: 'per box',
   },
   studio: {
+    settings: 'Tile settings',
+    daylight: 'Daylight',
+    panel: 'Preview grouped tiles',
     layout: 'Layout',
     face: 'Face',
     previousFace: 'Previous face',

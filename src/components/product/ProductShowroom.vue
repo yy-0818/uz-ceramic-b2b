@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch, nextTick } from 'vue'
+import { computed, shallowRef, ref, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch, nextTick } from 'vue'
 import {
   Sun,
   Lamp,
@@ -9,6 +9,10 @@ import {
   Plus,
   Minus,
   Boxes,
+  Blinds,
+  X,
+  Grid2X2,
+  Grid3X3,
   Move3D,
   ChevronLeft,
   ChevronRight,
@@ -18,12 +22,16 @@ import {
   Armchair,
   PanelsTopLeft,
 } from 'lucide-vue-next'
+import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from '@/lib/i18n'
 import { productImageUrl } from '@/lib/productImages'
-import type { FaceSplit } from '@/lib/tilePreviewFaces'
+import { defaultPaving, type ShowroomLayout } from '@/lib/tilePreviewFaces'
 import type { Setting, createShowroom } from '@/lib/productShowroom'
+import PavingSettings from './PavingSettings.vue'
+import PavingControls from './PavingControls.vue'
+import { analyzeTilePreviewImage } from '@/lib/tilePreviewTexture'
 import ProductImage from './ProductImage.vue'
-const props = defineProps<{ url: string; urls?: string[]; model: string; paused: boolean; split: FaceSplit }>()
+const props = defineProps<{ url: string; urls?: string[]; model: string; paused: boolean; split: ShowroomLayout }>()
 defineEmits<{ preview: [] }>()
 const { t } = useI18n()
 const modes = [
@@ -37,7 +45,18 @@ const paused = computed(() => props.paused || mode.value === 'photo')
 const host = ref<HTMLElement>()
 const dialog = ref<HTMLDialogElement>()
 const expanded = ref(false)
-const warm = ref(false)
+const mobile = useMediaQuery('(max-width: 767px)')
+const lights = [
+  ['studio.daylight', Sun],
+  ['studio.warm', Lamp],
+  ['materialPreview.reflection', Blinds],
+] as const
+const lightIndex = ref(props.split.settings?.reflection ? 2 : 0)
+const currentLight = computed(() => lights[lightIndex.value]!)
+const warm = computed(() => lightIndex.value === 1)
+const reflection = computed(() => lightIndex.value === 2)
+const panel = ref(false)
+watch(panel, (value) => scene?.panel(value))
 const ready = ref(false)
 const face = ref(0)
 const faceCount = ref(1)
@@ -51,6 +70,11 @@ let scene: ReturnType<typeof createShowroom> | undefined
 let generation = 0
 let cancel = () => {}
 function stop() {
+  fileTicket++
+  cancelAnimationFrame(cropFrame)
+  clearTimeout(timer)
+  original = undefined
+  imageAnalysis.value = undefined
   generation++
   cancel()
   scene?.dispose()
@@ -72,29 +96,163 @@ async function start() {
   image.crossOrigin = 'anonymous'
   const timeout = window.setTimeout(fallback, 15000)
   cancel = () => {
-    window.clearTimeout(timeout)
+    clearTimeout(timeout)
     image.removeAttribute('src')
   }
   image.src = productImageUrl(props.url, 'detail')!
   try {
-    await image.decode()
+    const [lib] = await Promise.all([import('@/lib/productShowroom'), image.decode()])
     if (ticket !== generation) return
-    const { createShowroom } = await import('@/lib/productShowroom')
-    if (ticket !== generation || !host.value) return
-    scene = createShowroom(host.value, image, props.split, fallback)
-    faceCount.value = scene.faceCount
-    lightTile.value = scene.lightTile
-    scene.showFace(face.value)
-    if (mode.value !== 'photo') scene.switchTo(mode.value)
-    scene.pause(paused.value)
-    scene.warm(warm.value)
-    ready.value = true
+    build = lib.createShowroom
+    original = analyzeTilePreviewImage(image, true)
+    imageAnalysis.value = custom.value ?? original
     clearTimeout(timeout)
   } catch {
     if (ticket === generation) fallback()
   }
 }
+const toolsOpen = ref(false),
+  topView = ref(false)
+const board = ref(false)
+const boardTop = ref(false)
+const view = computed(() => (mode.value === 'tile' && board.value ? 'board' : mode.value))
+const initial = props.split.settings ?? defaultPaving
+const gap = ref(initial.gap),
+  staggered = ref(initial.staggered),
+  grout = ref(initial.grout)
+const cropX = ref(initial.cropX),
+  cropY = ref(initial.cropY),
+  cropZoom = ref(initial.cropZoom)
+const columns = ref(props.split.columns),
+  rows = ref(props.split.rows)
+const width = ref<string | number>(props.split.settings?.size?.width ?? 600),
+  height = ref<string | number>(props.split.settings?.size?.height ?? 600)
+const manualSize = ref(!!props.split.settings?.size)
+const sizeValid = computed(() => [width.value, height.value].every((n) => Number(n) >= 50 && Number(n) <= 3000))
+const size = ref(props.split.settings?.size)
+watch([width, height, manualSize], () => {
+  if (manualSize.value && sizeValid.value) size.value = { width: Number(width.value), height: Number(height.value) }
+})
+type Analysis = ReturnType<typeof analyzeTilePreviewImage>
+let original: Analysis | undefined, build: typeof createShowroom | undefined
+const imageAnalysis = shallowRef<Analysis>(),
+  custom = shallowRef<Analysis>()
+const localTexture = computed(() => !!custom.value),
+  fileError = ref('')
+let fileTicket = 0,
+  timer = 0
+async function chooseTexture(event: Event) {
+  const input = event.target as HTMLInputElement,
+    file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const ticket = ++fileTicket
+  if (!['image/png', 'image/webp', 'image/jpeg'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    fileError.value = t('materialPreview.fileError')
+    return
+  }
+  const url = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.src = url
+    await image.decode()
+    if (ticket !== fileTicket) return
+    if (image.naturalWidth * image.naturalHeight > 40000000) throw Error()
+    custom.value = analyzeTilePreviewImage(image, false)
+    changeTexture()
+  } catch {
+    if (ticket === fileTicket) fileError.value = t('materialPreview.fileError')
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+function changeTexture() {
+  fileError.value = ''
+  imageAnalysis.value = custom.value ?? original
+  columns.value = custom.value ? 0 : props.split.columns
+  rows.value = custom.value ? 0 : props.split.rows
+  cropX.value = cropY.value = 50
+  cropZoom.value = 1
+  face.value = 0
+}
+function restoreTexture() {
+  fileTicket++
+  custom.value = undefined
+  changeTexture()
+}
+function redraw() {
+  clearTimeout(timer)
+  if (!active || !imageAnalysis.value || !build || !host.value || failed.value) return
+  const prior = scene?.release()
+  try {
+    scene = build(
+      host.value,
+      imageAnalysis.value,
+      {
+        rows: rows.value,
+        columns: columns.value,
+        settings: {
+          gap: gap.value,
+          grout: grout.value,
+          staggered: staggered.value,
+          reflection: reflection.value,
+          size: size.value,
+          cropX: cropX.value,
+          cropY: cropY.value,
+          cropZoom: cropZoom.value,
+        },
+      },
+      fallback,
+      (top) => {
+        boardTop.value = top
+      },
+      prior,
+    )
+    if (!manualSize.value) {
+      width.value = Math.max(50, Math.round(Math.min(1, scene.aspect) * 600))
+      height.value = Math.max(50, Math.round(Math.min(1, 1 / scene.aspect) * 600))
+    }
+    faceCount.value = scene.faceCount
+    face.value %= scene.faceCount
+    lightTile.value = scene.lightTile
+    scene.panel(panel.value)
+    scene.showFace(face.value)
+    if (view.value !== 'photo') scene.switchTo(view.value)
+    scene.pause(paused.value)
+    scene.warm(warm.value)
+    if (view.value !== 'board' && topView.value) scene.overhead(true)
+    ready.value = true
+  } catch {
+    prior?.renderer.dispose()
+    prior?.renderer.domElement.remove()
+    fallback()
+  }
+}
+watch([columns, rows], () => {
+  face.value = 0
+})
+watch([gap, staggered], ([n, v]) => scene?.layout(n, v))
+let cropFrame = 0
+watch([cropX, cropY, cropZoom], () => {
+  cancelAnimationFrame(cropFrame)
+  cropFrame = requestAnimationFrame(() => scene?.crop(cropX.value, cropY.value, cropZoom.value))
+})
+watch([imageAnalysis, columns, rows, size], () => {
+  clearTimeout(timer)
+  timer = window.setTimeout(redraw, 90)
+})
+watch(grout, (v) => scene?.recolor(v))
+watch(reflection, (v) => scene?.reflect(v))
+function chooseBoardView(top: boolean) {
+  boardTop.value = top
+  scene?.overhead(top)
+}
+function toggleAngle() {
+  topView.value = !topView.value
+  scene?.overhead(topView.value)
+}
 function leave() {
+  toolsOpen.value = false
   active = false
   dialog.value?.close()
   expanded.value = false
@@ -106,22 +264,23 @@ onActivated(() => {
 })
 onDeactivated(leave)
 onBeforeUnmount(leave)
-watch(
-  () => props.split,
-  () => {
-    face.value = 0
-    faceCount.value = 1
-    if (!active || failed.value) return
-    stop()
-    active = false
-    void start()
-  },
-)
 watch(warm, (value) => scene?.warm(value))
 watch(paused, (value) => scene?.pause(value))
-watch(mode, (value) => {
-  if (value !== 'photo') scene?.switchTo(value)
+watch(view, (value) => {
+  topView.value = false
+  if (value === 'photo') toolsOpen.value = false
+  else {
+    scene?.switchTo(value)
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      host.value?.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 210, easing: 'ease-out' })
+    }
+  }
 })
+function resetView() {
+  if (view.value === 'board') boardTop.value = false
+  topView.value = false
+  scene?.reset()
+}
 async function expand() {
   if (expanded.value) {
     dialog.value?.close()
@@ -137,108 +296,203 @@ async function expand() {
   <div class="showroom-panel flex min-w-0 flex-1 flex-col">
     <dialog ref="dialog" class="theater" :aria-label="model" @close="expanded = false"></dialog>
     <Teleport :disabled="!expanded" :to="expanded && dialog ? dialog : 'body'">
-      <section
-        v-show="mode !== 'photo'"
-        class="stage relative isolate overflow-hidden"
-        :class="{ cinema: expanded, contrast: lightTile, amber: warm }"
-        :aria-label="model"
-        :aria-busy="!ready"
-      >
-        <div
-          ref="host"
-          tabindex="0"
-          :aria-label="t('studio.drag')"
-          @dblclick="scene?.reset()"
-          @keydown.home.prevent="scene?.reset()"
-          @keydown.up.prevent="scene?.zoom(0.2)"
-          @keydown.down.prevent="scene?.zoom(-0.2)"
-          @keydown.left.prevent="scene?.orbit(-1)"
-          @keydown.right.prevent="scene?.orbit(1)"
-          class="absolute inset-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-        />
-        <div v-if="!ready" class="pointer-events-none absolute inset-0 grid place-items-center text-primary">
-          <Loader2 class="animate-spin" />
-        </div>
-        <div
-          class="pointer-events-none absolute inset-x-2 top-2 flex items-center justify-between gap-1.5 sm:inset-x-4 sm:top-4"
+      <div v-show="mode !== 'photo'" class="workbench" :class="{ immersive: expanded }">
+        <section
+          class="stage relative isolate overflow-hidden"
+          :class="{ cinema: expanded, contrast: lightTile, amber: warm }"
+          :aria-label="model"
+          :aria-busy="!ready"
         >
-          <span
-            class="plate flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-medium sm:text-xs"
+          <div
+            ref="host"
+            tabindex="0"
+            :aria-label="t('studio.drag')"
+            @dblclick="resetView"
+            @keydown.home.prevent="resetView"
+            @keydown.up.prevent="scene?.zoom(0.2)"
+            @keydown.down.prevent="scene?.zoom(-0.2)"
+            @keydown.left.prevent="scene?.orbit(-1)"
+            @keydown.right.prevent="scene?.orbit(1)"
+            class="absolute inset-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+          />
+          <div v-if="!ready" class="pointer-events-none absolute inset-0 grid place-items-center text-primary">
+            <Loader2 class="animate-spin" />
+          </div>
+          <div
+            class="pointer-events-none absolute inset-x-2 top-2 flex items-center justify-between gap-1.5 sm:inset-x-4 sm:top-4"
           >
-            <Move3D v-if="!expanded" />
-            <span class="truncate">{{ expanded ? model : t('studio.drag') }}</span>
-          </span>
-          <button
-            class="plate ml-auto shrink-0 rounded-full"
-            :aria-label="t('studio.warm')"
-            :title="t('studio.warm')"
-            :aria-pressed="warm"
-            @click="warm = !warm"
-          >
-            <Lamp v-if="warm" />
-            <Sun v-else />
-          </button>
-          <button
-            class="plate shrink-0 rounded-full"
-            :aria-label="expanded ? t('studio.exit') : t('studio.expand')"
-            :title="expanded ? t('studio.exit') : t('studio.expand')"
-            @click="expand"
-          >
-            <Minimize2 v-if="expanded" />
-            <Maximize2 v-else />
-          </button>
-        </div>
-        <div
-          class="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-between gap-1 sm:inset-x-4 sm:bottom-4"
-        >
-          <div v-if="mode === 'tile' && faceCount > 1" class="plate flex items-center rounded-full">
-            <button :aria-label="t('studio.previousFace')" :title="t('studio.previousFace')" @click="stepFace(-1)">
-              <ChevronLeft />
-            </button>
-            <span aria-live="polite" class="text-xs font-medium tabular-nums">
-              <span class="mr-1 hidden sm:inline">{{ t('studio.face') }}</span>
-              {{ face + 1 }} / {{ faceCount }}
+            <span
+              class="plate mr-auto flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-medium sm:text-xs"
+            >
+              <Move3D v-if="!expanded" />
+              <span class="truncate">{{ expanded ? model : t('studio.drag') }}</span>
             </span>
-            <button :aria-label="t('studio.nextFace')" :title="t('studio.nextFace')" @click="stepFace(1)">
-              <ChevronRight />
-            </button>
-          </div>
-          <span v-else-if="!expanded" class="plate hidden rounded-full px-3 py-1.5 text-[11px] sm:inline-flex">
-            {{ t('studio.note') }}
-          </span>
-          <div class="plate ml-auto flex rounded-full">
             <button
-              :aria-label="t('productMedia.zoomOut')"
-              :title="t('productMedia.zoomOut')"
-              @click="scene?.zoom(-0.2)"
+              v-if="mode === 'tile'"
+              class="plate paving shrink-0"
+              :aria-label="t('materialPreview.title')"
+              :title="t('materialPreview.title')"
+              :aria-pressed="board"
+              @click="board = !board"
             >
-              <Minus />
+              <Grid3X3 />
+              <span class="hidden xl:inline">{{ t('materialPreview.title') }}</span>
             </button>
             <button
-              :aria-label="t('materialPreview.reset')"
-              :title="t('materialPreview.reset')"
-              @click="scene?.reset()"
+              v-if="view === 'tile'"
+              class="plate shrink-0"
+              :title="t('studio.panel')"
+              :aria-label="t('studio.panel')"
+              :aria-pressed="panel"
+              @click="panel = !panel"
             >
-              <RotateCcw />
+              <Grid2X2 />
             </button>
-            <button :aria-label="t('productMedia.zoomIn')" :title="t('productMedia.zoomIn')" @click="scene?.zoom(0.2)">
-              <Plus />
+            <button
+              class="plate paving shrink-0"
+              :aria-expanded="toolsOpen"
+              :aria-label="t('studio.settings')"
+              :title="t('studio.settings')"
+              @click="toolsOpen = !toolsOpen"
+            >
+              <Boxes />
+              <span class="hidden lg:inline">{{ t('studio.settings') }}</span>
+            </button>
+            <button
+              class="plate shrink-0 rounded-full"
+              :aria-label="t(currentLight[0])"
+              :title="t(currentLight[0])"
+              :data-light="lightIndex"
+              @click="lightIndex = (lightIndex + 1) % lights.length"
+            >
+              <component :is="currentLight[1]" />
+            </button>
+            <button
+              class="plate shrink-0 rounded-full"
+              :aria-label="expanded ? t('studio.exit') : t('studio.expand')"
+              :title="expanded ? t('studio.exit') : t('studio.expand')"
+              @click="expand"
+            >
+              <Minimize2 v-if="expanded" />
+              <Maximize2 v-else />
             </button>
           </div>
-        </div>
-        <div v-if="expanded" class="plate absolute left-1/2 top-16 flex -translate-x-1/2 rounded-full sm:top-4">
-          <button
-            v-for="[key, icon] in modes.slice(0, 3)"
-            :key="key"
-            :aria-label="t('studio.' + key)"
-            :title="t('studio.' + key)"
-            :aria-pressed="mode === key"
-            @click="mode = key"
+          <div
+            class="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-between gap-1 sm:inset-x-4 sm:bottom-4"
           >
-            <component :is="icon" />
-          </button>
-        </div>
-      </section>
+            <div v-if="view === 'board'" class="plate flex rounded-full">
+              <button
+                v-for="top in [false, true]"
+                :key="String(top)"
+                class="angle"
+                :aria-pressed="boardTop === top"
+                @click="chooseBoardView(top)"
+              >
+                {{ t(top ? 'materialPreview.top' : 'materialPreview.perspective') }}
+              </button>
+            </div>
+            <div v-else-if="mode === 'tile' && faceCount > 1" class="plate flex items-center rounded-full">
+              <button :aria-label="t('studio.previousFace')" :title="t('studio.previousFace')" @click="stepFace(-1)">
+                <ChevronLeft />
+              </button>
+              <span aria-live="polite" class="text-xs font-medium tabular-nums">
+                <span class="mr-1 hidden sm:inline">{{ t('studio.face') }}</span>
+                {{ face + 1 }} / {{ faceCount }}
+              </span>
+              <button :aria-label="t('studio.nextFace')" :title="t('studio.nextFace')" @click="stepFace(1)">
+                <ChevronRight />
+              </button>
+            </div>
+            <span v-else-if="!expanded" class="plate hidden rounded-full px-3 py-1.5 text-[11px] sm:inline-flex">
+              {{ t('studio.note') }}
+            </span>
+            <div class="plate ml-auto flex rounded-full">
+              <button
+                :aria-label="t('productMedia.zoomOut')"
+                :title="t('productMedia.zoomOut')"
+                @click="scene?.zoom(-0.2)"
+              >
+                <Minus />
+              </button>
+              <button :aria-label="t('materialPreview.reset')" :title="t('materialPreview.reset')" @click="resetView">
+                <RotateCcw />
+              </button>
+              <button
+                :aria-label="t('productMedia.zoomIn')"
+                :title="t('productMedia.zoomIn')"
+                @click="scene?.zoom(0.2)"
+              >
+                <Plus />
+              </button>
+            </div>
+          </div>
+          <div v-if="expanded" class="plate absolute left-1/2 top-16 flex -translate-x-1/2 rounded-full sm:top-4">
+            <button
+              v-for="[key, icon] in modes.slice(0, 3)"
+              :key="key"
+              :aria-label="t('studio.' + key)"
+              :title="t('studio.' + key)"
+              :aria-pressed="mode === key"
+              @click="mode = key"
+            >
+              <component :is="icon" />
+            </button>
+          </div>
+        </section>
+        <Teleport to="body" :disabled="!mobile || expanded">
+          <aside
+            v-if="toolsOpen"
+            @keydown.esc.stop="toolsOpen = false"
+            class="paving-tools space-y-2 bg-card px-3 pb-3 text-foreground"
+            :aria-label="t('studio.settings')"
+          >
+            <div class="sticky top-0 z-10 flex items-center justify-between bg-card">
+              <strong class="text-sm">{{ t('studio.settings') }}</strong>
+              <span class="text-xs text-muted-foreground">{{ t('materialPreview.faces', { n: faceCount }) }}</span>
+              <button
+                class="grid size-9 place-items-center rounded-full hover:bg-muted"
+                :aria-label="t('common.close')"
+                @click="toolsOpen = false"
+              >
+                <X class="size-4" />
+              </button>
+            </div>
+            <div v-if="view !== 'board'" class="grid text-xs">
+              <button
+                class="min-h-9 rounded-lg border px-1 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                :aria-pressed="topView"
+                @click="toggleAngle"
+              >
+                {{ t(topView ? 'materialPreview.perspective' : 'materialPreview.top') }}
+              </button>
+            </div>
+            <PavingControls v-model:staggered="staggered" v-model:gap="gap" v-model:grout="grout" />
+            <details class="rounded-xl border bg-muted/20 px-3">
+              <summary class="cursor-pointer py-3 text-sm font-medium">{{ t('materialPreview.settings') }}</summary>
+              <div class="pb-3">
+                <PavingSettings
+                  :portal-target="expanded ? dialog : undefined"
+                  v-model:width="width"
+                  v-model:height="height"
+                  v-model:manual-size="manualSize"
+                  v-model:columns="columns"
+                  v-model:rows="rows"
+                  v-model:crop-x="cropX"
+                  v-model:crop-y="cropY"
+                  v-model:crop-zoom="cropZoom"
+                  :size-valid="sizeValid"
+                  :file-error="fileError"
+                  :local-texture="localTexture"
+                  :image-analysis="!!imageAnalysis"
+                  @choose="chooseTexture"
+                  @restore="restoreTexture"
+                />
+              </div>
+            </details>
+            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('materialPreview.notice') }}</p>
+          </aside>
+        </Teleport>
+      </div>
     </Teleport>
     <ProductImage
       v-if="mode === 'photo'"
@@ -250,12 +504,12 @@ async function expand() {
       zoomable
       mobile-fullscreen
       showcase
-      class="flex-1 !grid-rows-[1fr_auto]"
-      media-class="min-h-[var(--stage-height)]"
+      class="photo-stage min-h-[var(--stage-height)] flex-1"
+      media-class="!absolute inset-0"
     />
     <div
       class="modes grid items-stretch gap-0.5 bg-card p-1.5 sm:gap-1 sm:p-3"
-      :class="failed ? 'grid-cols-[1fr_auto]' : 'grid-cols-5'"
+      :class="failed ? 'grid-cols-[1fr_auto]' : 'grid-cols-4'"
     >
       <span v-if="failed" class="self-center px-2 text-xs text-muted-foreground">{{ t('studio.fallback') }}</span>
       <template v-else>
@@ -264,7 +518,7 @@ async function expand() {
           {{ t('studio.' + key) }}
         </button>
       </template>
-      <button class="preview" :aria-label="t('materialPreview.title')" @click="$emit('preview')">
+      <button v-if="failed" class="preview" :aria-label="t('materialPreview.title')" @click="$emit('preview')">
         <Boxes class="size-4 shrink-0" />
         <span class="sm:hidden">{{ t('studio.layout') }}</span>
         <span class="hidden sm:inline">{{ t('materialPreview.title') }}</span>
@@ -274,9 +528,76 @@ async function expand() {
 </template>
 <style scoped>
 .showroom-panel {
-  --stage-height: clamp(11.5rem, calc(100svh - 36rem), min(31svh, 23rem));
+  --stage-height: clamp(12.25rem, calc(100svh - 34.75rem), min(37svh, 26rem));
 }
+@media (prefers-reduced-motion: no-preference) {
+  .photo-stage {
+    animation: photo-in 210ms ease-out;
+  }
+  @keyframes photo-in {
+    from {
+      opacity: 0.4;
+    }
+  }
+}
+.workbench {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  container-type: inline-size;
+}
+.workbench.immersive {
+  height: 100%;
+  width: 100%;
+}
+.paving-tools {
+  position: absolute;
+  z-index: 5;
+  inset: 4rem 0.75rem 0.75rem auto;
+  width: 19rem;
+  max-width: calc(100% - 1.5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid hsl(var(--border));
+  border-radius: 1rem;
+  box-shadow:
+    0 12px 36px #122c2426,
+    0 2px 6px #122c2412;
+  --slide: translateX(1rem);
+}
+@media (max-width: 767px) {
+  .paving-tools {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 80;
+    width: 100%;
+    max-width: none;
+    max-height: 44dvh;
+    border-radius: 1.25rem 1.25rem 0 0;
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    --slide: translateY(2rem);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .paving-tools {
+    animation: reveal-tools 0.2s ease-out;
+  }
+  @keyframes reveal-tools {
+    from {
+      opacity: 0;
+      transform: var(--slide);
+    }
+  }
+}
+.stage button[data-light]:not([data-light='0']),
+.stage button[aria-expanded='true'] {
+  background: #165c4e;
+  color: white;
+}
+
 .stage {
+  min-width: 0;
   flex: 1;
   min-height: var(--stage-height);
   background: radial-gradient(ellipse at 36% 26%, #fffef8 0%, #ebe7df 52%, #c8c9c3 100%);
@@ -296,7 +617,7 @@ async function expand() {
 }
 @media (min-width: 1024px) {
   .showroom-panel {
-    --stage-height: clamp(22rem, 46svh, 35rem);
+    --stage-height: clamp(25rem, 54svh, 41rem);
   }
 }
 .theater[open] {
@@ -315,7 +636,7 @@ async function expand() {
   overflow: hidden;
 }
 .stage.cinema {
-  height: 100%;
+  height: auto;
   min-height: 0;
   border-top: env(safe-area-inset-top) solid transparent;
   border-bottom: env(safe-area-inset-bottom) solid transparent;
@@ -338,6 +659,37 @@ async function expand() {
   .stage button {
     width: 2.125rem;
     height: 2.25rem;
+  }
+}
+@media (min-width: 1024px) {
+  .stage button.paving {
+    display: flex;
+    justify-content: center;
+    gap: 0.375rem;
+    width: auto;
+    padding: 0 0.875rem;
+    border-radius: 2rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+}
+.stage button.angle {
+  width: auto;
+  padding: 0 0.65rem;
+  font-size: 0.75rem;
+  border-radius: 999px;
+}
+@container (max-width:520px) {
+  .stage button.paving span {
+    display: none;
+  }
+  .stage button.paving {
+    width: 2.5rem;
+    padding: 0;
+  }
+  .stage button.angle {
+    padding: 0 0.35rem;
+    font-size: 0.68rem;
   }
 }
 .stage button:focus-visible {

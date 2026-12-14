@@ -1,32 +1,48 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
-import { Sun, ChevronDown, ImagePlus, Loader2, SlidersHorizontal, Box, Grid2X2 } from 'lucide-vue-next'
+import { Sun, ChevronDown, Loader2, SlidersHorizontal, Box, Grid2X2 } from 'lucide-vue-next'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
-import Input from '@/components/ui/Input.vue'
-import Select from '@/components/ui/Select.vue'
+import PavingControls from './PavingControls.vue'
+import PavingSettings from './PavingSettings.vue'
 import { useI18n } from '@/lib/i18n'
 import { productImageUrl } from '@/lib/productImages'
 import { createTilePreviewLayout, tileFaceIndex } from '@/lib/tilePreviewLayout'
-import PreviewRange from './PreviewRange.vue'
 import { analyzeTilePreviewImage, createTilePreviewTexture } from '@/lib/tilePreviewTexture'
-import { tileFaces, MAX_FACE_AXIS, type FaceSplit } from '@/lib/tilePreviewFaces'
+import { tileFaces, type ShowroomLayout } from '@/lib/tilePreviewFaces'
 import type { createTilePreviewScene } from '@/lib/tilePreviewScene'
 
 const props = defineProps<{ url: string; model: string }>()
-const split = defineModel<FaceSplit>('split', { required: true })
+const split = defineModel<ShowroomLayout>('split', { required: true })
 const emit = defineEmits<{ close: [] }>()
 // Stage edits locally. Rebuild the showroom once, after the preview is closed.
-let pendingSplit = split.value
+const initial = split.value.settings
+let pendingSplit: ShowroomLayout = split.value
 function closePreview() {
-  if (pendingSplit.rows !== split.value.rows || pendingSplit.columns !== split.value.columns) split.value = pendingSplit
+  if (!localTexture.value && imageAnalysis.value && sizeValid.value) {
+    const next = {
+      columns: pendingSplit.columns,
+      rows: pendingSplit.rows,
+      settings: {
+        gap: gap.value,
+        grout: grout.value,
+        staggered: staggered.value,
+        reflection: reflection.value,
+        size: manualSize.value ? size.value : undefined,
+        cropX: cropX.value,
+        cropY: cropY.value,
+        cropZoom: cropZoom.value,
+      },
+    }
+    if (JSON.stringify(next) !== JSON.stringify(split.value)) split.value = next
+  }
   emit('close')
 }
 const { t } = useI18n()
 const [DefineSettings, Settings] = createReusableTemplate()
 const desktop = useMediaQuery('(min-width: 1024px)')
-const reflection = ref(false)
+const reflection = ref(initial?.reflection ?? false)
 const topView = ref(false)
 const settingsOpen = ref(false)
 watch(desktop, (wide) => {
@@ -41,13 +57,13 @@ const imageLoading = ref(true)
 const sceneLoading = ref(true)
 const flat = ref(false)
 const failed = ref(false)
-const staggered = ref(false)
-const gap = ref(4)
-const manualSize = ref(false)
-const grout = ref('#b4b0a8')
-const width = ref<string | number>(600)
-const height = ref<string | number>(600)
-const size = ref({ width: 600, height: 600 })
+const staggered = ref(initial?.staggered ?? false)
+const gap = ref(initial?.gap ?? 4)
+const manualSize = ref(!!initial?.size)
+const grout = ref(initial?.grout ?? '#b4b0a8')
+const width = ref<string | number>(initial?.size?.width ?? 600)
+const height = ref<string | number>(initial?.size?.height ?? 600)
+const size = ref(initial?.size ?? { width: 600, height: 600 })
 const sizeValid = computed(() =>
   [width.value, height.value].every(
     (value) => Number.isFinite(Number(value)) && Number(value) >= 50 && Number(value) <= 3000,
@@ -76,13 +92,9 @@ const faces = computed(() => {
     rows.value,
   )
 })
-const splitOptions = computed(() => [
-  { value: 0, label: t('materialPreview.splitAuto') },
-  ...Array.from({ length: MAX_FACE_AXIS }, (_, index) => ({ value: index + 1, label: String(index + 1) })),
-])
-const cropX = ref(50)
-const cropY = ref(50)
-const cropZoom = ref(1)
+const cropX = ref(initial?.cropX ?? 50)
+const cropY = ref(initial?.cropY ?? 50)
+const cropZoom = ref(initial?.cropZoom ?? 1)
 const fileError = ref('')
 const localTexture = ref(false)
 watch([columns, rows], ([columns, rows]) => {
@@ -96,12 +108,6 @@ let cancelImage: (() => void) | undefined
 let generation = 0
 const lightTile = ref(false)
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-const groutOptions = computed(() => [
-  { value: '#b4b0a8', label: t('materialPreview.groutGray') },
-  { value: '#e9e7e1', label: t('materialPreview.groutWhite') },
-  { value: '#c9b99f', label: t('materialPreview.groutBeige') },
-  { value: '#53534f', label: t('materialPreview.groutDark') },
-])
 function staticTextures(canvases: HTMLCanvasElement[]) {
   return canvases.map((canvas) => canvas.toDataURL('image/jpeg', 0.9))
 }
@@ -234,6 +240,7 @@ onMounted(async () => {
     })
     scene.setLayout(layout.value)
     scene.setGrout(grout.value)
+    scene.setReflection(reflection.value)
     scene.setTextures(textureCanvases.value)
     sceneLoading.value = false
   } catch {
@@ -251,81 +258,22 @@ onBeforeUnmount(() => {
 
 <template>
   <DefineSettings>
-    <div class="space-y-4">
-      <label class="grid min-w-0 gap-1 text-sm">
-        <span>{{ t('materialPreview.grout') }}</span>
-        <Select v-model="grout" :options="groutOptions" :aria-label="t('materialPreview.grout')" />
-      </label>
-      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('materialPreview.sizeHint') }}</p>
-      <div class="grid grid-cols-2 gap-3">
-        <label class="grid min-w-0 gap-1 text-sm">
-          {{ t('materialPreview.width') }} (mm)
-          <Input
-            v-model="width"
-            type="number"
-            inputmode="numeric"
-            min="50"
-            max="3000"
-            :aria-invalid="!sizeValid"
-            @update:model-value="manualSize = true"
-          />
-        </label>
-        <label class="grid min-w-0 gap-1 text-sm">
-          {{ t('materialPreview.height') }} (mm)
-          <Input
-            v-model="height"
-            type="number"
-            inputmode="numeric"
-            min="50"
-            max="3000"
-            :aria-invalid="!sizeValid"
-            @update:model-value="manualSize = true"
-          />
-        </label>
-      </div>
-      <p v-if="!sizeValid" role="alert" class="text-xs text-destructive">{{ t('materialPreview.sizeError') }}</p>
-      <label
-        class="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border text-sm font-medium focus-within:ring-2 focus-within:ring-ring"
-      >
-        <ImagePlus class="h-4 w-4" />
-        {{ t('materialPreview.upload') }}
-        <input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" @change="chooseTexture" />
-      </label>
-      <p v-if="fileError" role="alert" class="text-xs text-destructive">{{ fileError }}</p>
-      <Button v-if="localTexture" variant="ghost" class="w-full" @click="restoreTexture">
-        {{ t('materialPreview.restore') }}
-      </Button>
-      <div v-if="imageAnalysis" class="grid grid-cols-2 gap-3">
-        <label class="grid min-w-0 gap-1 text-sm">
-          {{ t('materialPreview.splitRows') }}
-          <Select v-model="rows" :options="splitOptions" :aria-label="t('materialPreview.splitRows')" />
-        </label>
-        <label class="grid min-w-0 gap-1 text-sm">
-          {{ t('materialPreview.splitColumns') }}
-          <Select v-model="columns" :options="splitOptions" :aria-label="t('materialPreview.splitColumns')" />
-        </label>
-      </div>
-      <p v-if="imageAnalysis && !localTexture" class="text-xs leading-relaxed text-muted-foreground">
-        {{ t('materialPreview.splitHint') }}
-      </p>
-      <template v-if="imageAnalysis">
-        <label v-for="axis in ['x', 'y', 'zoom'] as const" :key="axis" class="flex items-center gap-3 text-sm">
-          <span class="w-24 shrink-0">
-            {{ t(`materialPreview.crop${axis === 'x' ? 'X' : axis === 'y' ? 'Y' : 'Zoom'}`) }}
-          </span>
-          <PreviewRange
-            :model-value="axis === 'x' ? cropX : axis === 'y' ? cropY : cropZoom"
-            :min="axis === 'zoom' ? 1 : 0"
-            :max="axis === 'zoom' ? 3 : 100"
-            :step="axis === 'zoom' ? 0.1 : 1"
-            :label="t(`materialPreview.crop${axis === 'x' ? 'X' : axis === 'y' ? 'Y' : 'Zoom'}`)"
-            @update:model-value="
-              axis === 'x' ? (cropX = $event) : axis === 'y' ? (cropY = $event) : (cropZoom = $event)
-            "
-          />
-        </label>
-      </template>
-    </div>
+    <PavingSettings
+      v-model:width="width"
+      v-model:height="height"
+      v-model:manual-size="manualSize"
+      v-model:columns="columns"
+      v-model:rows="rows"
+      v-model:crop-x="cropX"
+      v-model:crop-y="cropY"
+      v-model:crop-zoom="cropZoom"
+      :size-valid="sizeValid"
+      :file-error="fileError"
+      :local-texture="localTexture"
+      :image-analysis="!!imageAnalysis"
+      @choose="chooseTexture"
+      @restore="restoreTexture"
+    />
   </DefineSettings>
   <Dialog
     :open="true"
@@ -440,50 +388,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="min-w-0 space-y-2 rounded-2xl border border-border/60 bg-muted/25 p-2 lg:space-y-4 lg:p-4">
         <p class="hidden text-xs leading-relaxed text-muted-foreground lg:block">{{ t('materialPreview.notice') }}</p>
-        <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
-          <Button
-            variant="ghost"
-            class="h-auto min-h-11 whitespace-normal rounded-lg max-sm:px-2 max-sm:text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-            :aria-pressed="!staggered"
-            @click="staggered = false"
-          >
-            {{ t('materialPreview.grid') }}
-          </Button>
-          <Button
-            variant="ghost"
-            class="h-auto min-h-11 whitespace-normal rounded-lg max-sm:px-2 max-sm:text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-            :aria-pressed="staggered"
-            @click="staggered = true"
-          >
-            {{ t('materialPreview.staggered') }}
-          </Button>
-        </div>
-        <label class="flex min-w-0 items-center gap-3 text-sm">
-          <span class="shrink-0">{{ t('materialPreview.gap') }}</span>
-          <PreviewRange v-model="gap" :min="1" :max="8" :label="t('materialPreview.gap')" />
-          <span class="w-10 shrink-0 text-right text-xs tabular-nums" aria-hidden="true">{{ gap }} mm</span>
-        </label>
-        <div class="flex items-center justify-between gap-2 px-1 text-sm">
-          <span>{{ t('materialPreview.grout') }}</span>
-          <div class="flex">
-            <button
-              v-for="option in groutOptions"
-              :key="option.value"
-              type="button"
-              :aria-label="option.label"
-              :title="option.label"
-              :aria-pressed="grout === option.value"
-              class="grid h-10 w-10 place-items-center rounded-lg hover:bg-muted"
-              @click="grout = option.value"
-            >
-              <span
-                class="h-6 w-6 rounded-full border border-black/15"
-                :class="{ 'ring-2 ring-primary ring-offset-2 ring-offset-card': grout === option.value }"
-                :style="{ backgroundColor: option.value }"
-              />
-            </button>
-          </div>
-        </div>
+        <PavingControls v-model:staggered="staggered" v-model:gap="gap" v-model:grout="grout" />
         <details v-if="desktop" class="group rounded-lg border border-border/60 bg-card px-3">
           <summary
             class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden"

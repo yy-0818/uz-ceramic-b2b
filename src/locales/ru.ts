@@ -12,6 +12,9 @@ export default {
     boxUnit: 'за ящик',
   },
   studio: {
+    settings: 'Настройки укладки',
+    daylight: 'Дневной свет',
+    panel: 'Просмотр раскладки плит',
     layout: 'Схема',
     face: 'Рисунок',
     previousFace: 'Предыдущий рисунок',

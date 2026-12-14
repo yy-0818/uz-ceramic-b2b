@@ -12,6 +12,9 @@ export default {
     boxUnit: '每箱',
   },
   studio: {
+    settings: '铺贴设置',
+    daylight: '自然光',
+    panel: '拼板预览',
     layout: '铺贴预览',
     face: '纹面',
     previousFace: '上一纹面',

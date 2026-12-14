@@ -65,7 +65,7 @@ onDeactivated(() => {
   <div
     ref="root"
     class="relative"
-    :class="{ 'h-full w-full': !mediaClass, 'grid grid-cols-[minmax(0,1fr)_auto] items-center': showcase }"
+    :class="{ 'h-full w-full': !mediaClass, 'grid grid-cols-[minmax(0,1fr)_auto] content-end items-center': showcase }"
     @mouseenter="hovering = true"
     @mouseleave="hovering = false"
     @focusin="focused = true"
@@ -111,7 +111,7 @@ onDeactivated(() => {
     </div>
     <div
       v-if="showcase && (count > 1 || $slots.preview)"
-      class="flex min-w-0 items-center gap-2 overflow-x-auto overscroll-x-contain px-2 py-2 sm:px-4 sm:py-3"
+      class="relative z-10 m-2 flex min-w-0 w-fit max-w-[calc(100%-1rem)] items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl bg-card/85 p-1 shadow-md backdrop-blur-md sm:m-4 sm:max-w-[calc(100%-2rem)]"
     >
       <slot name="preview" />
       <button
@@ -150,7 +150,7 @@ onDeactivated(() => {
         $slots.caption
           ? ['flex min-w-0 items-center justify-between gap-1.5', captionClass]
           : showcase
-            ? 'flex justify-end pr-2 sm:pr-4'
+            ? 'relative z-10 mr-2 flex justify-end rounded-xl bg-card/90 p-1 shadow-md backdrop-blur-md sm:mr-4'
             : 'absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background/90 p-1 shadow-sm'
       "
     >

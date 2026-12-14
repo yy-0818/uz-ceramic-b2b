@@ -201,11 +201,15 @@ export function analyzeTilePreviewImage(image: HTMLImageElement, catalog: boolea
 }
 
 /** Fill the tile at its physical aspect ratio using only the selected part of the texture. */
-export function createTilePreviewTexture(image: HTMLImageElement | HTMLCanvasElement, options: TextureOptions) {
+export function createTilePreviewTexture(
+  image: HTMLImageElement | HTMLCanvasElement,
+  options: TextureOptions,
+  target?: HTMLCanvasElement,
+) {
   const { width: sourceWidth, height: sourceHeight, x, y } = options.face
   if (!sourceWidth || !sourceHeight || !Number.isFinite(options.ratio) || options.ratio <= 0)
     throw new RangeError('Invalid texture dimensions')
-  const canvas = document.createElement('canvas')
+  const canvas = target ?? document.createElement('canvas')
   const maxEdge = Math.min(options.maxEdge, Math.max(sourceWidth, sourceHeight))
   canvas.width = Math.max(1, Math.round(Math.min(1, options.ratio) * maxEdge))
   canvas.height = Math.max(1, Math.round(Math.min(1, 1 / options.ratio) * maxEdge))
