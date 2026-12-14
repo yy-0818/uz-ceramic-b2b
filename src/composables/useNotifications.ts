@@ -40,6 +40,39 @@ function create() {
   let channel: ReturnType<typeof supabase.channel> | null = null
   let currentUid: string | null = null
 
+  // NotificationBell and NotificationsPage can mount together. Serialize all
+  // channel changes so a second caller cannot reuse a channel while the first
+  // caller is still removing or subscribing it.
+  let lifecycleQueue = Promise.resolve()
+
+  const runLifecycle = async <T>(operation: () => Promise<T> | T): Promise<T> => {
+    const previous = lifecycleQueue
+    let release!: () => void
+    lifecycleQueue = new Promise<void>((resolve) => {
+      release = resolve
+    })
+
+    await previous
+    try {
+      return await operation()
+    } finally {
+      release()
+    }
+  }
+
+  const removeActiveChannel = async () => {
+    const activeChannel = channel
+    channel = null
+    currentUid = null
+    if (!activeChannel) return
+
+    try {
+      await supabase.removeChannel(activeChannel)
+    } catch {
+      /* ignore */
+    }
+  }
+
   const fetchList = async (limit = 50, onlyUnread = false): Promise<Notification[]> => {
     if (!appUser.value?.id) return []
     loading.value = true
@@ -101,61 +134,98 @@ function create() {
   }
 
   const ensureSubscribed = async () => {
-    const uid = appUser.value?.id
-    if (!uid) return
-    if (channel && currentUid === uid) return
-    if (channel) {
-      try {
-        await supabase.removeChannel(channel)
-      } catch {
-        /* ignore */
+    await runLifecycle(async () => {
+      const uid = appUser.value?.id
+      if (!uid) {
+        await removeActiveChannel()
+        list.value = []
+        unread.value = 0
+        return
       }
-      channel = null
-    }
-    currentUid = uid
-    channel = supabase
-      .channel(`notifications:${uid}`)
-      .on(
-        'postgres_changes' as any,
-        { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` },
-        (payload: any) => {
-          const n = payload?.new as Notification
-          if (!n) return
-          // 避免重复
-          if (list.value.some((x) => x.id === n.id)) return
-          list.value = [n, ...list.value].slice(0, 100)
-          if (!n.read_at) {
-            unread.value += 1
-            maybeBrowserNotify(n)
-          }
-        },
-      )
-      .on(
-        'postgres_changes' as any,
-        { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` },
-        (payload: any) => {
-          const n = payload?.new as Notification
-          if (!n) return
-          const idx = list.value.findIndex((x) => x.id === n.id)
-          if (idx >= 0) list.value[idx] = n
-          // unread count 由 mark_read 自己 -1, 这里不需要
-        },
-      )
-      .subscribe()
+      if (channel && currentUid === uid) return
+
+      await removeActiveChannel()
+
+      // The account can change while removeChannel is awaiting the socket
+      // teardown. Subscribe only for the identity that is current now.
+      const latestUid = appUser.value?.id
+      if (!latestUid) {
+        list.value = []
+        unread.value = 0
+        return
+      }
+
+      // A hot-reloaded module or a failed previous teardown can leave a
+      // channel with this topic in the Supabase client even though the local
+      // singleton no longer owns it. Remove it before channel() reuses it.
+      const topic = `realtime:notifications:${latestUid}`
+      let existingChannels: ReturnType<typeof supabase.getChannels> = []
+      try {
+        const channels = supabase.getChannels()
+        existingChannels = Array.isArray(channels) ? channels : []
+      } catch {
+        /* the disabled Supabase client exposes a non-array proxy */
+      }
+      for (const staleChannel of existingChannels.filter((candidate) => candidate.topic === topic)) {
+        try {
+          await supabase.removeChannel(staleChannel)
+        } catch {
+          /* ignore */
+        }
+      }
+
+      const nextChannel = supabase.channel(`notifications:${latestUid}`)
+      try {
+        nextChannel
+          .on(
+            'postgres_changes' as any,
+            { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${latestUid}` },
+            (payload: any) => {
+              const n = payload?.new as Notification
+              if (!n) return
+              // 避免重复
+              if (list.value.some((x) => x.id === n.id)) return
+              list.value = [n, ...list.value].slice(0, 100)
+              if (!n.read_at) {
+                unread.value += 1
+                maybeBrowserNotify(n)
+              }
+            },
+          )
+          .on(
+            'postgres_changes' as any,
+            { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `user_id=eq.${latestUid}` },
+            (payload: any) => {
+              const n = payload?.new as Notification
+              if (!n) return
+              const idx = list.value.findIndex((x) => x.id === n.id)
+              if (idx >= 0) list.value[idx] = n
+              // unread count 由 mark_read 自己 -1, 这里不需要
+            },
+          )
+
+        channel = nextChannel
+        currentUid = latestUid
+        nextChannel.subscribe()
+      } catch (error) {
+        try {
+          await supabase.removeChannel(nextChannel)
+        } catch {
+          /* ignore */
+        }
+        channel = null
+        currentUid = null
+        throw error
+      }
+    })
   }
 
   const stop = async () => {
-    if (channel) {
-      try {
-        await supabase.removeChannel(channel)
-      } catch {
-        /* ignore */
-      }
-      channel = null
-    }
-    currentUid = null
-    list.value = []
-    unread.value = 0
+    await runLifecycle(async () => {
+      await removeActiveChannel()
+      list.value = []
+      unread.value = 0
+    })
   }
 
   onBeforeUnmount(() => {
