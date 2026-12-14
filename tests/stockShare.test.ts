@@ -1,0 +1,69 @@
+import { it, expect } from 'vitest'
+import { MissingShareRules, buildShare, shareGrants, report, validDay } from '../supabase/functions/_shared/stock-share'
+const rows = ['A', 'A降级', 'B', 'C'].map((model) => ({
+  model,
+  grps: model === 'A' ? ['X', 'Y'] : [model],
+  grade: '1级',
+  now_boxes: 100,
+  resv_boxes: 20,
+  pend_boxes: 5,
+}))
+const rule = { no: 1, name: 'W', resv_cats: ['W客户'], grps: [{ g: 'Y', lv: '2级' }, { g: 'X' }, { g: 'B' }] }
+const customer = { category: 'W1', recon_category: ' w 客户', use_status: '在用' }
+const share = buildShare(
+  rows,
+  [rule, { ...rule, no: 2, name: 'private', resv_cats: [], grps: [{ g: 'C' }] }],
+  [customer],
+)
+const moves = rows.map((row) => ({ ...row, color: ' d1 ', in_boxes: 21, out_boxes: 1 }))
+const day = '2026-12-14'
+const held = {
+  model: 'B',
+  grade: '优等品',
+  color: 'D1',
+  created_at: '2026-12-13T19:00:00Z',
+  parent_id: null,
+  customer: 'Other',
+  boxes: 6,
+}
+const reservations = [
+  held,
+  { ...held, customer: 'W客户' },
+  { ...held, parent_id: 9 },
+  { ...held, color: 'D2' },
+  { ...held, created_at: '2026-12-14T19:00:00Z' },
+]
+it('uses first group and reconciliation category, never display name or ambiguous categories', () => {
+  expect(shareGrants(share)).toMatchObject([{ parents: ['W1'], models: { A: 2, B: 3 } }, { parents: [] }])
+  expect(buildShare(rows, [rule], [customer, { ...customer, recon_category: 'different' }]).sheets[0].parents).toEqual(
+    [],
+  )
+  expect(validDay(day)).toBe(true)
+  expect(validDay('2026-02-29')).toBe(false)
+})
+it('folds downgraded SKUs and nets only new third party holds in the Tashkent day', () => {
+  expect(report(share, rows, moves, reservations, day)[0]).toMatchObject({
+    first: 81,
+    second: 75,
+    held: 6,
+    count: 2,
+    items: [
+      { model: 'A', level: 2, boxes: 20, color: '' },
+      { model: 'B', level: 1, color: 'D1', boxes: 14 },
+    ],
+  })
+})
+it('limits customer output to live matches intersected with database scope plus explicit extras', () => {
+  const scope = { category: 'W1', levels: { A: 3, B: 0, C: 3 }, manual: {} }
+  expect(report(share, rows, moves, reservations, day, scope)).toEqual([
+    { items: [{ model: 'A', level: 2, color: '', boxes: 20 }] },
+  ])
+  expect(report(share, rows, moves, reservations, day, { ...scope, category: 'other' })).toEqual([{ items: [] }])
+  expect(report(share, rows, moves, reservations, day, { ...scope, category: 'other', manual: { C: 3 } })).toEqual([
+    { items: [{ model: 'C', level: 1, color: 'D1', boxes: 20 }] },
+  ])
+})
+
+it('distinguishes invisible rules from a valid allocation', () => {
+  expect(() => buildShare(rows, [], [customer])).toThrow(MissingShareRules)
+})

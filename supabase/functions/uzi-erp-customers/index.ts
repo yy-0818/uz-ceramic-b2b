@@ -1,3 +1,4 @@
+import { MissingShareRules, readShareReport, validDay } from '../_shared/stock-share.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
   projectCustomers,
@@ -31,7 +32,8 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
   let request: {
-    action?: 'balances' | 'list' | 'sync' | 'create-order' | 'quote' | 'price-config' | 'refresh-cache'
+    day?: string
+    action?: 'stock-share' | 'balances' | 'list' | 'sync' | 'create-order' | 'quote' | 'price-config' | 'refresh-cache'
     source?: 'erp' | 'ledger'
     includeArchived?: boolean
     includePricing?: boolean
@@ -49,7 +51,9 @@ Deno.serve(async (req) => {
   if (
     !request ||
     (request.action &&
-      !['balances', 'list', 'sync', 'create-order', 'quote', 'price-config', 'refresh-cache'].includes(request.action))
+      !['stock-share', 'balances', 'list', 'sync', 'create-order', 'quote', 'price-config', 'refresh-cache'].includes(
+        request.action,
+      ))
   ) {
     return json(
       { code: 'UNSUPPORTED_ACTION', error: '后台不支持此操作，请检查前端与 uzi-erp-customers 的部署版本是否一致。' },
@@ -123,7 +127,7 @@ Deno.serve(async (req) => {
   // a customer. Order creation and customer-scoped quotes still need a user.
   const maintenanceAction =
     request.action === 'balances' ||
-    ['sync', 'price-config'].includes(request.action ?? '') ||
+    ['sync', 'price-config', 'stock-share'].includes(request.action ?? '') ||
     (request.action === 'list' && request.includePricing === true)
   let serviceSync = maintenanceAction && jwt === b2bKey
   if (maintenanceAction && !serviceSync) {
@@ -151,6 +155,19 @@ Deno.serve(async (req) => {
       return json({ error: '无客户资料访问权限' }, 403)
     }
     profile = data
+  }
+  if (request.action === 'stock-share') {
+    const day = request.day
+    if ((!serviceSync && !authUserId) || !day || typeof day !== 'string' || !validDay(day))
+      return json({ error: '无效日期或账户' }, 400)
+    const caller = profile.role === 'admin' ? null : authUserId
+    try {
+      return json(await fromLedger((source) => readShareReport(source, admin, day, caller)))
+    } catch (e) {
+      console.error('[stock-share]', String(e))
+      if (!caller && e instanceof MissingShareRules) return json({ error: e.message }, 503)
+      return json({ error: '流水账分配或入库数据读取失败，请检查同步与读取权限' }, 502)
+    }
   }
   if (request.action === 'sync' && profile.role !== 'admin') return json({ error: '仅管理员可同步客户身份' }, 403)
   if (request.action === 'price-config') {

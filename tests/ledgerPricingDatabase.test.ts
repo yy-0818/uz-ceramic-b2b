@@ -88,6 +88,22 @@ beforeAll(async () => {
   await db.exec(
     await readFile(new URL('../supabase/migrations/20261208000005_price_by_category.sql', import.meta.url), 'utf8'),
   )
+  await db.exec(`
+    create table stock_colors(product_id uuid, stock_level smallint);
+    create policy ap_customer_select on account_products for select using(true);
+    create view v_customer_product_visibility as select * from account_products;
+    alter table stock_colors enable row level security;
+    create policy stock_colors_read on stock_colors for select using(true);
+    grant select on stock_colors to authenticated;
+    insert into stock_colors values('${product}',1),('${product}',2);
+    create function catalog_customer_account() returns uuid language sql as $$select '${root}'::uuid$$;
+    create function is_catalog_guest() returns boolean language sql as $$select false$$;
+    create function is_admin() returns boolean language sql as $$select false$$;
+    create function sync_ledger_inventory(timestamptz,jsonb) returns jsonb language sql as $$select '{}'::jsonb$$;
+  `)
+  await db.exec(
+    await readFile(new URL('../supabase/migrations/20261214000000_stock_share.sql', import.meta.url), 'utf8'),
+  )
 }, 30_000)
 afterAll(async () => {
   await db?.close()
@@ -189,5 +205,35 @@ describe('真实 PostgreSQL 价格迁移与下单事务', () => {
     await db.exec("select set_config('request.jwt.claim.role','authenticated',false)")
     await expect(context()).rejects.toThrow('仅允许服务端')
     await db.exec("select set_config('request.jwt.claim.role','service_role',false)")
+  })
+  it('shares grade permissions across RLS, receipts, quote and order; restores custom grants after refresh', async () => {
+    const sync = (sheets: unknown) =>
+      db.query("select sync_inventory_and_shares(now(),'[]',$1::jsonb)", [JSON.stringify(sheets)])
+    const sheet = { parents: ['组'], models: { A1201: 2 } }
+    await sync([sheet])
+    await db.exec('set role authenticated')
+    expect((await db.query('select stock_level from stock_colors')).rows).toEqual([{ stock_level: 2 }])
+    await expect(db.query('select * from ledger_stock_access')).rejects.toThrow()
+    await db.exec('reset role')
+    expect((await db.query("select stock_share_scope($1,array['A1201']) scope", [caller])).rows[0]).toMatchObject({
+      scope: { category: '组', levels: { A1201: 2 }, manual: {} },
+    })
+    await expect(context()).rejects.toThrow('未分配')
+    await expect(
+      db.query('select create_unpriced_customer_order_internal($1,$2,$3,$4,null,$5)', [
+        caller,
+        root,
+        sub,
+        JSON.stringify(items),
+        JSON.stringify(snapshot),
+      ]),
+    ).rejects.toThrow('未分配')
+    await db.exec('update account_products set is_visible=false')
+    await sync([sheet, { ...sheet, models: { A1201: 1 } }])
+    expect((await create()).id).toBeTruthy()
+    await sync([{ ...sheet, parents: ['其他'] }])
+    await expect(context()).rejects.toThrow('未分配')
+    await db.exec('update account_products set is_visible=true')
+    expect((await context()).items).toHaveLength(1)
   })
 })

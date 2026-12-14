@@ -1,3 +1,4 @@
+import { readShare, shareGrants } from '../supabase/functions/_shared/stock-share.ts'
 import { pathToFileURL } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 
@@ -21,16 +22,17 @@ async function main() {
     db: { schema: 'ledger' },
   })
   const fetchedAt = new Date().toISOString()
-  let data
+  let data, share
   try {
     data = await readStock(ledger, {
       email: required('B2B_LEDGER_INVENTORY_EMAIL'),
       password: required('B2B_LEDGER_INVENTORY_PASSWORD'),
     })
+    share = await readShare(ledger, data.rows)
   } finally {
     await ledger.auth.signOut({ scope: 'local' })
   }
-  const products = normalizeInventory(data)
+  const products = normalizeInventory(data, share.fold)
   console.log(
     JSON.stringify({
       cutoff: data.cutoff,
@@ -43,7 +45,8 @@ async function main() {
     const destinationUrl = required('B2B_SUPABASE_URL')
     if (new URL(sourceUrl).origin === new URL(destinationUrl).origin) throw new Error('流水账和 B2B 数据源地址相同')
     const destination = createClient(destinationUrl, required('B2B_SUPABASE_SERVICE_ROLE_KEY'), options)
-    const { data: result, error: syncError } = await destination.rpc('sync_ledger_inventory', {
+    const { data: result, error: syncError } = await destination.rpc('sync_inventory_and_shares', {
+      p_sheets: shareGrants(share),
       p_fetched_at: fetchedAt,
       p_products: products,
     })

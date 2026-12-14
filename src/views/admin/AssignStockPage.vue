@@ -1,11 +1,3 @@
-<!--
-  src/views/admin/AssignStockPage.vue
-  后台：库存白名单分配（精简版）
-  流程：
-    1. 选客户组（多选组 = 整组入库白名单；组内可排除个别型号做精细控制）
-    2. 点击「提交」即可：按"已勾客户组 × 该组已绑主账号"自动派生账户，无需手工选账户也无需预览
-    3. （组头可多绑主账号 → 写入 customer_group_mappings）
--->
 <script setup lang="ts">
 import { confirmAction, notify } from '@/composables/useFeedback'
 import { ref, computed, onMounted } from 'vue'
@@ -20,19 +12,19 @@ import CardContent from '@/components/ui/CardContent.vue'
 import Checkbox from '@/components/ui/Checkbox.vue'
 import Badge from '@/components/ui/Badge.vue'
 
-import { useProducts } from '@/composables/useProducts'
 import { useAccounts } from '@/composables/useAccounts'
 import { useAccountProducts } from '@/composables/useAccountProducts'
 import { useCustomerGroupMappings } from '@/composables/useCustomerGroupMappings'
 import { supabase } from '@/lib/supabase'
 
+import StockSharePage from '@/views/StockSharePage.vue'
 import BindAccountsDialog from './assign-stock/BindAccountsDialog.vue'
 
 // 每个 product 的 L1 / L2 总箱数（来自 stock_colors 实时聚合）
 const productStockSums = ref<Map<string, { l1: number; l2: number }>>(new Map())
 
 const { t } = useI18n()
-const products = useProducts()
+const products = ref<{ id: string; model: string; category: string; stock_group: string | null }[]>([])
 const accounts = useAccounts()
 const ap = useAccountProducts()
 const mappings = useCustomerGroupMappings()
@@ -68,7 +60,7 @@ interface ProductGroupBucket {
 
 const groupedByCustomerGroup = computed<ProductGroupBucket[]>(() => {
   const byGroup = new Map<string, ProductGroupBucket>()
-  for (const p of products.items.value) {
+  for (const p of products.value) {
     const g = p.stock_group ?? '未分组'
     let bucket = byGroup.get(g)
     if (!bucket) {
@@ -106,19 +98,6 @@ const deselectAllGroups = () => {
 
 const allParents = computed(() => accounts.items.value.filter((a) => a.parent_id === null))
 
-/** 出现在商品里但还没配主账号的客户组 */
-const unmappedGroups = computed<string[]>(() => {
-  const mapped = new Set(mappings.items.value.filter((m) => m.is_active).map((m) => m.customer_group))
-  const all = new Set<string>()
-  for (const g of groupedByCustomerGroup.value) {
-    if (g.group !== '未分组') all.add(g.group)
-  }
-  return Array.from(all)
-    .filter((g) => !mapped.has(g))
-    .sort()
-})
-
-/** 已勾客户组中、未绑账户的（会预警） */
 const selectedUnmappedGroups = computed<string[]>(() =>
   selectedGroupNames.value.size === 0
     ? []
@@ -142,22 +121,41 @@ const expectedSummary = computed(() => {
   return { rows, accounts: accSet.size, groups: groups.length }
 })
 
-const onInit = async () => {
-  await Promise.all([products.fetchAll(), accounts.fetchTree(), mappings.fetchAll()])
-  const { data, error } = await supabase.from('stock_colors').select('product_id, stock_level, boxes')
-  if (!error && data) {
-    const m = new Map<string, { l1: number; l2: number }>()
-    for (const r of data as Array<{ product_id: string; stock_level: number; boxes: number }>) {
-      const cur = m.get(r.product_id) ?? { l1: 0, l2: 0 }
-      if (r.stock_level === 1) cur.l1 += r.boxes
-      else if (r.stock_level === 2) cur.l2 += r.boxes
-      m.set(r.product_id, cur)
+async function loadManualProducts() {
+  const list: typeof products.value = []
+  const sums = new Map<string, { l1: number; l2: number }>()
+  let cursor = '00000000-0000-0000-0000-000000000000'
+  while (true) {
+    const { data, error } = await supabase
+      .from('products')
+      .select('id,model,category,stock_group,stock_colors(stock_level,boxes)')
+      .gt('id', cursor)
+      .order('id')
+      .limit(500)
+    if (error) throw error
+    if (!data?.length) break
+    for (const { stock_colors, ...product } of data as unknown as ((typeof products.value)[number] & {
+      stock_colors: { stock_level: number; boxes: number }[]
+    })[]) {
+      list.push(product)
+      const sum = { l1: 0, l2: 0 }
+      for (const c of stock_colors) sum[c.stock_level === 1 ? 'l1' : 'l2'] += c.boxes
+      sums.set(product.id, sum)
     }
-    productStockSums.value = m
+    cursor = list[list.length - 1]!.id
+    if (data.length < 500) break
   }
+  products.value = list
+  productStockSums.value = sums
 }
 
-onMounted(onInit)
+onMounted(async () => {
+  try {
+    await Promise.all([loadManualProducts(), accounts.fetchTree(), mappings.fetchAll()])
+  } catch {
+    notify.error(t('share.failed'))
+  }
+})
 
 /**
  * 客户组 → 主账号 绑定（多选 modal）。
@@ -235,7 +233,7 @@ const onSubmit = async () => {
     }> = []
 
     const productStockMap = new Map<string, { totalL1: number; totalL2: number }>()
-    for (const p of products.items.value) {
+    for (const p of products.value) {
       const sums = productStockSums.value.get(p.id) ?? { l1: 0, l2: 0 }
       productStockMap.set(p.id, { totalL1: sums.l1, totalL2: sums.l2 })
     }
@@ -278,203 +276,195 @@ const onSubmit = async () => {
 
 <template>
   <div class="space-y-5">
-    <!-- 顶部：渐变标题区 -->
-    <div class="glass relative overflow-hidden border px-5 py-4">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="flex items-start gap-3">
-          <div class="grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/20">
-            <Layers class="h-5 w-5" />
+    <StockSharePage rules />
+    <details class="space-y-4">
+      <summary class="cursor-pointer rounded-xl border bg-card px-4 py-3 font-medium">{{ t('share.extra') }}</summary>
+      <div class="glass relative overflow-hidden border px-5 py-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="flex items-start gap-3">
+            <div class="grid h-10 w-10 place-items-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/20">
+              <Layers class="h-5 w-5" />
+            </div>
+            <div>
+              <h1 class="text-xl font-semibold tracking-tight">{{ t('admin.assignPage.title') }}</h1>
+              <p class="text-xs text-muted-foreground">
+                {{ t('admin.assignPage.subtitle') }}
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 class="text-xl font-semibold tracking-tight">{{ t('admin.assignPage.title') }}</h1>
-            <p class="text-xs text-muted-foreground">
-              {{ t('admin.assignPage.subtitle') }}
-            </p>
+          <div class="flex items-center gap-2">
+            <Button variant="outline" size="sm" @click="deselectAllGroups" :disabled="selectedGroupNames.size === 0">
+              <X :class="`mr-1 h-3.5 w-3.5`" />
+              {{ t('admin.assignPage.clearSelection') }}
+            </Button>
+            <Button
+              size="sm"
+              class="shadow-sm shadow-primary/20"
+              @click="onSubmit"
+              :disabled="submitting || expectedSummary.rows === 0"
+            >
+              <Loader2 v-if="submitting" class="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              <Send v-else class="mr-1.5 h-3.5 w-3.5" />
+              一键写入 · {{ expectedSummary.rows }} 行
+            </Button>
           </div>
         </div>
-        <div class="flex items-center gap-2">
-          <Button variant="outline" size="sm" @click="deselectAllGroups" :disabled="selectedGroupNames.size === 0">
-            <X :class="`mr-1 h-3.5 w-3.5`" />
-            {{ t('admin.assignPage.clearSelection') }}
-          </Button>
-          <Button
-            size="sm"
-            class="shadow-sm shadow-primary/20"
-            @click="onSubmit"
-            :disabled="submitting || expectedSummary.rows === 0"
-          >
-            <Loader2 v-if="submitting" class="mr-1.5 h-3.5 w-3.5 animate-spin" />
-            <Send v-else class="mr-1.5 h-3.5 w-3.5" />
-            一键写入 · {{ expectedSummary.rows }} 行
-          </Button>
+        <!-- 默认可见开关 -->
+        <div
+          v-if="selectedGroupNames.size > 0"
+          class="mt-3 flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground"
+        >
+          <Checkbox v-model="defaultVisible" id="default-visible-toggle" />
+          <label for="default-visible-toggle" class="cursor-pointer">{{ t('admin.assignPage.defaultVisible') }}</label>
+          <span class="ml-auto inline-flex items-center gap-1 text-[11px]">
+            <span
+              class="inline-block h-1.5 w-1.5 rounded-full"
+              :class="defaultVisible ? 'bg-emerald-500' : 'bg-muted-foreground/50'"
+            />
+            {{ defaultVisible ? t('admin.assignPage.toggleOn') : t('admin.assignPage.toggleOff') }}
+          </span>
         </div>
       </div>
-      <!-- 默认可见开关 -->
+
+      <!-- 警告：未绑客户组（已勾） -->
       <div
-        v-if="selectedGroupNames.size > 0"
-        class="mt-3 flex items-center gap-2 border-t pt-3 text-xs text-muted-foreground"
+        v-if="selectedUnmappedGroups.length > 0"
+        class="flex items-start gap-3 overflow-hidden rounded-lg border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-xs text-amber-900"
       >
-        <Checkbox v-model="defaultVisible" id="default-visible-toggle" />
-        <label for="default-visible-toggle" class="cursor-pointer">{{ t('admin.assignPage.defaultVisible') }}</label>
-        <span class="ml-auto inline-flex items-center gap-1 text-[11px]">
-          <span
-            class="inline-block h-1.5 w-1.5 rounded-full"
-            :class="defaultVisible ? 'bg-emerald-500' : 'bg-muted-foreground/50'"
-          />
-          {{ defaultVisible ? t('admin.assignPage.toggleOn') : t('admin.assignPage.toggleOff') }}
-        </span>
-      </div>
-    </div>
-
-    <!-- 警告：未绑客户组（已勾） -->
-    <div
-      v-if="selectedUnmappedGroups.length > 0"
-      class="flex items-start gap-3 overflow-hidden rounded-lg border border-amber-200/80 bg-amber-50/70 px-4 py-3 text-xs text-amber-900"
-    >
-      <div class="absolute inset-y-0 left-0 w-1 bg-amber-400" />
-      <div class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700">
-        <AlertTriangle class="h-4 w-4" />
-      </div>
-      <div class="leading-relaxed">
-        {{ t('admin.assignPage.warningUnbound', { n: selectedUnmappedGroups.length }) }}主账号（提交时这些组将被跳过）：
-        <span class="font-mono">{{ selectedUnmappedGroups.slice(0, 6).join('、') }}</span>
-        <span v-if="selectedUnmappedGroups.length > 6">等</span>
-        {{ t('admin.assignPage.warningHint') }}
-      </div>
-    </div>
-
-    <!-- 全局提示：尚未绑定的客户组 -->
-    <div
-      v-if="unmappedGroups.length > 0 && selectedGroupNames.size === 0"
-      class="flex items-start gap-2 rounded-md border border-dashed bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
-    >
-      <AlertTriangle class="mt-0.5 h-3.5 w-3.5 shrink-0" />
-      <div>
-        {{ unmappedGroups.length }} 个客户组尚未绑定主账号：
-        <span class="font-mono">{{ unmappedGroups.slice(0, 6).join('、') }}</span>
-        <span v-if="unmappedGroups.length > 6">等</span>
-        {{ t('admin.assignPage.globalHint') }}
-      </div>
-    </div>
-
-    <!-- 客户组列表 -->
-    <Card class="overflow-hidden">
-      <CardHeader class="flex flex-row items-center justify-between gap-2 space-y-0 border-b bg-muted/20 px-4 py-3">
-        <div class="flex items-center gap-2">
-          <Layers class="h-4 w-4 text-muted-foreground" />
-          <CardTitle class="text-sm">{{ t('admin.assignPage.grpList') }}</CardTitle>
-          <span class="text-[11px] text-muted-foreground">· {{ allGroups.length }} 个</span>
+        <div class="absolute inset-y-0 left-0 w-1 bg-amber-400" />
+        <div class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700">
+          <AlertTriangle class="h-4 w-4" />
         </div>
-        <div class="flex items-center gap-2 text-xs">
-          <button
-            class="rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            @click="selectAllGroups"
-          >
-            {{ t('admin.assignPage.selectAll') }}
-          </button>
-          <span class="text-muted-foreground/40">|</span>
-          <button
-            class="rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            @click="deselectAllGroups"
-          >
-            {{ t('admin.assignPage.clear') }}
-          </button>
+        <div class="leading-relaxed">
+          {{
+            t('admin.assignPage.warningUnbound', { n: selectedUnmappedGroups.length })
+          }}主账号（提交时这些组将被跳过）：
+          <span class="font-mono">{{ selectedUnmappedGroups.slice(0, 6).join('、') }}</span>
+          <span v-if="selectedUnmappedGroups.length > 6">等</span>
+          {{ t('admin.assignPage.warningHint') }}
         </div>
-      </CardHeader>
-      <CardContent class="p-3">
-        <div v-if="allGroups.length === 0" class="py-10 text-center text-sm text-muted-foreground">
-          <Boxes class="mx-auto mb-2 h-8 w-8 opacity-40" />
-          {{ t('admin.assignPage.emptyGrp') }}
-        </div>
+      </div>
 
-        <div class="max-h-[68vh] overflow-auto pr-1 space-y-2">
-          <div
-            v-for="g in allGroups"
-            :key="g.group"
-            class="group relative flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden rounded-lg border bg-card px-3 py-2.5 transition-all hover:shadow-sm"
-            :class="
-              isGroupSelected(g)
-                ? 'border-primary/40 bg-primary/5 shadow-sm shadow-primary/5'
-                : 'border-border hover:border-foreground/20'
-            "
-          >
-            <!-- 已勾左侧色条 -->
-            <span v-if="isGroupSelected(g)" class="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden="true" />
+      <!-- 客户组列表 -->
+      <Card class="overflow-hidden">
+        <CardHeader class="flex flex-row items-center justify-between gap-2 space-y-0 border-b bg-muted/20 px-4 py-3">
+          <div class="flex items-center gap-2">
+            <Layers class="h-4 w-4 text-muted-foreground" />
+            <CardTitle class="text-sm">{{ t('admin.assignPage.grpList') }}</CardTitle>
+            <span class="text-[11px] text-muted-foreground">· {{ allGroups.length }} 个</span>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <button
+              class="rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              @click="selectAllGroups"
+            >
+              {{ t('admin.assignPage.selectAll') }}
+            </button>
+            <span class="text-muted-foreground/40">|</span>
+            <button
+              class="rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              @click="deselectAllGroups"
+            >
+              {{ t('admin.assignPage.clear') }}
+            </button>
+          </div>
+        </CardHeader>
+        <CardContent class="p-3">
+          <div v-if="allGroups.length === 0" class="py-10 text-center text-sm text-muted-foreground">
+            <Boxes class="mx-auto mb-2 h-8 w-8 opacity-40" />
+            {{ t('admin.assignPage.emptyGrp') }}
+          </div>
 
-            <Checkbox :model-value="isGroupSelected(g)" @update:modelValue="toggleGroup(g)" />
-            <div class="flex min-w-0 flex-1 items-center gap-2">
-              <span
-                class="truncate font-mono text-sm font-semibold"
-                :class="isGroupSelected(g) ? 'text-foreground' : 'text-foreground/80'"
-              >
-                {{ g.group }}
-              </span>
-              <Badge :variant="isGroupSelected(g) ? 'default' : 'secondary'" class="shrink-0 text-[10px]">
-                {{ g.productModels.length }} 型号
-              </Badge>
-            </div>
+          <div class="max-h-[68vh] overflow-auto pr-1 space-y-2">
+            <div
+              v-for="g in allGroups"
+              :key="g.group"
+              class="group relative flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden rounded-lg border bg-card px-3 py-2.5 transition-all hover:shadow-sm"
+              :class="
+                isGroupSelected(g)
+                  ? 'border-primary/40 bg-primary/5 shadow-sm shadow-primary/5'
+                  : 'border-border hover:border-foreground/20'
+              "
+            >
+              <!-- 已勾左侧色条 -->
+              <span v-if="isGroupSelected(g)" class="absolute inset-y-0 left-0 w-0.5 bg-primary" aria-hidden="true" />
 
-            <!-- 已绑主账号 chips + 绑定按钮 -->
-            <div class="flex flex-wrap items-center gap-1.5">
-              <template v-if="(groupToAccount[g.group]?.length ?? 0) > 0">
-                <div class="hidden text-[11px] text-muted-foreground md:inline">{{ t('admin.assignPage.bound') }}</div>
-                <Badge
-                  v-for="aid in groupToAccount[g.group]"
-                  :key="aid"
-                  class="border border-emerald-200 bg-emerald-50 text-[10px] text-emerald-700 hover:bg-emerald-100"
-                  :title="getAccountName(aid)"
+              <Checkbox :model-value="isGroupSelected(g)" @update:modelValue="toggleGroup(g)" />
+              <div class="flex min-w-0 flex-1 items-center gap-2">
+                <span
+                  class="truncate font-mono text-sm font-semibold"
+                  :class="isGroupSelected(g) ? 'text-foreground' : 'text-foreground/80'"
                 >
-                  {{ getAccountName(aid) }}
+                  {{ g.group }}
+                </span>
+                <Badge :variant="isGroupSelected(g) ? 'default' : 'secondary'" class="shrink-0 text-[10px]">
+                  {{ g.productModels.length }} 型号
                 </Badge>
-              </template>
-              <span
-                v-else
-                class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-700"
-              >
-                <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
-                {{ t('admin.assignPage.unbound') }}
-              </span>
-              <Button size="sm" variant="outline" class="h-7 gap-1 px-2 text-[11px]" @click="openBindModal(g.group)">
-                <Edit3 v-if="(groupToAccount[g.group]?.length ?? 0) > 0" class="h-3 w-3" />
-                <Link2 v-else class="h-3 w-3" />
-                {{
-                  (groupToAccount[g.group]?.length ?? 0) > 0
-                    ? t('admin.assignPage.bindAction')
-                    : t('admin.assignPage.bindAction')
-                }}
-              </Button>
+              </div>
+
+              <!-- 已绑主账号 chips + 绑定按钮 -->
+              <div class="flex flex-wrap items-center gap-1.5">
+                <template v-if="(groupToAccount[g.group]?.length ?? 0) > 0">
+                  <div class="hidden text-[11px] text-muted-foreground md:inline">
+                    {{ t('admin.assignPage.bound') }}
+                  </div>
+                  <Badge
+                    v-for="aid in groupToAccount[g.group]"
+                    :key="aid"
+                    class="border border-emerald-200 bg-emerald-50 text-[10px] text-emerald-700 hover:bg-emerald-100"
+                    :title="getAccountName(aid)"
+                  >
+                    {{ getAccountName(aid) }}
+                  </Badge>
+                </template>
+                <span
+                  v-else
+                  class="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-700"
+                >
+                  <span class="h-1.5 w-1.5 rounded-full bg-amber-500" />
+                  {{ t('admin.assignPage.unbound') }}
+                </span>
+                <Button size="sm" variant="outline" class="h-7 gap-1 px-2 text-[11px]" @click="openBindModal(g.group)">
+                  <Edit3 v-if="(groupToAccount[g.group]?.length ?? 0) > 0" class="h-3 w-3" />
+                  <Link2 v-else class="h-3 w-3" />
+                  {{
+                    (groupToAccount[g.group]?.length ?? 0) > 0
+                      ? t('admin.assignPage.bindAction')
+                      : t('admin.assignPage.bindAction')
+                  }}
+                </Button>
+              </div>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      <!-- 结果提示 -->
+      <div
+        v-if="result"
+        class="flex items-start gap-3 overflow-hidden rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm"
+      >
+        <div class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700">
+          <CheckCircle2 class="h-4 w-4" />
         </div>
-      </CardContent>
-    </Card>
-
-    <!-- 结果提示 -->
-    <div
-      v-if="result"
-      class="flex items-start gap-3 overflow-hidden rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm"
-    >
-      <div class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700">
-        <CheckCircle2 class="h-4 w-4" />
+        <div class="text-emerald-900">
+          {{ t('admin.assignPage.resultBound') }}
+          <b class="font-semibold">{{ result.rows }}</b>
+          {{ t('admin.assignPage.resultUnit') }}
+          <span class="text-emerald-700/80">（{{ result.accounts }} 账户 × {{ result.groups }} 客户组）</span>
+        </div>
       </div>
-      <div class="text-emerald-900">
-        {{ t('admin.assignPage.resultBound') }}
-        <b class="font-semibold">{{ result.rows }}</b>
-        {{ t('admin.assignPage.resultUnit') }}
-        <span class="text-emerald-700/80">（{{ result.accounts }} 账户 × {{ result.groups }} 客户组）</span>
-      </div>
-    </div>
 
-    <div
-      v-if="ap.error.value"
-      class="flex items-start gap-3 overflow-hidden rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm"
-    >
-      <div class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-red-100 text-red-700">
-        <AlertTriangle class="h-4 w-4" />
+      <div
+        v-if="ap.error.value"
+        class="flex items-start gap-3 overflow-hidden rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm"
+      >
+        <div class="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-red-100 text-red-700">
+          <AlertTriangle class="h-4 w-4" />
+        </div>
+        <p class="text-red-800">{{ ap.error.value }}</p>
       </div>
-      <p class="text-red-800">{{ ap.error.value }}</p>
-    </div>
-
+    </details>
     <!-- 绑定主账号 dialog -->
     <BindAccountsDialog
       v-model:open="bindDialogOpen"

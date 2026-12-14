@@ -16,7 +16,7 @@ function conversion(spec) {
   return Number.isFinite(rate) && rate > 0 ? rate : null
 }
 
-export function normalizeInventory(snapshot) {
+export function normalizeInventory(snapshot, fold = new Map()) {
   if (!snapshot?.cutoff || !Array.isArray(snapshot.rows) || !snapshot.rows.length || !Array.isArray(snapshot.colors)) {
     throw new Error('流水账库存响应为空或不完整。同步已停止')
   }
@@ -56,6 +56,15 @@ export function normalizeInventory(snapshot) {
   }
 
   if (!products.size) throw new Error('流水账库存没有可识别的一级或二级商品')
+  // Ledger StockShare rolls downgraded codes into the original model before rounding.
+  for (const [model, original] of fold) {
+    const child = products.get(model)
+    const parent = products.get(original)
+    if (!child || !parent) continue
+    parent.available[1] += child.available[0] + child.available[1]
+    parent.rates[1] ??= child.rates[1] ?? child.rates[0]
+    products.delete(model)
+  }
   for (const product of products.values()) product.available = product.available.map(wholeBoxes)
 
   const seenColors = new Set()

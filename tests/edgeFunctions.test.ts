@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 import { transpileModule, ModuleKind } from 'typescript'
 import { describe, expect, it, vi } from 'vitest'
+import { validDay } from '../supabase/functions/_shared/stock-share'
 import * as ledgerDirectory from '../supabase/functions/_shared/ledger-directory'
 import * as liveCustomers from '../supabase/functions/_shared/live-customers'
 import * as pricing from '../supabase/functions/_shared/ledger-pricing'
@@ -39,6 +40,7 @@ async function endpoint(name: string) {
       ledger_product_price_links: [],
     } as Record<string, any[]>,
   }
+  const readShareReport = vi.fn(async () => ({ sheets: [] }))
   const quoteOrder = vi.fn(async () => ({ currency: 'USD', price_basis: 'm2', items: [] }))
   const rpc = vi.fn(async (name: string) => {
     if (name === 'prepare_customer_invite')
@@ -128,6 +130,7 @@ async function endpoint(name: string) {
       if (specifier.startsWith('https:')) return { createClient }
       if (specifier.endsWith('cbu-exchange-rate.ts'))
         return { readExchangeRates: async () => [{ currency: 'USD', uzsPerUnit: 12000, effectiveDate: '2026-01-01' }] }
+      if (specifier.endsWith('stock-share.ts')) return { validDay, readShareReport }
       if (specifier.endsWith('ledger-pricing.ts')) return pricing
       if (specifier.endsWith('ledger-price-service.ts'))
         return {
@@ -173,10 +176,38 @@ async function endpoint(name: string) {
         body: JSON.stringify(body),
       }),
     )
-  return { call, state, rpc, admin, verifier, createClient, request, resolveInviteAuthUser, maintenance, quoteOrder }
+  return {
+    readShareReport,
+    call,
+    state,
+    rpc,
+    admin,
+    verifier,
+    createClient,
+    request,
+    resolveInviteAuthUser,
+    maintenance,
+    quoteOrder,
+  }
 }
 
 describe('live directory and order endpoints', () => {
+  it('binds daily receipts to the verified user and ignores requested account IDs', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    const body = { action: 'stock-share', day: '2026-12-14', accountId: 'other' }
+    e.state.profile.role = 'customer'
+    expect((await e.call(body)).status).toBe(200)
+    expect(e.readShareReport).toHaveBeenLastCalledWith(expect.anything(), e.admin, body.day, 'actor')
+    e.state.profile.role = 'admin'
+    expect((await e.call(body)).status).toBe(200)
+    expect(e.readShareReport).toHaveBeenLastCalledWith(expect.anything(), e.admin, body.day, null)
+    expect((await e.call({ ...body, day: '2026-02-30' })).status).toBe(400)
+    e.state.profile.role = 'guest'
+    expect((await e.call(body)).status).toBe(403)
+    expect(e.readShareReport).toHaveBeenCalledTimes(2)
+    expect((await e.call(body, 'server-key')).status).toBe(200)
+    expect(e.readShareReport).toHaveBeenLastCalledWith(expect.anything(), e.admin, body.day, null)
+  })
   it('reads current attributes without writing identities', async () => {
     const e = await endpoint('uzi-erp-customers')
     const response = await e.call({ action: 'list' })

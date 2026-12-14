@@ -62,6 +62,15 @@ it('subtracts holds and orders once and refuses incomplete stock snapshots', () 
   expect(() => normalizeInventory({ ...snapshot, rows: [{ ...item, pend_boxes: null }] })).toThrow()
 })
 
+it('merges downgrade stock once, retaining the original second-grade conversion', () => {
+  const item = { model: 'A', grade: '2级', spec: '600*600*3', now_boxes: 10, resv_boxes: 2, pend_boxes: 1 }
+  const rows = [item, { ...item, model: 'A降级', grade: '1级', spec: '600*600*4' }]
+  const result = normalizeInventory(
+    { rows, cutoff: '2026-12-14', colors: [{ model: 'A降级', color: 'D1', b: 10 }] },
+    new Map([['A降级', 'A']]),
+  )
+  expect(result).toMatchObject([{ model: 'A', conversion_rate_level2: 1.08, colors: [{ stock_level: 2, boxes: 14 }] }])
+})
 it('returns contract fields for public and export accounts and strips cash contracts at ingestion', () => {
   const extra = { company: 'Factory', cur_contract_no: 'N-21', cur_contract_on: '2026-10-01' }
   for (const account of ['开票公账', '出口美金']) {
