@@ -99,6 +99,15 @@ export function shareGrants(share: ReturnType<typeof buildShare>) {
   return share.sheets.map(({ rule, models, parents }) => ({ ...rule, parents, models: Object.fromEntries(models) }))
 }
 
+function receiptPart(share: ReturnType<typeof buildShare>, row: Pick<Movement, 'model' | 'grade' | 'color'>) {
+  const level = share.fold.has(row.model) ? 2 : grade(row.grade)
+  return {
+    model: share.fold.get(row.model) ?? row.model,
+    level,
+    color: level === 2 ? '' : (row.color ?? '').trim().toUpperCase(),
+  }
+}
+
 export function report(
   share: ReturnType<typeof buildShare>,
   rows: Stock[],
@@ -108,14 +117,7 @@ export function report(
   scope?: Scope,
 ) {
   const start = Date.parse(day + 'T00:00:00+05:00')
-  function part(row: Pick<Movement, 'model' | 'grade' | 'color'>) {
-    const level = share.fold.has(row.model) ? 2 : grade(row.grade)
-    return {
-      model: share.fold.get(row.model) ?? row.model,
-      level,
-      color: level === 2 ? '' : (row.color ?? '').trim().toUpperCase(),
-    }
-  }
+  const part = (row: Movement | Reservation) => receiptPart(share, row)
   const inbound = new Map<string, Part>()
   for (const move of moves) {
     const item = part(move)
@@ -197,13 +199,12 @@ export function report(
   })
 }
 
-export async function readShareReport(source: any, admin: any, day: string, caller: string | null) {
-  const [{ data: snapshot, error }, moves, reservations] = await Promise.all([
-    source.rpc('stock_summary', {}),
+async function readReceipts(source: any, day: string) {
+  return Promise.all([
     readAll(() =>
       source
         .from('v_stock_moves')
-        .select('model,grade,color,in_boxes,out_boxes', { count: 'exact' })
+        .select('src,id,model,grade,color,in_boxes,out_boxes', { count: 'exact' })
         .eq('doc_date', day)
         .in('doc_type', ['产品入库', '采购入库'])
         .order('src')
@@ -217,6 +218,58 @@ export async function readShareReport(source: any, admin: any, day: string, call
         .is('closed_at', null)
         .order('id'),
     ),
+  ])
+}
+
+export async function notifyReceipts(
+  source: any,
+  target: any,
+  share: ReturnType<typeof buildShare>,
+  fetchedAt: string,
+) {
+  const localDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tashkent' })
+  // Include the final pre-midnight movements that arrived after the last poll.
+  const days = new Set([localDate.format(Date.parse(fetchedAt)), localDate.format(Date.parse(fetchedAt) - 30 * 60_000)])
+  let sent = 0
+  for (const day of days) sent += await notifyDay(source, target, share, fetchedAt, day)
+  return sent
+}
+
+async function notifyDay(
+  source: any,
+  target: any,
+  share: ReturnType<typeof buildShare>,
+  fetchedAt: string,
+  day: string,
+) {
+  const [moves, reservations] = await readReceipts(source, day)
+  const incoming = moves
+    .filter((m) => Number(m.in_boxes) - Number(m.out_boxes) >= 0.5)
+    .map((m) => {
+      if (m.src == null || m.id == null) throw Error('Missing receipt identity')
+      return { ...receiptPart(share, m), movement: JSON.stringify([m.src, m.id]) }
+    })
+  if (!incoming.length) return 0
+  const { data, error } = await target.rpc('receipt_scopes', { p_models: [...new Set(incoming.map((m) => m.model))] })
+  if (error) throw Error(error.message)
+  const batches = []
+  const keyOf = (p: Omit<Part, 'boxes'>) => JSON.stringify([p.model, p.level, p.color])
+  for (const [parent, scope] of Object.entries(data as Record<string, Scope | null>)) {
+    if (!scope) continue
+    const visible = report(share, [], moves, reservations, day, scope)[0].items
+    const keys = new Set(visible.map(keyOf))
+    const items = incoming.filter((m) => keys.has(keyOf(m)))
+    if (items.length) batches.push({ parent, category: scope.category, items })
+  }
+  const result = await target.rpc('notify_receipts', { p_day: day, p_fetched_at: fetchedAt, p_batches: batches })
+  if (result.error) throw Error(result.error.message)
+  return result.data
+}
+
+export async function readShareReport(source: any, admin: any, day: string, caller: string | null) {
+  const [{ data: snapshot, error }, [moves, reservations]] = await Promise.all([
+    source.rpc('stock_summary', {}),
+    readReceipts(source, day),
   ])
   if (error) throw Error(error.message)
   const share = await readShare(source, snapshot.rows)

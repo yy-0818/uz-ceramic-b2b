@@ -34,6 +34,7 @@ const filtered = computed(() => {
 
 const kindOptions = computed(() => [
   { id: null, label: t('notif.filterAll') },
+  { id: 'stock_receipt', label: t('notif.kind.stock_receipt') },
   { id: 'chat_message', label: t('notif.kind.chat_message') },
   { id: 'order_status', label: t('notif.kind.order_status') },
   { id: 'staff_assigned', label: t('notif.kind.staff_assigned') },
@@ -55,6 +56,8 @@ const formatTime = (iso: string) => {
 
 const kindIcon = (k: string) => {
   switch (k) {
+    case 'stock_receipt':
+      return '📥'
     case 'order_status':
       return '📦'
     case 'chat_message':
@@ -105,22 +108,6 @@ const onLoadMore = async () => {
 }
 
 onMounted(async () => {
-  notif.setI18nRenderer((kindKey, payload) => {
-    const tt = (k: string, v?: Record<string, any>) => t(k, v)
-    if (kindKey === 'chat_message') {
-      return {
-        title: tt('notif.chat_message.title', { sender_name: payload?.sender_name ?? '' }),
-        body: tt('notif.chat_message.body', { preview: payload?.preview ?? '' }),
-      }
-    }
-    if (kindKey === 'order_status') {
-      return {
-        title: tt('notif.order_status.title', { order_no: payload?.order_no ?? '' }),
-        body: tt('notif.order_status.body', payload ?? {}),
-      }
-    }
-    return { title: '', body: '' }
-  })
   await notif.ensureSubscribed()
   await notif.fetchList(100, false)
   await notif.fetchUnreadCount()

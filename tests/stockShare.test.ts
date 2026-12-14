@@ -1,5 +1,12 @@
 import { it, expect } from 'vitest'
-import { MissingShareRules, buildShare, shareGrants, report, validDay } from '../supabase/functions/_shared/stock-share'
+import {
+  MissingShareRules,
+  notifyReceipts,
+  buildShare,
+  shareGrants,
+  report,
+  validDay,
+} from '../supabase/functions/_shared/stock-share'
 const rows = ['A', 'A降级', 'B', 'C'].map((model) => ({
   model,
   grps: model === 'A' ? ['X', 'Y'] : [model],
@@ -66,4 +73,47 @@ it('limits customer output to live matches intersected with database scope plus 
 
 it('distinguishes invisible rules from a valid allocation', () => {
   expect(() => buildShare(rows, [], [customer])).toThrow(MissingShareRules)
+})
+
+it('checks both sides of midnight and only dispatches visible movements after reservations', async () => {
+  const source = {
+    from(table: string) {
+      const data =
+        table === 'v_stock_moves' ? moves.map((m, id) => ({ ...m, src: 'in', id })) : [{ ...held, boxes: 30 }]
+      return {
+        select() {
+          return this
+        },
+        eq() {
+          return this
+        },
+        in() {
+          return this
+        },
+        is() {
+          return this
+        },
+        order() {
+          return this
+        },
+        range() {
+          return { data, count: data.length }
+        },
+      }
+    },
+  }
+  const calls: any[] = []
+  const scope = { category: 'W1', levels: { A: 2, B: 3, C: 0 }, manual: {} }
+  const target = {
+    rpc(name: string, args: any) {
+      if (name === 'receipt_scopes') return { data: { west: scope, east: { ...scope, category: 'other' } } }
+      calls.push(args)
+      return { data: 1 }
+    },
+  }
+  expect(await notifyReceipts(source, target, share, '2026-12-14T19:02:00Z')).toBe(2)
+  expect(calls.map((c) => c.p_day)).toEqual(['2026-12-15', day])
+  expect(calls[1].p_batches).toMatchObject([
+    { parent: 'west', items: [{ model: 'A', level: 2, movement: '["in",1]' }] },
+  ])
 })

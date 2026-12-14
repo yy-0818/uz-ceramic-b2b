@@ -985,12 +985,14 @@ export default {
     filterAll: 'Все',
     filterUnread: 'Не прочитанные',
     kind: {
+      stock_receipt: 'Новое поступление',
       chat_message: 'Сообщение',
       order_status: 'Статус заказа',
       staff_assigned: 'Назначение',
       staff_transferred: 'Перевод',
       system: 'Система',
     },
+    stock_receipt: { title: 'Новое поступление', body: 'Поступление за {day}. Посмотреть детали.' },
     chat_message: {
       title: '{sender_name}',
       body: '{preview}',

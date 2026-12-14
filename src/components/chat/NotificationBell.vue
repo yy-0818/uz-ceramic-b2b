@@ -117,6 +117,8 @@ const formatTime = (iso: string) => {
 
 const kindIcon = (k: string) => {
   switch (k) {
+    case 'stock_receipt':
+      return '📥'
     case 'order_status':
       return '📦'
     case 'chat_message':
@@ -136,23 +138,6 @@ const bodyOf = (n: any) => notif.renderText(n).body || n.body || ''
 onMounted(async () => {
   document.addEventListener('click', onDocClick)
   document.addEventListener('visibilitychange', onVisibility)
-  // 注入 i18n 渲染器 (useNotifications 在 singleton 中)
-  notif.setI18nRenderer((kindKey, payload) => {
-    const tt = (k: string, v?: Record<string, any>) => t(k, v)
-    if (kindKey === 'chat_message') {
-      return {
-        title: tt('notif.chat_message.title', { sender_name: payload?.sender_name ?? '' }),
-        body: tt('notif.chat_message.body', { preview: payload?.preview ?? '' }),
-      }
-    }
-    if (kindKey === 'order_status') {
-      return {
-        title: tt('notif.order_status.title', { order_no: payload?.order_no ?? '' }),
-        body: tt('notif.order_status.body', payload ?? {}),
-      }
-    }
-    return { title: '', body: '' }
-  })
   await notif.ensureSubscribed()
   await load()
 })
@@ -164,15 +149,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="bellRef" class="relative">
+  <div ref="bellRef" class="notification-anchor relative">
     <button
       ref="bellBtnRef"
       type="button"
+      :aria-expanded="open"
       class="relative h-9 w-9 inline-flex items-center justify-center rounded-full hover:bg-muted transition"
       :title="t('notif.title')"
       @click.stop="onToggle"
     >
-      <Bell class="h-5 w-5" />
+      <Bell class="h-5 w-5" :class="{ 'bell-unread': badgeText }" />
       <span
         v-if="badgeText"
         class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-medium inline-flex items-center justify-center"
@@ -183,7 +169,7 @@ onBeforeUnmount(() => {
 
     <div
       v-if="open"
-      class="absolute right-0 top-full mt-1 z-50 w-[360px] sm:w-[400px] max-h-[70vh] overflow-hidden rounded-lg border bg-background shadow-lg flex flex-col"
+      class="absolute right-0 top-full mt-1 z-50 notification-panel w-[400px] max-h-[70vh] overflow-hidden rounded-lg border bg-background shadow-lg flex flex-col"
     >
       <!-- 头部 -->
       <div class="flex items-center justify-between px-3 py-2 border-b">
@@ -254,3 +240,38 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.notification-panel {
+  max-width: calc(100vw - 2rem);
+}
+@media (max-width: 540px) {
+  .notification-anchor {
+    position: static;
+  }
+  .notification-panel {
+    right: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bell-unread {
+    transform-origin: 50% 15%;
+    animation: bell-ring 3.2s ease-in-out infinite;
+  }
+}
+@keyframes bell-ring {
+  0%,
+  20%,
+  100% {
+    transform: rotate(0);
+  }
+  4%,
+  12% {
+    transform: rotate(15deg);
+  }
+  8%,
+  16% {
+    transform: rotate(-12deg);
+  }
+}
+</style>

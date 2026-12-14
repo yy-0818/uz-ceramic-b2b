@@ -8,11 +8,12 @@
  */
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { supabase } from '@/lib/supabase'
+import { useI18n } from '@/lib/i18n'
 import { useAuth } from './useAuth'
 
 export interface Notification {
   id: string
-  kind: 'chat_message' | 'order_status' | 'staff_assigned' | 'staff_transferred' | 'system'
+  kind: 'stock_receipt' | 'chat_message' | 'order_status' | 'staff_assigned' | 'staff_transferred' | 'system'
   title: string
   body: string
   link: string | null
@@ -101,15 +102,16 @@ function create() {
   }
 
   const markRead = async (id: string): Promise<void> => {
-    const before = list.value
+    const before = list.value.slice()
     const idx = list.value.findIndex((n) => n.id === id)
-    if (idx >= 0) {
+    if (idx >= 0 && !list.value[idx].read_at) {
       const n = list.value[idx]
       list.value[idx] = { ...n, read_at: new Date().toISOString() }
       unread.value = Math.max(unread.value - 1, 0)
     }
     try {
-      await (supabase as any).rpc('rpc_notifications_mark_read', { p_id: id })
+      const { error } = await (supabase as any).rpc('rpc_notifications_mark_read', { p_id: id })
+      if (error) throw error
     } catch (e) {
       // 回滚
       list.value = before
@@ -124,7 +126,8 @@ function create() {
     list.value = list.value.map((n) => (n.read_at ? n : { ...n, read_at: now }))
     unread.value = 0
     try {
-      const { data } = await (supabase as any).rpc('rpc_notifications_mark_all_read')
+      const { data, error } = await (supabase as any).rpc('rpc_notifications_mark_all_read')
+      if (error) throw error
       return (data ?? 0) as number
     } catch (e) {
       list.value = before
@@ -199,8 +202,10 @@ function create() {
               const n = payload?.new as Notification
               if (!n) return
               const idx = list.value.findIndex((x) => x.id === n.id)
-              if (idx >= 0) list.value[idx] = n
-              // unread count 由 mark_read 自己 -1, 这里不需要
+              if (idx >= 0) {
+                if (!list.value[idx].read_at && n.read_at) unread.value = Math.max(0, unread.value - 1)
+                list.value[idx] = n
+              } else void fetchUnreadCount()
             },
           )
 
@@ -282,19 +287,14 @@ function create() {
     }
   }
 
-  // i18n 渲染 helper — 注入到 useNotifications, 由 useI18n 装上
-  let i18nRender: (kindKey: string, payload: Record<string, any>) => { title: string; body: string } = () => ({
-    title: '',
-    body: '',
-  })
-
-  const setI18nRenderer = (fn: typeof i18nRender) => {
-    i18nRender = fn
-  }
-
+  const { t } = useI18n()
   const renderText = (n: Notification) => {
-    const kindKey = (n.payload?.kind_key as string) || n.kind
-    return i18nRender(kindKey, n.payload || {})
+    const kind = n.payload?.kind_key || n.kind
+    const payload = n.payload || {}
+    if (kind === 'stock_receipt' || kind === 'chat_message' || kind === 'order_status') {
+      return { title: t('notif.' + kind + '.title', payload), body: t('notif.' + kind + '.body', payload) }
+    }
+    return { title: n.title, body: n.body }
   }
 
   return {
@@ -311,6 +311,5 @@ function create() {
     stop,
     requestBrowserPermission,
     renderText,
-    setI18nRenderer,
   }
 }

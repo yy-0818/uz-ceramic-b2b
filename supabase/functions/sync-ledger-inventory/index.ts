@@ -1,4 +1,4 @@
-import { MissingShareRules, readShare, shareGrants } from '../_shared/stock-share.ts'
+import { MissingShareRules, notifyReceipts, readShare, shareGrants } from '../_shared/stock-share.ts'
 import { timingSafeEqual } from 'node:crypto'
 import { createClient } from 'npm:@supabase/supabase-js@2.110.8'
 import { normalizeInventory, readStock } from '../_shared/ledger-inventory.mjs'
@@ -54,7 +54,20 @@ Deno.serve(async (request) => {
         },
       )
       if (writeError) throw new Error(`B2B stock write failed: ${writeError.message}`)
-      return Response.json({ fetched_at: fetchedAt, cutoff: snapshot.cutoff, shares_updated: !!share, ...data })
+      // Inventory is already committed. Retry failed deliveries on the next sync.
+      const notifications = share
+        ? await notifyReceipts(source, target, share, fetchedAt).catch((error) => {
+            console.error('Receipt notification failed', error.message)
+            return null
+          })
+        : null
+      return Response.json({
+        notifications,
+        fetched_at: fetchedAt,
+        cutoff: snapshot.cutoff,
+        shares_updated: !!share,
+        ...data,
+      })
     } finally {
       const { error } = await source.auth.signOut({ scope: 'local' })
       if (error) console.warn('Ledger sync session cleanup failed', error.code ?? error.status)

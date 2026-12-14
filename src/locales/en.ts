@@ -992,12 +992,14 @@ export default {
     filterAll: 'All',
     filterUnread: 'Unread',
     kind: {
+      stock_receipt: 'New stock received',
       chat_message: 'Message',
       order_status: 'Order status',
       staff_assigned: 'Assignment',
       staff_transferred: 'Transfer',
       system: 'System',
     },
+    stock_receipt: { title: 'New stock received', body: 'New arrivals on {day}. View details.' },
     chat_message: { title: '{sender_name}', body: '{preview}', bodyImage: '[Image]', bodyOrderCard: '[Order card]' },
     order_status: {
       title: 'Order #{order_no}',

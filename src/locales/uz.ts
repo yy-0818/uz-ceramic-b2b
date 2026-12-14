@@ -985,12 +985,14 @@ export default {
     filterAll: 'Hammasi',
     filterUnread: 'O‘qilmagan',
     kind: {
+      stock_receipt: 'Yangi kirim',
       chat_message: 'Chat xabari',
       order_status: 'Buyurtma holati',
       staff_assigned: 'Tayinlash',
       staff_transferred: 'O‘tkazish',
       system: 'Tizim',
     },
+    stock_receipt: { title: 'Yangi kirim', body: '{day} kuni yangi mahsulot keldi. Tafsilotlarni ko‘ring.' },
     chat_message: {
       title: '{sender_name}',
       body: '{preview}',

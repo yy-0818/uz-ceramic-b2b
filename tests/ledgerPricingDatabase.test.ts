@@ -240,3 +240,40 @@ describe('真实 PostgreSQL 价格迁移与下单事务', () => {
     expect((await context()).items).toHaveLength(1)
   })
 })
+
+it('delivers once per eligible customer and movement, including child logins', async () => {
+  const notifications = await readFile(
+    new URL('../supabase/migrations/0023_notifications.sql', import.meta.url),
+    'utf8',
+  )
+  await db.exec(notifications.slice(0, notifications.indexOf('alter table public.notifications')))
+  await db.exec(
+    'alter table accounts add column legacy_retired_at timestamptz; create table ledger_inventory_sync_state(fetched_at timestamptz); insert into ledger_inventory_sync_state values (current_date);',
+  )
+  await db.exec(
+    await readFile(new URL('../supabase/migrations/20261214000002_receipt_notifications.sql', import.meta.url), 'utf8'),
+  )
+  await db.query(
+    "insert into users values(gen_random_uuid(),$1,'fin_customer',false),(gen_random_uuid(),$1,'customer',true),(gen_random_uuid(),$1,'admin',false)",
+    [sub],
+  )
+  await db.query("select sync_inventory_and_shares(now(),'[]',$1::jsonb)", [
+    JSON.stringify([{ parents: ['组'], models: { A1201: 2 } }]),
+  ])
+  const scopes = await db.query<any>("select receipt_scopes(array['A1201']) s")
+  expect(scopes.rows[0].s[root].levels.A1201).toBe(2)
+  const send = async (level: number, category: string, ...ids: string[]) =>
+    (
+      await db.query<any>('select notify_receipts(current_date,current_date,$1) n', [
+        JSON.stringify([
+          { parent: root, category, items: ids.map((movement) => ({ movement, model: 'A1201', level })) },
+        ]),
+      ])
+    ).rows[0].n
+  expect(await send(1, '组', '1')).toBe(0)
+  expect(await send(2, 'other', '1')).toBe(0)
+  expect(await send(2, '组', '1', '2')).toBe(2)
+  expect(await send(2, '组', '1', '2')).toBe(0)
+  expect(await send(2, '组', '3')).toBe(2)
+  expect((await db.query('select * from notifications')).rows).toHaveLength(4)
+})

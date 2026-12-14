@@ -1015,6 +1015,7 @@ export default {
     filterUnread: '未读',
     // 通知类型 button (aria / 鼠标悬浮)
     kind: {
+      stock_receipt: '入库提醒',
       chat_message: '聊天消息',
       order_status: '订单状态',
       staff_assigned: '客服指派',
@@ -1022,6 +1023,7 @@ export default {
       system: '系统通知',
     },
     // 通知内容模板 (kind_key 提供对应模板)
+    stock_receipt: { title: '入库提醒', body: '{day} 有新入库，点击查看明细' },
     chat_message: {
       title: '{sender_name}', // 标题就是发送人名字
       body: '{preview}', // 副文本 - 预览

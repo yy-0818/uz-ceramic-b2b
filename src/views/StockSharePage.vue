@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { PackagePlus, RefreshCw, Printer } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { invokeCustomerService } from '@/lib/customerDirectory'
@@ -22,7 +23,18 @@ type Sheet = {
   items: Item[]
 }
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tashkent' }).format(new Date())
+const route = useRoute()
 const day = ref(today())
+watch(
+  () => [route.query.day, route.query.batch],
+  ([value], previous) => {
+    if (props.rules || route.name !== 'receipts') return
+    const next = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && value <= today() ? value : today()
+    if (previous && next === day.value) void load()
+    day.value = next
+  },
+  { immediate: true },
+)
 const sheets = ref<Sheet[]>([])
 const loading = ref(false)
 const error = ref('')
