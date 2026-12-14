@@ -231,3 +231,35 @@ test('touch inputs use a focus-safe font size and page zoom gestures are disable
   )
   expect(gestureAllowed).toBe(false)
 })
+
+test('mobile accounts scroll from a row through the last account', async ({ page, browserName }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body:
+        uiSupabaseModule +
+        "for (let i = 0; i < 20; i++) records.accounts.push({ ...parent, id: 'extra-' + i, account_name: 'Store ' + i })",
+    }),
+  )
+  await page.goto('/admin/accounts')
+  const rows = page.locator('[data-row-menu]')
+  await expect(rows).toHaveCount(21)
+  const list = page.locator('.accounts-list')
+  await expect(list).toHaveCSS('overscroll-behavior-y', 'auto')
+  await expect(list).toHaveCSS('overflow-y', 'clip')
+  if (browserName === 'chromium') {
+    const session = await page.context().newCDPSession(page)
+    const { x, y } = await rows.first().evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      return { x: rect.left + 10, y: rect.top + 10 }
+    })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    for (let dy = 20; dy <= 200; dy += 20) {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - dy }] })
+    }
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect.poll(() => page.locator('.accounts-admin-page').evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  }
+  await rows.last().scrollIntoViewIfNeeded()
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+})

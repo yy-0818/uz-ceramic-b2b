@@ -905,7 +905,9 @@ onBeforeUnmount(() => {
   }
   .accounts-list {
     flex: none;
-    overflow-y: visible;
+    /* Let gestures over rows scroll the outer page, including at list boundaries. */
+    overflow: clip;
+    overscroll-behavior: auto;
   }
 }
 </style>
