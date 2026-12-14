@@ -8,6 +8,7 @@ import { computed, ref, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Package, ArrowUpRight } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
+import { fmtBoxes } from '@/lib/utils'
 import { useOrderStatusCache } from '@/composables/useOrderStatusCache'
 
 const { t } = useI18n()
@@ -105,8 +106,8 @@ const onOpen = () => {
       <ArrowUpRight class="h-3.5 w-3.5 text-muted-foreground" />
     </div>
     <div class="mt-1 flex items-center gap-3 text-[11px] text-muted-foreground">
-      <span>{{ item_count ?? 0 }} 项</span>
-      <span v-if="total_boxes">{{ total_boxes }} ящ.</span>
+      <span>{{ item_count ?? 0 }} {{ t('orders.colItems') }}</span>
+      <span v-if="total_boxes">{{ fmtBoxes(total_boxes) }}</span>
       <span v-if="liveCurrency">
         {{ liveTotal === null ? t('pricing.pending') : orderMoney(liveTotal, liveCurrency) }}
       </span>

@@ -36,7 +36,7 @@ const groutOptions = computed(() => [
   <label class="flex min-w-0 items-center gap-3 text-sm">
     <span class="shrink-0">{{ t('materialPreview.gap') }}</span>
     <PreviewRange v-model="gap" :min="1" :max="8" :label="t('materialPreview.gap')" />
-    <span class="w-10 shrink-0 text-right text-xs tabular-nums" aria-hidden="true">{{ gap }} mm</span>
+    <span class="w-10 shrink-0 text-right text-xs tabular-nums" aria-hidden="true">{{ gap }} {{ t('common.mm') }}</span>
   </label>
   <div class="flex items-center justify-between gap-2 px-1 text-sm">
     <span>{{ t('materialPreview.grout') }}</span>

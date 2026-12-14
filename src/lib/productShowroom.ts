@@ -496,13 +496,15 @@ export function createShowroom(
     controls.minPolarAngle = single ? 0.4 : ground ? 0.72 : 1.05
     controls.maxPolarAngle = single ? 1.63 : 1.55
     const portrait = T.MathUtils.clamp((1.25 - camera.aspect) / 0.7, 0, 1)
-    controls.target.set(single ? 0 : -0.1, single ? -0.025 : ground ? 0.4 : 1.29, single ? 0 : ground ? -0.3 : -2.35)
+    controls.target.set(single ? 0 : -0.1, single ? 0 : ground ? 0.4 : 1.29, single ? 0 : ground ? -0.3 : -2.35)
     const direction = single
       ? new T.Vector3(0.36, 0.19, 1)
       : ground
         ? new T.Vector3(1.02, 2.34, 4.18)
         : new T.Vector3(-0.85, 0.44, 5.05)
-    baseDistance = single ? Math.max(h, w / camera.aspect, 0.66) * 1.92 : direction.length()
+    // At the default angle a standing tile fills about 80% of the canvas. Leave both toolbars clear on short screens.
+    const verticalFit = T.MathUtils.clamp((1 - 112 / host.clientHeight) / 0.8, 0.55, 1)
+    baseDistance = single ? Math.max(h / verticalFit, w / camera.aspect, 0.66) * 1.92 : direction.length()
     camera.zoom = single ? 1 : 1 - portrait * 0.44
     controls.minDistance = baseDistance * (single ? 0.38 : 0.54)
     controls.maxDistance = baseDistance * (single ? 1.6 : 1.12)

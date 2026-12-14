@@ -97,6 +97,32 @@ test('admin switches layouts and combines stock, missing image and category filt
   )
 })
 
+test('catalog units follow the language menu without losing the order draft', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock.replace("role: 'admin'", "role: 'customer'"),
+    }),
+  )
+  await page.goto('/catalog')
+  await page.getByRole('searchbox').fill('B60F002')
+  const card = page.locator('.tile-card')
+  await expect(card).toContainText('1.44 ㎡/箱')
+  await page.locator('[data-locale-menu]').click()
+  await page.getByRole('menuitemradio', { name: /Русский/ }).click()
+  await expect(card).toContainText('1.44 м²/ящ')
+  await card.getByRole('button', { name: 'B60F002', exact: true }).click()
+  const form = page.locator('#catalog-specification')
+  await expect(form).toContainText('1.44 м²/ящ')
+  await form.getByRole('spinbutton').fill('2')
+  await expect(form).toContainText('2.88 м²')
+  await page.locator('[data-locale-menu]').click()
+  await page.getByRole('menuitemradio', { name: /中文/ }).click()
+  await expect(form).toContainText('1.44 ㎡/箱')
+  await expect(form).toContainText('2.88 ㎡')
+  await expect(page.locator('main')).not.toContainText('м²')
+})
+
 test('customer searches across categories, reveals sold-out models and adds a color to the cart', async ({ page }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({
@@ -166,14 +192,14 @@ test('customer searches across categories, reveals sold-out models and adds a co
   await quantity.fill('1')
   await addToCart.click()
   await expect(specificationForm.getByRole('button', { name: '已加入（共 1 箱）' })).toBeVisible()
-  await expect(page.locator('main header').getByRole('button', { name: '购物车' })).toContainText('1.44 м²')
+  await expect(page.locator('main header').getByRole('button', { name: '购物车' })).toContainText('1.44 ㎡')
   await page.getByRole('combobox', { name: '等级' }).click()
   await page.getByRole('option', { name: 'L2', exact: true }).click()
   await expect(page.getByRole('combobox', { name: '色号' })).toContainText('D2')
   await quantity.fill('6')
   await expect(addToCart).toBeDisabled()
   await quantity.fill('2')
-  await expect(page.getByText('2.40 м²', { exact: true })).toBeVisible()
+  await expect(page.getByText('2.40 ㎡', { exact: true })).toBeVisible()
   await addToCart.click()
   await expect(page.getByRole('status')).toContainText('已加入 2 箱')
   await page.getByRole('button', { name: '返回', exact: true }).last().click()
@@ -754,6 +780,12 @@ test('same-series shortcuts respect stock and reset the selected quantity', asyn
   await expect(page).toHaveURL(/\/catalog\?product=stock-2$/)
   await expect(page.getByRole('heading', { name: /同系列商品/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /^STOCK-(0|100|101)$/ })).toHaveCount(0)
+  if (isMobile) {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+    const related = (await page.getByRole('button', { name: 'STOCK-50', exact: true }).boundingBox())!
+    const nav = (await page.locator('.mobile-nav').boundingBox())!
+    expect(related.y + related.height).toBeLessThan(nav.y)
+  }
   await page.locator('#catalog-quantity').fill('12')
   await page.getByRole('button', { name: 'STOCK-50', exact: true }).click()
   await expect(page).toHaveURL(/\/catalog\?product=stock-3$/)
@@ -822,12 +854,13 @@ test('catalog sidebar and cart summary preserve a selection through checkout', a
   await page.locator('#catalog-specification').getByRole('button', { name: '加入购物车' }).click()
   await page.locator('main header').getByRole('button', { name: '返回', exact: true }).click()
   const dock = page.locator('.cart-dock')
-  await expect(dock).toContainText('1.44 м²')
+  await expect(dock).toContainText('1.44 ㎡')
   await expect(dock).toBeInViewport()
   expect(await dock.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await dock.getByRole('button', { name: '去下单' }).click()
   await expect(page).toHaveURL(/\/checkout$/)
   await expect(page.locator('main')).toContainText('B60F002')
+  await expect(page.locator('main')).toContainText('1.44 ㎡/箱')
 })
 
 test('admin gallery scrolls over clipped images and keeps a stable page height', async ({ page, isMobile }) => {
@@ -925,6 +958,12 @@ test('showroom keeps the order draft across room, immersive and photo views', as
     const panel = await page.locator('#catalog-specification').locator('..').boundingBox()
     expect(panel?.width).toBeCloseTo(header!.width, 0)
     expect(panel?.x).toBeCloseTo(header!.x, 0)
+    const settings = page.getByRole('button', { name: '铺贴设置', exact: true })
+    await settings.hover()
+    await expect(page.getByRole('tooltip')).toContainText('缝隙')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('tooltip')).toBeHidden()
+    await page.mouse.move(0, 0)
   }
   const bounds = await stage.boundingBox()
   const checkStage = async () => expect(await stage.boundingBox()).toEqual(bounds)
@@ -980,6 +1019,8 @@ test('showroom keeps the order draft across room, immersive and photo views', as
   await capture('wall')
   await dialog.getByRole('button', { name: '退出展厅' }).click()
   await expect(dialog).toBeHidden()
+  // The native close event moves the canvas back into the page after the dialog is hidden.
+  await expect(stage).toBeVisible()
   await checkStage()
   await page.getByRole('button', { name: '原图', exact: true }).click()
   const photo = page.locator('.photo-stage')
@@ -1142,6 +1183,11 @@ test('narrow showroom and layout controls fit translated labels', async ({ page 
   await page.goto('/catalog?product=tile-01')
   const count = page.locator('.stage [aria-live]')
   await expect(count).toContainText('1 / 9', { timeout: 18000 })
+  const labels = page.locator('.stage-tools button')
+  await expect(labels).toHaveText(['Схема', 'Панно', 'Швы', 'Свет', 'Экран'])
+  expect(
+    await labels.evaluateAll((buttons) => buttons.every((button) => button.scrollWidth <= button.clientWidth)),
+  ).toBe(true)
   await page.getByRole('button', { name: 'Предыдущий рисунок' }).click()
   await expect(count).toContainText('9 / 9')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)

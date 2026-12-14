@@ -14,6 +14,7 @@ import Select from '@/components/ui/Select.vue'
 import { ref, computed, onActivated, onBeforeUnmount, onDeactivated, watch, reactive, defineAsyncComponent } from 'vue'
 import { Check, Search, Plus, Minus, ChevronLeft, Box, ShoppingCart, Trash2, SlidersHorizontal } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
+import { fmtM2 } from '@/lib/utils'
 import { useRouter, useRoute } from 'vue-router'
 
 import Dialog from '@/components/ui/Dialog.vue'
@@ -444,7 +445,6 @@ const goCheckout = () => {
   router.push('/checkout')
 }
 
-const fmtM2 = (n: number) => `${n.toFixed(2)} м²`
 const cartTotalBoxes = computed(() => cart.totalBoxes())
 const cartTotalM2 = computed(() => cart.totalM2())
 const cartHasItems = computed(() => cartTotalBoxes.value > 0)
@@ -568,7 +568,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
         </div>
         <Button
           type="button"
-          class="h-11 max-w-[65%] shrink-0 gap-2 rounded-full px-3 shadow-sm md:px-4"
+          class="h-auto min-h-11 max-w-[65%] shrink-0 gap-1.5 rounded-full px-3 py-1 shadow-sm sm:gap-2 md:px-4"
           :aria-label="t('common.cart')"
           :aria-expanded="cartDetailOpen"
           @click="cartDetailOpen = true"
@@ -577,9 +577,11 @@ const onLineBtn = (item: CartRow, delta: number) => {
           <span class="truncate font-semibold" :class="{ 'max-[359px]:sr-only': view === 'colors' }">
             {{ t('common.cart') }}
           </span>
-          <span class="shrink-0 rounded bg-primary-foreground/15 px-1.5 py-0.5 text-xs tabular-nums">
-            {{ cartTotalBoxes }} {{ t('customer.catalog.box') }}
-            <span v-if="view === 'colors'" class="block text-[10px] font-medium leading-3">
+          <span
+            class="flex shrink-0 flex-col items-center gap-0.5 rounded-lg bg-primary-foreground/15 px-2 py-1 text-xs leading-[14px] tabular-nums"
+          >
+            <span>{{ cartTotalBoxes }} {{ t('customer.catalog.box') }}</span>
+            <span v-if="view === 'colors'" class="text-[10px] font-medium leading-3">
               {{ fmtM2(cartTotalM2) }}
             </span>
           </span>
@@ -684,7 +686,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
           @click="openCategory(cat)"
         >
           <div class="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-muted/50 sm:h-24 sm:w-24">
-            <ProductImage :url="cover" :model="cat" compact />
+            <ProductImage :url="cover" :model="cat" compact catalog />
           </div>
           <div class="min-w-0 flex-1 space-y-1.5">
             <p class="truncate text-lg font-semibold tracking-tight" :title="cat">{{ cat }}</p>
@@ -734,7 +736,11 @@ const onLineBtn = (item: CartRow, delta: number) => {
     </div>
 
     <!-- 第 3 级：展厅与下单 -->
-    <div v-else-if="view === 'colors' && selectedModel" ref="productPanel" class="w-full scroll-mt-40 space-y-5">
+    <div
+      v-else-if="view === 'colors' && selectedModel"
+      ref="productPanel"
+      class="w-full scroll-mt-40 space-y-5 pb-24 md:pb-0"
+    >
       <Card class="grid overflow-hidden rounded-[1.4rem] lg:grid-cols-[minmax(0,1fr)_clamp(22rem,30vw,28rem)]">
         <div class="flex min-w-0 flex-col justify-center bg-muted/40">
           <ProductShowroom
@@ -868,7 +874,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
             <Button
               type="submit"
               :disabled="!canAdd"
-              class="h-11 w-full gap-2 rounded-xl text-sm font-semibold sm:h-12"
+              class="h-11 w-full gap-2 rounded-xl text-sm font-semibold sm:h-12 max-md:scroll-mb-[calc(4rem+env(safe-area-inset-bottom))]"
             >
               <Check v-if="addedBoxes" class="h-4 w-4" aria-hidden="true" />
               <ShoppingCart v-else class="h-4 w-4" aria-hidden="true" />

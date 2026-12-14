@@ -34,6 +34,7 @@ onBeforeUnmount(() => dispose?.())
 </script>
 <template>
   <section class="atelier" aria-label="ZP Ceramic">
+    <span class="ceramic-title" aria-hidden="true">CERAMIC</span>
     <div ref="host" class="scene" aria-hidden="true">
       <div v-show="!ready" class="fallback">
         <div v-for="(src, i) in products" :key="src" :style="{ '--level': 1 - i }"><img :src="src" alt="" /></div>
@@ -48,8 +49,7 @@ onBeforeUnmount(() => dispose?.())
   display: grid;
   justify-items: center;
 }
-.atelier::before {
-  content: 'CERAMIC';
+.ceramic-title {
   font:
     min(12cqw, 9vh)/1 Georgia,
     serif;
@@ -58,6 +58,7 @@ onBeforeUnmount(() => dispose?.())
 }
 .scene {
   position: relative;
+  container-type: inline-size;
   width: min(96cqw, 76vh);
   aspect-ratio: 1.54;
   filter: drop-shadow(0 18px 15px #001d1980);
@@ -77,7 +78,7 @@ onBeforeUnmount(() => dispose?.())
 .fallback div {
   position: absolute;
   inset: 0;
-  transform: translateZ(calc(var(--level) * min(7cqw, 6vh)));
+  transform: translateZ(calc(var(--level) * 8cqw));
   box-shadow:
     0 3px #bbb4a7,
     0 16px 32px #00191288;
@@ -97,16 +98,26 @@ onBeforeUnmount(() => dispose?.())
   transform: rotate(90deg);
 }
 @media (max-width: 900px) {
-  .atelier::before {
-    display: none;
+  .ceramic-title {
+    font-size: min(12cqw, 5svh, 3.5rem);
+    margin-bottom: 1svh;
   }
   .scene {
     width: min(85cqw, 34svh);
   }
 }
 @media (max-width: 900px) and (max-height: 740px) {
+  .ceramic-title {
+    font-size: clamp(1.5rem, 4.5svh, 2rem);
+    margin-bottom: 0.25rem;
+  }
   .scene {
     width: min(70cqw, 25svh);
+  }
+}
+@media (max-width: 900px) and (max-height: 600px) {
+  .scene {
+    width: min(70cqw, 19svh);
   }
 }
 </style>

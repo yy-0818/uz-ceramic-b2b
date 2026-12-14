@@ -38,7 +38,8 @@ onMounted(async () => {
       <ProductImage
         :url="product.image_url"
         :model="product.model"
-        media-class="sample-face aspect-square !h-auto w-full"
+        catalog
+        media-class="aspect-square !h-auto w-full"
       />
       <div class="p-2.5">
         <h2 class="break-all font-mono text-sm font-semibold">{{ product.model }}</h2>

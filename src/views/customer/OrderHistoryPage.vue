@@ -7,6 +7,7 @@ import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
+import { fmtM2 } from '@/lib/utils'
 import { Eye, Loader2, History, ArrowLeft, Search } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
@@ -184,9 +185,7 @@ const filteredOrders = computed(() => {
             </p>
             <div class="flex justify-between text-sm tabular-nums">
               <span>{{ t('orders.colItems') }} · {{ o.items?.length ?? 0 }}</span>
-              <strong>
-                {{ (o.items ?? []).reduce((sum, i) => sum + Number(i.m2_total ?? 0), 0).toFixed(2) }} м² ›
-              </strong>
+              <strong>{{ fmtM2((o.items ?? []).reduce((sum, i) => sum + Number(i.m2_total ?? 0), 0)) }} ›</strong>
             </div>
           </RouterLink>
         </div>
@@ -222,7 +221,7 @@ const filteredOrders = computed(() => {
                 </TableCell>
                 <TableCell>{{ o.items?.length ?? 0 }}</TableCell>
                 <TableCell>
-                  {{ (o.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0).toFixed(2) }} м²
+                  {{ fmtM2((o.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0)) }}
                 </TableCell>
                 <TableCell>
                   <Badge :data-order-status="o.status">

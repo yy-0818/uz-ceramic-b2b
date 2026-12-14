@@ -41,6 +41,7 @@ const { t } = useI18n()
 const compact = ref(false)
 const router = useRouter()
 const route = useRoute()
+const productDetail = computed(() => route.path === '/catalog' && !!route.query.product)
 const { account, appUser, isAdmin, signOut } = useAuth()
 
 type NavItem = { name: string; to: string; icon: any }
@@ -242,7 +243,7 @@ watch(
 </script>
 
 <template>
-  <div class="studio min-h-dvh flex flex-col md:flex-row">
+  <div class="studio min-h-dvh flex flex-col md:flex-row" :class="{ 'product-detail': productDetail }">
     <!-- Desktop navigation uses the same role-aware destinations as mobile. -->
     <aside
       :class="{ compact }"
@@ -361,11 +362,13 @@ watch(
       <main
         class="flex-1 min-w-0 p-3 sm:p-4 md:p-4 md:pb-8 max-w-[144rem] mx-auto w-full"
         :class="
-          isGuest
-            ? 'pb-4'
-            : route.path.startsWith('/admin/accounts')
-              ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]'
-              : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))]'
+          productDetail
+            ? 'max-md:!pb-[env(safe-area-inset-bottom)]'
+            : isGuest
+              ? 'pb-4'
+              : route.path.startsWith('/admin/accounts')
+                ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]'
+                : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))]'
         "
       >
         <div ref="pageContent" class="flow-root">
@@ -470,9 +473,11 @@ watch(
       :position="
         route.path === '/checkout'
           ? { bottom: 'var(--checkout-chat-bottom)' }
-          : route.path === '/catalog'
-            ? { bottom: 'calc(9rem + env(safe-area-inset-bottom))' }
-            : undefined
+          : productDetail
+            ? { bottom: 'var(--product-chat-bottom)' }
+            : route.path === '/catalog'
+              ? { bottom: 'calc(9rem + env(safe-area-inset-bottom))' }
+              : undefined
       "
     />
   </div>
@@ -481,12 +486,23 @@ watch(
 <style scoped>
 :global(:root) {
   --checkout-chat-bottom: calc(5.75rem + env(safe-area-inset-bottom));
+  --product-chat-bottom: calc(4.25rem + env(safe-area-inset-bottom));
 }
 
 @media (min-width: 768px) {
   :global(:root) {
     --checkout-chat-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    --product-chat-bottom: 1.5rem;
   }
+  .product-detail .workspace {
+    --gutter: clamp(3rem, 3.65vw, 6rem);
+  }
+}
+.product-detail :deep(.chat-fab) {
+  width: 2.75rem;
+}
+.product-detail :deep(.chat-fab:not(:hover, :focus-visible)) {
+  opacity: 0.72;
 }
 
 @media (min-width: 1024px) {

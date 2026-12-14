@@ -8,6 +8,7 @@
 import { computed } from 'vue'
 import { CheckCircle2, Loader2, Receipt, Star } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
+import { fmtBoxes } from '@/lib/utils'
 import type { Account } from '@/composables/useAccounts'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -57,7 +58,7 @@ const { t } = useI18n()
         <div class="px-5 py-4 space-y-2 text-xs">
           <div class="flex justify-between items-baseline">
             <span class="text-muted-foreground">{{ t('customer.checkout.totalBoxes') }}</span>
-            <span class="font-semibold tabular-nums text-sm">{{ totalBoxes }} ящ.</span>
+            <span class="font-semibold tabular-nums text-sm">{{ fmtBoxes(totalBoxes) }}</span>
           </div>
           <div class="flex justify-between items-baseline">
             <span class="text-muted-foreground">{{ t('customer.checkout.totalM2') }}</span>
@@ -76,23 +77,15 @@ const { t } = useI18n()
         <!-- 选中状态 -->
         <div v-if="isOnBehalf || selectedSub" class="px-5 pb-4 space-y-2">
           <!-- 代客父客户 -->
-          <div
-            v-if="isOnBehalf && selectedParent"
-            class="rounded-md border bg-amber-50 border-amber-200/80 p-2.5"
-          >
-            <p class="text-[9px] uppercase tracking-wider text-amber-700 mb-1 font-semibold">
-              代客下单 · 父客户
-            </p>
+          <div v-if="isOnBehalf && selectedParent" class="rounded-md border bg-amber-50 border-amber-200/80 p-2.5">
+            <p class="text-[9px] uppercase tracking-wider text-amber-700 mb-1 font-semibold">代客下单 · 父客户</p>
             <p class="font-mono text-xs font-semibold text-amber-900 truncate">
               {{ selectedParent.account_name }}
             </p>
           </div>
 
           <!-- 收货子账号 -->
-          <div
-            v-if="selectedSub"
-            class="rounded-md border bg-muted/40 p-2.5"
-          >
+          <div v-if="selectedSub" class="rounded-md border bg-muted/40 p-2.5">
             <p class="text-[9px] uppercase tracking-wider text-muted-foreground mb-1 font-semibold">
               {{ t('customer.checkout.subAccountLabel') }}
             </p>
@@ -100,10 +93,7 @@ const { t } = useI18n()
               <span class="font-mono text-xs font-semibold truncate">
                 {{ selectedSub.account_name }}
               </span>
-              <Star
-                v-if="selectedSub.is_main"
-                class="h-3 w-3 text-amber-500 fill-current shrink-0"
-              />
+              <Star v-if="selectedSub.is_main" class="h-3 w-3 text-amber-500 fill-current shrink-0" />
             </div>
           </div>
 
@@ -132,11 +122,7 @@ const { t } = useI18n()
           >
             <Loader2 v-if="submitting" class="mr-1.5 h-4 w-4 animate-spin" />
             <CheckCircle2 v-else class="mr-1.5 h-4 w-4" />
-            {{
-              submitting
-                ? t('customer.checkout.submitting')
-                : t('customer.checkout.submit')
-            }}
+            {{ submitting ? t('customer.checkout.submitting') : t('customer.checkout.submit') }}
           </Button>
           <p class="text-[10px] text-muted-foreground text-center leading-relaxed mt-1.5">
             {{ t('customer.checkout.submitHint') }}

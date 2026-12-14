@@ -3,6 +3,9 @@
  */
 import { type ClassValue, clsx } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { useI18n } from './i18n'
+
+const { t } = useI18n()
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -10,10 +13,10 @@ export function cn(...inputs: ClassValue[]) {
 
 /** 数字格式化：m² */
 export function fmtM2(n: number) {
-  return `${n.toFixed(2)} м²`
+  return `${n.toFixed(2)} ${t('common.m2')}`
 }
 
 /** 数字格式化：箱 */
 export function fmtBoxes(n: number) {
-  return `${n} ящ.`
+  return `${n} ${t('customer.catalog.box')}`
 }

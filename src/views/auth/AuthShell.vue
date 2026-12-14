@@ -58,3 +58,16 @@ function leave(event: PointerEvent) {
     </div>
   </main>
 </template>
+
+<style scoped>
+@media (max-width: 900px) and (max-height: 740px) {
+  .showroom {
+    row-gap: 0.5rem;
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+  }
+  .showroom header {
+    row-gap: 0.25rem;
+    padding-bottom: 0.5rem;
+  }
+}
+</style>

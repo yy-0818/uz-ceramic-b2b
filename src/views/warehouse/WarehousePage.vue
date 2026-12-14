@@ -8,6 +8,7 @@ import { usePageBack } from '@/composables/usePageBack'
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
+import { fmtM2 } from '@/lib/utils'
 import { Loader2, Truck, Package, ArrowLeft } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
@@ -118,7 +119,7 @@ const goBack = usePageBack()
               <TableCell :data-label="t('orders.colNo')" class="font-mono text-sm">{{ o.order_no }}</TableCell>
               <TableCell :data-label="t('orders.colAccount')">{{ o.account?.account_name }}</TableCell>
               <TableCell :data-label="t('orders.colItems')" class="tabular-nums">{{ o.items?.length ?? 0 }}</TableCell>
-              <TableCell :data-label="t('orders.colM2')" class="tabular-nums">{{ totalM2(o).toFixed(2) }} м²</TableCell>
+              <TableCell :data-label="t('orders.colM2')" class="tabular-nums">{{ fmtM2(totalM2(o)) }}</TableCell>
               <TableCell :data-label="t('orders.colAction')" class="text-right">
                 <Button size="sm" :disabled="acting.has(o.id)" class="shadow-md shadow-primary/20" @click="onShip(o)">
                   <Loader2 v-if="acting.has(o.id)" class="h-4 w-4 mr-1 animate-spin" />

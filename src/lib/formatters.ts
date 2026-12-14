@@ -119,12 +119,7 @@ export function formatNumberRu(value: number, decimals = 2): string {
   }).format(value)
 }
 
-/**
- * 面积格式化（平方米）
- */
-export function formatM2(value: number): string {
-  return `${formatNumberRu(value, 2)} м²`
-}
+export { fmtM2 as formatM2 } from './utils'
 
 /**
  * 金额格式化（俄语区域）

@@ -16,6 +16,7 @@ const props = withDefaults(
     showcase?: boolean
     lazy?: boolean
     compact?: boolean
+    catalog?: boolean
     mediaClass?: string
     captionClass?: string
   }>(),
@@ -37,6 +38,18 @@ const hovering = ref(false)
 const focused = ref(false)
 const stopped = ref(false)
 const current = computed(() => gallery.value[index.value])
+function cropCatalogImage(event: Event) {
+  if (!props.catalog) return
+  const image = event.currentTarget as HTMLImageElement
+  const aspect = image.naturalWidth / image.naturalHeight
+  // Older landscape sheets have taller model banners, especially 640 × 420 and panoramic exports.
+  let visible = 0.81
+  if ((aspect >= 0.9 && aspect <= 1.1) || (aspect >= 1.36 && aspect < 1.5)) visible = 0.9
+  else if (aspect >= 1.7 && aspect < 2) visible = 0.85
+  else if ((aspect >= 1.5 && aspect < 1.6) || aspect > 4.3) visible = 0.74
+  else if (aspect >= 2.4) visible = 0.78
+  image.style.setProperty('--tile-visible', String(visible))
+}
 function openViewer(event: MouseEvent) {
   if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true })
   open.value = true
@@ -65,7 +78,10 @@ onDeactivated(() => {
   <div
     ref="root"
     class="relative"
-    :class="{ 'h-full w-full': !mediaClass, 'grid grid-cols-[minmax(0,1fr)_auto] content-end items-center': showcase }"
+    :class="{
+      'h-full w-full': !mediaClass && !showcase,
+      'grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto] items-center': showcase,
+    }"
     @mouseenter="hovering = true"
     @mouseleave="hovering = false"
     @focusin="focused = true"
@@ -73,7 +89,11 @@ onDeactivated(() => {
   >
     <div
       class="relative h-full w-full overflow-hidden"
-      :class="[mediaClass, showcase ? 'col-span-2 bg-gradient-to-br from-muted/25 to-muted/75' : 'bg-muted/30']"
+      :class="[
+        mediaClass,
+        { 'sample-face': catalog },
+        showcase ? 'col-span-2 min-h-0 bg-gradient-to-br from-muted/25 to-muted/75' : 'bg-muted/30',
+      ]"
     >
       <template v-if="loaded || !lazy">
         <img
@@ -87,16 +107,17 @@ onDeactivated(() => {
           draggable="false"
           class="absolute inset-0 h-full w-full object-contain"
           :class="position === index && !failed.has(imageUrl) ? 'visible' : 'invisible'"
+          @load="cropCatalogImage"
           @error="failed.add(imageUrl)"
         />
       </template>
       <div
         v-if="!current || failed.has(current)"
         class="flex h-full w-full flex-col items-center justify-center gap-1 text-muted-foreground/60"
-        :class="{ 'min-h-16': !compact }"
+        :class="{ 'min-h-16': !compact, 'sample-placeholder': catalog }"
       >
-        <ImageOff :class="compact ? 'h-5 w-5' : 'h-7 w-7'" />
-        <span :class="compact ? 'sr-only' : 'text-xs'">
+        <ImageOff v-if="!catalog" :class="compact ? 'h-5 w-5' : 'h-7 w-7'" />
+        <span :class="compact || catalog ? 'sr-only' : 'text-xs'">
           {{ t(current ? 'productMedia.loadFailed' : 'customer.catalog.noImage') }}
         </span>
       </div>
@@ -111,7 +132,7 @@ onDeactivated(() => {
     </div>
     <div
       v-if="showcase && (count > 1 || $slots.preview)"
-      class="relative z-10 m-2 flex min-w-0 w-fit max-w-[calc(100%-1rem)] items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl bg-card/85 p-1 shadow-md backdrop-blur-md sm:m-4 sm:max-w-[calc(100%-2rem)]"
+      class="m-1.5 flex min-w-0 w-fit max-w-[calc(100%-0.75rem)] items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl bg-card p-1 shadow-sm sm:m-2 sm:max-w-[calc(100%-1rem)]"
     >
       <slot name="preview" />
       <button
@@ -150,7 +171,7 @@ onDeactivated(() => {
         $slots.caption
           ? ['flex min-w-0 items-center justify-between gap-1.5', captionClass]
           : showcase
-            ? 'relative z-10 mr-2 flex justify-end rounded-xl bg-card/90 p-1 shadow-md backdrop-blur-md sm:mr-4'
+            ? 'mr-1.5 flex justify-end rounded-xl bg-card p-1 shadow-sm sm:mr-2'
             : 'absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background/90 p-1 shadow-sm'
       "
     >

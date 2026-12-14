@@ -11,6 +11,7 @@ import { usePageBack } from '@/composables/usePageBack'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
+import { fmtBoxes, fmtM2 } from '@/lib/utils'
 import {
   ArrowLeft,
   Loader2,
@@ -261,7 +262,7 @@ const progress = computed(() => {
           </div>
           <p v-if="order" class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl">
             {{ fmtDate(order.created_at) }} · {{ order.items?.length ?? 0 }} {{ t('orders.colItems') }} ·
-            {{ totalBoxes }} {{ t('customer.catalog.box') }}
+            {{ fmtBoxes(totalBoxes) }}
           </p>
         </div>
       </div>
@@ -341,11 +342,13 @@ const progress = computed(() => {
                       {{ i.price_snapshot.table_no || '—' }} · {{ i.price_snapshot.product_code || '—' }} ·
                       {{ i.price_snapshot.pricing_date }}
                       <span v-if="i.price_snapshot.reason">· {{ i.price_snapshot.reason }}</span>
-                      <span v-else>· {{ orderMoney(i.price_snapshot.unit_price, 'USD', 4) }}/м²</span>
+                      <span v-else>· {{ orderMoney(i.price_snapshot.unit_price, 'USD', 4) }}/{{ t('common.m2') }}</span>
                     </p>
                     <span v-if="i.unit_price !== null" class="tabular-nums">
                       {{ fmt(Number(i.unit_price), 4) }}
-                      <span class="text-xs ml-1">{{ i.price_basis === 'm2' ? '/м²' : t('pricing.boxUnit') }}</span>
+                      <span class="text-xs ml-1">
+                        {{ i.price_basis === 'm2' ? '/' + t('common.m2') : t('pricing.boxUnit') }}
+                      </span>
                     </span>
                     <span v-else class="text-muted-foreground text-xs">—</span>
                   </TableCell>
@@ -361,11 +364,11 @@ const progress = computed(() => {
           <div class="mt-3 pt-3 border-t space-y-1.5">
             <div class="flex justify-between text-xs">
               <span class="text-muted-foreground">{{ t('orders.detail.totalBoxes') }}</span>
-              <span class="tabular-nums font-medium">{{ totalBoxes }} ящ.</span>
+              <span class="tabular-nums font-medium">{{ fmtBoxes(totalBoxes) }}</span>
             </div>
             <div class="flex justify-between text-xs">
               <span class="text-muted-foreground">{{ t('orders.detail.totalM2') }}</span>
-              <span class="tabular-nums font-medium">{{ totalM2.toFixed(2) }} м²</span>
+              <span class="tabular-nums font-medium">{{ fmtM2(totalM2) }}</span>
             </div>
             <div class="flex justify-between text-sm font-semibold pt-1.5 border-t">
               <span>{{ t('orders.detail.totalAmount') }}</span>

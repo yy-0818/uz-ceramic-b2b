@@ -13,6 +13,10 @@ export default {
     boxUnit: 'per box',
   },
   studio: {
+    tools: { layout: 'Layout', panel: 'Panel', settings: 'Setup', light: 'Light', expand: 'Full', exit: 'Exit' },
+    settingsHint: 'Adjust the layout, joint width and grout colour',
+    lightHint: 'Switch to {light}',
+    expandHint: 'Open the showroom in full screen',
     settings: 'Tile settings',
     daylight: 'Daylight',
     panel: 'Preview grouped tiles',
@@ -223,6 +227,8 @@ export default {
     imageStatus: 'Image status',
   },
   common: {
+    m2: 'm²',
+    mm: 'mm',
     dialogTitle: 'Action',
     loading: 'Loading…',
     confirm: 'Confirm',
@@ -445,7 +451,7 @@ export default {
       colCategory: 'Group',
       colL1: 'Grade 1',
       colL2: 'Grade 2',
-      colConv: 'm²/box',
+      colConv: 'Area per box',
       colColors: 'Shades',
       colRemark: 'Note',
       empty: 'No products',

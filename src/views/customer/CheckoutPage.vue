@@ -28,6 +28,7 @@ import { useCheckoutPricing } from '@/composables/useCheckoutPricing'
 import { orderMoney, quotedTotal } from '@/lib/orderPricing'
 import { customerDirectory } from '@/lib/customerDirectory'
 import { useI18n } from '@/lib/i18n'
+import { fmtBoxes, fmtM2 } from '@/lib/utils'
 
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -253,7 +254,6 @@ onMounted(() => {
   if (isOnBehalf.value) void loadParents()
 })
 
-const fmtM2 = (n: number) => `${n.toFixed(2)} м²`
 const totalBoxes = computed(() => cart.totalBoxes())
 const country = ref('')
 const priceInput = computed(() =>
@@ -631,7 +631,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
 
           <!--
             商品列表 — 紧凑单行布局，每张卡：
-              [缩略图 48px]  型号 (粗)              总额 м²
+              [缩略图 48px]  型号 (粗)              总面积
                             色号 · 级别 · 换算率
 
             去掉了：序号徽章 #1、色号/级别 Badge、左侧色条、第一张 ring、
@@ -661,7 +661,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                   <span class="opacity-50 mx-1">·</span>
                   {{ t('customer.checkout.stockLevel') }} {{ i.stock_level }}
                   <span class="opacity-50 mx-1">·</span>
-                  {{ Number(pricing.quote.value?.items[lineIndex]?.m2_per_box ?? i.conversion_rate).toFixed(3) }}
+                  {{ Number(pricing.quote.value?.items[lineIndex]?.m2_per_box ?? i.conversion_rate) }}
                   {{ t('customer.checkout.m2PerBox') }}
                 </p>
               </div>
@@ -673,12 +673,12 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
                 </p>
                 <p class="text-[10px] text-muted-foreground tabular-nums leading-tight mt-0.5">
                   {{ i.boxes }} ×
-                  {{ Number(pricing.quote.value?.items[lineIndex]?.m2_per_box ?? i.conversion_rate).toFixed(3) }}
+                  {{ Number(pricing.quote.value?.items[lineIndex]?.m2_per_box ?? i.conversion_rate) }}
                 </p>
               </div>
               <p v-if="!isTestOrder" class="w-full text-xs text-right tabular-nums">
                 <template v-if="pricing.quote.value?.items[lineIndex]?.unit_price != null">
-                  {{ orderMoney(pricing.quote.value.items[lineIndex]!.unit_price, 'USD', 4) }}/м² ·
+                  {{ orderMoney(pricing.quote.value.items[lineIndex]!.unit_price, 'USD', 4) }}/{{ t('common.m2') }} ·
                   {{ orderMoney(pricing.quote.value.items[lineIndex]!.line_total, 'USD') }}
                 </template>
                 <template v-else>{{ t(pricing.loading.value ? 'pricing.loading' : 'pricing.pending') }}</template>
@@ -1340,7 +1340,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
           <div class="px-5 py-4 space-y-2 text-xs">
             <div class="flex justify-between items-baseline">
               <span class="text-muted-foreground">{{ t('customer.checkout.totalBoxes') }}</span>
-              <span class="font-semibold tabular-nums text-sm">{{ totalBoxes }} ящ.</span>
+              <span class="font-semibold tabular-nums text-sm">{{ fmtBoxes(totalBoxes) }}</span>
             </div>
             <div class="flex justify-between items-baseline">
               <span class="text-muted-foreground">{{ t('customer.checkout.totalM2') }}</span>
@@ -1453,7 +1453,7 @@ const selectedParent = computed(() => parents.value.find((p) => p.id === pickedP
           class="truncate text-xs leading-5 tabular-nums"
           :class="isTestOrder ? 'font-semibold text-foreground' : 'text-muted-foreground'"
         >
-          {{ totalBoxes }} {{ t('customer.catalog.box') }} · {{ fmtM2(totalM2) }}
+          {{ fmtBoxes(totalBoxes) }} · {{ fmtM2(totalM2) }}
         </p>
       </div>
       <Button

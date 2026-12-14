@@ -5,13 +5,13 @@
 @layer base {
   :root {
     color-scheme: light;
-    --background: 40 14% 96%;
+    --background: 150 12.5% 96.86%; /* #F6F8F7 */
     --foreground: 220 15% 15%;
     --card: 0 0% 100%;
     --card-foreground: 220 15% 15%;
     --popover: 0 0% 100%;
     --popover-foreground: 220 15% 15%;
-    --primary: 173 60% 25%;
+    --primary: 159.13 61.06% 22.16%; /* #165B43 */
     --primary-foreground: 0 0% 100%;
     --secondary: 40 8% 93%;
     --secondary-foreground: 220 12% 26%;
@@ -260,7 +260,7 @@ html.theme-transition::view-transition-new(root) {
   }
 }
 
-/* Warm porcelain base. Only floating controls sample the underlying content. */
+/* Only floating controls sample the underlying content. */
 .studio {
   background-color: hsl(var(--background));
   background-image: url('./graph-paper.svg');
@@ -579,12 +579,24 @@ html.theme-transition::view-transition-new(root) {
 
 /* Cropping applies only to catalogue thumbnails. The viewer retains the full artwork. */
 .sample-face img {
+  --tile-visible: 0.9;
   object-fit: cover;
-  object-position: center;
+  object-position: center top;
+  object-view-box: inset(0 0 calc(100% - 100% * var(--tile-visible)));
+}
+@supports not (object-view-box: inset(0)) {
+  .sample-face img {
+    height: calc(100% / var(--tile-visible));
+  }
 }
 .sample-face {
   background-color: hsl(var(--muted));
   background-image: url('./graph-paper.svg');
+}
+.sample-placeholder {
+  background:
+    conic-gradient(from 45deg, #165b4314 25%, transparent 0 50%, #165b430a 0 75%, transparent 0) center / 48px 48px,
+    linear-gradient(135deg, #edf5f0, #cee1d6);
 }
 .collection-cover {
   display: flex;

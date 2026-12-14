@@ -34,7 +34,7 @@ const splitOptions = computed(() => [
     <p class="text-xs leading-relaxed text-muted-foreground">{{ t('materialPreview.sizeHint') }}</p>
     <div class="grid grid-cols-2 gap-3">
       <label class="grid min-w-0 gap-1 text-sm">
-        {{ t('materialPreview.width') }} (mm)
+        {{ t('materialPreview.width') }} ({{ t('common.mm') }})
         <Input
           v-model="width"
           type="number"
@@ -46,7 +46,7 @@ const splitOptions = computed(() => [
         />
       </label>
       <label class="grid min-w-0 gap-1 text-sm">
-        {{ t('materialPreview.height') }} (mm)
+        {{ t('materialPreview.height') }} ({{ t('common.mm') }})
         <Input
           v-model="height"
           type="number"

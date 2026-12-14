@@ -23,6 +23,7 @@ import {
   PanelsTopLeft,
 } from 'lucide-vue-next'
 import { useMediaQuery } from '@vueuse/core'
+import { TooltipContent, TooltipPortal, TooltipProvider, TooltipRoot, TooltipTrigger } from 'radix-vue'
 import { useI18n } from '@/lib/i18n'
 import { productImageUrl } from '@/lib/productImages'
 import { defaultPaving, type ShowroomLayout } from '@/lib/tilePreviewFaces'
@@ -46,6 +47,7 @@ const host = ref<HTMLElement>()
 const dialog = ref<HTMLDialogElement>()
 const expanded = ref(false)
 const mobile = useMediaQuery('(max-width: 767px)')
+const showToolLabels = useMediaQuery('(max-width: 767px), (hover: none)')
 const lights = [
   ['studio.daylight', Sun],
   ['studio.warm', Lamp],
@@ -290,6 +292,52 @@ async function expand() {
   await nextTick()
   dialog.value?.showModal()
 }
+
+const stageTools = computed(() =>
+  [
+    {
+      key: 'layout',
+      visible: mode.value === 'tile',
+      icon: Grid3X3,
+      label: t('materialPreview.title'),
+      pressed: board.value,
+      activate: () => (board.value = !board.value),
+    },
+    {
+      key: 'panel',
+      visible: view.value === 'tile',
+      icon: Grid2X2,
+      label: t('studio.panel'),
+      pressed: panel.value,
+      activate: () => (panel.value = !panel.value),
+    },
+    {
+      key: 'settings',
+      visible: true,
+      icon: Boxes,
+      label: t('studio.settings'),
+      hint: t('studio.settingsHint'),
+      expanded: toolsOpen.value,
+      activate: () => (toolsOpen.value = !toolsOpen.value),
+    },
+    {
+      key: 'light',
+      visible: true,
+      icon: currentLight.value[1],
+      label: t(currentLight.value[0]),
+      hint: t('studio.lightHint', { light: t(lights[(lightIndex.value + 1) % lights.length]![0]) }),
+      activate: () => (lightIndex.value = (lightIndex.value + 1) % lights.length),
+    },
+    {
+      key: expanded.value ? 'exit' : 'expand',
+      visible: true,
+      icon: expanded.value ? Minimize2 : Maximize2,
+      label: expanded.value ? t('studio.exit') : t('studio.expand'),
+      hint: expanded.value ? t('studio.exit') : t('studio.expandHint'),
+      activate: expand,
+    },
+  ].filter((tool) => tool.visible),
+)
 </script>
 
 <template>
@@ -319,63 +367,46 @@ async function expand() {
             <Loader2 class="animate-spin" />
           </div>
           <div
-            class="pointer-events-none absolute inset-x-2 top-2 flex items-center justify-between gap-1.5 sm:inset-x-4 sm:top-4"
+            class="stage-tools pointer-events-none absolute inset-x-2 top-2 flex items-center justify-end gap-1.5 sm:inset-x-4 sm:top-4"
+            :class="{ compact: showToolLabels }"
           >
             <span
-              class="plate mr-auto flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-medium sm:text-xs"
+              class="stage-hint plate mr-auto flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-medium sm:text-xs"
             >
               <Move3D v-if="!expanded" />
               <span class="truncate">{{ expanded ? model : t('studio.drag') }}</span>
             </span>
-            <button
-              v-if="mode === 'tile'"
-              class="plate paving shrink-0"
-              :aria-label="t('materialPreview.title')"
-              :title="t('materialPreview.title')"
-              :aria-pressed="board"
-              @click="board = !board"
-            >
-              <Grid3X3 />
-              <span class="hidden xl:inline">{{ t('materialPreview.title') }}</span>
-            </button>
-            <button
-              v-if="view === 'tile'"
-              class="plate shrink-0"
-              :title="t('studio.panel')"
-              :aria-label="t('studio.panel')"
-              :aria-pressed="panel"
-              @click="panel = !panel"
-            >
-              <Grid2X2 />
-            </button>
-            <button
-              class="plate paving shrink-0"
-              :aria-expanded="toolsOpen"
-              :aria-label="t('studio.settings')"
-              :title="t('studio.settings')"
-              @click="toolsOpen = !toolsOpen"
-            >
-              <Boxes />
-              <span class="hidden lg:inline">{{ t('studio.settings') }}</span>
-            </button>
-            <button
-              class="plate shrink-0 rounded-full"
-              :aria-label="t(currentLight[0])"
-              :title="t(currentLight[0])"
-              :data-light="lightIndex"
-              @click="lightIndex = (lightIndex + 1) % lights.length"
-            >
-              <component :is="currentLight[1]" />
-            </button>
-            <button
-              class="plate shrink-0 rounded-full"
-              :aria-label="expanded ? t('studio.exit') : t('studio.expand')"
-              :title="expanded ? t('studio.exit') : t('studio.expand')"
-              @click="expand"
-            >
-              <Minimize2 v-if="expanded" />
-              <Maximize2 v-else />
-            </button>
+            <TooltipProvider :delay-duration="200" :disabled="showToolLabels" ignore-non-keyboard-focus>
+              <TooltipRoot v-for="tool in stageTools" :key="tool.key">
+                <TooltipTrigger as-child>
+                  <button
+                    type="button"
+                    class="plate shrink-0"
+                    :class="{ paving: tool.key === 'layout' || tool.key === 'settings' }"
+                    :aria-label="tool.label"
+                    :aria-pressed="tool.pressed"
+                    :aria-expanded="tool.expanded"
+                    :data-light="tool.key === 'light' ? lightIndex : undefined"
+                    @click="tool.activate"
+                  >
+                    <component :is="tool.icon" />
+                    <span v-if="showToolLabels" class="tool-label">{{ t('studio.tools.' + tool.key) }}</span>
+                    <span v-else-if="tool.key === 'layout'" class="hidden xl:inline">{{ tool.label }}</span>
+                    <span v-else-if="tool.key === 'settings'" class="hidden lg:inline">{{ tool.label }}</span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipPortal :to="expanded ? dialog : 'body'">
+                  <TooltipContent
+                    side="bottom"
+                    :side-offset="8"
+                    :collision-padding="12"
+                    class="z-[90] max-w-60 rounded-xl bg-[#165B43] px-3 py-2 text-center text-xs font-medium leading-5 text-white shadow-lg"
+                  >
+                    {{ tool.hint ?? tool.label }}
+                  </TooltipContent>
+                </TooltipPortal>
+              </TooltipRoot>
+            </TooltipProvider>
           </div>
           <div
             class="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-between gap-1 sm:inset-x-4 sm:bottom-4"
@@ -426,7 +457,7 @@ async function expand() {
               </button>
             </div>
           </div>
-          <div v-if="expanded" class="plate absolute left-1/2 top-16 flex -translate-x-1/2 rounded-full sm:top-4">
+          <div v-if="expanded" class="plate absolute left-1/2 top-16 flex -translate-x-1/2 rounded-full lg:top-4">
             <button
               v-for="[key, icon] in modes.slice(0, 3)"
               :key="key"
@@ -505,7 +536,6 @@ async function expand() {
       mobile-fullscreen
       showcase
       class="photo-stage min-h-[var(--stage-height)] flex-1"
-      media-class="!absolute inset-0"
     />
     <div
       class="modes grid items-stretch gap-0.5 bg-card p-1.5 sm:gap-1 sm:p-3"
@@ -528,7 +558,11 @@ async function expand() {
 </template>
 <style scoped>
 .showroom-panel {
-  --stage-height: clamp(12.25rem, calc(100svh - 34.75rem), min(37svh, 26rem));
+  --stage-height: clamp(
+    12.25rem,
+    calc(100svh - 35.25rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)),
+    min(37svh, 26rem)
+  );
 }
 @media (prefers-reduced-motion: no-preference) {
   .photo-stage {
@@ -680,7 +714,8 @@ async function expand() {
   border-radius: 999px;
 }
 @container (max-width:520px) {
-  .stage button.paving span {
+  .stage button.paving span:not(.tool-label),
+  .stage-hint {
     display: none;
   }
   .stage button.paving {
@@ -691,6 +726,21 @@ async function expand() {
     padding: 0 0.35rem;
     font-size: 0.68rem;
   }
+}
+.stage-tools.compact button {
+  flex: 1 1 0;
+  max-width: 4rem;
+  min-width: 0;
+  height: 2.75rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.2rem;
+  border-radius: 0.875rem;
+  padding: 0;
+  font-size: 0.6875rem;
+  line-height: 1.1;
+  font-weight: 500;
 }
 .stage button:focus-visible {
   outline: 2px solid #106a5c;

@@ -29,6 +29,7 @@ import TableHead from '@/components/ui/TableHead.vue'
 import TableCell from '@/components/ui/TableCell.vue'
 
 import { useI18n } from '@/lib/i18n'
+import { fmtBoxes, fmtM2 } from '@/lib/utils'
 import { useOrders, type OrderRow } from '@/composables/useOrders'
 import { useAuth } from '@/composables/useAuth'
 
@@ -107,7 +108,8 @@ const statusVariant = (s?: string) => {
             </Badge>
           </div>
           <p v-if="order" class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl">
-            {{ fmtDate(order.created_at) }} · {{ order.items?.length ?? 0 }} 项 · {{ totalBoxes }} ящ.
+            {{ fmtDate(order.created_at) }} · {{ order.items?.length ?? 0 }} {{ t('orders.colItems') }} ·
+            {{ fmtBoxes(totalBoxes) }}
           </p>
         </div>
       </div>
@@ -202,11 +204,11 @@ const statusVariant = (s?: string) => {
           <div class="px-5 sm:px-6 py-3 text-sm space-y-1.5 border-t bg-muted/10">
             <div class="flex justify-between">
               <span class="text-muted-foreground">{{ t('orders.detail.totalBoxes') }}</span>
-              <span class="font-mono tabular-nums font-medium">{{ totalBoxes }} ящ.</span>
+              <span class="font-mono tabular-nums font-medium">{{ fmtBoxes(totalBoxes) }}</span>
             </div>
             <div class="flex justify-between">
               <span class="text-muted-foreground">{{ t('orders.detail.totalM2') }}</span>
-              <span class="font-mono tabular-nums font-medium">{{ totalM2.toFixed(2) }} м²</span>
+              <span class="font-mono tabular-nums font-medium">{{ fmtM2(totalM2) }}</span>
             </div>
           </div>
         </section>

@@ -179,7 +179,9 @@ const attachmentState = () => {
         <p class="text-[8px] sm:text-[9px] text-muted-foreground uppercase tracking-wide">
           {{ t('admin.products.colConv') }}
         </p>
-        <p class="font-mono font-semibold tabular-nums text-[10px] sm:text-xs">{{ product.conversion_rate }}</p>
+        <p class="font-mono font-semibold tabular-nums text-[10px] sm:text-xs">
+          {{ product.conversion_rate }} {{ t('customer.checkout.m2PerBox') }}
+        </p>
       </div>
     </div>
 

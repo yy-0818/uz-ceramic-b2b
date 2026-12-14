@@ -22,7 +22,8 @@ const { t } = useI18n()
       :urls="p.image_urls"
       :model="p.model"
       variant="list"
-      media-class="sample-face aspect-square !h-auto"
+      catalog
+      media-class="aspect-square !h-auto"
       caption-class="flex-wrap px-3 pt-3 sm:px-4 sm:pt-4"
     >
       <template #badge>
@@ -47,9 +48,8 @@ const { t } = useI18n()
         {{ p.remark }}
       </p>
       <div class="flex items-center flex-wrap justify-between gap-2 pt-0.5 text-xs">
-        <span class="text-muted-foreground">
-          {{ p.conversion_rate }}
-          <span class="text-[10px]">м²/ящ</span>
+        <span class="whitespace-nowrap text-muted-foreground">
+          {{ p.conversion_rate }} {{ t('customer.checkout.m2PerBox') }}
         </span>
         <span
           class="inline-flex items-center gap-1 rounded-full px-2 py-1 font-semibold tabular-nums"

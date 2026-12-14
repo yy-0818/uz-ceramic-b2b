@@ -12,6 +12,10 @@ export default {
     boxUnit: 'quti uchun',
   },
   studio: {
+    tools: { layout: 'Terish', panel: 'Guruh', settings: 'Sozlash', light: 'Nur', expand: 'Ekran', exit: 'Chiqish' },
+    settingsHint: 'Terish usuli, chok kengligi va rangini sozlash',
+    lightHint: '«{light}» rejimiga o‘tish',
+    expandHint: 'Zalni to‘liq ekranda ochish',
     settings: 'Terish sozlamalari',
     daylight: 'Tabiiy yorug‘lik',
     panel: 'Plitkalar guruhini ko‘rish',
@@ -224,6 +228,8 @@ export default {
     imageStatus: 'Rasm holati',
   },
   common: {
+    m2: 'm²',
+    mm: 'mm',
     refresh: 'Yangilash',
     dialogTitle: 'Muloqot oynasi',
     loading: 'Yuklanmoqda...',
