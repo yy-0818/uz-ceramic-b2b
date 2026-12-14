@@ -1,16 +1,20 @@
 # ZP · B2B
 
-面向乌兹别克斯坦 ZP 工厂的陶瓷 B2B 下单平台，覆盖客户商品浏览、整箱下单、订单审核、财务记账和仓库发货。客户资料、库存和账户价格统一读取流水账系统。
+**简体中文** | [English](README.en.md)
+
+面向乌兹别克斯坦 ZP 工厂的陶瓷 B2B 下单平台，覆盖客户商品浏览、整箱下单、财务记账和仓库发货。客户资料、库存和账户价格统一读取流水账系统。
 
 ## 功能概览
 
-- **商品与库存**：按分类、型号、等级和色号浏览商品，整箱选购并换算平方米；支持多图轮播、按需加载、图片放大和批量图片导入。
+- **商品与库存**：按分类、型号、等级和色号浏览商品，整箱选购并换算平方米；支持多图轮播、按需加载、原图查看和批量图片导入。
+- **铺贴与展厅**：从商品图片中分割瓷砖纹面，在铺贴预览和 Three.js 三维展厅中查看效果。
+- **每日入库与资金**：按客户权限查看每日入库明细、账户原币余额和分类授信。
 - **客户与账户**：读取流水账客户目录，显式同步平台身份关联；管理客户邀请、登录邮箱、密码和库存可见范围。
 - **账户计价**：按所选具体账户、商品类别、等级和地区实时查询流水账价格；提交时服务端重新核价，订单保存客户与报价快照。
-- **订单处理**：客户下单、管理员代下单、附件上传、审核补价、财务记账、仓库发货和状态审计。
+- **订单处理**：客户下单、管理员代下单、附件上传、记账前补价、财务记账、仓库发货和状态审计。
 - **聊天与通知**：客户会话、后台客服工作区、订单卡片、消息未读数及通知中心。
-- **账号管理**：超级管理员管理员工与测试客户账号；测试客户使用模拟商品和结算流程，不创建真实订单。
-- **界面与运维**：俄语 / 乌兹别克语 / 中文、主题切换、移动端适配、PWA Service Worker 和可选 Sentry 错误监控。
+- **账号管理**：超级管理员可维护员工与测试客户账号；测试客户使用模拟商品和结算流程，不创建真实订单。
+- **界面与运维**：俄语 / 乌兹别克语 / 中文 / 英语、主题切换、移动端适配、PWA Service Worker 和可选 Sentry 错误监控。
 
 当前尚未实现向 ERP 推送订单、自动生成流水账销售单或跨系统锁库存。B2B 发货与流水账出库仍是独立流程。
 
@@ -19,7 +23,7 @@
 | 层次 | 实现 |
 | --- | --- |
 | 前端 | Vue 3、TypeScript、Vite 5、Vue Router 4、Vue composables |
-| 界面 | Tailwind CSS、Radix Vue、自有 UI 组件、Lucide 图标 |
+| 界面 | Tailwind CSS、Radix Vue、自有 UI 组件、Lucide 图标、Three.js |
 | 国际化 | `src/lib/i18n.ts` 轻量查表运行时，支持 `ru` / `uz` / `zh` / `en` |
 | 后端 | Supabase PostgreSQL、Auth、RLS、Storage、Realtime、Edge Functions |
 | 外部来源 | 流水账客户目录、库存与价格、乌兹别克斯坦央行汇率 |
@@ -31,7 +35,7 @@
 
 ```sh
 npm ci
-cp .env.example .env.local
+cp -n .env.example .env.local
 ```
 
 编辑 `.env.local`，填写开发环境配置：
@@ -70,14 +74,15 @@ npm run dev
 | `npm run e2e:ui` | 打开 Playwright 交互界面 |
 | `npm run test:images:local` | 运行本地 Python 图片流程测试 |
 
-首次运行 Chromium 浏览器测试：
+首次运行完整浏览器测试时，分别安装 Chromium 和 WebKit。
 
 ```sh
 npm run e2e:install
+npx playwright install webkit
 npm run e2e
 ```
 
-`mobile-safari` 项目使用 WebKit，需另行运行 `npx playwright install webkit`。Playwright 默认在专用的 4174 端口启动本地服务，避免误连其他开发进程；可用 `E2E_PORT` 或 `E2E_BASE_URL` 覆盖，服务启动配置见 `playwright.config.ts`。
+`mobile-safari` 项目使用 WebKit，只运行 CI 的 Chromium 用例可用 `npm run e2e:ci`。Playwright 默认在专用的 4174 端口启动本地服务，避免误连其他开发进程；可用 `E2E_PORT` 或 `E2E_BASE_URL` 覆盖，服务启动配置见 `playwright.config.ts`。
 
 GitHub Actions 包含类型检查、Vitest、Lint、变更文件格式、图片流程、构建、迁移顺序和浏览器测试；翻译覆盖与依赖审计也会生成检查结果。Lint 和翻译治理约定见 [Lint 文档](docs/LINTING.md) 与 [翻译待办](docs/I18N_TRANSLATION_BACKLOG.md)。
 
@@ -87,13 +92,15 @@ GitHub Actions 包含类型检查、Vitest、Lint、变更文件格式、图片�
 
 | 角色 | 首页与主要权限 |
 | --- | --- |
-| 管理员 `admin` | `/admin/products`；商品、库存分配、账号管理、代下单、订单审核、财务、仓库、客服与通知 |
+| 管理员 `admin` | `/admin/products`；商品、库存分配、账号管理、代下单、财务、仓库、客服与通知 |
 | 超级管理员 | `admin` 且 `is_super_admin=true`；额外访问 `/settings/staff` 和 `/settings/test-customers` |
-| 客户 `customer` / `fin_customer` | `/catalog`；结算、自己的订单、聊天、通知与设置 |
+| 客户 `customer` / `fin_customer` | `/catalog`；每日入库、账户资金、结算、自己的订单、聊天、通知与设置 |
 | 访客 `guest` | `/guest/products`；受限商品浏览 |
 | 测试客户 `test_customer` | `/catalog`；模拟商品与结算，不接真实价格、不写真实订单 |
 
 `checker`、`finance`、`warehouse` 是历史角色，不再作为当前独立业务入口。旧地址 `/admin/staff` 跳转至 `/settings/staff`，`/admin/prices` 与 `/admin/accounts/import` 跳转至 `/admin/accounts`。
+
+管理员和正式客户可访问每日入库 `/receipts` 和账户资金 `/finance/balances`。旧审核入口 `/audit` 跳转至 `/orders`。
 
 公共页面包括 `/login`、`/forgot-password`、`/reset-password` 和 `/customer-invite`。未登录访问业务页面会跳转登录并保留合法的站内目标地址。
 
@@ -110,24 +117,23 @@ GitHub Actions 包含类型检查、Vitest、Lint、变更文件格式、图片�
 
 - 流水账 `ledger.stock_summary()` 提供库存（与客户目录和价格表共用服务端配置 `B2B_LEDGER_SUPABASE_URL`、`B2B_LEDGER_SUPABASE_ANON_KEY`、`B2B_LEDGER_INVENTORY_EMAIL` 和 `B2B_LEDGER_INVENTORY_PASSWORD`），按完整型号匹配；同步保留商品 ID、图片及已有客户组配置。
 - 一级与优等品汇总为一级，二级独立计算；扣除预留和待装货后按整箱销售。
-- 库存组通过映射关联客户主账户，可见范围由分配配置和 RLS 控制。
-- 定时同步每五分钟执行，失败保留上次成功快照。B2B 发货仍使用既有账户分配库存扣减逻辑。
+- 流水账 StockShare 按客户类别、型号和等级分配可见库存。手动分配可补充未匹配的型号，不能扩大已有等级权限。每日入库也按授权范围显示。
+- 定时同步每五分钟执行，失败保留上次成功快照。若流水账未返回共享规则，库存仍可更新，分配权限保持不变。B2B 发货仍使用既有账户分配库存扣减逻辑。
 
 ### 价格与订单
 
 - 目录不展示统一单价；选择具体账户后，按流水账价格表和商品类别核价。
 - 新订单按 **USD/平方米** 计价：箱数 × 对应等级每箱面积 × 单价，逐行金额四舍五入两位后合计。旧 UZS/箱订单保留原口径。
-- 缺价可提交为待报价；存在空价行时不展示完整订单金额，审核前必须补齐。来源读取故障会阻止提交。
+- 缺价可提交为待报价；存在空价行时不展示完整订单金额，记账前必须补齐。来源读取故障会阻止提交。
 - 服务端重新核价并保存原始报价快照，后续来源改名、调价或后台补价不覆盖历史快照。
+- 分类可用授信扣除平台尚未发货的有效订单金额。金额无法确定时，剩余额度未知。超额本身不阻止提交。
 
 ```text
-pending ──► audited ──► accounted ──► shipped
-   │           │
-   ▼           ▼
-cancelled   cancelled
+pending ──► accounted ──► shipped
+   └──────► cancelled
 ```
 
-`pending` 为待审核，`audited` 为已审核，`accounted` 为已记账，`shipped` 为已发货。数据库触发器校验状态转移，发货时扣减账户分配库存，变更写入 `order_status_log`。已记账订单只允许继续发货。
+新订单提交后直接待记账。历史 `audited` 订单和 `pending` 订单均可记账或取消。已记账订单只能发货。发货时扣减账户分配库存，状态变更写入 `order_status_log`。详见[订单状态迁移](supabase/migrations/20261211000000_remove_order_review.sql)。
 
 ## 部署
 
@@ -135,9 +141,11 @@ cancelled   cancelled
 
 迁移位于 `supabase/migrations/`，包括早期四位序号和后续时间戳版本。部署必须检查并应用全部尚未执行的迁移；仅执行 `0001_init.sql` 和 `0002_orders.sql` 无法支持当前应用。
 
+先确认目标项目并将其引用 ID 设为环境变量 `B2B_PROJECT_REF`。
+
 ```sh
 supabase login
-supabase link --project-ref <your-b2b-project-ref>
+supabase link --project-ref "$B2B_PROJECT_REF"
 supabase db push --dry-run
 supabase db push
 ```
@@ -158,8 +166,8 @@ supabase db push
 | `create-staff-user` | 创建员工、访客及测试客户账号 | `true` |
 | `reset-staff-password` | 重置员工及测试客户密码 | `true` |
 | `change-own-password` | 登录用户修改自己的密码 | `true` |
-| `uzi-erp-customers` | 客户目录、身份同步、缓存刷新、报价与下单 | `true` |
-| `sync-ledger-inventory` | 定时同步流水账库存 | `false` |
+| `uzi-erp-customers` | 客户目录、身份同步、缓存刷新、资金、每日入库、报价与下单 | `true` |
+| `sync-ledger-inventory` | 定时同步流水账库存和 StockShare 权限 | `false` |
 
 ```sh
 supabase functions deploy
@@ -182,7 +190,7 @@ Supabase Authentication 的 Site URL 应指向实际前端域名，Redirect URLs
 ```text
 src/
 ├── assets/             # 全局样式与 Tailwind 入口
-├── components/         # UI、商品与聊天组件
+├── components/         # UI、商品图库、铺贴预览、三维展厅与聊天组件
 ├── composables/        # 认证、目录、购物车、订单等业务逻辑
 │   └── chat/           # 聊天缓存、会话查询、消息与实时订阅
 ├── directives/         # 权限指令
