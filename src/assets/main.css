@@ -329,9 +329,6 @@ html.theme-transition::view-transition-new(root) {
   padding-bottom: 1rem;
   border-bottom: 1px solid #ffffff47;
 }
-.showroom header .glass {
-  --opacity: 0.88;
-}
 @media (max-width: 900px) {
   .showroom {
     grid-template-columns: 100%;
@@ -345,14 +342,97 @@ html.theme-transition::view-transition-new(root) {
     justify-content: center;
   }
 }
-.login-glass.glass {
-  --frost: 32px;
-  --opacity: 0.84;
+.showroom .auth-lens {
+  position: relative;
+  isolation: isolate;
+  color: white;
+  border: 1px solid #ffffff45;
+  background: linear-gradient(135deg, #ffffff21, #00271f24 50%, #ffffff12);
+  box-shadow:
+    inset 0 1px 1px #ffffff70,
+    inset -1px -1px 2px #ffffff52,
+    inset 0 0 14px #ffffff12,
+    0 20px 48px -16px #00181188;
+}
+.auth-lens::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(ellipse at calc(28% + var(--dx, 0px) * 3) 0%, #ffffff1f, transparent 60%);
+  -webkit-backdrop-filter: saturate(115%);
+  backdrop-filter: saturate(115%);
+}
+.auth-lens::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: linear-gradient(145deg, #fff, transparent 22%, #ffffff30 43%, transparent 72%, #ffffffde);
+  mask:
+    linear-gradient(black 0 0) content-box,
+    linear-gradient(black 0 0);
+  mask-composite: exclude;
+}
+.languages {
+  display: flex;
+  border-radius: 99px;
+  padding: 4px;
+}
+.languages button {
+  min-height: 40px;
+  border-radius: inherit;
+  padding-inline: clamp(7px, 2.3vw, 16px);
+  transition:
+    background 0.25s,
+    box-shadow 0.25s;
+}
+.languages button:hover {
+  background: #ffffff14;
+}
+.languages button[aria-pressed='true'] {
+  background: linear-gradient(155deg, #ffffff52, #ffffff1c);
+  box-shadow:
+    inset 0 1px 2px #ffffffad,
+    inset 0 -1px 1px #ffffff61,
+    0 3px 9px #00271c44;
+  font-weight: 600;
+}
+.login-glass {
+  --foreground: 0 0% 100%;
+  --muted-foreground: 155 20% 85%;
+  --primary: 46 81% 92%;
+  --primary-foreground: 165 80% 12%;
+  --destructive: 7 100% 89%;
+  --ring: 46 81% 92%;
   border-radius: 2rem;
   padding: clamp(0px, 1vw, 1rem);
 }
-.login-glass .text-muted-foreground {
-  color: hsl(var(--foreground) / 0.78);
+.login-glass input {
+  background: #00271f59;
+  border-color: #ffffff42;
+  box-shadow: inset 0 2px 5px #00181030;
+}
+.login-glass input:focus {
+  border-color: #fff6d5;
+}
+.login-glass .liquid-action:disabled {
+  opacity: 0.68;
+}
+.login-glass .text-emerald-600 {
+  color: #afffdf;
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .showroom .auth-lens {
+    background: #104537;
+  }
+  .auth-lens::before {
+    display: none;
+  }
 }
 .tile-card.surface-card {
   border-radius: 1.2rem;
