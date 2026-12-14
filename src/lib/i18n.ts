@@ -118,11 +118,7 @@ export function tForLocale(lang: Locale, key: string, values?: Record<string, an
  * 解析当前 locale 下 key 对应的字符串，找不到则走 ru → uz → en → zh 兜底。
  */
 function translate(key: string, values?: Record<string, any>): string {
-  for (const loc of [currentLocale.value, ...FALLBACK_LOCALES]) {
-    const raw = lookup(MESSAGES[loc], key)
-    if (raw != null) return format(raw, values)
-  }
-  return `__MISSING.${key}`
+  return tForLocale(currentLocale.value, key, values)
 }
 
 /**
@@ -131,8 +127,8 @@ function translate(key: string, values?: Record<string, any>): string {
 export function useI18n() {
   return {
     locale: readonly(currentLocale),
-    t: (key: string, values?: Record<string, any>) => translate(key, values),
-    tForLocale: (lang: Locale, key: string, values?: Record<string, any>) => tForLocale(lang, key, values),
+    t: translate,
+    tForLocale,
     d: (value: Date | number | string) => {
       try {
         return new Intl.DateTimeFormat(currentLocale.value).format(new Date(value))

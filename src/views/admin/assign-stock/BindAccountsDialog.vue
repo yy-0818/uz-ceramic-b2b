@@ -26,8 +26,8 @@ const { t } = useI18n()
 const props = defineProps<{
   open: boolean
   group: string | null
-  initialSelection: string[]     // 打开时预选中的 account_id 列表
-  allParents: Account[]          // 可绑定的主账号全集
+  initialSelection: string[] // 打开时预选中的 account_id 列表
+  allParents: Account[] // 可绑定的主账号全集
   saving: boolean
 }>()
 
@@ -51,7 +51,8 @@ watch(
 
 const toggle = (id: string) => {
   const s = new Set(selection.value)
-  s.has(id) ? s.delete(id) : s.add(id)
+  if (s.has(id)) s.delete(id)
+  else s.add(id)
   selection.value = s
 }
 
@@ -71,17 +72,15 @@ const onSubmit = () => {
   >
     <div class="flex flex-wrap gap-1.5 max-h-72 overflow-auto py-2">
       <button
-        v-for="a in allParents" :key="a.id"
+        v-for="a in allParents"
+        :key="a.id"
         type="button"
         class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition"
-        :class="isSelected(a.id)
-          ? 'bg-primary text-primary-foreground border-primary'
-          : 'bg-background hover:bg-muted'"
+        :class="isSelected(a.id) ? 'bg-primary text-primary-foreground border-primary' : 'bg-background hover:bg-muted'"
         @click="toggle(a.id)"
       >
         <span class="font-medium truncate max-w-[160px]">{{ a.account_name }}</span>
-        <span class="text-[10px]"
-          :class="isSelected(a.id) ? 'opacity-80' : 'text-muted-foreground'">
+        <span class="text-[10px]" :class="isSelected(a.id) ? 'opacity-80' : 'text-muted-foreground'">
           {{ a.account_type }}
         </span>
       </button>

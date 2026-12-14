@@ -12,7 +12,6 @@ import { useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { useAuth } from '@/composables/useAuth'
 import { useChat, type ChatConversation } from '@/composables/useChat'
-import { useOrderStatusCache } from '@/composables/useOrderStatusCache'
 import ChatPanel from '@/components/chat/ChatPanel.vue'
 import ChatConversationList from '@/components/chat/ChatConversationList.vue'
 import StaffChatWorkspacePage from '@/views/admin/StaffChatWorkspacePage.vue'
@@ -21,7 +20,6 @@ const { t } = useI18n()
 const route = useRoute()
 const { account, appUser } = useAuth()
 const chat = useChat()
-const statusCache = useOrderStatusCache()
 
 const isStaff = computed(() => {
   const r = appUser.value?.role

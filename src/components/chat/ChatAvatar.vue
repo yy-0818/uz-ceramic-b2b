@@ -26,17 +26,12 @@ const hue = computed(() => {
   return h % 360
 })
 
-const tone = computed(() =>
-  props.role === 'customer' ? 'bg-muted text-foreground' : 'bg-primary/10 text-primary',
-)
+const tone = computed(() => (props.role === 'customer' ? 'bg-muted text-foreground' : 'bg-primary/10 text-primary'))
 </script>
 <template>
   <div
     class="rounded-full flex items-center justify-center font-semibold"
-    :class="cn(
-      tone,
-      size === 'md' ? 'h-10 w-10 text-sm' : 'h-7 w-7 text-[11px]',
-    )"
+    :class="cn(tone, size === 'md' ? 'h-10 w-10 text-sm' : 'h-7 w-7 text-[11px]')"
   >
     <span :style="{ color: role === 'staff' ? `hsl(${hue}, 60%, 35%)` : undefined }">
       {{ initial }}

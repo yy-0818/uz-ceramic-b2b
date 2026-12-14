@@ -6,9 +6,8 @@
 import { notify } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
-import { fmtM2 } from '@/lib/utils'
+import { fmtM2 } from '@/lib/formatters'
 import { Loader2, Truck, Package, ArrowLeft } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
@@ -26,7 +25,6 @@ import Skeleton from '@/components/ui/Skeleton.vue'
 import { useOrders, type OrderRow } from '@/composables/useOrders'
 
 const { t } = useI18n()
-const router = useRouter()
 const ordersApi = useOrders()
 
 const refresh = async () => {

@@ -62,7 +62,7 @@ describe('password recovery pages', () => {
     await flushPromises()
 
     expect(authMocks.updateUser).toHaveBeenCalledWith({ password: 'NewPassword123' })
-    expect(authMocks.signOut).toHaveBeenCalledOnce()
+    expect(authMocks.signOut).toHaveBeenCalledWith({ scope: 'global' })
     expect(wrapper.text()).toContain('auth.passwordUpdated')
   })
 

@@ -1,5 +1,6 @@
 /** Deterministic UI data. Intercepts the Vite client module; never contacts Supabase. */
 export const uiSupabaseModule = `
+export const sessionFetch = (...args) => fetch(...args)
 export const bootstrapError = null
 export const isSupabaseConfigured = true
 const now = '2026-12-01T10:00:00Z'
@@ -85,7 +86,11 @@ export const supabase = {
   auth: {
     getSession: async () => ({ data: { session: { user: signedInUser, access_token: 'ui-test-token' } }, error: null }),
     getUser: async () => ({ data: { user: signedInUser }, error: null }),
-    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+    onAuthStateChange: (callback) => {
+      const revoke = () => callback('SIGNED_OUT', null)
+      window.addEventListener('mock-revoke-session', revoke)
+      return { data: { subscription: { unsubscribe() { window.removeEventListener('mock-revoke-session', revoke) } } } }
+    },
     signOut: async () => ({ error: null }),
   },
 }

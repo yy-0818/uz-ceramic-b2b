@@ -9,7 +9,7 @@
 -->
 <script setup lang="ts">
 import { usePageBack } from '@/composables/usePageBack'
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Bell, Check, Filter, ArrowLeft } from 'lucide-vue-next'
 import { useNotifications } from '@/composables/useNotifications'

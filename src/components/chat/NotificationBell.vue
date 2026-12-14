@@ -38,12 +38,20 @@ const onToggle = async () => {
 
 const onItemClick = async (n: any) => {
   if (!n.read_at) {
-    try { await notif.markRead(n.id) } catch { /* ignore */ }
+    try {
+      await notif.markRead(n.id)
+    } catch {
+      /* ignore */
+    }
   }
   open.value = false
   if (n.link) {
     if (router) {
-      try { router.push(n.link) } catch { window.location.href = n.link }
+      try {
+        router.push(n.link)
+      } catch {
+        window.location.href = n.link
+      }
     } else {
       window.location.href = n.link
     }
@@ -51,13 +59,21 @@ const onItemClick = async (n: any) => {
 }
 
 const onMarkAll = async () => {
-  try { await notif.markAllRead() } catch { /* ignore */ }
+  try {
+    await notif.markAllRead()
+  } catch {
+    /* ignore */
+  }
 }
 
 const onToggleBrowser = async () => {
   if (notif.browserEnabled.value) {
     notif.browserEnabled.value = false
-    try { window.localStorage?.setItem('chat.notifications.browser_enabled', '0') } catch { /* ignore */ }
+    try {
+      window.localStorage?.setItem('chat.notifications.browser_enabled', '0')
+    } catch {
+      /* ignore */
+    }
   } else {
     await notif.requestBrowserPermission()
   }
@@ -94,16 +110,23 @@ const formatTime = (iso: string) => {
     if (diff < 3600_000) return `${Math.floor(diff / 60_000)} 分钟前`
     if (diff < 86400_000) return `${Math.floor(diff / 3600_000)} 小时前`
     return d.toLocaleDateString()
-  } catch { return '' }
+  } catch {
+    return ''
+  }
 }
 
 const kindIcon = (k: string) => {
   switch (k) {
-    case 'order_status': return '📦'
-    case 'chat_message': return '💬'
-    case 'staff_assigned': return '🙋'
-    case 'staff_transferred': return '🔁'
-    default: return '🔔'
+    case 'order_status':
+      return '📦'
+    case 'chat_message':
+      return '💬'
+    case 'staff_assigned':
+      return '🙋'
+    case 'staff_transferred':
+      return '🔁'
+    default:
+      return '🔔'
   }
 }
 
@@ -188,13 +211,13 @@ onBeforeUnmount(() => {
 
       <!-- 列表 -->
       <div class="flex-1 overflow-y-auto">
-        <div v-if="notif.loading.value && notif.list.value.length === 0" class="p-6 text-center text-xs text-muted-foreground">
-          {{ t('notif.loading') }}
-        </div>
         <div
-          v-else-if="notif.list.value.length === 0"
+          v-if="notif.loading.value && notif.list.value.length === 0"
           class="p-6 text-center text-xs text-muted-foreground"
         >
+          {{ t('notif.loading') }}
+        </div>
+        <div v-else-if="notif.list.value.length === 0" class="p-6 text-center text-xs text-muted-foreground">
           {{ t('notif.empty') }}
         </div>
         <ul v-else class="divide-y">
@@ -224,11 +247,7 @@ onBeforeUnmount(() => {
 
       <!-- 底部 -->
       <div v-if="notif.list.value.length > 0" class="border-t px-3 py-1.5 text-center">
-        <RouterLink
-          to="/notifications"
-          class="text-xs text-primary hover:underline"
-          @click="open = false"
-        >
+        <RouterLink to="/notifications" class="text-xs text-primary hover:underline" @click="open = false">
           {{ t('notif.pageTitle') }} →
         </RouterLink>
       </div>

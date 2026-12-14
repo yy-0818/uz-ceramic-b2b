@@ -47,7 +47,11 @@ const draftStorageKey = computed(() => `chat:draft:${props.draftKey ?? '_'}`)
 
 const loadDraft = () => {
   if (typeof window === 'undefined') return
-  try { text.value = localStorage.getItem(draftStorageKey.value) ?? '' } catch { text.value = '' }
+  try {
+    text.value = localStorage.getItem(draftStorageKey.value) ?? ''
+  } catch {
+    text.value = ''
+  }
 }
 
 let draftTimer: number | undefined
@@ -64,12 +68,24 @@ const saveDraft = () => {
     try {
       if (text.value) localStorage.setItem(draftStorageKey.value, text.value)
       else localStorage.removeItem(draftStorageKey.value)
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }, 300)
 }
 
-watch(() => props.draftKey, () => { loadDraft(); nextTick(autoResize) }, { immediate: true })
-watch(text, () => { saveDraft(); autoResize() })
+watch(
+  () => props.draftKey,
+  () => {
+    loadDraft()
+    nextTick(autoResize)
+  },
+  { immediate: true },
+)
+watch(text, () => {
+  saveDraft()
+  autoResize()
+})
 
 const onBeforeUnmountClearDraft = () => {
   if (draftTimer) window.clearTimeout(draftTimer)
@@ -84,9 +100,10 @@ const onFileChange = (e: Event) => {
   const files = (e.target as HTMLInputElement).files
   if (!files || files.length === 0) return
   for (const file of Array.from(files)) {
-    const cid = (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    const cid =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
     emit('pickImage', file, cid)
   }
   if (fileInputRef.value) fileInputRef.value.value = ''
@@ -100,14 +117,20 @@ const submit = async () => {
     emit('send', v)
     text.value = ''
     if (typeof window !== 'undefined' && props.draftKey) {
-      try { localStorage.removeItem(draftStorageKey.value) } catch { /* ignore */ }
+      try {
+        localStorage.removeItem(draftStorageKey.value)
+      } catch {
+        /* ignore */
+      }
     }
     await nextTick()
     if (textareaRef.value) {
       textareaRef.value.style.height = 'auto'
     }
   } finally {
-    setTimeout(() => { sending.value = false }, 250)
+    setTimeout(() => {
+      sending.value = false
+    }, 250)
   }
 }
 
@@ -162,9 +185,10 @@ const onPaste = (e: ClipboardEvent) => {
   if (images.length === 0) return
   e.preventDefault()
   for (const file of images) {
-    const cid = (typeof crypto !== 'undefined' && 'randomUUID' in crypto)
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    const cid =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
     emit('pickImage', file, cid)
   }
 }
@@ -175,10 +199,7 @@ const hasPendingImage = computed(() => (props.uploading?.length ?? 0) > 0)
 <template>
   <div class="border-t bg-background p-2 sm:p-3">
     <!-- 待上传图预览条 -->
-    <div
-      v-if="hasPendingImage"
-      class="flex items-center gap-2 mb-2 overflow-x-auto py-1"
-    >
+    <div v-if="hasPendingImage" class="flex items-center gap-2 mb-2 overflow-x-auto py-1">
       <div
         v-for="img in uploading"
         :key="img.clientMessageId"
@@ -196,12 +217,7 @@ const hasPendingImage = computed(() => (props.uploading?.length ?? 0) > 0)
     </div>
 
     <div class="flex items-end gap-1.5">
-      <Button
-        size="icon"
-        variant="ghost"
-        :title="t('chat.attachImage')"
-        @click="onPickClick"
-      >
+      <Button size="icon" variant="ghost" :title="t('chat.attachImage')" @click="onPickClick">
         <ImagePlus class="h-4 w-4" />
       </Button>
       <div class="relative">
@@ -214,11 +230,7 @@ const hasPendingImage = computed(() => (props.uploading?.length ?? 0) > 0)
         >
           <Smile class="h-4 w-4" />
         </Button>
-        <ChatEmojiPanel
-          v-if="emojiOpen"
-          @pick="onEmojiPick"
-          @close="emojiOpen = false"
-        />
+        <ChatEmojiPanel v-if="emojiOpen" @pick="onEmojiPick" @close="emojiOpen = false" />
       </div>
       <input
         ref="fileInputRef"
@@ -235,20 +247,13 @@ const hasPendingImage = computed(() => (props.uploading?.length ?? 0) > 0)
         :placeholder="t('chat.inputPh')"
         :disabled="sending"
         rows="1"
-        class="flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-sm
-          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2
-          disabled:opacity-60"
+        class="flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
         :title="t('chat.enterToSend')"
         @input="onInput"
         @keydown="onKeyDown"
         @paste="onPaste"
       />
-      <Button
-        size="icon"
-        :disabled="!text.trim() || sending"
-        :title="t('chat.send')"
-        @click="submit"
-      >
+      <Button size="icon" :disabled="!text.trim() || sending" :title="t('chat.send')" @click="submit">
         <Loader2 v-if="sending" class="h-4 w-4 animate-spin" />
         <Send v-else class="h-4 w-4" />
       </Button>

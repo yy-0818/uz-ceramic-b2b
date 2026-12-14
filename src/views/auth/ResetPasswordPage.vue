@@ -90,7 +90,7 @@ const submit = async () => {
   try {
     const { error } = await supabase.auth.updateUser({ password: password.value })
     if (error) throw error
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'global' })
     completed.value = true
     hasRecoverySession.value = false
   } catch (error: unknown) {

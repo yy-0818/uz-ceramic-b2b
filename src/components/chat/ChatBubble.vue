@@ -6,34 +6,14 @@
   - 优化气泡样式：圆角自然、阴影柔和
 -->
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import {
-  Pencil,
-  Trash2,
-  CornerUpLeft,
-  Check,
-  CheckCheck,
-  Clock,
-  AlertCircle,
-  Copy,
-  Reply,
-  SmilePlus,
-  X,
-} from 'lucide-vue-next'
+import { computed, nextTick, ref, watch } from 'vue'
+import { Pencil, Trash2, Check, Clock, AlertCircle, Copy, Reply, SmilePlus, X } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import type { ChatMessage, ChatMessageAttachment } from '@/composables/useChat'
 import { useAuth } from '@/composables/useAuth'
 import { useI18n } from '@/lib/i18n'
-import ChatOrderCard from './ChatOrderCard.vue'
-
-export interface MessageReaction {
-  emoji: string
-  count: number
-  /** 当前用户是否已加 */
-  mine?: boolean
-  /** 加这个反应的用户ID列表 */
-  user_ids?: string[]
-}
+import type { ReactionSummary } from '@/composables/useMessageReactions'
+import ChatOrderCard, { type OrderCardInfo } from './ChatOrderCard.vue'
 
 const props = defineProps<{
   message: ChatMessage
@@ -42,21 +22,13 @@ const props = defineProps<{
   failureText?: string
   attachments?: ChatMessageAttachment[]
   signedUrls?: Record<string, string>
-  orderCard?: {
-    order_id: string
-    order_no: string
-    status?: string
-    item_count?: number
-    total_boxes?: number
-    total_amount?: number | null
-    currency?: string
-    updated_at?: string
-  } | null
+  orderCard?: OrderCardInfo | null
   replyTo?: ChatMessage | null
+  replySummary: (m: ChatMessage) => string
   /** Phase 10B: 搜索高亮关键词 */
   searchQ?: string
   /** 表情反应 */
-  reactions?: MessageReaction[]
+  reactions?: ReactionSummary[]
 }>()
 
 const emit = defineEmits<{
@@ -70,8 +42,6 @@ const emit = defineEmits<{
   reply: [message: ChatMessage]
   /** 复制消息内容 */
   copy: [message: ChatMessage]
-  /** 添加表情反应 */
-  react: [message: ChatMessage, emoji: string]
   /** 切换表情（已加就移除，没加就加） */
   toggleReaction: [message: ChatMessage, emoji: string]
 }>()
@@ -92,7 +62,6 @@ const isSent = computed(() => props.delivery === 'sent')
 const isPending = computed(() => props.delivery === 'pending')
 const isFailed = computed(() => props.delivery === 'failed')
 
-const showActions = ref(false)
 const showEmojiPicker = ref(false)
 const emojiBtnRef = ref<HTMLElement | null>(null)
 const emojiPopoverStyle = ref<Record<string, string>>({})
@@ -113,34 +82,13 @@ const canDelete = computed(() => {
 
 const imageUrl = (path: string) => props.signedUrls?.[path] ?? ''
 
-// Phase 9: 引用预览摘要
-const replySummary = computed(() => {
-  const m = props.replyTo
-  if (!m) return ''
-  if (m.deleted_at) return t('chat.replyDeleted')
-  if (m.message_kind === 'image') return t('chat.replyImage')
-  if (m.message_kind === 'order_card') return t('chat.replyOrderCard')
-  return m.body
+// 用捕获组保留原文中的匹配片段，奇数项由模板高亮。
+const bodyParts = computed(() => {
+  const { message, searchQ } = props
+  if (!searchQ || !message.body) return [message.body]
+  const escaped = searchQ.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return message.body.split(new RegExp(`(${escaped})`, 'gi'))
 })
-
-// Phase 10B: 高亮搜索关键词
-const highlightBody = (body: string): string => {
-  if (!props.searchQ || !body) return body
-  const escaped = props.searchQ.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return body.replace(
-    new RegExp(`(${escaped})`, 'gi'),
-    '<mark class="bg-yellow-200 dark:bg-yellow-700 rounded px-0.5">$1</mark>',
-  )
-}
-
-const onCopy = () => {
-  if (typeof navigator !== 'undefined' && navigator.clipboard && props.message.body) {
-    navigator.clipboard.writeText(props.message.body).catch(() => {
-      /* ignore */
-    })
-  }
-  emit('copy', props.message)
-}
 
 const onPickEmoji = (emoji: string) => {
   showEmojiPicker.value = false
@@ -172,22 +120,15 @@ async function toggleEmojiPicker() {
 
 // 点击外部关闭 emoji 面板 (Teleport 后无法靠父级 onDocClick 关闭)
 function onWindowClick(e: MouseEvent) {
-  if (!showEmojiPicker.value) return
   const target = e.target as HTMLElement
   if (target.closest('[data-emoji-popover]')) return
   if (target.closest('[data-emoji-trigger]')) return
   showEmojiPicker.value = false
 }
-watch(showEmojiPicker, (open) => {
-  if (typeof window === 'undefined') return
-  if (open) {
-    setTimeout(() => document.addEventListener('mousedown', onWindowClick), 0)
-  } else {
-    document.removeEventListener('mousedown', onWindowClick)
-  }
-})
-onBeforeUnmount(() => {
-  if (typeof window !== 'undefined') document.removeEventListener('mousedown', onWindowClick)
+watch(showEmojiPicker, (open, _, onCleanup) => {
+  if (!open) return
+  document.addEventListener('mousedown', onWindowClick)
+  onCleanup(() => document.removeEventListener('mousedown', onWindowClick))
 })
 </script>
 
@@ -201,13 +142,13 @@ onBeforeUnmount(() => {
 
   <div v-else class="flex w-full group/row gap-2" :class="align === 'end' ? 'justify-end' : 'justify-start'">
     <!-- 在 'start' 时显示头像（参考 shadcn-vue MessageAvatar） -->
-    <div v-if="align === 'start' && !isSystem" class="shrink-0 self-end mb-5">
+    <div v-if="align === 'start'" class="shrink-0 self-end mb-5">
       <slot name="avatar" />
     </div>
 
     <!-- hover 显示的左侧/右侧操作按钮（参考 MessageActions） -->
     <div
-      v-if="!isSystem && !isDeleted"
+      v-if="!isDeleted"
       class="self-center flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 transition shrink-0"
       :class="align === 'end' ? 'order-first' : 'order-last'"
     >
@@ -260,7 +201,7 @@ onBeforeUnmount(() => {
         v-if="isText && message.body"
         class="h-7 w-7 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground inline-flex items-center justify-center"
         :title="t('common.copy')"
-        @click.stop="onCopy"
+        @click.stop="emit('copy', message)"
       >
         <Copy class="h-3.5 w-3.5" />
       </button>
@@ -269,7 +210,7 @@ onBeforeUnmount(() => {
     <!-- 主内容区 -->
     <div class="flex flex-col gap-1 max-w-[78%] sm:max-w-[68%]" :class="align === 'end' ? 'items-end' : 'items-start'">
       <!-- sender header（对方消息且连续消息需要显示发送者姓名） -->
-      <div v-if="align === 'start' && !isSystem" class="text-[11px] text-muted-foreground px-1">
+      <div v-if="align === 'start'" class="text-[11px] text-muted-foreground px-1">
         {{ message.sender?.full_name ?? t('chat.staff') }}
       </div>
 
@@ -294,7 +235,7 @@ onBeforeUnmount(() => {
             <p class="text-[10px] font-semibold text-primary truncate">
               {{ replyTo.sender?.full_name ?? t('chat.staff') }}
             </p>
-            <p class="text-muted-foreground truncate">{{ replySummary }}</p>
+            <p class="text-muted-foreground truncate">{{ replySummary(replyTo) }}</p>
           </div>
         </div>
 
@@ -310,12 +251,16 @@ onBeforeUnmount(() => {
               isFailed && 'ring-2 ring-destructive/60',
             )
           "
-          v-html="highlightBody(message.body)"
-        ></div>
+        >
+          <template v-for="(part, i) in bodyParts" :key="i">
+            <mark v-if="i % 2" class="bg-yellow-200 dark:bg-yellow-700 rounded px-0.5">{{ part }}</mark>
+            <template v-else>{{ part }}</template>
+          </template>
+        </div>
 
         <!-- hover 显示编辑/撤回（自己的消息） -->
         <div
-          v-if="isMine && (canEdit || canDelete) && !isSystem"
+          v-if="canEdit || canDelete"
           class="absolute -top-3 right-0 flex items-center gap-1 opacity-0 group-hover/row:opacity-100 transition"
         >
           <button
@@ -362,7 +307,7 @@ onBeforeUnmount(() => {
           </div>
         </template>
         <div
-          v-if="isMine && canDelete"
+          v-if="canDelete"
           class="absolute -top-3 right-0 flex items-center gap-1 opacity-0 group-hover/row:opacity-100 transition"
         >
           <button
@@ -377,9 +322,9 @@ onBeforeUnmount(() => {
 
       <!-- ORDER CARD -->
       <div v-else-if="isOrderCard && orderCard" class="relative">
-        <ChatOrderCard v-bind="orderCard" />
+        <ChatOrderCard :key="orderCard.order_id" :order="orderCard" />
         <div
-          v-if="isMine && canDelete"
+          v-if="canDelete"
           class="absolute -top-3 right-0 flex items-center gap-1 opacity-0 group-hover/row:opacity-100 transition"
         >
           <button
@@ -394,7 +339,7 @@ onBeforeUnmount(() => {
 
       <!-- 表情反应 emoji reactions -->
       <div
-        v-if="reactions && reactions.length > 0 && !isSystem"
+        v-if="reactions && reactions.length > 0"
         class="flex flex-wrap items-center gap-1 -mt-0.5"
         :class="align === 'end' ? 'justify-end' : 'justify-start'"
       >
@@ -425,7 +370,7 @@ onBeforeUnmount(() => {
           {{ new Date(message.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
         </span>
         <!-- 自己消息：勾选状态（重叠双勾） -->
-        <span v-if="align === 'end' && !isSystem" class="inline-flex items-center">
+        <span v-if="align === 'end'" class="inline-flex items-center">
           <!-- sent: 灰色单勾 -->
           <Check v-if="isSent" class="h-3 w-3 text-muted-foreground/70" aria-label="sent" />
           <!-- read: 重叠双勾（蓝色） -->
@@ -442,7 +387,7 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 'end' 时显示头像 -->
-    <div v-if="align === 'end' && !isSystem" class="shrink-0 self-end mb-5">
+    <div v-if="align === 'end'" class="shrink-0 self-end mb-5">
       <slot name="avatar" />
     </div>
   </div>

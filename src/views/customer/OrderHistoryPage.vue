@@ -7,7 +7,7 @@ import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
-import { fmtM2 } from '@/lib/utils'
+import { fmtM2 } from '@/lib/formatters'
 import { Eye, Loader2, History, ArrowLeft, Search } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'

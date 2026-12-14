@@ -16,25 +16,15 @@ import type { ReactionSummary } from '@/composables/useMessageReactions'
 import ChatBubble from './ChatBubble.vue'
 import ChatDateDivider from './ChatDateDivider.vue'
 import ChatTyping from './ChatTyping.vue'
+import type { OrderCardInfo } from './ChatOrderCard.vue'
 
-type Row =
+export type ChatRow =
   | { kind: 'msg'; message: ChatMessage; delivery: 'pending' | 'sent' | 'failed' | 'read'; failure?: string }
   | { kind: 'date'; iso: string }
   | { kind: 'typing' }
 
-type OrderCardInfo = {
-  order_id: string
-  order_no: string
-  status?: string
-  total_amount?: number | null
-  currency?: string
-  item_count?: number
-  total_boxes?: number
-  updated_at?: string
-} | null
-
 const props = defineProps<{
-  rows: Row[]
+  rows: ChatRow[]
   loading: boolean
   loadError: string | null
   messages: ChatMessage[]
@@ -43,9 +33,9 @@ const props = defineProps<{
   searchQ: string
   typingUsers: { user_id: string; full_name: string | null }[]
   isMyMessage: (m: ChatMessage) => boolean
-  orderCardInfoFor: (m: ChatMessage) => OrderCardInfo
+  orderCardInfoFor: (m: ChatMessage) => OrderCardInfo | null
   replyFor: (m: ChatMessage) => ChatMessage | null
-  replySummary: (m: ChatMessage | null | undefined) => string
+  replySummary: (m: ChatMessage) => string
   /** 表情反应映射 */
   reactionsByMessage?: Record<string, ReactionSummary[]>
   /** 向上滚动加载更多 */
@@ -158,6 +148,7 @@ defineExpose({ messagesContainer, scrollToBottom })
             :signed-urls="signedUrls"
             :order-card="orderCardInfoFor(row.message)"
             :reply-to="replyFor(row.message)"
+            :reply-summary="replySummary"
             :search-q="searchQ"
             :reactions="reactionsByMessage?.[row.message.id]"
             @reply="emit('reply', $event)"

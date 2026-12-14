@@ -11,20 +11,8 @@ import { usePageBack } from '@/composables/usePageBack'
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
-import { fmtBoxes, fmtM2 } from '@/lib/utils'
-import {
-  ArrowLeft,
-  Loader2,
-  FileText,
-  Receipt,
-  User,
-  Box,
-  Wallet,
-  History,
-  Image as ImageIcon,
-  MessageSquare,
-  Send,
-} from 'lucide-vue-next'
+import { fmtBoxes, fmtM2, formatFileSize } from '@/lib/formatters'
+import { ArrowLeft, Loader2, User, Box, History, Image as ImageIcon, MessageSquare, Send } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -37,7 +25,6 @@ import TableRow from '@/components/ui/TableRow.vue'
 import TableHead from '@/components/ui/TableHead.vue'
 import TableCell from '@/components/ui/TableCell.vue'
 
-import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/composables/useAuth'
 import { useOrders, type OrderRow } from '@/composables/useOrders'
 import { useFinance } from '@/composables/useFinance'
@@ -53,7 +40,7 @@ import { useOrderStatusCache } from '@/composables/useOrderStatusCache'
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const { appUser, isAdmin, account } = useAuth()
+const { appUser, isAdmin } = useAuth()
 const ordersApi = useOrders()
 const finance = useFinance()
 const chat = useChat()
@@ -80,7 +67,7 @@ const refresh = async () => {
     ledger.value = finance.entries.value
     try {
       attachments.value = await fetchOrderAttachments(orderId.value)
-    } catch (e: any) {
+    } catch {
       // 附件拉取失败不阻塞订单主信息（RLS 拒绝 / network 错）
       attachments.value = []
     }
@@ -135,27 +122,6 @@ const onImgError = async (att: OrderAttachmentRow) => {
 const attUrl = (att: OrderAttachmentRow) => urlMap.value[att.id] ?? attachmentPublicUrl(att.storage_path)
 
 const isBroken = (att: OrderAttachmentRow) => brokenAttachments.has(att.id)
-
-const fmtSize = (n: number) => {
-  if (n < 1024) return `${n} B`
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
-  return `${(n / 1024 / 1024).toFixed(1)} MB`
-}
-
-const orderCardInfo = computed(() => {
-  if (!order.value) return null
-  const o = order.value
-  const totalBoxes = (o.items ?? []).reduce((s, it) => s + (it.boxes ?? 0), 0)
-  return {
-    order_no: o.order_no,
-    status: o.status,
-    item_count: o.items?.length ?? 0,
-    total_boxes: totalBoxes,
-    total_amount: o.total_amount ?? null,
-    currency: o.currency,
-    updated_at: o.created_at,
-  }
-})
 
 const sendOrderCard = async (): Promise<string | void> => {
   if (!order.value) return
@@ -451,7 +417,9 @@ const progress = computed(() => {
                     <p v-if="att.caption" class="mt-1 text-[10px] text-foreground/80 line-clamp-2 leading-snug">
                       {{ att.caption }}
                     </p>
-                    <p class="text-[9px] text-muted-foreground tabular-nums mt-0.5">{{ fmtSize(att.size_bytes) }}</p>
+                    <p class="text-[9px] text-muted-foreground tabular-nums mt-0.5">
+                      {{ formatFileSize(att.size_bytes) }}
+                    </p>
                   </a>
                   <div v-else class="block">
                     <div

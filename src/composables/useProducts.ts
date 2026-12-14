@@ -8,43 +8,9 @@
  */
 import { ref } from 'vue'
 import { supabase } from '@/lib/supabase'
+import type { Product, ProductWithColors } from '@/types/product'
 
-export interface Product {
-  id: string
-  model: string
-  category: string
-  conversion_rate: number
-  remark: string | null
-  image_urls?: string[]
-  image_url: string | null
-  display_order: number
-  /** 流水账商品库存组 */
-  stock_group: string | null
-}
-
-export interface ProductColor {
-  id: string
-  product_id: string
-  color_code: string
-  stock_level: 1 | 2
-  boxes: number
-}
-
-/** 商品页用的扁平视图：product + 所有色号 */
-export interface ProductWithColors {
-  product_id: string
-  model: string
-  category: string
-  conversion_rate: number
-  remark: string | null
-  image_urls?: string[]
-  image_url: string | null
-  display_order: number
-  conversion_rate_level2?: number | null
-  total_boxes_level1: number
-  total_boxes_level2: number
-  colors: Array<{ color_code: string; stock_level: number; boxes: number }>
-}
+export type { Product, ProductColor, ProductWithColors } from '@/types/product'
 
 // Module-level singleton state — shared across all useProducts() calls
 const items = ref<Product[]>([])
@@ -85,7 +51,7 @@ export function useProducts() {
     return items.value
   }
 
-  /** 商品页用：拉取所有商品 + 色号（一次性 view 查询） */
+  /** 按商品 ID 游标分页读取商品及其色号库存。 */
   const fetchAllWithColors = async (): Promise<ProductWithColors[]> => {
     const products: ProductWithColors[] = []
     const pageSize = 500

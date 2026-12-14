@@ -8,6 +8,7 @@
  *     VITE_SUPABASE_ANON_KEY
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createSessionFetch } from './sessionFetch'
 import type { Database } from '@/types/database'
 
 const url = (import.meta.env.VITE_SUPABASE_URL ?? '').trim()
@@ -20,9 +21,12 @@ export const bootstrapError: string | null =
 
 let _client: SupabaseClient<Database> | null = null
 
+export const sessionFetch = createSessionFetch(() => supabase.auth, anonKey)
+
 function makeClient(): SupabaseClient<Database> {
   // createClient 在 url/key 缺失时会抛 InvalidSchemeError —— 把它挡在模块外
   return createClient<Database>(url, anonKey, {
+    global: { fetch: sessionFetch },
     auth: {
       persistSession: true,
       autoRefreshToken: true,

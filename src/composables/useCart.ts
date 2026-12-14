@@ -1,5 +1,5 @@
 /**
- * useCart —— 客户下单购物车（Pinia 之外的轻量 composable）
+ * useCart —— 客户下单购物车
  *
  * 设计：
  * - 内部按 (product_id, color_code, stock_level) 唯一标识一条购物车项

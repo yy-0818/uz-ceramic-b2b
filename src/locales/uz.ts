@@ -300,6 +300,7 @@ export default {
     passwordTooShort: 'Parol kamida 8 belgidan iborat bo‘lishi kerak.',
     passwordMismatch: 'Parollar mos kelmadi.',
     passwordUpdateFailed: 'Parolni yangilab bo‘lmadi. Yangi tiklash havolasini oling.',
+    sessionExpired: 'Seans tugadi. Qayta kiring.',
     recoveryLinkInvalid: 'Havola yaroqsiz yoki muddati tugagan. Yangisini so‘rang.',
     requestAnotherRecoveryEmail: 'Qayta yuborish',
     backToLogin: 'Kirish',

@@ -10,13 +10,30 @@ const stemOf = (filename) =>
 const startsWithModel = (stem, model) =>
   stem.startsWith(model) && (stem.length === model.length || !/[A-Z0-9]/.test(stem[model.length]))
 
-export function catalogImageMatches(paths, products) {
+const factoryOf = (model) => model.match(/^\d{2,3}[A-Z](\d{8,})$/)?.[1]
+
+function prepareProducts(products) {
+  const records = products.map((product) => {
+    const model = normalizeModel(product.model)
+    return { product, model, factory: factoryOf(model) }
+  })
+  const factoryOwners = new Map()
+  for (const record of records) {
+    if (!record.factory) continue
+    const owners = factoryOwners.get(record.factory) ?? []
+    owners.push(record)
+    factoryOwners.set(record.factory, owners)
+  }
+  return { records, factoryOwners }
+}
+
+function matchPrepared(paths, prepared) {
   const matches = new Map()
   for (const path of paths) {
     const stem = stemOf(path)
     const primary = stem.split('=')[0]
-    for (const product of products) {
-      const model = normalizeModel(product.model)
+    const aliases = stem.split('=').slice(1)
+    for (const { product, model, factory } of prepared.records) {
       let rank = Infinity
       let reason = ''
       if (stem === model) {
@@ -25,20 +42,12 @@ export function catalogImageMatches(paths, products) {
       } else if (startsWithModel(primary, model)) {
         rank = 1
         reason = 'primary_model_prefix'
-      } else if (
-        stem
-          .split('=')
-          .slice(1)
-          .some((part) => startsWithModel(part, model))
-      ) {
+      } else if (aliases.some((part) => startsWithModel(part, model))) {
         rank = 3
         reason = 'alias_requires_review'
       } else {
-        const factory = model.match(/^\d{2,3}[A-Z](\d{8,})$/)?.[1]
         if (factory && startsWithModel(primary, factory)) {
-          const owners = products.filter(
-            (p) => normalizeModel(p.model).match(/^\d{2,3}[A-Z](\d{8,})$/)?.[1] === factory,
-          )
+          const owners = prepared.factoryOwners.get(factory) ?? []
           if (owners.length === 1) {
             rank = 2
             reason = 'unique_factory_number'
@@ -54,6 +63,10 @@ export function catalogImageMatches(paths, products) {
   return [...matches.values()]
 }
 
+export function catalogImageMatches(paths, products) {
+  return matchPrepared(paths, prepareProducts(products))
+}
+
 export function planProductImageLinks(assets, products, { expandGallery = false } = {}) {
   const normalized = new Map()
   for (const product of products) {
@@ -61,10 +74,11 @@ export function planProductImageLinks(assets, products, { expandGallery = false 
     normalized.set(key, [...(normalized.get(key) ?? []), product.id])
   }
   const choices = new Map()
+  const prepared = prepareProducts(products)
   for (const asset of assets) {
-    for (const match of catalogImageMatches(
+    for (const match of matchPrepared(
       asset.sources.map((s) => s.path),
-      products,
+      prepared,
     )) {
       const candidates = choices.get(match.productId) ?? []
       candidates.push({ ...match, assetId: asset.id })

@@ -14,7 +14,7 @@
  *   - signIn(email, password)                 客户登录
  */
 import { ref } from 'vue'
-import { supabase } from '@/lib/supabase'
+import { sessionFetch, supabase } from '@/lib/supabase'
 
 const INVITE_TTL_DAYS = 7
 
@@ -44,25 +44,19 @@ export function useCustomerAuth() {
   /**
    * 给父账号发邀请链接
    * 流程：
-   *   1. 拉父账号的 login_email（优先用 admin 在 UI 填的；为空则按 name 生成占位邮箱）
+   *   1. 读取父账号已绑定的登录邮箱
    *   2. 生成 token
    *   3. 写 customer_invites
    *   4. 返回 token + 完整 URL + 客户登录邮箱
    */
   const createInvite = async (
     parentId: string,
-    parentName: string,
-    parentAccountId: string,
   ): Promise<{ token: string; url: string; loginEmail: string; emailSource: 'preset' }> => {
     loading.value = true
     try {
       // 1. 拉父账号 login_email（admin 在 UI 里必须填；占位域名 Supabase 一律拒）
-      const { data: parent } = await supabase
-        .from('accounts')
-        .select('login_email, account_name')
-        .eq('id', parentId)
-        .single()
-      const parentRow = parent as { login_email: string | null; account_name: string } | null
+      const { data: parent } = await supabase.from('accounts').select('login_email').eq('id', parentId).single()
+      const parentRow = parent as { login_email: string | null } | null
       const loginEmail = parentRow?.login_email?.trim() || ''
       if (!loginEmail) {
         // 没有真实邮箱就禁止生成邀请：占位 email 会被 Supabase Auth 拒绝（example.* / .local / .test 都过不了）
@@ -70,7 +64,6 @@ export function useCustomerAuth() {
           '该主账号尚未绑定真实登录邮箱。请先在父账号编辑里填一个有效邮箱（如 customer@yourcompany.com），再生成邀请链接。',
         )
       }
-      const emailSource: 'preset' = 'preset'
 
       // 2. 生成 token
       const token = generateToken()
@@ -85,7 +78,7 @@ export function useCustomerAuth() {
       if (e) throw e
       const origin = window.location.origin
       const url = `${origin}/customer-invite?token=${token}`
-      return { token, url, loginEmail, emailSource }
+      return { token, url, loginEmail, emailSource: 'preset' }
     } finally {
       loading.value = false
     }
@@ -163,7 +156,7 @@ export function useCustomerAuth() {
       if (!session?.access_token) {
         throw new Error('需要登录管理员账号才能重置密码')
       }
-      const res = await fetch(`${fnUrl}/reset-customer-password`, {
+      const res = await sessionFetch(`${fnUrl}/reset-customer-password`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -199,7 +192,7 @@ export function useCustomerAuth() {
       if (!session?.access_token) {
         throw new Error('需要登录管理员账号')
       }
-      const res = await fetch(`${fnUrl}/bind-customer-email`, {
+      const res = await sessionFetch(`${fnUrl}/bind-customer-email`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

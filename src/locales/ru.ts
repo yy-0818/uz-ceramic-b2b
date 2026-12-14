@@ -300,6 +300,7 @@ export default {
     passwordTooShort: 'Пароль должен содержать не менее 8 символов.',
     passwordMismatch: 'Пароли не совпадают.',
     passwordUpdateFailed: 'Не удалось изменить пароль. Запросите новую ссылку.',
+    sessionExpired: 'Сеанс завершён. Войдите снова.',
     recoveryLinkInvalid: 'Ссылка недействительна или устарела. Запросите новую.',
     requestAnotherRecoveryEmail: 'Выслать снова',
     backToLogin: 'Вернуться ко входу',

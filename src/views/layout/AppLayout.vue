@@ -42,7 +42,7 @@ const compact = ref(false)
 const router = useRouter()
 const route = useRoute()
 const productDetail = computed(() => route.path === '/catalog' && !!route.query.product)
-const { account, appUser, isAdmin, signOut } = useAuth()
+const { account, appUser, authUser, isAdmin, signOut } = useAuth()
 
 type NavItem = { name: string; to: string; icon: any }
 
@@ -189,7 +189,8 @@ watch(
 
 const customerReadError = ref<string | null>(null)
 const refreshCustomers = async () => {
-  if (isGuest.value || isTestCustomer.value || document.hidden || route.path === '/admin/accounts') return
+  if (!authUser.value || isGuest.value || isTestCustomer.value || document.hidden || route.path === '/admin/accounts')
+    return
   try {
     await readCustomerDirectory()
     customerReadError.value = null

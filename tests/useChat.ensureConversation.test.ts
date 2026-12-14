@@ -120,10 +120,11 @@ describe('useChat.ensureConversation (race fix)', () => {
     expect(b).toBe(c)
 
     // 关键：只有一次真实写
-    expect(convInsertCalls).toBeLessThanOrEqual(1)
+    expect(convSelectCalls).toBe(1)
+    expect(convInsertCalls).toBe(1)
     // 关键：成员必须走 upsert，不是 plain insert（避免 23505 race）
     expect(memberInsertCalls).toBe(0)
-    expect(memberUpsertCalls).toBeLessThanOrEqual(1)
+    expect(memberUpsertCalls).toBe(1)
   })
 
   it('2. uses upsert for chat_conversation_members (idempotent, no 23505)', async () => {

@@ -1,44 +1,41 @@
-/**
- * Sentry 监控接入 —— 错误 + 性能
- *
- * 接入策略：
- *  - 在 main.ts 顶部最先初始化 Sentry（拿全 early error / unhandled rejection）
- *  - 用 lazy load：只取用得到的 plugin
- *  - 通过 `import.meta.env.VITE_SENTRY_DSN` 启用，没配置时 Sentry 全局 noop
- *  - VITE_SENTRY_ENVIRONMENT 区分 dev / preview / production
- *  - 性能采样：replays 0.1（录制用户操作），performance 0.2
- *  - 上线前必须把 DSN 配置到 Vercel / .env
- *
- * 注：开发环境默认关掉 Sentry（看 console 反而方便）。要开发时打开：
- *      localStorage.setItem('app:sentry-debug', '1')
- *      // 然后刷新页面
- */
-import * as Sentry from '@sentry/vue'
-
 interface InitOptions {
   app: import('vue').App
   router: import('vue-router').Router
 }
 
-let initialized = false
+let client: Pick<typeof import('@sentry/vue'), 'captureException' | 'captureMessage' | 'setUser'> | undefined
+let initialization: Promise<void> | undefined
 
-export function initSentry({ app, router }: InitOptions): void {
-  if (initialized) return
+function isDebugEnabled(): boolean {
+  try {
+    return localStorage.getItem('app:sentry-debug') === '1'
+  } catch {
+    return false
+  }
+}
+
+/** 未配置 DSN 时同步返回，避免阻塞 Vue 挂载或下载监控 SDK。 */
+export function initSentry(options: InitOptions): Promise<void> | undefined {
   const dsn = (import.meta.env.VITE_SENTRY_DSN ?? '').trim()
-  const environment = (import.meta.env.VITE_SENTRY_ENVIRONMENT ?? import.meta.env.MODE ?? 'development').trim()
-  const release = (import.meta.env.VITE_SENTRY_RELEASE ?? '').trim() || undefined
-
   if (!dsn) {
-    // 没有 DSN 时 dev-only console 提示（用户主动开启 debug 时显示）
-    if (typeof localStorage !== 'undefined' && localStorage.getItem('app:sentry-debug') === '1') {
-      console.warn('[sentry] VITE_SENTRY_DSN 未配置，Sentry 已禁用')
-    }
+    if (isDebugEnabled()) console.warn('[sentry] VITE_SENTRY_DSN 未配置，Sentry 已禁用')
     return
   }
+  initialization ??= loadSentry(options, dsn).catch((error) => {
+    initialization = undefined
+    console.warn('[sentry] 初始化失败，已跳过监控', error)
+  })
+  return initialization
+}
 
+async function loadSentry({ app, router }: InitOptions, dsn: string) {
+  const { init, browserTracingIntegration, replayIntegration, captureException, captureMessage, setUser } =
+    await import('@sentry/vue')
+  const environment = (import.meta.env.VITE_SENTRY_ENVIRONMENT ?? import.meta.env.MODE ?? 'development').trim()
+  const release = (import.meta.env.VITE_SENTRY_RELEASE ?? '').trim() || undefined
   const isDev = environment === 'development'
 
-  Sentry.init({
+  init({
     app,
     dsn,
     environment,
@@ -49,8 +46,8 @@ export function initSentry({ app, router }: InitOptions): void {
     replaysSessionSampleRate: 0,
     replaysOnErrorSampleRate: isDev ? 0 : 0.1,
     integrations: [
-      Sentry.browserTracingIntegration({ router }),
-      Sentry.replayIntegration({
+      browserTracingIntegration({ router }),
+      replayIntegration({
         maskAllText: false,
         blockAllMedia: true,
       }),
@@ -71,33 +68,25 @@ export function initSentry({ app, router }: InitOptions): void {
       }
       return event
     },
-    // 生产模式加上 sourcemap（开发模式已有 in-browser sourcemap）
-    enabled: !isDev || localStorage.getItem('app:sentry-debug') === '1',
+    enabled: !isDev || isDebugEnabled(),
   })
 
-  initialized = true
+  client = { captureException, captureMessage, setUser }
 }
 
 /** 业务侧主动上报错误 */
 export function reportError(error: unknown, context?: Record<string, any>): void {
-  if (!initialized) return
-  Sentry.captureException(error, { extra: context })
+  client?.captureException(error, { extra: context })
 }
 
 /** 主动上报消息 */
 export function reportMessage(msg: string, context?: Record<string, any>): void {
-  if (!initialized) return
-  Sentry.captureMessage(msg, { extra: context })
+  client?.captureMessage(msg, { extra: context })
 }
 
 /** 设置 user context (登录后调用) */
 export function setUserContext(user: { id: string; email?: string; role?: string } | null): void {
-  if (!initialized) return
-  if (user) {
-    Sentry.setUser({ id: user.id, email: user.email, role: user.role })
-  } else {
-    Sentry.setUser(null)
-  }
+  client?.setUser(user ? { id: user.id, email: user.email, role: user.role } : null)
 }
 
 /**

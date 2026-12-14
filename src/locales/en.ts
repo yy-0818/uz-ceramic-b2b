@@ -298,6 +298,7 @@ export default {
     passwordTooShort: 'Use at least 8 characters.',
     passwordMismatch: 'Passwords do not match.',
     passwordUpdateFailed: 'Could not save. Request a new reset link.',
+    sessionExpired: 'Your session has expired. Please sign in again.',
     recoveryLinkInvalid: 'Link invalid or expired. Request a new one.',
     requestAnotherRecoveryEmail: 'Resend link',
     backToLogin: 'Back to login',

@@ -1,0 +1,227 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
+import { Box, Check, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
+import Select from '@/components/ui/Select.vue'
+import { useCart } from '@/composables/useCart'
+import type { ProductWithColors } from '@/composables/useProducts'
+import { fmtM2 } from '@/lib/formatters'
+import { useI18n } from '@/lib/i18n'
+
+const props = defineProps<{ product: ProductWithColors }>()
+const emit = defineEmits<{ added: [] }>()
+const { t } = useI18n()
+const cart = useCart()
+
+const colorsInModel = computed(() => (props.product.colors ?? []).filter((color) => color.boxes > 0))
+const grades = computed(() => [...new Set(colorsInModel.value.map((color) => color.stock_level))].sort())
+const grade = ref<number>()
+const colorCode = ref<string>()
+const quantity = ref<number | string>(1)
+const addedBoxes = ref(0)
+let addFeedbackTimer: ReturnType<typeof setTimeout> | undefined
+onBeforeUnmount(() => clearTimeout(addFeedbackTimer))
+onDeactivated(() => {
+  clearTimeout(addFeedbackTimer)
+  addedBoxes.value = 0
+})
+const gradeColors = computed(() => colorsInModel.value.filter((color) => color.stock_level === grade.value))
+function quantityInCart(option: ProductWithColors['colors'][number]) {
+  return cart.qtyOfColor(props.product.product_id, option.color_code, option.stock_level)
+}
+const colorOptions = computed(() =>
+  gradeColors.value.map((option) => ({
+    value: option.color_code,
+    label: option.color_code || t('orderingUi.noColor'),
+    available: Math.max(0, option.boxes - quantityInCart(option)),
+  })),
+)
+const specification = computed(() => gradeColors.value.find((color) => color.color_code === colorCode.value))
+const inCart = computed(() => (specification.value ? quantityInCart(specification.value) : 0))
+const remaining = computed(() => Math.max(0, (specification.value?.boxes ?? 0) - inCart.value))
+const conversionRate = computed(() => {
+  if (!specification.value) return 0
+  const { conversion_rate, conversion_rate_level2 } = props.product
+  return specification.value.stock_level === 2 ? (conversion_rate_level2 ?? conversion_rate) : conversion_rate
+})
+const enteredBoxes = computed(() => Number(quantity.value))
+const canAdd = computed(
+  () => Number.isInteger(enteredBoxes.value) && enteredBoxes.value > 0 && enteredBoxes.value <= remaining.value,
+)
+
+function changeQuantity(delta: number) {
+  const current = Number.isFinite(enteredBoxes.value) ? Math.trunc(enteredBoxes.value) : 0
+  if (remaining.value) quantity.value = Math.min(remaining.value, Math.max(1, current + delta))
+}
+
+watch(
+  grades,
+  (options) => {
+    if (grade.value === undefined || !options.includes(grade.value)) grade.value = options[0]
+  },
+  { immediate: true },
+)
+watch(
+  gradeColors,
+  (options) => {
+    if (!options.some((option) => option.color_code === colorCode.value)) colorCode.value = options[0]?.color_code
+  },
+  { immediate: true },
+)
+watch([grade, colorCode], () => {
+  quantity.value = 1
+  addedBoxes.value = 0
+})
+
+const addSpecification = () => {
+  const model = props.product
+  const option = specification.value
+  if (!option || !canAdd.value) return
+  const boxes = enteredBoxes.value
+  cart.setQty(
+    model.product_id,
+    model.model,
+    conversionRate.value,
+    inCart.value + boxes,
+    option.color_code,
+    option.stock_level,
+  )
+  addedBoxes.value = boxes
+  emit('added')
+  clearTimeout(addFeedbackTimer)
+  addFeedbackTimer = setTimeout(() => {
+    addedBoxes.value = 0
+  }, 1600)
+  quantity.value = 1
+}
+</script>
+
+<template>
+  <p v-if="colorsInModel.length === 0" class="self-center p-5 text-center text-sm text-muted-foreground">
+    {{ t('customer.catalog.noColors') }}
+  </p>
+  <form
+    v-else
+    id="catalog-specification"
+    class="flex min-w-0 flex-col justify-center gap-2 border-t border-border/70 p-3 min-[360px]:gap-3 sm:gap-4 sm:p-5 lg:border-l lg:border-t-0 xl:p-6"
+    @submit.prevent="addSpecification"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <h2 class="text-xs font-semibold min-[360px]:text-sm sm:text-lg">{{ t('orderingUi.choose') }}</h2>
+      <span
+        v-if="specification"
+        class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold max-[359px]:px-2"
+        :class="remaining ? 'text-primary' : 'text-muted-foreground'"
+      >
+        <Box class="size-3.5 max-[359px]:hidden" aria-hidden="true" />
+        {{ t('orderingUi.available', { n: remaining }) }}
+      </span>
+    </div>
+    <div class="space-y-2">
+      <div class="grid grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] gap-2 sm:gap-3">
+        <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
+          {{ t('orderingUi.grade') }}
+          <Select
+            v-model="grade"
+            :aria-label="t('orderingUi.grade')"
+            :options="grades.map((level) => ({ value: level, label: `L${level}` }))"
+          />
+        </label>
+        <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
+          {{ t('orderingUi.color') }}
+          <Select v-model="colorCode" :aria-label="t('orderingUi.color')" :options="colorOptions">
+            <template #option-extra="{ option }">
+              <span
+                class="shrink-0 rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums"
+                :class="
+                  option.available <= 10
+                    ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                    : 'bg-primary/10 text-primary'
+                "
+              >
+                {{ t('orderingUi.available', { n: option.available }) }}
+              </span>
+            </template>
+          </Select>
+        </label>
+      </div>
+      <p v-if="inCart" class="text-xs text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</p>
+    </div>
+    <div>
+      <div class="mb-1.5 flex flex-wrap items-center justify-between gap-x-2">
+        <label for="catalog-quantity" class="text-xs font-medium sm:text-sm">
+          {{ t('customer.cart.qty') }} ({{ t('customer.catalog.box') }})
+        </label>
+        <span class="text-xs text-muted-foreground">{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</span>
+      </div>
+      <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
+        <div
+          class="grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center overflow-hidden rounded-xl border border-input/80 bg-card focus-within:ring-1 focus-within:ring-primary/40"
+        >
+          <button
+            type="button"
+            class="grid h-11 place-items-center text-primary hover:bg-primary/10 disabled:opacity-35"
+            :aria-label="t('common.decrease')"
+            :disabled="enteredBoxes <= 1 || !remaining"
+            @click="changeQuantity(-1)"
+          >
+            <Minus class="h-4 w-4" aria-hidden="true" />
+          </button>
+          <Input
+            id="catalog-quantity"
+            v-model="quantity"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            :max="remaining"
+            step="1"
+            :disabled="!remaining"
+            class="h-11 min-w-0 appearance-none rounded-none !border-0 !bg-transparent px-0 !shadow-none text-center text-base font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          />
+          <button
+            type="button"
+            class="grid h-11 place-items-center text-primary hover:bg-primary/10 disabled:opacity-35"
+            :aria-label="t('common.increase')"
+            :disabled="enteredBoxes >= remaining || !remaining"
+            @click="changeQuantity(1)"
+          >
+            <Plus class="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+        <button
+          v-for="increment in [10, 50]"
+          :key="increment"
+          type="button"
+          class="h-11 min-w-11 rounded-xl bg-primary/5 px-2 text-sm font-semibold text-primary hover:bg-primary/15 disabled:opacity-35 sm:min-w-14"
+          :aria-label="'+' + increment + ' ' + t('customer.catalog.box')"
+          :disabled="enteredBoxes >= remaining || !remaining"
+          @click="changeQuantity(increment)"
+        >
+          +{{ increment }}
+        </button>
+      </div>
+      <p v-if="remaining > 0 && !canAdd" class="mt-2 text-xs text-destructive">
+        {{ t('orderingUi.quantityRange', { n: remaining }) }}
+      </p>
+    </div>
+    <div class="space-y-2 border-t border-border/70 pt-2 sm:space-y-4 sm:pt-5">
+      <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <span class="text-xs font-medium text-muted-foreground sm:text-sm">{{ t('orderingUi.subtotal') }}</span>
+        <strong class="text-lg font-semibold tracking-tight text-primary sm:text-2xl">
+          {{ fmtM2(canAdd ? enteredBoxes * conversionRate : 0) }}
+        </strong>
+      </div>
+      <Button
+        type="submit"
+        :disabled="!canAdd"
+        class="h-11 w-full gap-2 rounded-xl text-sm font-semibold sm:h-12 max-md:scroll-mb-[calc(4rem+env(safe-area-inset-bottom))]"
+      >
+        <Check v-if="addedBoxes" class="h-4 w-4" aria-hidden="true" />
+        <ShoppingCart v-else class="h-4 w-4" aria-hidden="true" />
+        {{ addedBoxes ? t('orderingUi.addedTotal', { n: cart.totalBoxes() }) : t('orderingUi.add') }}
+      </Button>
+      <p v-if="addedBoxes" role="status" class="sr-only">{{ t('orderingUi.added', { n: addedBoxes }) }}</p>
+    </div>
+  </form>
+</template>

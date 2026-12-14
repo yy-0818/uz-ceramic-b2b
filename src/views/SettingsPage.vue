@@ -12,7 +12,7 @@ import CardTitle from '@/components/ui/CardTitle.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 
 import { useAuth } from '@/composables/useAuth'
-import { supabase } from '@/lib/supabase'
+import { sessionFetch, supabase } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
 
 const { t } = useI18n()
@@ -105,7 +105,7 @@ const onSubmit = async () => {
     if (!session?.access_token) {
       throw new Error('需要登录')
     }
-    const res = await fetch(`${fnUrl}/change-own-password`, {
+    const res = await sessionFetch(`${fnUrl}/change-own-password`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

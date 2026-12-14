@@ -18,9 +18,9 @@
 
 | 层次 | 实现 |
 | --- | --- |
-| 前端 | Vue 3、TypeScript、Vite 5、Vue Router 4、Pinia |
+| 前端 | Vue 3、TypeScript、Vite 5、Vue Router 4、Vue composables |
 | 界面 | Tailwind CSS、Radix Vue、自有 UI 组件、Lucide 图标 |
-| 国际化 | `src/lib/i18n.ts` 轻量查表运行时，支持 `ru` / `uz` / `zh` |
+| 国际化 | `src/lib/i18n.ts` 轻量查表运行时，支持 `ru` / `uz` / `zh` / `en` |
 | 后端 | Supabase PostgreSQL、Auth、RLS、Storage、Realtime、Edge Functions |
 | 外部来源 | 流水账客户目录、库存与价格、乌兹别克斯坦央行汇率 |
 | 验证 | Vitest、Vue Test Utils、PGlite、Playwright、Python 图片流程测试 |
@@ -77,7 +77,7 @@ npm run e2e:install
 npm run e2e
 ```
 
-`mobile-safari` 项目使用 WebKit，需另行运行 `npx playwright install webkit`。Playwright 默认启动或复用端口 5173 的开发服务，测试前确认该端口属于本项目。`E2E_BASE_URL` 可覆盖浏览器访问地址，服务启动配置见 `playwright.config.ts`。
+`mobile-safari` 项目使用 WebKit，需另行运行 `npx playwright install webkit`。Playwright 默认在专用的 4174 端口启动本地服务，避免误连其他开发进程；可用 `E2E_PORT` 或 `E2E_BASE_URL` 覆盖，服务启动配置见 `playwright.config.ts`。
 
 GitHub Actions 包含类型检查、Vitest、Lint、变更文件格式、图片流程、构建、迁移顺序和浏览器测试；翻译覆盖与依赖审计也会生成检查结果。Lint 和翻译治理约定见 [Lint 文档](docs/LINTING.md) 与 [翻译待办](docs/I18N_TRANSLATION_BACKLOG.md)。
 
@@ -183,13 +183,17 @@ Supabase Authentication 的 Site URL 应指向实际前端域名，Redirect URLs
 src/
 ├── assets/             # 全局样式与 Tailwind 入口
 ├── components/         # UI、商品与聊天组件
-├── composables/        # 认证、目录、购物车、订单、聊天等业务逻辑
+├── composables/        # 认证、目录、购物车、订单等业务逻辑
+│   └── chat/           # 聊天缓存、会话查询、消息与实时订阅
 ├── directives/         # 权限指令
 ├── lib/                # Supabase、国际化、计价、图片及监控工具
-├── locales/            # ru / uz / zh 翻译
+├── locales/            # ru / uz / zh / en 翻译
 ├── router/             # 路由、权限守卫与角色首页
 ├── types/              # 数据库及业务类型
 └── views/              # 客户、后台、认证、财务、仓库与设置页面
+    └── customer/
+        ├── catalog/    # 商品目录库存、规格与购物车弹窗
+        └── checkout/   # 结算账户、附件、库存校验与摘要
 supabase/
 ├── migrations/         # 数据库版本、RPC、RLS 和触发器
 └── functions/          # Edge Functions 及共享服务端逻辑

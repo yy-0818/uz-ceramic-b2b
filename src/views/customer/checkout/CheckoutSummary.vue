@@ -1,44 +1,45 @@
-<!--
-  CheckoutSummary — 结算面板
-  - 显示订单汇总（件数、体积）
-  - 选中账号信息
-  - 提交按钮
--->
 <script setup lang="ts">
 import { computed } from 'vue'
 import { CheckCircle2, Loader2, Receipt, Star } from 'lucide-vue-next'
-import { useI18n } from '@/lib/i18n'
-import { fmtBoxes } from '@/lib/utils'
-import type { Account } from '@/composables/useAccounts'
+import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import CardContent from '@/components/ui/CardContent.vue'
-import Badge from '@/components/ui/Badge.vue'
+import { fmtBoxes, fmtM2 } from '@/lib/formatters'
+import { useI18n } from '@/lib/i18n'
+import { orderMoney } from '@/lib/orderPricing'
+import type { PickupAccount } from './useCheckoutAccounts'
 
 const props = defineProps<{
   totalBoxes: number
   totalM2: number
-  fmtM2: (n: number) => string
+  priceTotal: number | null
+  pricingLoading: boolean
+  isTestOrder: boolean
   isOnBehalf: boolean
-  selectedParent: Account | undefined
-  selectedSub: Account | undefined
+  selectedParent?: PickupAccount
+  selectedSub?: PickupAccount
   canSubmit: boolean
   submitting: boolean
 }>()
-
-const emit = defineEmits<{
-  submit: []
-}>()
-
+const emit = defineEmits<{ submit: [] }>()
 const { t } = useI18n()
+const priceLabel = computed(() => {
+  if (props.pricingLoading) return t('pricing.loading')
+  return props.priceTotal === null ? t('pricing.pending') : orderMoney(props.priceTotal, 'USD')
+})
+const submitLabel = computed(() =>
+  props.submitting
+    ? t('customer.checkout.submitting')
+    : t(props.isTestOrder ? 'testCustomer.submit' : 'customer.checkout.submit'),
+)
 </script>
-
 <template>
-  <aside class="lg:sticky lg:top-4 lg:self-start space-y-3">
-    <Card class="overflow-hidden">
+  <aside class="lg:sticky lg:top-24 lg:self-start space-y-3">
+    <Card class="glass overflow-hidden">
       <CardContent class="p-0">
-        <!-- header -->
-        <div class="px-5 py-3.5 border-b bg-gradient-to-br from-primary/[0.06] via-primary/[0.02] to-transparent">
+        <!-- header：与小卡片保持同语言 -->
+        <div class="px-5 py-4 border-b border-border/50 bg-muted/25">
           <div class="flex items-center gap-2">
             <div class="h-7 w-7 rounded-lg bg-primary/10 flex items-center justify-center">
               <Receipt class="h-3.5 w-3.5 text-primary" />
@@ -47,7 +48,7 @@ const { t } = useI18n()
               <p class="text-sm font-semibold leading-tight">
                 {{ t('customer.checkout.summaryTitle') }}
               </p>
-              <p class="text-[10px] text-muted-foreground leading-snug">
+              <p class="mt-1 text-xs text-muted-foreground leading-relaxed">
                 {{ t('customer.checkout.summarySubtitle') }}
               </p>
             </div>
@@ -68,13 +69,11 @@ const { t } = useI18n()
             <span class="text-muted-foreground text-[10px]">
               {{ t('customer.checkout.totalAmount') }}
             </span>
-            <Badge variant="secondary" class="text-[9px]">
-              {{ t('customer.checkout.pendingAmount') }}
-            </Badge>
+            <Badge class="text-[9px]">{{ priceLabel }}</Badge>
           </div>
         </div>
 
-        <!-- 选中状态 -->
+        <!-- 选中状态：代客父客户 + 收货子账号（共享同一块视觉区域） -->
         <div v-if="isOnBehalf || selectedSub" class="px-5 pb-4 space-y-2">
           <!-- 代客父客户 -->
           <div v-if="isOnBehalf && selectedParent" class="rounded-md border bg-amber-50 border-amber-200/80 p-2.5">
@@ -97,7 +96,7 @@ const { t } = useI18n()
             </div>
           </div>
 
-          <!-- 提示 -->
+          <!-- 提示：父客户 / 子账号未选 -->
           <div
             v-if="isOnBehalf && !selectedParent"
             class="rounded-md border border-dashed bg-muted/30 p-2.5 text-[11px] text-muted-foreground"
@@ -113,7 +112,7 @@ const { t } = useI18n()
         </div>
 
         <!-- 提交按钮 -->
-        <div class="px-5 pb-5">
+        <div class="hidden px-5 pb-5 lg:block">
           <Button
             class="w-full h-11 text-sm font-semibold shadow-md shadow-primary/20"
             size="lg"
@@ -122,13 +121,47 @@ const { t } = useI18n()
           >
             <Loader2 v-if="submitting" class="mr-1.5 h-4 w-4 animate-spin" />
             <CheckCircle2 v-else class="mr-1.5 h-4 w-4" />
-            {{ submitting ? t('customer.checkout.submitting') : t('customer.checkout.submit') }}
+            {{ submitLabel }}
           </Button>
           <p class="text-[10px] text-muted-foreground text-center leading-relaxed mt-1.5">
-            {{ t('customer.checkout.submitHint') }}
+            {{ t(isTestOrder ? 'testCustomer.notice' : 'customer.checkout.submitHint') }}
           </p>
         </div>
       </CardContent>
     </Card>
   </aside>
+
+  <!-- 与底部导航对齐的悬浮结算卡片 -->
+  <div
+    class="checkout-actions glass fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-3xl border border-border/70 bg-card p-2 md:left-[15rem] md:right-4 lg:hidden"
+  >
+    <div class="min-w-0 flex-1 pl-2">
+      <p v-if="!isTestOrder" class="truncate text-sm font-semibold tabular-nums" aria-live="polite" :title="priceLabel">
+        {{ priceLabel }}
+      </p>
+      <p
+        class="truncate text-xs leading-5 tabular-nums"
+        :class="isTestOrder ? 'font-semibold text-foreground' : 'text-muted-foreground'"
+      >
+        {{ fmtBoxes(totalBoxes) }} · {{ fmtM2(totalM2) }}
+      </p>
+    </div>
+    <Button
+      class="min-h-11 h-auto max-w-[58%] shrink-0 gap-1.5 rounded-2xl whitespace-normal px-3 py-2 text-xs font-semibold leading-4 shadow-none sm:text-sm"
+      size="lg"
+      :disabled="!canSubmit || submitting"
+      @click="emit('submit')"
+    >
+      <Loader2 v-if="submitting" class="h-4 w-4 shrink-0 animate-spin" />
+      <CheckCircle2 v-else class="h-4 w-4 shrink-0" />
+      {{ submitLabel }}
+    </Button>
+  </div>
 </template>
+<style scoped>
+.checkout-actions {
+  box-shadow:
+    inset 0 1px 0 var(--glass-highlight),
+    var(--shadow-float);
+}
+</style>

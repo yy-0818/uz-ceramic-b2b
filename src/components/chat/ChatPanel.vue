@@ -1,7 +1,7 @@
 <!--
   ChatPanel —— 单会话聊天面板 (M2)
   - 自动 ensureConversation (account_id + subject_order_id)
-  - 拉历史 + 订阅 realtime 增量
+  - 拉历史 + 轮询会话增量
   - 本地 optimistic 发送 (文本 + 图片) + 失败重试
   - 标记已读
   - 支持 '发送订单卡片' 按钮触发外部函数 (OrderDetailPage 提供)
@@ -10,7 +10,7 @@
 <script setup lang="ts">
 import { confirmAction, promptAction, notify } from '@/composables/useFeedback'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
-import { Loader2, ArrowLeft, ExternalLink, Wifi, WifiOff, Package, ArrowRightLeft, UserPlus, X } from 'lucide-vue-next'
+import { Package, ArrowRightLeft, UserPlus, X } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import {
   useChat,
@@ -30,16 +30,13 @@ import { useOrderStatusCache } from '@/composables/useOrderStatusCache'
 import { useTeamMembers } from '@/composables/useTeamMembers'
 import { useMessageReactions } from '@/composables/useMessageReactions'
 import { customerDirectory, readCustomerDirectory } from '@/lib/customerDirectory'
-import ChatBubble from './ChatBubble.vue'
-import ChatTyping from './ChatTyping.vue'
-import ChatDateDivider from './ChatDateDivider.vue'
+import type { OrderCardInfo } from './ChatOrderCard.vue'
 import ChatComposer, { type PendingImage } from './ChatComposer.vue'
 import ChatStatusDot from './ChatStatusDot.vue'
 import ChatAvatar from './ChatAvatar.vue'
-import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import ChatPanelHeader from './ChatPanelHeader.vue'
-import ChatMessageList from './ChatMessageList.vue'
+import ChatMessageList, { type ChatRow } from './ChatMessageList.vue'
 import ChatEditBar from './ChatEditBar.vue'
 
 const props = defineProps<{
@@ -54,15 +51,7 @@ const props = defineProps<{
   /** M2: 由外部提供 "发送订单卡片" 函数. 返回 Promise<string|void> (消息 ID). */
   sendOrderCardHandler?: () => Promise<string | void> | string | void
   /** M2: 当前订单的订单卡片信息 (客服/客户在订单详情下) */
-  orderCardInfo?: {
-    order_no: string
-    status?: string
-    item_count?: number
-    total_boxes?: number
-    total_amount?: number | null
-    currency?: string
-    updated_at?: string
-  } | null
+  orderCardInfo?: Omit<OrderCardInfo, 'order_id'> | null
 }>()
 
 const emit = defineEmits<{
@@ -84,7 +73,6 @@ const loading = ref(true) // 默认 loading=true: 避免首次渲染显示"暂�
 const loadError = ref<string | null>(null)
 const connection = ref<'online' | 'reconnecting' | 'offline'>(navigator.onLine ? 'online' : 'offline')
 const lastMessageId = ref<string | null>(null)
-const staffTyping = ref(false)
 
 // 分页 (向上滚动加载更久远的消息)
 const loadingMore = ref(false)
@@ -109,20 +97,14 @@ const onTyping = () => {
 }
 
 // M2: 待上传图片 (composer 推入)
-interface PendingUpload {
-  clientMessageId: string
-  localUrl: string
-  file: File
+interface PendingUpload extends PendingImage {
   status: 'uploading' | 'failed' | 'sent'
   failure?: string
-  messageId?: string
 }
 const pendingUploads = ref<PendingUpload[]>([])
 
 // Phase 3: typing
 const typingUsers = ref<{ user_id: string; full_name: string | null }[]>([])
-let typingFetchTimer: number | undefined
-let typingBroadcastTimer: number | undefined
 
 // Phase 3.5: 编辑 / 撤回
 const editingMessage = ref<ChatMessage | null>(null)
@@ -137,6 +119,7 @@ const showActionMenu = ref(false)
 // 本地发送中的文本消息
 interface PendingMessage {
   client_message_id: string
+  reply_to_id: string | null
   body: string
   created_at: string
   status: 'pending' | 'failed'
@@ -151,13 +134,30 @@ const scrollToBottom = () => {
   messageList.value?.scrollToBottom()
 }
 
-type Row =
-  | { kind: 'msg'; message: ChatMessage; delivery: 'pending' | 'sent' | 'failed' | 'read'; failure?: string }
-  | { kind: 'date'; iso: string }
-  | { kind: 'typing' }
+function localMessage(id: string, kind: 'text' | 'image', body: string, createdAt: string): ChatMessage {
+  const sender = appUser.value
+  return {
+    id,
+    conversation_id: conversation.value?.id ?? '',
+    sender_id: sender?.id ?? '',
+    message_type: 'text',
+    message_kind: kind,
+    body,
+    client_message_id: id,
+    reply_to_id: null,
+    created_at: createdAt,
+    edited_at: null,
+    deleted_at: null,
+    sender: {
+      id: sender?.id ?? '',
+      full_name: sender?.full_name ?? null,
+      role: sender?.role ?? 'customer',
+    },
+  }
+}
 
-const rows = computed<Row[]>(() => {
-  const out: Row[] = []
+const rows = computed<ChatRow[]>(() => {
+  const out: ChatRow[] = []
   let lastDate = ''
   const pushDate = (iso: string) => {
     const d = new Date(iso).toDateString()
@@ -168,108 +168,52 @@ const rows = computed<Row[]>(() => {
   }
   for (const m of messages.value) {
     pushDate(m.created_at)
-    if (m.message_type === 'text' || m.message_type === 'system') {
-      out.push({ kind: 'msg', message: m, delivery: readDelivery(m) })
-    }
+    const delivery = Date.parse(m.created_at) <= lastReadAt.value ? 'read' : 'sent'
+    out.push({ kind: 'msg', message: m, delivery })
   }
   for (const p of pending.value) {
     pushDate(p.created_at)
     out.push({
       kind: 'msg',
-      message: {
-        id: p.client_message_id,
-        conversation_id: conversation.value?.id ?? '',
-        sender_id: appUser.value?.id ?? '',
-        message_type: 'text',
-        message_kind: 'text',
-        body: p.body,
-        client_message_id: p.client_message_id,
-        reply_to_id: null,
-        created_at: p.created_at,
-        edited_at: null,
-        deleted_at: null,
-        sender: {
-          id: appUser.value?.id ?? '',
-          full_name: appUser.value?.full_name ?? null,
-          role: appUser.value?.role ?? 'customer',
-        },
-      } as ChatMessage,
-      delivery: p.status === 'pending' ? 'pending' : 'failed',
+      message: localMessage(p.client_message_id, 'text', p.body, p.created_at),
+      delivery: p.status,
       failure: p.failure,
     })
   }
-  // M2: pending images 作为 'pending' 状态的 image message
   for (const u of pendingUploads.value) {
     const nowIso = new Date().toISOString()
     pushDate(nowIso)
-    const mm: ChatMessage = {
-      id: u.clientMessageId,
-      conversation_id: conversation.value?.id ?? '',
-      sender_id: appUser.value?.id ?? '',
-      message_type: 'text',
-      message_kind: 'image',
-      body: '[图片]',
-      client_message_id: u.clientMessageId,
-      reply_to_id: null,
-      created_at: nowIso,
-      edited_at: null,
-      deleted_at: null,
-      sender: {
-        id: appUser.value?.id ?? '',
-        full_name: appUser.value?.full_name ?? null,
-        role: appUser.value?.role ?? 'customer',
-      },
-    }
-    // 注意: 不要在 computed 内写 reactive 状态 (会触发循环依赖 + 抖动)
-    // fakeAtt placeholder 在 onPickImage 已经写入 attachmentsByMessage
     out.push({
       kind: 'msg',
-      message: mm,
-      delivery: u.status === 'uploading' ? 'pending' : 'failed',
+      message: localMessage(u.clientMessageId, 'image', '[图片]', nowIso),
+      delivery: u.status === 'failed' ? 'failed' : 'pending',
       failure: u.failure,
     })
   }
-  if (staffTyping.value) out.push({ kind: 'typing' })
+  if (typingUsers.value.length) out.push({ kind: 'typing' })
   return out
 })
 
-function readDelivery(m: ChatMessage): 'sent' | 'read' {
-  if (!appUser.value) return 'sent'
-  // 自己的消息不应该因为自己已读就显示为"已读"
-  // 这里需要查找"对方"成员的已读位置
-  // 如果只有自己一个成员（如 staff 看到自己发的消息），则只显示"已发送"
-  const others = members.value.filter((mm) => mm.user_id !== appUser.value!.id)
-  // 没有对方成员 → 对方还没加入会话 → 只显示"已发送"
-  if (others.length === 0) return 'sent'
-  // 只要任一对方成员读到了这条消息，就算"已读"
-  // 关键: 不能用 last_read_message_id 直接字典序比较 UUID
-  // - UUID 不是时间序, 字典序与 created_at 不一致
-  // - 必须用 last_read_at (时间戳) 与 m.created_at 比较
-  // - 如果 last_read_at 缺失 (RPC 失败时没更新), 退回用消息 id 找 created_at
-  const lastReadAtById = new Map(messages.value.map((mm) => [mm.id, mm.created_at]))
-  const msgCreated = new Date(m.created_at).getTime()
-  return others.some((other) => {
-    if (other.last_read_at) {
-      return new Date(other.last_read_at).getTime() >= msgCreated
-    }
-    // fallback: last_read_message_id 对应消息的 created_at
-    const refCreated = other.last_read_message_id ? lastReadAtById.get(other.last_read_message_id) : null
-    if (refCreated) {
-      return new Date(refCreated).getTime() >= msgCreated
-    }
-    return false
-  })
-    ? 'read'
-    : 'sent'
-}
+// UUID 不保证时序，用时间戳汇总其他成员最远的已读位置。
+// 旧记录缺少 last_read_at 时，按消息 ID 找回对应的创建时间。
+const lastReadAt = computed(() => {
+  const user = appUser.value
+  let latest = -Infinity
+  if (!user) return latest
+  for (const member of members.value) {
+    if (member.user_id === user.id) continue
+    const readAt =
+      member.last_read_at ||
+      (member.last_read_message_id && messageMap.value.get(member.last_read_message_id)?.created_at)
+    if (!readAt) continue
+    const time = Date.parse(readAt)
+    if (time > latest) latest = time
+  }
+  return latest
+})
 
 let openInFlight: Promise<void> | null = null
 let openingConversationId: string | null = null
-
-const safeUnsub = async () => {
-  // 不再使用 realtime postgres_changes, 这里仅保留 hook 点 (兼容旧逻辑)
-  // 轮询 timer 由 onBeforeUnmount 里 stopConversationPolling / stopTypingPolling 控制
-}
 
 const openConversation = async (opts?: { skipCache?: boolean; silent?: boolean }) => {
   // mutex: 同一会话并发请求直接复用
@@ -281,8 +225,6 @@ const openConversation = async (opts?: { skipCache?: boolean; silent?: boolean }
     loadError.value = null
     let loadingTimer: number | undefined
     try {
-      await safeUnsub()
-
       const conv = await chat.ensureConversation({
         account_id: props.accountId,
         subject_order_id: props.subjectOrderId ?? null,
@@ -479,15 +421,12 @@ function startConversationPolling(conversationId: string) {
       const mems = await chat.fetchMembers(polledConvId, { skipCache: true })
       if (mems.length > 0) {
         // 只在有差异时替换, 避免无谓的 reactive 触发
-        let changed = false
         for (const m of mems) {
           const idx = members.value.findIndex((mm) => mm.id === m.id)
           if (idx === -1) {
             members.value.push(m)
-            changed = true
           } else if (JSON.stringify(members.value[idx]) !== JSON.stringify(m)) {
             members.value[idx] = m
-            changed = true
           }
         }
         // 不主动 splice 移除成员 (polling 可能漏瞬态状态)
@@ -538,7 +477,6 @@ function stopTypingPolling() {
 
 const refreshTyping = async (conversationId: string) => {
   typingUsers.value = await chat.fetchTyping(conversationId)
-  staffTyping.value = typingUsers.value.length > 0
 }
 
 const reloadExtras = async (messageIds: string[], opts?: { skipCache?: boolean }) => {
@@ -550,29 +488,22 @@ const reloadExtras = async (messageIds: string[], opts?: { skipCache?: boolean }
   metadataByMessage.value = { ...metadataByMessage.value, ...metas }
   // Phase 7: 批量 hydrate 订单卡片涉及的 order_id 状态, 让 ChatOrderCard 首屏就有 status
   const orderIds = Object.values(metas)
-    .map((m) => (m as any)?.payload?.order_id)
+    .map((m) => m.payload?.order_id)
     .filter((id): id is string => typeof id === 'string')
   statusCache.hydrate(orderIds)
-  // 预签
-  const paths = Object.values(atts)
-    .flat()
-    .map((a) => a.storage_path)
-  if (paths.length) {
-    await Promise.all(paths.map((p) => uploader.getSignedUrl(p).catch(() => null)))
-    const m: Record<string, string> = { ...signedUrls.value }
-    for (const p of paths) m[p] = '' // 占位重置
-    // 复制最新 signedUrls
-    const next = { ...signedUrls.value }
-    for (const p of paths) {
-      // 调用 getSignedUrl 已经把 url 写入 cache (uploader 内部); 我们还得取出
-    }
-    // 直接调用 uploader.getSignedUrl 拿 url
-    for (const p of paths) {
-      const u = await uploader.getSignedUrl(p).catch(() => null)
-      if (u) next[p] = u
-    }
-    signedUrls.value = next
-  }
+  // 同一批消息中重复的附件只签一次，合并时保留并发上传生成的 URL。
+  const paths = [
+    ...new Set(
+      Object.values(atts)
+        .flat()
+        .map((a) => a.storage_path),
+    ),
+  ]
+  if (!paths.length) return
+  const urls = await Promise.all(paths.map((path) => uploader.getSignedUrl(path).catch(() => null)))
+  urls.forEach((url, index) => {
+    if (url) signedUrls.value[paths[index]] = url
+  })
 }
 
 onMounted(() => {
@@ -583,12 +514,10 @@ onMounted(() => {
   document.addEventListener('click', onDocClick)
 })
 
-onBeforeUnmount(async () => {
+onBeforeUnmount(() => {
   stopConversationPolling()
   stopTypingPolling()
-  await safeUnsub()
-  if (typingFetchTimer) window.clearInterval(typingFetchTimer)
-  if (typingBroadcastTimer) window.clearInterval(typingBroadcastTimer)
+  window.clearTimeout(typingTimer)
   window.removeEventListener('online', onOnline)
   window.removeEventListener('offline', onOffline)
   document.removeEventListener('click', onDocClick)
@@ -619,13 +548,12 @@ function onDocClick(e: MouseEvent) {
 
 watch(
   () => [props.accountId, props.subjectOrderId],
-  async () => {
+  () => {
     // 不要立即清空 messages.value -- 保留旧内容直到新会话数据到达,
     // 避免切会话时出现 '有数据 → empty → loading → 新数据' 的抖动
     conversation.value = null
     loadingMore.value = false
     hasMore.value = true
-    await safeUnsub()
     // 切换会话时不要 skipCache: 让 openConversation 尝试命中缓存快速渲染
     // (cachedMs/cachedMems 仍然有效, 因为确保同一个 conv.id 在缓存中)
     openConversation()
@@ -642,7 +570,7 @@ const loadOlderMessages = async () => {
   if (messages.value.length === 0) return
   const oldestId = messages.value[0].id
   // 记录当前滚动信息（加载完成后恢复）
-  const container = (messageList.value as any)?.messagesContainer as HTMLElement | undefined
+  const container = messageList.value?.messagesContainer
   const prevScrollHeight = container?.scrollHeight ?? 0
   const prevScrollTop = container?.scrollTop ?? 0
 
@@ -706,7 +634,7 @@ const onSend = async (body: string) => {
     created_at: new Date().toISOString(),
     status: 'pending',
     reply_to_id: replyToId,
-  } as any)
+  })
   scrollToBottom()
   try {
     await chat.sendMessage(conversation.value.id, body, clientMessageId, replyToId)
@@ -855,7 +783,7 @@ const onRetry = async (clientMessageId: string) => {
     const item = pending.value[idx]
     pending.value[idx] = { ...item, status: 'pending', failure: undefined }
     try {
-      await chat.sendMessage(conversation.value.id, item.body, clientMessageId, (item as any).reply_to_id ?? null)
+      await chat.sendMessage(conversation.value.id, item.body, clientMessageId, item.reply_to_id)
     } catch (e: any) {
       pending.value[idx] = { ...pending.value[idx], status: 'failed', failure: e?.message ?? String(e) }
     }
@@ -923,13 +851,12 @@ const onRemoveImage = async (clientMessageId: string) => {
 const uploadOne = async (pending: PendingUpload) => {
   if (!conversation.value) return
   try {
-    const r = await uploader.uploadImage({
+    await uploader.uploadImage({
       conversationId: conversation.value.id,
       accountId: props.accountId,
       file: pending.file,
       clientMessageId: pending.clientMessageId,
     })
-    pending.messageId = r.messageId
     pending.status = 'sent'
     // 移除占位行, 让 realtime 推回真实 message
     setTimeout(() => {
@@ -944,10 +871,7 @@ const uploadOne = async (pending: PendingUpload) => {
 
 const onSendOrderCard = async () => {
   if (!conversation.value || !props.sendOrderCardHandler) return
-  const mid = await props.sendOrderCardHandler()
-  if (mid) {
-    // realtime 会回推, 不需要本地插入
-  }
+  await props.sendOrderCardHandler()
 }
 
 // ---- 显示辅助 --------------------------------------------------------------
@@ -1013,26 +937,8 @@ const messageMap = computed(() => {
   const map = new Map<string, ChatMessage>()
   for (const m of messages.value) map.set(m.id, m)
   // pending 也算 (本地乐观, 发送失败时也要能渲染占位)
-  for (const p of pending.value as any[]) {
-    if (p.client_message_id)
-      map.set(p.client_message_id, {
-        id: p.client_message_id,
-        conversation_id: '',
-        sender_id: appUser.value?.id ?? '',
-        message_type: 'text',
-        message_kind: 'text',
-        body: p.body,
-        client_message_id: p.client_message_id,
-        reply_to_id: null,
-        created_at: p.created_at,
-        edited_at: null,
-        deleted_at: null,
-        sender: {
-          id: appUser.value?.id ?? '',
-          full_name: appUser.value?.full_name ?? null,
-          role: appUser.value?.role ?? 'customer',
-        },
-      } as ChatMessage)
+  for (const p of pending.value) {
+    map.set(p.client_message_id, localMessage(p.client_message_id, 'text', p.body, p.created_at))
   }
   return map
 })
@@ -1052,61 +958,22 @@ const replySummary = (m: ChatMessage | null | undefined): string => {
 
 // Phase 10B: 消息搜索高亮
 const searchQ = ref('')
-const highlighted = (body: string): string => {
-  if (!searchQ.value || !body) return body
-  const escaped = searchQ.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  return body.replace(
-    new RegExp(`(${escaped})`, 'gi'),
-    '<mark class="bg-yellow-200 dark:bg-yellow-700 rounded px-0.5">$1</mark>',
-  )
-}
-const isHighlighted = (m: ChatMessage): boolean => {
-  if (!searchQ.value) return false
-  if (m.deleted_at) return false
-  return m.body.toLowerCase().includes(searchQ.value.toLowerCase())
-}
-
 const isMyMessage = (m: ChatMessage) => m.sender_id === appUser.value?.id
 
-const orderCardInfoFor = (m: ChatMessage) => {
+const orderCardInfoFor = (m: ChatMessage): OrderCardInfo | null => {
   if (m.message_kind !== 'order_card') return null
-  const meta = metadataByMessage.value[m.id]
-  if (!meta || !meta.payload?.order_id) return null
-  const orderId = meta.payload.order_id
-
-  // 优先用 statusCache 实时状态
-  const cached = (statusCache as any)._cache?.get?.(orderId)
-  if (cached) {
-    if (props.orderCardInfo && props.subjectOrderId === orderId) {
-      return {
-        order_id: orderId,
-        order_no: props.orderCardInfo.order_no,
-        status: cached.status,
-        total_amount: cached.total_amount,
-        currency: cached.currency,
-        item_count: props.orderCardInfo.item_count,
-        total_boxes: props.orderCardInfo.total_boxes,
-        updated_at: cached.updated_at,
-      }
-    }
-    return {
-      order_id: orderId,
-      order_no: cached.order_no,
-      status: cached.status,
-      total_amount: cached.total_amount,
-      currency: cached.currency,
-    }
-  }
-  // 兜底: 静态 props 信息
-  if (props.orderCardInfo && props.subjectOrderId === orderId) {
-    return { order_id: orderId, ...props.orderCardInfo }
+  const payload = metadataByMessage.value[m.id]?.payload
+  if (!payload?.order_id) return null
+  // 这里仅提供快照，实时状态由 ChatOrderCard 统一读取和订阅。
+  if (props.orderCardInfo && props.subjectOrderId === payload.order_id) {
+    return { order_id: payload.order_id, ...props.orderCardInfo }
   }
   return {
-    order_id: orderId,
-    order_no: meta.payload.order_no ?? '—',
-    status: meta.payload.status ?? '',
-    total_amount: meta.payload.total_amount,
-    currency: meta.payload.currency,
+    order_id: payload.order_id,
+    order_no: payload.order_no ?? '—',
+    status: payload.status,
+    total_amount: payload.total_amount,
+    currency: typeof payload.currency === 'string' ? payload.currency : undefined,
   }
 }
 
@@ -1337,9 +1204,7 @@ const onCopyMessage = async (m: ChatMessage) => {
     </div>
 
     <ChatComposer
-      :uploading="
-        pendingUploads.map((u) => ({ clientMessageId: u.clientMessageId, localUrl: u.localUrl, file: u.file }))
-      "
+      :uploading="pendingUploads"
       :draft-key="conversation?.id ?? props.accountId ?? undefined"
       @send="onSend"
       @pick-image="onPickImage"

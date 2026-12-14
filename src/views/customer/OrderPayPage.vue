@@ -29,7 +29,7 @@ import TableHead from '@/components/ui/TableHead.vue'
 import TableCell from '@/components/ui/TableCell.vue'
 
 import { useI18n } from '@/lib/i18n'
-import { fmtBoxes, fmtM2 } from '@/lib/utils'
+import { fmtBoxes, fmtM2 } from '@/lib/formatters'
 import { useOrders, type OrderRow } from '@/composables/useOrders'
 import { useAuth } from '@/composables/useAuth'
 
@@ -37,7 +37,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const ordersApi = useOrders()
-const { isAdmin, appUser } = useAuth()
+useAuth() // 注册页面挂载时的会话检查
 
 const loading = ref(true)
 

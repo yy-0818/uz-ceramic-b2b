@@ -88,7 +88,7 @@ function create() {
   const markAllRead = async (): Promise<number> => {
     const before = list.value
     const now = new Date().toISOString()
-    list.value = list.value.map((n) => n.read_at ? n : { ...n, read_at: now })
+    list.value = list.value.map((n) => (n.read_at ? n : { ...n, read_at: now }))
     unread.value = 0
     try {
       const { data } = await (supabase as any).rpc('rpc_notifications_mark_all_read')
@@ -105,7 +105,11 @@ function create() {
     if (!uid) return
     if (channel && currentUid === uid) return
     if (channel) {
-      try { await supabase.removeChannel(channel) } catch { /* ignore */ }
+      try {
+        await supabase.removeChannel(channel)
+      } catch {
+        /* ignore */
+      }
       channel = null
     }
     currentUid = uid
@@ -142,7 +146,11 @@ function create() {
 
   const stop = async () => {
     if (channel) {
-      try { await supabase.removeChannel(channel) } catch { /* ignore */ }
+      try {
+        await supabase.removeChannel(channel)
+      } catch {
+        /* ignore */
+      }
       channel = null
     }
     currentUid = null
@@ -187,18 +195,32 @@ function create() {
         try {
           window.focus()
           if (n.link) window.location.href = n.link
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
         note.close()
       }
-      setTimeout(() => { try { note.close() } catch { /* ignore */ } }, 8000)
-    } catch { /* ignore */ }
+      setTimeout(() => {
+        try {
+          note.close()
+        } catch {
+          /* ignore */
+        }
+      }, 8000)
+    } catch {
+      /* ignore */
+    }
   }
 
   // i18n 渲染 helper — 注入到 useNotifications, 由 useI18n 装上
-  let i18nRender: (kindKey: string, payload: Record<string, any>) => { title: string; body: string } =
-    (k, p) => ({ title: '', body: '' })
+  let i18nRender: (kindKey: string, payload: Record<string, any>) => { title: string; body: string } = () => ({
+    title: '',
+    body: '',
+  })
 
-  const setI18nRenderer = (fn: typeof i18nRender) => { i18nRender = fn }
+  const setI18nRenderer = (fn: typeof i18nRender) => {
+    i18nRender = fn
+  }
 
   const renderText = (n: Notification) => {
     const kindKey = (n.payload?.kind_key as string) || n.kind

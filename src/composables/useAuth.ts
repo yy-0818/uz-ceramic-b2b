@@ -259,6 +259,8 @@ export function getAuthState() {
   return { session, authUser, appUser, account, loading, error }
 }
 
+export let signingOut = false
+
 export function useAuth() {
   const signIn = async (email: string, password: string) => {
     const { error: e } = await supabase.auth.signInWithPassword({ email, password })
@@ -268,9 +270,14 @@ export function useAuth() {
   }
 
   const signOut = async () => {
-    const { error: signOutError } = await supabase.auth.signOut()
-    if (signOutError) throw signOutError
-    await syncSession(null)
+    signingOut = true
+    try {
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
+      if (signOutError && authUser.value) throw signOutError
+      await syncSession(null)
+    } finally {
+      signingOut = false
+    }
   }
 
   /** 是否拥有指定权限（支持数组表示 AND 关系） */

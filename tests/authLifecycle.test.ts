@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   resetCart: vi.fn(),
   profile: vi.fn(),
   getSession: vi.fn(),
+  signOut: vi.fn(async () => ({ error: null })),
 }))
 vi.mock('@/lib/supabase', () => ({
   supabase: {
@@ -31,7 +32,7 @@ vi.mock('@/lib/supabase', () => ({
         mocks.listeners.push(callback)
         return { data: { subscription: { unsubscribe: mocks.unsubscribe } } }
       },
-      signOut: async () => ({ error: null }),
+      signOut: mocks.signOut,
     },
     from: (table: string) => ({
       select: () => ({
@@ -88,6 +89,24 @@ describe('shared auth lifecycle', () => {
       },
     })
     localStorage.clear()
+  })
+
+  it('only signs out this browser session', async () => {
+    const { useAuth, ensureAuth } = await import('@/composables/useAuth')
+    await ensureAuth()
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          return useAuth()
+        },
+        render() {
+          return h('div')
+        },
+      }),
+    )
+    await wrapper.vm.signOut()
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    wrapper.unmount()
   })
 
   it('keeps one auth listener after a consuming page unmounts and clears on external sign-out', async () => {

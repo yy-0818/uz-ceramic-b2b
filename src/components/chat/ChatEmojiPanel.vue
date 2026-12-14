@@ -20,13 +20,19 @@ const loadRecent = () => {
   try {
     const raw = localStorage.getItem(RECENT_KEY)
     if (raw) recent.value = JSON.parse(raw) ?? []
-  } catch { recent.value = [] }
+  } catch {
+    recent.value = []
+  }
 }
 
 const addRecent = (emoji: string) => {
   const next = [emoji, ...recent.value.filter((e) => e !== emoji)].slice(0, RECENT_MAX)
   recent.value = next
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)) } catch { /* ignore */ }
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next))
+  } catch {
+    /* ignore */
+  }
 }
 
 if (typeof window !== 'undefined') loadRecent()
@@ -47,38 +53,164 @@ const CATS: Array<{ id: 'recent' | 'smile' | 'hand' | 'symbol' | 'object'; label
     id: 'smile',
     label: '😀',
     list: [
-      '😀','😁','😂','🤣','😊','😍','🥰','😘','😎','😉',
-      '😋','😜','🤪','🤩','🥳','🤔','🤨','😐','😶','🙄',
-      '😏','😬','😮','😴','😪','🤤','😢','😭','😱','😡',
-      '😤','🤯','🥺','😇','🤓','🧐','😈','👻','💀','🤡',
+      '😀',
+      '😁',
+      '😂',
+      '🤣',
+      '😊',
+      '😍',
+      '🥰',
+      '😘',
+      '😎',
+      '😉',
+      '😋',
+      '😜',
+      '🤪',
+      '🤩',
+      '🥳',
+      '🤔',
+      '🤨',
+      '😐',
+      '😶',
+      '🙄',
+      '😏',
+      '😬',
+      '😮',
+      '😴',
+      '😪',
+      '🤤',
+      '😢',
+      '😭',
+      '😱',
+      '😡',
+      '😤',
+      '🤯',
+      '🥺',
+      '😇',
+      '🤓',
+      '🧐',
+      '😈',
+      '👻',
+      '💀',
+      '🤡',
     ],
   },
   {
     id: 'hand',
     label: '👍',
     list: [
-      '👍','👎','👏','🙌','🙏','🤝','💪','✌️','🤞','👌',
-      '🤘','🤙','👈','👉','👆','👇','✋','🖐️','🖖','👋',
-      '🤚','🫶','🫰','🫵','🤲','💅','💃','🕺','🤳','💁',
+      '👍',
+      '👎',
+      '👏',
+      '🙌',
+      '🙏',
+      '🤝',
+      '💪',
+      '✌️',
+      '🤞',
+      '👌',
+      '🤘',
+      '🤙',
+      '👈',
+      '👉',
+      '👆',
+      '👇',
+      '✋',
+      '🖐️',
+      '🖖',
+      '👋',
+      '🤚',
+      '🫶',
+      '🫰',
+      '🫵',
+      '🤲',
+      '💅',
+      '💃',
+      '🕺',
+      '🤳',
+      '💁',
     ],
   },
   {
     id: 'symbol',
     label: '❤',
     list: [
-      '❤','🧡','💛','💚','💙','💜','🖤','🤍','🤎','💔',
-      '✨','⭐','🌟','💫','🔥','💥','💢','💯','💤','💨',
-      '🎉','🎊','🎁','🎂','🍾','🍻','☕','🍕','🚀','✅',
-      '❌','⚠','❓','❗','💬','📌','📎','🔔','🔕','📞',
+      '❤',
+      '🧡',
+      '💛',
+      '💚',
+      '💙',
+      '💜',
+      '🖤',
+      '🤍',
+      '🤎',
+      '💔',
+      '✨',
+      '⭐',
+      '🌟',
+      '💫',
+      '🔥',
+      '💥',
+      '💢',
+      '💯',
+      '💤',
+      '💨',
+      '🎉',
+      '🎊',
+      '🎁',
+      '🎂',
+      '🍾',
+      '🍻',
+      '☕',
+      '🍕',
+      '🚀',
+      '✅',
+      '❌',
+      '⚠',
+      '❓',
+      '❗',
+      '💬',
+      '📌',
+      '📎',
+      '🔔',
+      '🔕',
+      '📞',
     ],
   },
   {
     id: 'object',
     label: '📦',
     list: [
-      '📦','📋','📄','📊','📈','📉','💰','💵','💴','💶',
-      '💷','💳','🏷','🛒','🛍','🧾','📅','⏰','⏳','🔒',
-      '🔓','🔑','🗝','⚙','🛠','🧰','🔧','🔨','📱','💻',
+      '📦',
+      '📋',
+      '📄',
+      '📊',
+      '📈',
+      '📉',
+      '💰',
+      '💵',
+      '💴',
+      '💶',
+      '💷',
+      '💳',
+      '🏷',
+      '🛒',
+      '🛍',
+      '🧾',
+      '📅',
+      '⏰',
+      '⏳',
+      '🔒',
+      '🔓',
+      '🔑',
+      '🗝',
+      '⚙',
+      '🛠',
+      '🧰',
+      '🔧',
+      '🔨',
+      '📱',
+      '💻',
     ],
   },
 ]
@@ -96,12 +228,16 @@ const onDocClick = (e: MouseEvent) => {
   if (!rootRef.value) return
   if (!rootRef.value.contains(e.target as Node)) emit('close')
 }
-watch(() => rootRef.value, (el) => {
-  if (!el || typeof window === 'undefined') return
-  // 下一帧挂载
-  setTimeout(() => document.addEventListener('mousedown', onDocClick), 0)
-  return () => document.removeEventListener('mousedown', onDocClick)
-}, { flush: 'post' })
+watch(
+  () => rootRef.value,
+  (el) => {
+    if (!el || typeof window === 'undefined') return
+    // 下一帧挂载
+    setTimeout(() => document.addEventListener('mousedown', onDocClick), 0)
+    return () => document.removeEventListener('mousedown', onDocClick)
+  },
+  { flush: 'post' },
+)
 </script>
 
 <template>

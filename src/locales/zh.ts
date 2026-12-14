@@ -298,6 +298,7 @@ export default {
     passwordTooShort: '密码至少需要 8 位。',
     passwordMismatch: '两次输入的密码不一致。',
     passwordUpdateFailed: '无法更新密码，请重新申请重置邮件。',
+    sessionExpired: '登录状态已失效，请重新登录。',
     recoveryLinkInvalid: '重置链接无效或已过期，请重新申请。',
     requestAnotherRecoveryEmail: '重新发送重置邮件',
     backToLogin: '返回登录',

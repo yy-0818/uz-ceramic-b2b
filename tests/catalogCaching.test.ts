@@ -44,6 +44,30 @@ async function mountCatalog(path: string) {
 }
 
 describe('cached catalog inventory', () => {
+  it('retains the last inventory and draft after a failed refresh and applies new limits on retry', async () => {
+    products.fetch
+      .mockReset()
+      .mockResolvedValueOnce([product(10)])
+      .mockRejectedValueOnce(new Error('Unavailable'))
+      .mockResolvedValueOnce([product(2)])
+    const { router, wrapper } = await mountCatalog('/catalog?product=product')
+    await wrapper.get('#catalog-quantity').setValue('5')
+    await router.push('/other')
+    await router.push('/catalog')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('Unavailable')
+    expect(wrapper.get('#catalog-quantity').attributes('max')).toBe('10')
+    expect(wrapper.get<HTMLInputElement>('#catalog-quantity').element.value).toBe('5')
+
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.get('#catalog-quantity').attributes('max')).toBe('2')
+    expect(wrapper.get<HTMLInputElement>('#catalog-quantity').element.value).toBe('5')
+    expect(wrapper.get('#catalog-specification button[type="submit"]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
   it('refreshes the selected model on return, and recovers when that model is removed', async () => {
     products.fetch
       .mockReset()

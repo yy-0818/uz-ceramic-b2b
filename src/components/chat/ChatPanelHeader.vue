@@ -48,23 +48,11 @@ const assignedStaffName = computed(() => {
 
 <template>
   <!-- 非嵌入模式 -->
-  <div
-    v-if="!embedded"
-    class="h-12 px-3 border-b flex items-center gap-2 bg-background sticky top-0 z-10"
-  >
-    <Button
-      v-if="$slots['back']"
-      size="icon"
-      variant="ghost"
-      @click="emit('close')"
-    >
+  <div v-if="!embedded" class="h-12 px-3 border-b flex items-center gap-2 bg-background sticky top-0 z-10">
+    <Button v-if="$slots['back']" size="icon" variant="ghost" @click="emit('close')">
       <ArrowLeft class="h-4 w-4" />
     </Button>
-    <ChatAvatar
-      :name="counterpartName"
-      :role="counterpart?.member_type ?? 'staff'"
-      size="sm"
-    />
+    <ChatAvatar :name="counterpartName" :role="counterpart?.member_type ?? 'staff'" size="sm" />
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-1.5">
         <span class="text-sm font-semibold truncate">{{ counterpartName }}</span>
@@ -106,27 +94,13 @@ const assignedStaffName = computed(() => {
         <Package class="h-3.5 w-3.5" />
         <span class="hidden lg:inline">{{ t('chat.sendOrderCard') }}</span>
       </Button>
-      <Button
-        size="sm"
-        variant="ghost"
-        :title="t('chat.postSystem')"
-        @click="emit('postSystem')"
-      >
-        📣
-      </Button>
+      <Button size="sm" variant="ghost" :title="t('chat.postSystem')" @click="emit('postSystem')">📣</Button>
       <!-- 接管 / 转接 (staff) -->
       <div v-if="isStaff" class="relative chat-action-menu">
-        <Button
-          size="sm"
-          variant="ghost"
-          :title="t('chat.takeOverOrTransfer')"
-          @click="emit('toggleActionMenu')"
-        >
+        <Button size="sm" variant="ghost" :title="t('chat.takeOverOrTransfer')" @click="emit('toggleActionMenu')">
           <ArrowRightLeft class="h-3.5 w-3.5" />
           <span class="hidden lg:inline">
-            {{ conversation?.assigned_to
-              ? `${t('chat.assignedTo')}: ${assignedStaffName}`
-              : t('chat.takeOver') }}
+            {{ conversation?.assigned_to ? `${t('chat.assignedTo')}: ${assignedStaffName}` : t('chat.takeOver') }}
           </span>
         </Button>
         <slot name="action-menu" />
@@ -135,15 +109,8 @@ const assignedStaffName = computed(() => {
   </div>
 
   <!-- 嵌入模式 -->
-  <div
-    v-else
-    class="px-3 py-2 border-b flex items-center gap-2 bg-muted/30"
-  >
-    <ChatAvatar
-      :name="counterpartName"
-      :role="counterpart?.member_type ?? 'staff'"
-      size="sm"
-    />
+  <div v-else class="px-3 py-2 border-b flex items-center gap-2 bg-muted/30">
+    <ChatAvatar :name="counterpartName" :role="counterpart?.member_type ?? 'staff'" size="sm" />
     <div class="min-w-0 flex-1">
       <p class="text-sm font-semibold truncate flex items-center gap-1.5">
         {{ counterpartName }}
@@ -166,13 +133,7 @@ const assignedStaffName = computed(() => {
     >
       <Package class="h-3.5 w-3.5" />
     </Button>
-    <Button
-      v-if="isStaff"
-      size="icon"
-      variant="ghost"
-      :title="t('chat.takeOver')"
-      @click="emit('takeOver')"
-    >
+    <Button v-if="isStaff" size="icon" variant="ghost" :title="t('chat.takeOver')" @click="emit('takeOver')">
       <UserPlus class="h-3.5 w-3.5" />
     </Button>
   </div>

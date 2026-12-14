@@ -1,4 +1,4 @@
-import JSZip, { type JSZipObject } from 'jszip'
+import type { JSZipObject } from 'jszip'
 import { catalogImageMatches } from '@/lib/productImageMatching.mjs'
 import { attachProductImage, attachProductGallery, uploadProductImageSet } from './useProductImage'
 import {
@@ -94,6 +94,7 @@ function suggest(rows: ImageImportRow[], models: Map<string, string>) {
 /** Validate and preview locally. This function never writes to storage or the database. */
 export async function prepareProductImageImport(file: File, models: Map<string, string>): Promise<PreparedImageImport> {
   if (file.size > MAX_TOTAL_BYTES) throw new Error('ZIP 超过 200 MB，请使用本地工具分批生成展示图包')
+  const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(await file.arrayBuffer())
   const entries = Object.values(zip.files).filter((e) => !e.dir)
   if (

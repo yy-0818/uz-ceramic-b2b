@@ -1,0 +1,120 @@
+/** 历史客户导入的纯数据转换，不会写入客户目录。 */
+import type { AccountStatus, AccountType } from '@/types/account'
+
+export interface ExcelRow {
+  category: string // 类别（如 "贾汉"）
+  inn: string // 税号（如 "202021513"，'-'/'0' 视为空）
+  name: string // 客户名称（如 "1账户 I客户 ASM"）
+  type: AccountType // 解析后已是 AccountType
+  status: AccountStatus // 解析后已是 AccountStatus
+  uziErpCustomerId?: string // UziERP contract_customers.id；Excel 导入时为空
+}
+
+export interface UziErpCustomerRecord {
+  id: string
+  category: string
+  tax_number: string
+  customer_name: string
+  account_level: number
+  is_active: boolean
+}
+
+export interface ImportPreview {
+  parents: Array<{ category: string; type: AccountType; rowCount: number; existing?: boolean }>
+  subs: ExcelRow[]
+  groupMappings: Array<{ category: string }>
+}
+
+/** 将 UziERP contract_customers 字段映射成 B2B 子账户导入行。 */
+export function parseUziErpCustomer(raw: Partial<UziErpCustomerRecord> | null | undefined): ExcelRow | null {
+  if (!raw) return null
+  const id = String(raw.id ?? '').trim()
+  const category = String(raw.category ?? '').trim()
+  const name = String(raw.customer_name ?? '').trim()
+  const level = Number(raw.account_level)
+  if (!id || !category || !name || ![1, 2, 3].includes(level) || typeof raw.is_active !== 'boolean') return null
+
+  const levelType: Record<number, AccountType> = {
+    1: '1_public',
+    2: '2_cash',
+    3: '3_export',
+  }
+  const taxNumber = String(raw.tax_number ?? '').trim()
+  return {
+    category,
+    inn: ['', '-', '0', '无'].includes(taxNumber.toLowerCase()) ? '' : taxNumber,
+    name,
+    type: levelType[level],
+    status: raw.is_active ? 'active' : 'inactive',
+    uziErpCustomerId: id,
+  }
+}
+
+const TYPE_MAP: Record<string, AccountType> = {
+  '1账户': '1_public',
+  '2账户': '2_cash',
+  '3账户': '3_export',
+}
+
+/** 把 Excel 单行映射成结构化数据；不合法行返回 null */
+export function parseExcelRow(input: unknown): ExcelRow | null {
+  if (!input || typeof input !== 'object') return null
+  const raw = input as Record<string, unknown>
+  const cat = String(raw['类别'] ?? raw['category'] ?? '').trim()
+  const inn = String(raw['税号'] ?? raw['inn'] ?? '').trim()
+  const name = String(raw['客户名称'] ?? raw['name'] ?? '').trim()
+  // 兼容三种列名：「账户」 / 「账户类型」 / 「type」
+  const typ = String(raw['账户类型'] ?? raw['账户'] ?? raw['type'] ?? '').trim()
+  const st = String(raw['状态'] ?? raw['status'] ?? '可用').trim()
+  if (!cat || !name) return null
+  if (!TYPE_MAP[typ]) return null
+  return {
+    category: cat,
+    inn: inn === '-' || inn === '0' ? '' : inn,
+    name,
+    type: TYPE_MAP[typ],
+    status: st === '停用' ? 'inactive' : 'active',
+  }
+}
+
+/** 父账号的 type = 该类别下出现最多的子类型；混合类按 1_public 兜底 */
+function pickParentType(rows: ExcelRow[]): AccountType {
+  const counts: Record<AccountType, number> = { '1_public': 0, '2_cash': 0, '3_export': 0 }
+  for (const r of rows) {
+    if (r.type in counts) counts[r.type]++
+  }
+  const order: AccountType[] = ['1_public', '2_cash', '3_export']
+  let best: AccountType = '1_public'
+  let bestN = -1
+  for (const t of order) {
+    if (counts[t] > bestN) {
+      best = t
+      bestN = counts[t]
+    }
+  }
+  return best
+}
+
+/** 把解析后的行折叠成"父 + 子 + 映射"预览 */
+export function buildImportPreview(rows: ExcelRow[]): ImportPreview {
+  const byCat = new Map<string, ExcelRow[]>()
+  for (const r of rows) {
+    if (!byCat.has(r.category)) byCat.set(r.category, [])
+    byCat.get(r.category)!.push(r)
+  }
+  const parents = Array.from(byCat.entries()).map(([category, rs]) => ({
+    category,
+    type: pickParentType(rs),
+    rowCount: rs.length,
+  }))
+  const subs: ImportPreview['subs'] = rows.map((r) => ({
+    category: r.category,
+    name: r.name,
+    inn: r.inn,
+    type: r.type,
+    status: r.status,
+    uziErpCustomerId: r.uziErpCustomerId,
+  }))
+  const groupMappings = parents.map((p) => ({ category: p.category }))
+  return { parents, subs, groupMappings }
+}

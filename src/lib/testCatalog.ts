@@ -1,4 +1,4 @@
-import type { ProductWithColors } from '@/composables/useProducts'
+import type { ProductWithColors } from '@/types/product'
 
 export const TEST_PARENT_ID = 'test-customer'
 export const TEST_SUB_ACCOUNT_IDS = ['test-pickup-main', 'test-pickup-branch'] as const

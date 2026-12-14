@@ -2,7 +2,7 @@
 /** Read-only plan by default; --apply uploads immutable assets and links unambiguous, empty product images. */
 import { loadEnvFile } from 'node:process'
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises'
-import { resolve, dirname } from 'node:path'
+import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import { planProductImageLinks } from '../src/lib/productImageMatching.mjs'

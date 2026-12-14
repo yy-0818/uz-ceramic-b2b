@@ -2,25 +2,21 @@
   ChatConversationList —— 左侧会话列表
   - 拉当前用户作为成员的会话
   - 未读 / 最后消息 / 状态点
-  - 点击触发 update:selectedConversationId
+  - 点击触发 select
 -->
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { Loader2, MessageSquare, Plus, Search } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { useChat, type ChatConversation, relativeTime } from '@/composables/useChat'
 import ChatAvatar from './ChatAvatar.vue'
-import ChatStatusDot from './ChatStatusDot.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
-import { useRouter, useRoute } from 'vue-router'
 
 const { t } = useI18n()
 const chat = useChat()
-const router = useRouter()
-const route = useRoute()
 
-const props = defineProps<{
+defineProps<{
   selectedConversationId?: string | null
   /** 显示 staff 工作台标签 */
   staffMode?: boolean
@@ -39,13 +35,14 @@ const totalUnread = computed(() => chat.conversations.value.reduce((s, c) => s +
 
 const searchQ = ref('')
 let searchTimer: number | undefined
-const searchInput = ref<HTMLInputElement | null>(null)
 const onSearch = (e: Event) => {
-  if (searchTimer) window.clearTimeout(searchTimer)
+  const query = (e.target as HTMLInputElement).value.trim()
+  window.clearTimeout(searchTimer)
   searchTimer = window.setTimeout(() => {
-    searchQ.value = (e.target as HTMLInputElement).value.trim()
+    searchQ.value = query
   }, 200)
 }
+onBeforeUnmount(() => window.clearTimeout(searchTimer))
 
 const filtered = computed(() => {
   const q = searchQ.value.toLowerCase()
@@ -57,15 +54,6 @@ const filtered = computed(() => {
     return false
   })
 })
-
-const onPick = (c: ChatConversation) => {
-  emit('select', c)
-}
-
-const onGotoOrder = (e: MouseEvent, c: ChatConversation) => {
-  e.stopPropagation()
-  if (c.subject_order_id) router.push(`/orders/${c.subject_order_id}`)
-}
 
 const title = (c: ChatConversation) =>
   c.subject_order?.order_no
@@ -91,7 +79,6 @@ const title = (c: ChatConversation) =>
       <div class="relative">
         <Search class="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground pointer-events-none" />
         <input
-          ref="searchInput"
           type="search"
           :placeholder="t('chat.searchConversations')"
           class="w-full h-7 rounded-md border border-input bg-background pl-7 pr-3 text-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -124,7 +111,7 @@ const title = (c: ChatConversation) =>
           :key="c.id"
           class="px-3 py-2.5 hover:bg-muted/60 cursor-pointer transition"
           :class="c.id === selectedConversationId ? 'bg-primary/10' : ''"
-          @click="onPick(c)"
+          @click="emit('select', c)"
         >
           <div class="flex items-start gap-2">
             <ChatAvatar

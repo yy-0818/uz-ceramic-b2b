@@ -4,7 +4,7 @@
   - 保存/取消按钮
 -->
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from '@/lib/i18n'
 import type { ChatMessage } from '@/composables/useChat'
 import Button from '@/components/ui/Button.vue'
@@ -27,10 +27,7 @@ const canSubmit = computed(() => props.editDraft.trim().length > 0)
 </script>
 
 <template>
-  <div
-    v-if="editingMessage"
-    class="border-t bg-muted/40 px-3 py-2 flex items-end gap-2"
-  >
+  <div v-if="editingMessage" class="border-t bg-muted/40 px-3 py-2 flex items-end gap-2">
     <div class="flex-1 min-w-0">
       <p class="text-[10px] text-muted-foreground mb-1">
         {{ t('chat.editingMessage') }}

@@ -185,13 +185,13 @@ jobs:
           VITE_SUPABASE_FUNCTIONS_URL: https://placeholder.supabase.co/functions/v1
         run: npm run build
 
-      - name: Run E2E (only auth + guard + mobile suites)
+      - name: Run E2E (auth, guard, mobile and product images)
         # 跑不需要真实后端的测试
         env:
           VITE_SUPABASE_URL: https://placeholder.supabase.co
           VITE_SUPABASE_ANON_KEY: placeholder-anon-key
           VITE_SUPABASE_FUNCTIONS_URL: https://placeholder.supabase.co/functions/v1
-        run: npx playwright test auth.spec.ts guard.spec.ts mobile.spec.ts product-images.spec.ts --project=chromium
+        run: npm run e2e:ci
 
       - name: Upload Playwright report
         if: always()

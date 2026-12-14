@@ -1,7 +1,7 @@
 import { shallowRef } from 'vue'
 import { supabase } from '@/lib/supabase'
 import type { AccountPricing, ExchangeRate, UsdExchangeRate } from '@/lib/accountPricing'
-import type { Account } from '@/composables/useAccounts'
+import type { Account } from '@/types/account'
 
 export const customerDirectory = shallowRef<Account[]>([])
 export const customerDirectoryUpdatedAt = shallowRef<string | null>(null)

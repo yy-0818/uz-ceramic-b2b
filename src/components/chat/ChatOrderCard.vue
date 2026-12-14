@@ -4,18 +4,18 @@
 -->
 <script setup lang="ts">
 import { orderMoney } from '@/lib/orderPricing'
-import { computed, ref, watch, onMounted } from 'vue'
+import { computed, shallowRef, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Package, ArrowUpRight } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
-import { fmtBoxes } from '@/lib/utils'
+import { fmtBoxes } from '@/lib/formatters'
 import { useOrderStatusCache } from '@/composables/useOrderStatusCache'
 
 const { t } = useI18n()
 const router = useRouter()
 const cache = useOrderStatusCache()
 
-const props = defineProps<{
+export interface OrderCardInfo {
   order_no: string
   status?: string
   item_count?: number
@@ -24,40 +24,22 @@ const props = defineProps<{
   currency?: string
   updated_at?: string
   order_id: string
-}>()
+}
 
-const liveStatus = ref(props.status ?? '')
-const liveTotal = ref<number | null>(props.total_amount ?? null)
-const liveCurrency = ref(props.currency)
-const liveNo = ref(props.order_no ?? '—')
-
-watch(
-  () => props.order_id,
-  (id) => {
-    liveStatus.value = cache.getStatus(id, props.status ?? '')
-    liveTotal.value = cache.getTotal(id, props.total_amount ?? null)
-    liveNo.value = cache.getStatus(id, props.order_no ?? '—') // default order_no
-    const cached = (cache as any)._cache?.get?.(id)
-    if (cached) {
-      liveStatus.value = cached.status
-      liveTotal.value = cached.total_amount
-      liveCurrency.value = cached.currency
-      liveNo.value = cached.order_no
-    }
-  },
-  { immediate: true },
-)
+const props = defineProps<{ order: OrderCardInfo }>()
+// ChatBubble 按订单 ID 挂载卡片，订阅随卡片卸载自动释放。
+const orderId = props.order.order_id
+const latest = shallowRef(cache._cache.get(orderId))
+const live = computed(() => latest.value ?? props.order)
+const liveStatus = computed(() => live.value.status ?? '')
 
 onMounted(() => {
-  cache.subscribe(props.order_id, (e) => {
-    liveStatus.value = e.status
-    liveTotal.value = e.total_amount
-    liveCurrency.value = e.currency
-    liveNo.value = e.order_no
+  cache.subscribe(orderId, (entry) => {
+    latest.value = entry
   })
   // 老消息没有 status → 拉一次
-  if (!props.status || !props.order_no || !liveCurrency.value) {
-    cache.hydrate([props.order_id])
+  if (!liveStatus.value || !live.value.order_no || !live.value.currency) {
+    cache.hydrate([orderId])
   }
 })
 
@@ -68,7 +50,7 @@ const statusLabel = computed(() => {
 })
 
 const onOpen = () => {
-  router.push(`/orders/${props.order_id}`)
+  router.push(`/orders/${orderId}`)
 }
 </script>
 
@@ -102,14 +84,14 @@ const onOpen = () => {
       </span>
     </div>
     <div class="flex items-baseline gap-2">
-      <span class="font-mono font-semibold text-sm">{{ liveNo }}</span>
+      <span class="font-mono font-semibold text-sm">{{ live.order_no ?? '—' }}</span>
       <ArrowUpRight class="h-3.5 w-3.5 text-muted-foreground" />
     </div>
     <div class="mt-1 flex items-center gap-3 text-[11px] text-muted-foreground">
-      <span>{{ item_count ?? 0 }} {{ t('orders.colItems') }}</span>
-      <span v-if="total_boxes">{{ fmtBoxes(total_boxes) }}</span>
-      <span v-if="liveCurrency">
-        {{ liveTotal === null ? t('pricing.pending') : orderMoney(liveTotal, liveCurrency) }}
+      <span>{{ order.item_count ?? 0 }} {{ t('orders.colItems') }}</span>
+      <span v-if="order.total_boxes">{{ fmtBoxes(order.total_boxes) }}</span>
+      <span v-if="live.currency">
+        {{ live.total_amount == null ? t('pricing.pending') : orderMoney(live.total_amount, live.currency) }}
       </span>
     </div>
     <p class="mt-1.5 text-[10px] text-primary font-medium">

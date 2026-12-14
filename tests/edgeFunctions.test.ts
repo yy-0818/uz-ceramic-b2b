@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { validDay } from '../supabase/functions/_shared/stock-share'
 import * as ledgerDirectory from '../supabase/functions/_shared/ledger-directory'
 import * as liveCustomers from '../supabase/functions/_shared/live-customers'
-import * as pricing from '../supabase/functions/_shared/ledger-pricing'
+import * as directoryPricing from '../supabase/functions/uzi-erp-customers/directory-pricing'
 import { staffOriginAllowed } from '../supabase/functions/_shared/staff-origin'
 
 const root = '10000000-0000-4000-8000-000000000001'
@@ -131,7 +131,7 @@ async function endpoint(name: string) {
       if (specifier.endsWith('cbu-exchange-rate.ts'))
         return { readExchangeRates: async () => [{ currency: 'USD', uzsPerUnit: 12000, effectiveDate: '2026-01-01' }] }
       if (specifier.endsWith('stock-share.ts')) return { validDay, readShareReport }
-      if (specifier.endsWith('ledger-pricing.ts')) return pricing
+      if (specifier.endsWith('directory-pricing.ts')) return directoryPricing
       if (specifier.endsWith('ledger-price-service.ts'))
         return {
           withLedger: async (_factory: unknown, _env: unknown, work: (source: unknown) => unknown) =>

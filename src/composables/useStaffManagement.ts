@@ -1,5 +1,5 @@
 import { ref, type Ref } from 'vue'
-import { supabase } from '@/lib/supabase'
+import { sessionFetch, supabase } from '@/lib/supabase'
 import { reportIfInteresting } from '@/lib/sentry'
 
 export type StaffRole = 'super_admin' | 'admin' | 'guest' | 'pending'
@@ -49,7 +49,7 @@ export async function provisionAccount(
 
     // 2. 调用 edge function
     const fnUrl = `${import.meta.env.VITE_SUPABASE_FUNCTIONS_URL}/create-staff-user`
-    const resp = await fetch(fnUrl, {
+    const resp = await sessionFetch(fnUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -131,7 +131,7 @@ export function useStaffManagement(): UseStaffManagement {
         return { ok: false, error: '当前未登录' }
       }
       const fnUrl = `${import.meta.env.VITE_SUPABASE_FUNCTIONS_URL}/reset-staff-password`
-      const resp = await fetch(fnUrl, {
+      const resp = await sessionFetch(fnUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

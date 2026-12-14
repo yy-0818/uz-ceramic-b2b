@@ -1,10 +1,7 @@
-export interface Activity {
-  as_of: string
-  sale_days: number
-  sales_usd: number
-  receipts_usd: number
-  last_sale: string | null
-}
+import type { Activity } from '@/types/account'
+
+export type { Activity } from '@/types/account'
+
 export function rankCategories(items: { name: string; count: number; activity?: Activity; last: string }[]) {
   const sample = items.flatMap((i) => (i.activity ? [i.activity] : []))
   const complete = sample.length > 0 && sample.every((a) => a.as_of === sample[0]!.as_of)

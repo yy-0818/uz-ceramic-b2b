@@ -3,7 +3,7 @@
  */
 import { createRouter, createWebHistory, type RouteRecordRaw, type RouterHistory } from 'vue-router'
 import { supabase } from '@/lib/supabase'
-import { ensureAuth, getAuthState } from '@/composables/useAuth'
+import { ensureAuth, getAuthState, signingOut } from '@/composables/useAuth'
 import { homeByRole } from './navigation'
 import type { UserRole } from '@/types/database'
 
@@ -269,6 +269,14 @@ router.onError((error: unknown, to) => {
 
 // Recovery links may use the Site URL (`/`) instead of the password form.
 supabase.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_OUT' && !signingOut) {
+    // Leave the SDK auth lock before navigation. A newer login wins over a late sign-out.
+    setTimeout(() => {
+      const route = router.currentRoute.value
+      if (route.meta.public || getAuthState().authUser.value) return
+      void router.replace({ path: '/login', query: { reason: 'expired', redirect: route.fullPath } })
+    }, 0)
+  }
   if (event === 'PASSWORD_RECOVERY') {
     setTimeout(() => void router.replace('/reset-password'), 0)
   }

@@ -27,7 +27,7 @@ const { signIn } = useAuth()
 
 const form = reactive({ email: '', password: '' })
 const submitting = ref(false)
-const errorMsg = ref<string | null>(null)
+const errorMsg = ref<string | null>(route.query.reason === 'expired' ? t('auth.sessionExpired') : null)
 
 const canSubmit = computed(() => /\S+@\S+\.\S+/.test(form.email) && form.password.length >= 6)
 

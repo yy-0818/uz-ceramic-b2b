@@ -17,9 +17,7 @@ const props = defineProps<{
 const label = computed(() => {
   const name = props.who?.trim()
   if (name) return `${name} ${t('chat.typingSuffix')}`
-  return props.role === 'customer'
-    ? t('chat.typingCustomer')
-    : t('chat.typingStaff')
+  return props.role === 'customer' ? t('chat.typingCustomer') : t('chat.typingStaff')
 })
 </script>
 

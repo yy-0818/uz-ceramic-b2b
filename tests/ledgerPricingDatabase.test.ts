@@ -104,6 +104,9 @@ beforeAll(async () => {
   await db.exec(
     await readFile(new URL('../supabase/migrations/20261214000000_stock_share.sql', import.meta.url), 'utf8'),
   )
+  await db.exec(
+    await readFile(new URL('../supabase/migrations/20261214000001_refresh_stock_share.sql', import.meta.url), 'utf8'),
+  )
 }, 30_000)
 afterAll(async () => {
   await db?.close()

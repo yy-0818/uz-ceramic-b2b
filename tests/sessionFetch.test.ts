@@ -1,0 +1,126 @@
+import { describe, it, expect, vi } from 'vitest'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createSessionFetch } from '@/lib/sessionFetch'
+
+const token = (session_id: string, seq = 1) => 'header.' + btoa(JSON.stringify({ session_id, seq })) + '.signature'
+const old = token('a')
+const fresh = token('a', 2)
+const endpoint = 'https://app.example/functions/v1/uzi-erp-customers'
+const denied = (error = 'invalid authorization token', status = 401) => Response.json({ error }, { status })
+function setup() {
+  let current = old
+  const auth = {
+    getSession: vi.fn(async () => ({ data: { session: { access_token: current } }, error: null })),
+    refreshSession: vi.fn(async () => ({ data: { session: { access_token: (current = fresh) } }, error: null })),
+    signOut: vi.fn(async () => ({ error: null })),
+  }
+  const send = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+    new Headers(init?.headers).get('authorization') === 'Bearer ' + fresh ? Response.json({ ok: true }) : denied(),
+  )
+  const request = createSessionFetch(() => auth as unknown as SupabaseClient['auth'], 'anon', send)
+  const invoke = (action = 'list', url = endpoint) =>
+    request(url, { method: 'POST', body: JSON.stringify({ action }), headers: { authorization: 'Bearer ' + old } })
+  return {
+    auth,
+    send,
+    invoke,
+    change: (value: string) => {
+      current = value
+    },
+  }
+}
+
+describe('session recovery', () => {
+  it('shares refresh across rejected reads and reuses the result for late responses', async () => {
+    const { auth, invoke } = setup()
+    const result = await Promise.all([invoke(), invoke('quote'), invoke('stock-share')])
+    expect(result.every((r) => r.ok)).toBe(true)
+    expect((await invoke()).ok).toBe(true)
+    expect(auth.refreshSession).toHaveBeenCalledTimes(1)
+  })
+  it('retries only once even if the second request also fails', async () => {
+    const { send, invoke } = setup()
+    send.mockImplementation(async () => denied())
+    expect((await invoke()).status).toBe(401)
+    expect(send).toHaveBeenCalledTimes(2)
+  })
+  it('clears only the invalid local session', async () => {
+    const { auth, invoke } = setup()
+    auth.refreshSession.mockResolvedValue({
+      data: { session: null },
+      error: { code: 'refresh_token_not_found' },
+    } as never)
+    await invoke()
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+  })
+  it('does not log out on temporary failure', async () => {
+    const { auth, invoke } = setup()
+    auth.refreshSession.mockResolvedValue({ data: { session: null }, error: { status: 503 } } as never)
+    await invoke()
+    expect(auth.signOut).not.toHaveBeenCalled()
+  })
+  it('ignores a previous login’s token', async () => {
+    const { auth, invoke, change } = setup()
+    change(token('b'))
+    await invoke()
+    expect(auth.refreshSession).not.toHaveBeenCalled()
+    expect(auth.signOut).not.toHaveBeenCalled()
+  })
+  it('never replays a write', async () => {
+    const { send, invoke, auth } = setup()
+    await invoke('create-order')
+    expect(auth.refreshSession).toHaveBeenCalledOnce()
+    expect(send).toHaveBeenCalledOnce()
+  })
+  it('ignores wrong passwords, permissions and auth endpoints', async () => {
+    const { send, invoke, auth } = setup()
+    send.mockResolvedValueOnce(denied('当前密码不正确')).mockResolvedValueOnce(denied('invalid token', 403))
+    await invoke()
+    await invoke()
+    await invoke('list', 'https://app.example/auth/v1/token')
+    expect(auth.refreshSession).not.toHaveBeenCalled()
+  })
+})
+
+it.each(['refresh_token_not_found', 'session_not_found'])(
+  'removes a revoked session via the SDK before JWT expiry (%s)',
+  async (code) => {
+    const calls: string[] = []
+    const server: typeof fetch = async (input) => {
+      const url = new URL(String(input))
+      calls.push(url.pathname + url.search)
+      if (url.searchParams.get('grant_type') === 'password') {
+        return Response.json({
+          access_token: old,
+          refresh_token: 'test-only',
+          expires_in: 3600,
+          token_type: 'bearer',
+          user: { id: 'first' },
+        })
+      }
+      if (url.searchParams.get('grant_type') === 'refresh_token') {
+        return Response.json(
+          { code, message: 'Invalid Refresh Token: Refresh Token Not Found' },
+          { status: 400, headers: { 'X-Supabase-Api-Version': '2024-01-01' } },
+        )
+      }
+      if (url.pathname === '/auth/v1/logout') return new Response(null, { status: 204 })
+      return denied()
+    }
+    const client: SupabaseClient = createClient('https://app.example', 'anon', {
+      global: { fetch: createSessionFetch(() => client.auth, 'anon', server) },
+      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+    })
+    const events: string[] = []
+    const listener = client.auth.onAuthStateChange((event) => {
+      events.push(event)
+    })
+    await client.auth.signInWithPassword({ email: 'test@example.com', password: 'test' })
+    await client.functions.invoke('uzi-erp-customers', { body: { action: 'list' } })
+    expect(calls).toContain('/auth/v1/token?grant_type=refresh_token')
+    expect(calls).not.toContain('/auth/v1/logout?scope=global')
+    expect(events).toContain('SIGNED_OUT')
+    expect((await client.auth.getSession()).data.session).toBeNull()
+    listener.data.subscription.unsubscribe()
+  },
+)

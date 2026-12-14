@@ -1,38 +1,16 @@
 #!/usr/bin/env node
-/**
- * check-i18n.mjs —— 确保 zh / ru / uz / en 四个语言包结构一致
- *
- * 做法：临时把 .ts 改写成纯 ES module（去除 export default 等语法），
- *       用 dynamic import 拿到对象，flatten 后做差集对比。
- *
- * 规则：
- *  - 四份 key 集合必须一致
- *  - 叶子必须是 string
- *  - 报告缺漏清单 + 非零退出码（CI 阻断）
- *
- * 注意：会用临时 .mjs 副本（始终在内存，原始文件不动）。
- */
-import fs from 'node:fs/promises'
+// 比较四个语言包的字符串键。发现缺漏时写出 CI 报告，--strict 另以非零状态退出。
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
-import os from 'node:os'
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
-const LOCALES_DIR = path.join(ROOT, 'src', 'locales')
+const ROOT = path.resolve(import.meta.dirname, '..')
 const LANGS = ['zh', 'ru', 'uz', 'en']
 
-/** 把 .ts 转成 .mjs 在临时目录 */
-async function loadTsAsEsm(tsPath) {
-  const src = await fs.readFile(tsPath, 'utf8')
-  // 去掉 `export default ` 前缀，留下纯对象字面量
-  const mjsSrc = src.replace(/^\s*export\s+default\s+/, 'export default ')
-  // 不允许 import 语句（语言包没有依赖）
-
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'i18n-'))
-  const mjsPath = path.join(tmpDir, path.basename(tsPath, '.ts') + '.mjs')
-  await fs.writeFile(mjsPath, mjsSrc, 'utf8')
-  const mod = await import(pathToFileURL(mjsPath).href)
-  return mod.default ?? mod
+// 字典是无依赖的 JS 对象模块。内存加载兼容未默认启用 TypeScript 的 Node 22.12。
+async function loadLocale(lang) {
+  const source = await readFile(path.join(ROOT, 'src', 'locales', `${lang}.ts`), 'base64')
+  const { default: messages } = await import(`data:text/javascript;base64,${source}`)
+  return messages
 }
 
 function flatten(obj, prefix = '') {
@@ -58,10 +36,8 @@ async function main() {
   const strict = process.argv.includes('--strict')
   const reports = {}
   for (const lang of LANGS) {
-    const tsPath = path.join(LOCALES_DIR, `${lang}.ts`)
     try {
-      const obj = await loadTsAsEsm(tsPath)
-      reports[lang] = flatten(obj).sort()
+      reports[lang] = flatten(await loadLocale(lang)).sort()
       console.log(`📦 ${lang}: ${reports[lang].length} keys`)
     } catch (e) {
       console.error(`❌ Failed to load ${lang}.ts:`, e.message)
@@ -100,7 +76,7 @@ async function main() {
   if (hasDiff) {
     // 总是输出 JSON 给 CI 上传
     const reportPath = path.join(ROOT, `i18n-missing-${Date.now()}.json`)
-    await fs.writeFile(
+    await writeFile(
       reportPath,
       JSON.stringify(
         {

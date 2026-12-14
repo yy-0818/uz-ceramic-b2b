@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseExcelRow, parseUziErpCustomer, buildImportPreview } from '@/composables/useAccounts'
+import { parseExcelRow, parseUziErpCustomer, buildImportPreview } from '@/lib/accountImport'
 
 describe('parseExcelRow', () => {
   it('parses a valid public account row (using Chinese column names)', () => {
@@ -37,6 +37,8 @@ describe('parseExcelRow', () => {
   })
 
   it('returns null when category or name is empty', () => {
+    expect(parseExcelRow(null)).toBeNull()
+    expect(parseExcelRow(undefined)).toBeNull()
     expect(parseExcelRow({ 类别: '', 客户名称: 'X', 账户类型: '1账户' })).toBeNull()
     expect(parseExcelRow({ 类别: 'C', 客户名称: '', 账户类型: '1账户' })).toBeNull()
   })

@@ -17,7 +17,7 @@ import {
 } from '../_shared/ledger-directory.ts'
 import { withLedger, readAll, readLedgerCatalog, quoteOrder } from '../_shared/ledger-price-service.ts'
 import { readExchangeRates } from '../_shared/cbu-exchange-rate.ts'
-import { findLedgerCustomer } from '../_shared/ledger-pricing.ts'
+import { accountPricing } from './directory-pricing.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -450,37 +450,7 @@ Deno.serve(async (req) => {
     return json({ error: status === 409 ? message : '暂时无法读取客户资料，请稍后重试' }, status)
   }
 })
-function accountPricing(
-  catalog: Awaited<ReturnType<typeof readLedgerCatalog>>,
-  customers: ErpCustomer[],
-  accounts: Pick<LocalAccount, 'id' | 'parent_id' | 'uzi_erp_customer_id' | 'uzi_erp_archived'>[],
-) {
-  const customersById = new Map(customers.map((customer) => [customer.id, customer]))
-  return {
-    codes: catalog.codes,
-    tables: catalog.tables,
-    prices: catalog.prices,
-    customers: accounts.flatMap((account) => {
-      if (!account.parent_id || account.uzi_erp_archived || !account.uzi_erp_customer_id) return []
-      const live = customersById.get(account.uzi_erp_customer_id)
-      if (!live?.is_active) return []
-      const customer = findLedgerCustomer(live, catalog.customers)
-      return [
-        {
-          account_id: account.id,
-          parent_id: account.parent_id,
-          erp_customer_id: live.id,
-          name: live.customer_name,
-          category: live.category,
-          account_level: live.account_level,
-          ledger_customer_id: customer?.id ?? null,
-          check_mode: customer?.check_mode ?? null,
-          assignments: catalog.assignments.filter((assignment) => assignment.customer_id === customer?.id),
-        },
-      ]
-    }),
-  }
-}
+
 function json(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
 }

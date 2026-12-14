@@ -6,7 +6,7 @@
 import { orderMoney, quotedTotal } from '@/lib/orderPricing'
 import { notify } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { Plus, Loader2, ArrowLeft, Receipt } from 'lucide-vue-next'
@@ -35,7 +35,6 @@ const router = useRouter()
 const ordersApi = useOrders()
 const finance = useFinance()
 
-const initials = ref<Record<string, 'debit' | 'credit'>>({})
 const dialogOpen = ref(false)
 const dialogOrder = ref<OrderRow | null>(null)
 const dialogAmount = ref(0)

@@ -42,10 +42,8 @@ import {
   relativeTime,
 } from '@/composables/useChat'
 import { useTeamMembers } from '@/composables/useTeamMembers'
-import { supabase } from '@/lib/supabase'
 import ChatPanel from '@/components/chat/ChatPanel.vue'
 import ChatAvatar from '@/components/chat/ChatAvatar.vue'
-import ChatStatusDot from '@/components/chat/ChatStatusDot.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 
@@ -251,6 +249,7 @@ let pollTimer: number | undefined
 function startListPolling() {
   stopListPolling()
   pollTimer = window.setInterval(() => {
+    if (chat.loadingList.value) return
     chat.invalidateList()
     fetchList().catch(() => {
       /* ignore */

@@ -17,9 +17,6 @@ import { Loader2, Image as ImageIcon, UploadCloud, AlertTriangle, Trash2, CheckC
 import Badge from '@/components/ui/Badge.vue'
 import ProductImage from '@/components/product/ProductImage.vue'
 import Card from '@/components/ui/Card.vue'
-import CardContent from '@/components/ui/CardContent.vue'
-
-import { Attachment, AttachmentMedia } from '@/components/ui/attachment'
 
 import { useI18n } from '@/lib/i18n'
 import type { ProductWithColors } from '@/composables/useProducts'
@@ -48,11 +45,6 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const fmtBoxes = (n: number) => n.toLocaleString()
-const fmtFileType = (type: string) => {
-  if (!type) return t('admin.products.image.unknownType')
-  if (type.startsWith('image/')) return type.replace('image/', '').toUpperCase()
-  return type
-}
 const fmtFileSize = (bytes: number) => {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -62,7 +54,6 @@ const fmtFileSize = (bytes: number) => {
 const status = () => props.uploadState?.status
 const percent = () => props.uploadState?.percent ?? 0
 const fileName = () => props.uploadState?.file?.name ?? ''
-const fileType = () => fmtFileType(props.uploadState?.file?.type ?? '')
 const fileSize = () => fmtFileSize(props.uploadState?.file?.size ?? 0)
 const errorMsg = () => props.uploadState?.message || t('admin.products.image.fail')
 const isUploading = () => status() === 'uploading'
@@ -71,15 +62,6 @@ const isUploading = () => status() === 'uploading'
 const MAX_COLORS = 12
 const visibleColors = () => (props.product.colors ?? []).slice(0, MAX_COLORS)
 const extraColorsCount = () => Math.max(0, (props.product.colors ?? []).length - MAX_COLORS)
-
-// Attachment 组件期望字符串 state；映射：done+有图 → 'done'，无图 → 'idle'
-const attachmentState = () => {
-  const s = status()
-  if (s === 'uploading') return 'uploading'
-  if (s === 'error') return 'error'
-  if (s === 'done' || props.product.image_url) return 'done'
-  return 'idle'
-}
 </script>
 
 <template>

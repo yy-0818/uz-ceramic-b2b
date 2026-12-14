@@ -244,11 +244,7 @@ const generateInvite = async () => {
   saving.value = true
   dialogError.value = null
   try {
-    const { url, loginEmail, token } = await customerAuth.createInvite(
-      target.value.id,
-      target.value.account_name,
-      target.value.id,
-    )
+    const { url, loginEmail, token } = await customerAuth.createInvite(target.value.id)
     inviteResult.value = { url, loginEmail, token, expiresAt: new Date(Date.now() + 7 * 86400000).toISOString() }
   } catch (cause) {
     dialogError.value = cause instanceof Error ? cause.message : t('feedback.failed')
