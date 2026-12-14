@@ -62,6 +62,12 @@ export function tileFaceIndex(layout: TilePreviewLayout, index: number, count: n
   const tile = layout.tiles[index]
   const row = Math.round(tile.y / (layout.tileHeight + (layout.height - 4 * layout.tileHeight) / 3))
   const column = Math.floor((tile.x - tile.offsetX) / (layout.tileWidth + (layout.width - 4 * layout.tileWidth) / 3))
-  const stride = count <= 4 ? 1 : 4
-  return (column + row * stride + count) % count
+  return patternFace(column, row, count)
+}
+
+/** Room grids extend to negative indices on either side of the camera. */
+export function patternFace(column: number, row: number, count: number) {
+  if (count <= 1) return 0
+  const offset = column + row * (count <= 4 ? 1 : 4)
+  return ((offset % count) + count) % count
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTilePreviewLayout, tileFaceIndex, tileTextureCrop } from '@/lib/tilePreviewLayout'
+import { createTilePreviewLayout, patternFace, tileFaceIndex, tileTextureCrop } from '@/lib/tilePreviewLayout'
 
 describe('shared tile preview layout', () => {
   for (const [width, height] of [
@@ -78,4 +78,11 @@ it('offsets four-face sheets across rows and preserves placement when grout chan
     expect(pattern(4).slice(0, 4)).toEqual([0, 1, 2, 3])
     expect(pattern(4)[staggered ? 5 : 4]).toBe(1)
   }
+})
+
+it('distributes all nine textures across the room without mirrored repeats at the origin', () => {
+  const row = Array.from({ length: 9 }, (_, i) => patternFace(i - 4, 0, 9))
+  expect(new Set(row).size).toBe(9)
+  expect(patternFace(-1, 0, 9)).toBe(8)
+  expect(patternFace(0, 1, 9)).not.toBe(patternFace(0, 0, 9))
 })

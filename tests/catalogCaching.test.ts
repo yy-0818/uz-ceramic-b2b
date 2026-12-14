@@ -29,22 +29,28 @@ const product = (boxes: number) => ({
   colors: [{ color_code: 'D1', stock_level: 1, boxes }],
 })
 
+async function mountCatalog(path: string) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/catalog', component: ProductBrowsePage },
+      { path: '/other', component: { template: '<div>other</div>' } },
+    ],
+  })
+  await router.push(path)
+  const wrapper = mount(RouteContent, { global: { plugins: [router] } })
+  await flushPromises()
+  return { router, wrapper }
+}
+
 describe('cached catalog inventory', () => {
   it('refreshes the selected model on return, and recovers when that model is removed', async () => {
     products.fetch
+      .mockReset()
       .mockResolvedValueOnce([product(40)])
       .mockResolvedValueOnce([product(7)])
       .mockResolvedValueOnce([])
-    const router = createRouter({
-      history: createMemoryHistory(),
-      routes: [
-        { path: '/catalog', component: ProductBrowsePage },
-        { path: '/other', component: { template: '<div>other</div>' } },
-      ],
-    })
-    await router.push('/catalog')
-    const wrapper = mount(RouteContent, { global: { plugins: [router] } })
-    await flushPromises()
+    const { router, wrapper } = await mountCatalog('/catalog?source=test')
     await wrapper
       .findAll('button')
       .find((button) => button.text().includes('12P'))!
@@ -54,6 +60,9 @@ describe('cached catalog inventory', () => {
       .findAll('button')
       .find((button) => button.text() === 'A12P001')!
       .trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ source: 'test', product: 'product' })
+    await wrapper.get('#catalog-quantity').setValue('3')
     expect(wrapper.get('h1').text()).toBe('A12P001')
     expect(wrapper.get('[role="combobox"][aria-label="orderingUi.color"]').text()).toBe('D1')
     expect(wrapper.get('#catalog-specification').text()).toContain('orderingUi.available 40')
@@ -61,15 +70,46 @@ describe('cached catalog inventory', () => {
     await router.push('/catalog')
     await flushPromises()
     expect(products.fetch).toHaveBeenCalledTimes(2)
+    expect(router.currentRoute.value.query.product).toBe('product')
+    expect(wrapper.get<HTMLInputElement>('#catalog-quantity').element.value).toBe('3')
     expect(wrapper.get('h1').text()).toBe('A12P001')
     expect(wrapper.get('[role="combobox"][aria-label="orderingUi.color"]').text()).toBe('D1')
     expect(wrapper.get('#catalog-specification').text()).toContain('orderingUi.available 7')
     await router.push('/other')
-    await router.push('/catalog')
+    await router.push('/catalog?product=product')
     await flushPromises()
+    expect(router.currentRoute.value.query.product).toBeUndefined()
     expect(wrapper.get('h1').text()).not.toBe('A12P001')
     expect(wrapper.find('#catalog-specification').exists()).toBe(false)
     expect(wrapper.text()).toContain('customer.catalog.emptyNoProducts')
+    wrapper.unmount()
+  })
+
+  it('never shows the previous model for a different link while refreshing inventory', async () => {
+    const next = { ...product(12), product_id: 'next', model: 'A12P002' }
+    let finish!: (rows: (typeof next)[]) => void
+    const pending = new Promise<(typeof next)[]>((resolve) => {
+      finish = resolve
+    })
+    products.fetch
+      .mockReset()
+      .mockResolvedValueOnce([product(40)])
+      .mockReturnValueOnce(pending)
+    const { router, wrapper } = await mountCatalog('/catalog?product=product')
+    await wrapper.get('#catalog-quantity').setValue('4')
+    await router.push('/other')
+    await router.push('/catalog?product=next')
+    await flushPromises()
+    expect(wrapper.find('#catalog-specification').exists()).toBe(false)
+    expect(router.currentRoute.value.query.product).toBe('next')
+    finish([next])
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('A12P002')
+    expect(wrapper.get<HTMLInputElement>('#catalog-quantity').element.value).toBe('1')
+    await router.push('/catalog?product=missing&source=test')
+    await flushPromises()
+    expect(wrapper.find('#catalog-specification').exists()).toBe(false)
+    expect(router.currentRoute.value.query).toEqual({ source: 'test' })
     wrapper.unmount()
   })
 })

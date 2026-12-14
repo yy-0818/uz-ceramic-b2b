@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
-import { Sun, ChevronDown, ImagePlus, Loader2, SlidersHorizontal } from 'lucide-vue-next'
+import { Sun, ChevronDown, ImagePlus, Loader2, SlidersHorizontal, Box, Grid2X2 } from 'lucide-vue-next'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
@@ -11,15 +11,23 @@ import { productImageUrl } from '@/lib/productImages'
 import { createTilePreviewLayout, tileFaceIndex } from '@/lib/tilePreviewLayout'
 import PreviewRange from './PreviewRange.vue'
 import { analyzeTilePreviewImage, createTilePreviewTexture } from '@/lib/tilePreviewTexture'
-import { tileFaces } from '@/lib/tilePreviewFaces'
+import { tileFaces, MAX_FACE_AXIS, type FaceSplit } from '@/lib/tilePreviewFaces'
 import type { createTilePreviewScene } from '@/lib/tilePreviewScene'
 
 const props = defineProps<{ url: string; model: string }>()
+const split = defineModel<FaceSplit>('split', { required: true })
 const emit = defineEmits<{ close: [] }>()
+// Stage edits locally. Rebuild the showroom once, after the preview is closed.
+let pendingSplit = split.value
+function closePreview() {
+  if (pendingSplit.rows !== split.value.rows || pendingSplit.columns !== split.value.columns) split.value = pendingSplit
+  emit('close')
+}
 const { t } = useI18n()
 const [DefineSettings, Settings] = createReusableTemplate()
 const desktop = useMediaQuery('(min-width: 1024px)')
 const reflection = ref(false)
+const topView = ref(false)
 const settingsOpen = ref(false)
 watch(desktop, (wide) => {
   if (wide) settingsOpen.value = false
@@ -51,20 +59,18 @@ watch([width, height], () => {
 const layout = computed(() => createTilePreviewLayout(size.value.width, size.value.height, gap.value, staggered.value))
 const original = computed(() => productImageUrl(props.url, 'detail')!)
 const imageSource = ref(original.value)
-const textureImage = shallowRef<HTMLImageElement | null>(null)
 const textureCanvases = shallowRef<HTMLCanvasElement[]>([])
 const staticSources = ref([imageSource.value])
 const imageAnalysis = shallowRef<ReturnType<typeof analyzeTilePreviewImage> | null>(null)
 const columns = ref(0)
 const rows = ref(0)
 const faces = computed(() => {
-  const image = textureImage.value
   const analysis = imageAnalysis.value
-  if (!image || !analysis) return []
+  if (!analysis) return []
   return tileFaces(
     analysis.columns,
     analysis.rows,
-    image.naturalWidth,
+    analysis.sourceWidth,
     analysis.sourceHeight,
     columns.value,
     rows.value,
@@ -72,13 +78,16 @@ const faces = computed(() => {
 })
 const splitOptions = computed(() => [
   { value: 0, label: t('materialPreview.splitAuto') },
-  ...Array.from({ length: 8 }, (_, index) => ({ value: index + 1, label: String(index + 1) })),
+  ...Array.from({ length: MAX_FACE_AXIS }, (_, index) => ({ value: index + 1, label: String(index + 1) })),
 ])
 const cropX = ref(50)
 const cropY = ref(50)
 const cropZoom = ref(1)
 const fileError = ref('')
 const localTexture = ref(false)
+watch([columns, rows], ([columns, rows]) => {
+  if (!localTexture.value && imageAnalysis.value) pendingSplit = { columns, rows }
+})
 const loading = computed(() => imageLoading.value || (!flat.value && sceneLoading.value))
 let disposed = false
 let scene: ReturnType<typeof createTilePreviewScene> | undefined
@@ -93,15 +102,19 @@ const groutOptions = computed(() => [
   { value: '#c9b99f', label: t('materialPreview.groutBeige') },
   { value: '#53534f', label: t('materialPreview.groutDark') },
 ])
+function staticTextures(canvases: HTMLCanvasElement[]) {
+  return canvases.map((canvas) => canvas.toDataURL('image/jpeg', 0.9))
+}
 function fallback() {
+  if (textureCanvases.value.length) staticSources.value = staticTextures(textureCanvases.value)
   flat.value = true
   sceneLoading.value = false
   scene?.dispose()
   scene = undefined
 }
 function updateTexture() {
-  if (!textureImage.value || disposed) return
-  const image = textureImage.value
+  if (!imageAnalysis.value || disposed) return
+  const image = imageAnalysis.value.source
   try {
     const maxEdge = window.matchMedia('(pointer: coarse)').matches ? 1024 : 2048
     const canvases = faces.value.map((face) =>
@@ -114,11 +127,11 @@ function updateTexture() {
         y: cropY.value / 100,
       }),
     )
-    staticSources.value = canvases.map((canvas) => canvas.toDataURL('image/jpeg', 0.9))
+    if (flat.value) staticSources.value = staticTextures(canvases)
     textureCanvases.value = canvases
     scene?.setTextures(canvases)
   } catch {
-    textureImage.value = null
+    imageAnalysis.value = null
     fallback()
   }
 }
@@ -127,12 +140,12 @@ function loadImage() {
   const current = ++generation
   imageLoading.value = true
   failed.value = false
-  textureImage.value = null
   imageAnalysis.value = null
   textureCanvases.value = []
   staticSources.value = [imageSource.value]
   scene?.setTextures([])
-  columns.value = rows.value = 0
+  columns.value = localTexture.value ? 0 : pendingSplit.columns
+  rows.value = localTexture.value ? 0 : pendingSplit.rows
   const image = new Image()
   image.crossOrigin = 'anonymous'
   const timeout = setTimeout(onError, 12000)
@@ -157,7 +170,6 @@ function loadImage() {
       onError()
       return
     }
-    textureImage.value = image
     imageLoading.value = false
   }
   image.onerror = onError
@@ -217,7 +229,9 @@ onMounted(async () => {
   try {
     const { createTilePreviewScene } = await import('@/lib/tilePreviewScene')
     if (disposed || flat.value || !host.value) return
-    scene = createTilePreviewScene(host.value, fallback)
+    scene = createTilePreviewScene(host.value, fallback, (top) => {
+      topView.value = top
+    })
     scene.setLayout(layout.value)
     scene.setGrout(grout.value)
     scene.setTextures(textureCanvases.value)
@@ -281,7 +295,7 @@ onBeforeUnmount(() => {
       <Button v-if="localTexture" variant="ghost" class="w-full" @click="restoreTexture">
         {{ t('materialPreview.restore') }}
       </Button>
-      <div v-if="textureImage" class="grid grid-cols-2 gap-3">
+      <div v-if="imageAnalysis" class="grid grid-cols-2 gap-3">
         <label class="grid min-w-0 gap-1 text-sm">
           {{ t('materialPreview.splitRows') }}
           <Select v-model="rows" :options="splitOptions" :aria-label="t('materialPreview.splitRows')" />
@@ -291,7 +305,10 @@ onBeforeUnmount(() => {
           <Select v-model="columns" :options="splitOptions" :aria-label="t('materialPreview.splitColumns')" />
         </label>
       </div>
-      <template v-if="textureImage">
+      <p v-if="imageAnalysis && !localTexture" class="text-xs leading-relaxed text-muted-foreground">
+        {{ t('materialPreview.splitHint') }}
+      </p>
+      <template v-if="imageAnalysis">
         <label v-for="axis in ['x', 'y', 'zoom'] as const" :key="axis" class="flex items-center gap-3 text-sm">
           <span class="w-24 shrink-0">
             {{ t(`materialPreview.crop${axis === 'x' ? 'X' : axis === 'y' ? 'Y' : 'Zoom'}`) }}
@@ -316,23 +333,31 @@ onBeforeUnmount(() => {
     size="xl"
     lightbox
     mobile-fullscreen
-    class="max-w-screen-2xl max-sm:[&_.dialog-body]:pb-[max(12px,env(safe-area-inset-bottom))] [&>header]:bg-muted/30 [&>header]:py-3 sm:[&>header]:py-4 [&_.dialog-body]:p-2 sm:[&_.dialog-body]:p-4"
+    class="!bg-card max-w-screen-xl max-sm:[&_.dialog-body]:pb-[max(12px,env(safe-area-inset-bottom))] [&>header]:bg-muted/30 [&>header]:py-3 sm:[&>header]:py-4 [&_.dialog-body]:p-2 sm:[&_.dialog-body]:p-4"
     focus-content
-    @update:open="!$event && emit('close')"
+    @update:open="!$event && closePreview()"
   >
-    <div class="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-4">
-      <div class="min-w-0 space-y-2">
+    <div class="grid items-start gap-2 lg:grid-cols-[minmax(0,1fr)_19rem] lg:gap-4">
+      <div class="min-w-0 space-y-2 lg:sticky lg:top-0">
         <div
           ref="host"
-          class="relative h-[calc(100dvh-21rem-env(safe-area-inset-bottom))] sm:h-[min(54dvh,26rem)] min-h-44 overflow-hidden rounded-xl border border-border/60 [&>canvas]:drop-shadow-[0_4px_7px_rgba(0,0,0,0.24)] lg:h-[min(72dvh,54rem)]"
+          class="relative h-[calc(100dvh-22rem-env(safe-area-inset-bottom))] sm:h-[min(54dvh,26rem)] min-h-44 overflow-hidden rounded-xl border border-border/60 [&>canvas]:drop-shadow-[0_4px_7px_rgba(0,0,0,0.24)] lg:h-[min(69dvh,50rem)]"
           :class="
             lightTile
-              ? 'bg-[radial-gradient(ellipse_at_50%_35%,#77817f,#444f50)]'
-              : 'bg-[radial-gradient(ellipse_at_50%_35%,#f7f8f9,#d4d8de)]'
+              ? 'bg-[radial-gradient(ellipse_at_38%_25%,#ccd5cc,#899c96)]'
+              : 'bg-[radial-gradient(ellipse_at_38%_25%,#fffef8,#d7d6cc)]'
           "
           :aria-label="t('materialPreview.title')"
+          :aria-busy="loading"
           role="img"
+          @dblclick="scene?.setView(false)"
         >
+          <span
+            v-if="faces.length && !loading"
+            class="pointer-events-none absolute left-2 top-2 z-[1] rounded-full bg-card/90 px-3 py-1.5 text-xs font-medium text-foreground shadow-sm sm:left-4 sm:top-4"
+          >
+            {{ t('materialPreview.faces', { n: faces.length }) }}
+          </span>
           <div
             v-if="loading"
             role="status"
@@ -376,14 +401,33 @@ onBeforeUnmount(() => {
             {{ t('productMedia.loadFailed') }}
           </p>
         </div>
-        <div class="flex items-center gap-2 justify-between px-2 pb-1">
-          <p class="text-xs leading-relaxed text-muted-foreground">
-            {{ t(flat ? 'materialPreview.static' : 'materialPreview.gesture') }}
-          </p>
+        <div v-if="!flat && !loading" class="flex items-center justify-between gap-1 max-[380px]:[&_svg]:hidden">
+          <div class="flex rounded-xl bg-muted p-0.5">
+            <Button
+              size="sm"
+              class="gap-1 rounded-lg px-2 text-xs aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm sm:px-3"
+              variant="ghost"
+              :aria-pressed="!topView"
+              @click="scene?.setView(false)"
+            >
+              <Box class="size-4" />
+              {{ t('materialPreview.perspective') }}
+            </Button>
+            <Button
+              size="sm"
+              class="gap-1 rounded-lg px-2 text-xs aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm sm:px-3"
+              variant="ghost"
+              :aria-pressed="topView"
+              @click="scene?.setView(true)"
+            >
+              <Grid2X2 class="size-4" />
+              {{ t('materialPreview.top') }}
+            </Button>
+          </div>
+          <span class="hidden text-xs text-muted-foreground sm:inline">{{ t('materialPreview.gesture') }}</span>
           <Button
-            v-if="!flat && !loading"
             size="sm"
-            class="shrink-0"
+            class="gap-1 rounded-xl px-2 text-xs sm:px-3"
             :variant="reflection ? 'default' : 'outline'"
             :aria-pressed="reflection"
             @click="reflection = !reflection"
@@ -392,12 +436,14 @@ onBeforeUnmount(() => {
             {{ t('materialPreview.reflection') }}
           </Button>
         </div>
+        <p v-else-if="flat" class="py-1 text-center text-xs text-muted-foreground">{{ t('materialPreview.static') }}</p>
       </div>
       <div class="min-w-0 space-y-2 rounded-2xl border border-border/60 bg-muted/25 p-2 lg:space-y-4 lg:p-4">
+        <p class="hidden text-xs leading-relaxed text-muted-foreground lg:block">{{ t('materialPreview.notice') }}</p>
         <div class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
           <Button
             variant="ghost"
-            class="h-auto min-h-11 whitespace-normal rounded-md aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm"
+            class="h-auto min-h-11 whitespace-normal rounded-lg max-sm:px-2 max-sm:text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground"
             :aria-pressed="!staggered"
             @click="staggered = false"
           >
@@ -405,7 +451,7 @@ onBeforeUnmount(() => {
           </Button>
           <Button
             variant="ghost"
-            class="h-auto min-h-11 whitespace-normal rounded-md aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm"
+            class="h-auto min-h-11 whitespace-normal rounded-lg max-sm:px-2 max-sm:text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground"
             :aria-pressed="staggered"
             @click="staggered = true"
           >

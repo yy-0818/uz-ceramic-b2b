@@ -70,6 +70,8 @@ test('catalog loads small, detail and zoom images only as needed; viewer works o
   await expect(page.locator(`img[src="${base}/list.webp"]`)).toBeVisible()
   expect(requests).not.toContain(`${base}/zoom.webp`)
   await page.getByText('A12F004', { exact: true }).click()
+  await expect.poll(() => requests.includes(`${base}/detail.webp`)).toBe(true)
+  await page.getByRole('button', { name: '原图', exact: true }).click()
   await expect(
     page.getByRole('img', { name: 'A12F004', exact: true }).and(page.locator(`img[src="${base}/detail.webp"]`)),
   ).toBeVisible()
@@ -216,6 +218,7 @@ test('visible galleries load all small slides together, pause, and only zoom the
   await page.getByRole('button', { name: '下一张图片' }).click()
   await expect(page.locator(`img[src="${otherBase}/list.webp"]`)).toBeVisible()
   await page.getByText('A12F004', { exact: true }).click()
+  await page.getByRole('button', { name: '原图', exact: true }).click()
   await expect.poll(() => requests.includes(`${otherBase}/detail.webp`)).toBe(true)
   await expect(page.getByRole('heading', { name: 'A12F004', exact: true })).toHaveCount(1)
   const next = page.getByRole('button', { name: '下一张图片' })

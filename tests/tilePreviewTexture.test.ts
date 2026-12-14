@@ -1,8 +1,42 @@
 import { describe, expect, it } from 'vitest'
-import { catalogTextureRows } from '@/lib/tilePreviewTexture'
+import { catalogStripColumns, catalogTextureRows, repeatsInThirds } from '@/lib/tilePreviewTexture'
 
 const width = 240
 const height = 400
+
+describe('catalog sheets with continuous texture', () => {
+  const empty = { length: 768, seams: [] }
+  it.each([
+    [1130, 1048, 3],
+    [907, 786, 4],
+    [419, 348, 9],
+    [374, 349, 9],
+  ])('recognizes the printed strip on a 1600 × %i sheet', (height, sourceHeight, count) => {
+    const axis = catalogStripColumns(empty, 1600, height, sourceHeight)
+    expect(axis.seams).toHaveLength(count - 1)
+    expect(axis.seams[0].at).toBeCloseTo(axis.length / count)
+  })
+
+  it('keeps ordinary landscape slabs, unlabelled photographs and measured guides intact', () => {
+    expect(catalogStripColumns(empty, 1600, 923, 800)).toBe(empty)
+    expect(catalogStripColumns(empty, 1600, 1048, 1048)).toBe(empty)
+    expect(catalogStripColumns(empty, 1600, 1148, 1048)).toBe(empty)
+    const pair = { length: 768, seams: [{ at: 384, inset: 3 }] }
+    expect(catalogStripColumns(pair, 1600, 1130, 1048)).toBe(pair)
+  })
+
+  it('fills the missing joins on a nine-face sheet with only two visible transitions', () => {
+    const thirds = {
+      length: 768,
+      seams: [
+        { at: 256, inset: 2 },
+        { at: 512, inset: 2 },
+      ],
+    }
+    expect(catalogStripColumns(thirds, 1600, 374, 349).seams).toHaveLength(8)
+    expect(catalogStripColumns(thirds, 1600, 1130, 1048)).toBe(thirds)
+  })
+})
 
 function catalogSample(
   bandHeight: number,
@@ -26,6 +60,7 @@ function catalogSample(
 describe('catalog caption detection', () => {
   it.each([
     [8, 0, 242],
+    [26, 26, 225],
     [23, 249, 21],
     [50, 0, 242],
   ])('crops a %i-row footer with background %i and ink %i', (rows, background, ink) => {
@@ -43,6 +78,27 @@ describe('catalog caption detection', () => {
   it('preserves a two-pixel high-contrast seam', () => {
     expect(catalogTextureRows(catalogSample(2, 0, 242))).toBe(height)
   })
+
+  it('handles a white footer on white stone only when the caption position and density match', () => {
+    const image = catalogSample(30, 255, 14)
+    image.data.fill(255, 0, width * (height - 30) * 4)
+    expect(catalogTextureRows(image)).toBe(height - 30)
+    image.data.fill(255)
+    expect(catalogTextureRows(image)).toBe(height)
+  })
+})
+
+it('requires a two-axis repeat before splitting an unframed 3 × 3 grid', () => {
+  const image = catalogSample(0, 0)
+  expect(repeatsInThirds(image, 300)).toBe(false)
+  for (let y = 0; y < 300; y++) {
+    for (let x = 0; x < width; x++) image.data[(y * width + x) * 4 + 1] = (x % 80) + Math.floor(y / 2)
+  }
+  expect(repeatsInThirds(image, 300)).toBe(false)
+  for (let y = 0; y < 300; y++) {
+    for (let x = 0; x < width; x++) image.data[(y * width + x) * 4 + 1] = (x % 80) + (y % 100)
+  }
+  expect(repeatsInThirds(image, 300)).toBe(true)
 })
 
 it('removes a white caption with faint print and a colored export frame', () => {
@@ -61,4 +117,12 @@ it('does not treat the vertical frame alone as lettering', () => {
     for (const x of [0, width - 1]) image.data.set([12, 175, 188, 255], (y * width + x) * 4)
   }
   expect(catalogTextureRows(image)).toBe(height)
+})
+
+it('removes the white model strip even when most of the marble is near white', () => {
+  const image = catalogSample(24, 255, 36)
+  for (let i = 0; i < width * (height - 24); i++) {
+    image.data.set([240, 243, 242, 255], 4 * i)
+  }
+  expect(catalogTextureRows(image)).toBe(height - 24)
 })

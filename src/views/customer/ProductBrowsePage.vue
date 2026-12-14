@@ -8,23 +8,13 @@
 -->
 <script setup lang="ts">
 import CollectionCover from '@/components/product/CollectionCover.vue'
+import type { FaceSplit } from '@/lib/tilePreviewFaces'
 import { productImageUrl } from '@/lib/productImages'
 import Select from '@/components/ui/Select.vue'
 import { ref, computed, onActivated, onBeforeUnmount, onDeactivated, watch, reactive, defineAsyncComponent } from 'vue'
-import {
-  Check,
-  Search,
-  Plus,
-  Minus,
-  ChevronLeft,
-  Box,
-  Boxes,
-  ShoppingCart,
-  Trash2,
-  SlidersHorizontal,
-} from 'lucide-vue-next'
+import { Check, Search, Plus, Minus, ChevronLeft, Box, ShoppingCart, Trash2, SlidersHorizontal } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
@@ -35,6 +25,7 @@ import ProductPagination from '@/components/product/ProductPagination.vue'
 import CatalogProductCard from '@/components/product/CatalogProductCard.vue'
 import CatalogStockFilter from '@/components/product/CatalogStockFilter.vue'
 import { defaultStockFilter, matchesCatalogStock } from '@/lib/catalogStockFilter'
+import ProductShowroom from '@/components/product/ProductShowroom.vue'
 import ProductImage from '@/components/product/ProductImage.vue'
 
 import type { AccountProductRow } from '@/composables/useAccountProducts'
@@ -47,6 +38,7 @@ import { isCartPanelOpen } from '@/composables/useFabState'
 
 const { t } = useI18n()
 const router = useRouter()
+const route = useRoute()
 const visibleProducts = ref<AccountProductRow[]>([])
 const fetched = ref(false)
 const refreshError = ref<string | null>(null)
@@ -55,6 +47,7 @@ defineOptions({ name: 'ProductBrowsePage' })
 const productsApi = useProducts()
 const MaterialPreview = defineAsyncComponent(() => import('@/components/product/ProductMaterialPreview.vue'))
 const materialPreviewOpen = ref(false)
+const faceSplit = ref<FaceSplit>({ columns: 0, rows: 0 })
 const cart = useCart()
 const { isAdmin, role } = useAuth()
 type CartRow = CartItem
@@ -140,22 +133,14 @@ const refresh = () => {
   refreshInFlight = (async () => {
     try {
       await loadProducts()
-      // Keep the selected model's identity, but replace its inventory snapshot.
-      if (selectedModel.value) {
-        const id = selectedModel.value.product_id
-        selectedModel.value = visibleProducts.value.some((p) => p.product_id === id)
-          ? (allProducts.value.find((p) => p.product_id === id) ?? null)
-          : null
-        if (!selectedModel.value) view.value = selectedCategory.value ? 'models' : 'categories'
-      }
       if (
         selectedCategory.value &&
         !visibleProducts.value.some((p) => p.product?.category === selectedCategory.value)
       ) {
         selectedCategory.value = ''
-        selectedModel.value = null
-        view.value = 'categories'
+        if (view.value === 'models') view.value = 'categories'
       }
+      if (route.path === '/catalog') syncModel('refresh')
     } catch (e) {
       refreshError.value = e instanceof Error ? e.message : String(e)
     } finally {
@@ -168,6 +153,7 @@ const refresh = () => {
 
 // onActivated also runs on the initial mount: one request per visit.
 onActivated(() => {
+  if (fetched.value) syncModel('return')
   void refresh()
 })
 onDeactivated(() => {
@@ -182,7 +168,8 @@ const view = ref<'categories' | 'models' | 'colors'>('categories')
 const selectedCategory = ref<string>('')
 const selectedModel = ref<ProductWithColors | null>(null)
 const previewImage = computed(() => selectedModel.value?.image_url || selectedModel.value?.image_urls?.[0] || null)
-watch(selectedModel, () => {
+watch([() => selectedModel.value?.product_id, previewImage], () => {
+  faceSplit.value = { columns: 0, rows: 0 }
   materialPreviewOpen.value = false
 })
 const search = ref('')
@@ -387,13 +374,53 @@ const openCategory = (cat: string) => {
   view.value = 'models'
 }
 
-const openModel = (p: ProductWithColors) => {
+function showModel(p: ProductWithColors) {
   grade.value = undefined
   colorCode.value = undefined
   quantity.value = 1
   addedBoxes.value = 0
   selectedModel.value = p
   view.value = 'colors'
+}
+
+function setProductLink(product?: string, replace = true) {
+  const target = { path: '/catalog', query: { ...route.query, product }, hash: route.hash }
+  void (replace ? router.replace(target) : router.push(target))
+}
+
+function closeModel() {
+  selectedModel.value = null
+  view.value = selectedCategory.value ? 'models' : 'categories'
+}
+
+function syncModel(source: 'return' | 'refresh' | 'route') {
+  // A return via the catalog tab keeps the draft. Back within the catalog removes the selection.
+  const requested = route.query.product
+  const id = requested === undefined && source !== 'route' ? selectedModel.value?.product_id : requested
+  const product =
+    typeof id === 'string' && visibleProducts.value.some((row) => row.product_id === id)
+      ? allProducts.value.find((item) => item.product_id === id)
+      : undefined
+  if (product) {
+    if (selectedModel.value?.product_id === product.product_id) selectedModel.value = product
+    else showModel(product)
+  } else if (selectedModel.value) closeModel()
+  // A link missing from the cache may still be valid in the incoming inventory.
+  if (requested !== product?.product_id && (source === 'refresh' || (source === 'route' && !refreshInFlight))) {
+    setProductLink(product?.product_id)
+  }
+}
+
+watch(
+  () => [route.path, route.query.product] as const,
+  ([path, id], [oldPath, oldId]) => {
+    if (path === '/catalog' && oldPath === path && id !== oldId && fetched.value) syncModel('route')
+  },
+)
+
+function openModel(p: ProductWithColors) {
+  setProductLink(p.product_id, view.value === 'colors')
+  showModel(p)
 }
 
 function openRelated(item: ProductWithColors) {
@@ -403,8 +430,8 @@ function openRelated(item: ProductWithColors) {
 
 const back = () => {
   if (view.value === 'colors') {
-    selectedModel.value = null
-    view.value = selectedCategory.value ? 'models' : 'categories'
+    closeModel()
+    if (route.query.product !== undefined) setProductLink()
   } else if (view.value === 'models') {
     selectedCategory.value = ''
     search.value = ''
@@ -509,7 +536,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
     <CollectionCover v-if="view === 'categories' && !showModels" :title="t('customer.catalog.title')" />
     <header
       class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 space-y-2 rounded-[16px] border border-border/60 bg-card p-3 shadow-sm sm:p-4"
-      :class="{ 'bg-gradient-to-r from-primary/10 via-card to-card max-sm:p-2': view === 'colors' }"
+      :class="{ '!p-1.5 sm:!px-3 sm:!py-2': view === 'colors' }"
     >
       <div class="flex items-center gap-2">
         <Button
@@ -522,7 +549,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
         >
           <ChevronLeft class="h-5 w-5" />
         </Button>
-        <div class="min-w-0 flex-1">
+        <div class="min-w-0 flex-1" :class="{ 'sm:flex sm:items-center sm:gap-3': view === 'colors' }">
           <h1 v-if="view !== 'categories' || showModels" class="truncate text-base sm:text-xl font-semibold">
             <span v-if="view === 'colors'" class="font-mono tracking-tight sm:text-xl">{{ selectedModel?.model }}</span>
             <span v-else-if="query">{{ t('catalogUi.searchResults') }}</span>
@@ -706,60 +733,47 @@ const onLineBtn = (item: CartRow, delta: number) => {
       <ProductPagination v-model:page="modelPage" :total="matchingModels.length" :page-size="modelPageSize" />
     </div>
 
-    <!-- 第 3 级：型号详情（hero + 色号卡片） -->
+    <!-- 第 3 级：展厅与下单 -->
     <div
       v-else-if="view === 'colors' && selectedModel"
       ref="productPanel"
-      class="grid scroll-mt-40 items-start gap-2.5 sm:gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(23rem,1fr)] xl:gap-6"
+      class="mx-auto max-w-[108rem] scroll-mt-40 space-y-5"
     >
-      <Card class="overflow-hidden">
-        <ProductImage
-          :key="selectedModel.product_id"
-          :url="selectedModel.image_url"
-          :urls="selectedModel.image_urls"
-          :model="selectedModel.model"
-          variant="detail"
-          :lazy="false"
-          zoomable
-          mobile-fullscreen
-          showcase
-          :media-class="
-            previewImage
-              ? 'aspect-[16/10] !h-auto max-h-[31svh] sm:max-h-[54svh] lg:aspect-[5/3] lg:max-h-[62svh]'
-              : '!h-24 sm:!h-36'
-          "
-        >
-          <template v-if="previewImage" #preview>
-            <Button
-              variant="outline"
-              class="h-11 shrink-0 gap-1.5 rounded-xl border-primary/20 bg-primary/5 px-2.5 text-xs sm:px-4 sm:text-sm text-primary hover:bg-primary/10"
-              @click="materialPreviewOpen = true"
-            >
-              <Boxes class="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span class="whitespace-normal text-left">{{ t('materialPreview.title') }}</span>
-            </Button>
-          </template>
-        </ProductImage>
-        <p
-          v-if="selectedModel.remark"
-          class="border-t border-border/60 px-3 py-3 text-sm leading-relaxed text-muted-foreground sm:px-5"
-        >
-          {{ selectedModel.remark }}
+      <Card class="grid overflow-hidden rounded-[1.4rem] lg:grid-cols-[minmax(0,1.65fr)_minmax(22rem,1fr)]">
+        <div class="flex min-w-0 flex-col justify-center bg-muted/40">
+          <ProductShowroom
+            v-if="previewImage"
+            :key="selectedModel.product_id + previewImage"
+            :paused="materialPreviewOpen || cartDetailOpen"
+            :split="faceSplit"
+            :url="previewImage"
+            :urls="selectedModel.image_urls"
+            :model="selectedModel.model"
+            @preview="materialPreviewOpen = true"
+          />
+          <ProductImage v-else :url="null" :model="selectedModel.model" media-class="!h-24 sm:!h-36 lg:!h-64" />
+        </div>
+        <p v-if="colorsInModel.length === 0" class="self-center p-5 text-center text-sm text-muted-foreground">
+          {{ t('customer.catalog.noColors') }}
         </p>
-      </Card>
-
-      <Card v-if="colorsInModel.length === 0" class="p-5 text-center text-sm text-muted-foreground">
-        {{ t('customer.catalog.noColors') }}
-      </Card>
-      <Card v-else class="glass overflow-hidden lg:sticky lg:top-40">
-        <form id="catalog-specification" class="divide-y divide-border/60" @submit.prevent="addSpecification">
-          <h2
-            class="sr-only sm:not-sr-only sm:flex sm:items-center sm:gap-2 sm:bg-primary/5 sm:px-6 sm:py-4 sm:text-base sm:font-semibold"
-          >
-            <Box class="h-4 w-4 text-primary sm:h-5 sm:w-5" aria-hidden="true" />
-            {{ t('orderingUi.choose') }}
-          </h2>
-          <div class="space-y-2 px-3 py-2.5 sm:space-y-4 sm:px-6 sm:py-5">
+        <form
+          v-else
+          id="catalog-specification"
+          class="flex min-w-0 flex-col justify-between gap-2 border-t border-border/70 p-3 min-[360px]:gap-3 sm:gap-5 sm:p-6 lg:border-l lg:border-t-0 xl:p-7"
+          @submit.prevent="addSpecification"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+            <h2 class="text-xs font-semibold min-[360px]:text-sm sm:text-lg">{{ t('orderingUi.choose') }}</h2>
+            <span
+              v-if="specification"
+              class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold max-[359px]:px-2"
+              :class="remaining ? 'text-primary' : 'text-muted-foreground'"
+            >
+              <Box class="size-3.5 max-[359px]:hidden" aria-hidden="true" />
+              {{ t('orderingUi.available', { n: remaining }) }}
+            </span>
+          </div>
+          <div class="space-y-2">
             <div class="grid grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] gap-2 sm:gap-3">
               <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
                 {{ t('orderingUi.grade') }}
@@ -787,86 +801,79 @@ const onLineBtn = (item: CartRow, delta: number) => {
                 </Select>
               </label>
             </div>
-            <div
-              v-if="specification"
-              class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-[#f0f7f4] px-2.5 py-2 text-xs sm:px-4 sm:py-3 sm:text-sm dark:bg-primary/10"
-            >
-              <span
-                class="inline-flex items-center gap-1.5 font-semibold"
-                :class="remaining ? 'text-primary' : 'text-muted-foreground'"
-              >
-                <Box class="h-3.5 w-3.5" aria-hidden="true" />
-                {{ t('orderingUi.available', { n: remaining }) }}
-              </span>
-              <span class="text-muted-foreground">{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</span>
-              <span v-if="inCart" class="text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</span>
-            </div>
+            <p v-if="inCart" class="text-xs text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</p>
           </div>
-          <div class="space-y-2 bg-muted/20 px-3 py-2.5 sm:space-y-4 sm:px-6 sm:py-5">
-            <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-end gap-2 sm:gap-3">
-              <div>
-                <label for="catalog-quantity" class="mb-1 block text-xs font-medium sm:text-sm">
-                  {{ t('customer.cart.qty') }} ({{ t('customer.catalog.box') }})
-                </label>
-                <div
-                  class="grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center overflow-hidden rounded-xl border border-input/80 bg-card focus-within:ring-1 focus-within:ring-primary/40"
-                >
-                  <button
-                    type="button"
-                    class="grid h-11 place-items-center text-primary hover:bg-primary/10 disabled:opacity-35"
-                    :aria-label="t('common.decrease')"
-                    :disabled="enteredBoxes <= 1 || !remaining"
-                    @click="changeQuantity(-1)"
-                  >
-                    <Minus class="h-4 w-4" aria-hidden="true" />
-                  </button>
-                  <Input
-                    id="catalog-quantity"
-                    v-model="quantity"
-                    type="number"
-                    inputmode="numeric"
-                    min="1"
-                    :max="remaining"
-                    step="1"
-                    :disabled="!remaining"
-                    class="h-11 min-w-0 appearance-none rounded-none border-0 px-0 text-center text-base font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                  />
-                  <button
-                    type="button"
-                    class="grid h-11 place-items-center text-primary hover:bg-primary/10 disabled:opacity-35"
-                    :aria-label="t('common.increase')"
-                    :disabled="enteredBoxes >= remaining || !remaining"
-                    @click="changeQuantity(1)"
-                  >
-                    <Plus class="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-              <p
-                class="flex min-h-11 flex-wrap items-center justify-between gap-x-2 rounded-xl border border-border/60 bg-card px-2.5 py-1.5 text-xs"
-              >
-                <span class="text-muted-foreground">{{ t('orderingUi.subtotal') }}</span>
-                <strong class="text-sm font-semibold text-primary sm:text-lg">
-                  {{ fmtM2(canAdd ? enteredBoxes * conversionRate : 0) }}
-                </strong>
-              </p>
+          <div>
+            <div class="mb-1.5 flex flex-wrap items-center justify-between gap-x-2">
+              <label for="catalog-quantity" class="text-xs font-medium sm:text-sm">
+                {{ t('customer.cart.qty') }} ({{ t('customer.catalog.box') }})
+              </label>
+              <span class="text-xs text-muted-foreground">
+                {{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}
+              </span>
             </div>
-            <div class="flex flex-wrap gap-1.5">
+            <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
+              <div
+                class="grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center overflow-hidden rounded-xl border border-input/80 bg-card focus-within:ring-1 focus-within:ring-primary/40"
+              >
+                <button
+                  type="button"
+                  class="grid h-11 place-items-center text-primary hover:bg-primary/10 disabled:opacity-35"
+                  :aria-label="t('common.decrease')"
+                  :disabled="enteredBoxes <= 1 || !remaining"
+                  @click="changeQuantity(-1)"
+                >
+                  <Minus class="h-4 w-4" aria-hidden="true" />
+                </button>
+                <Input
+                  id="catalog-quantity"
+                  v-model="quantity"
+                  type="number"
+                  inputmode="numeric"
+                  min="1"
+                  :max="remaining"
+                  step="1"
+                  :disabled="!remaining"
+                  class="h-11 min-w-0 appearance-none rounded-none !border-0 !bg-transparent px-0 !shadow-none text-center text-base font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                />
+                <button
+                  type="button"
+                  class="grid h-11 place-items-center text-primary hover:bg-primary/10 disabled:opacity-35"
+                  :aria-label="t('common.increase')"
+                  :disabled="enteredBoxes >= remaining || !remaining"
+                  @click="changeQuantity(1)"
+                >
+                  <Plus class="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
               <button
                 v-for="increment in [10, 50]"
                 :key="increment"
                 type="button"
-                class="min-h-8 rounded-md border border-border/70 bg-card px-2 text-xs font-semibold text-primary hover:bg-primary/10 disabled:opacity-35"
+                class="h-11 min-w-11 rounded-xl bg-primary/5 px-2 text-sm font-semibold text-primary hover:bg-primary/15 disabled:opacity-35 sm:min-w-14"
+                :aria-label="'+' + increment + ' ' + t('customer.catalog.box')"
                 :disabled="enteredBoxes >= remaining || !remaining"
                 @click="changeQuantity(increment)"
               >
-                +{{ increment }} {{ t('customer.catalog.box') }}
+                +{{ increment }}
               </button>
             </div>
-            <p v-if="remaining > 0 && !canAdd" class="text-xs text-destructive">
+            <p v-if="remaining > 0 && !canAdd" class="mt-2 text-xs text-destructive">
               {{ t('orderingUi.quantityRange', { n: remaining }) }}
             </p>
-            <Button type="submit" :disabled="!canAdd" class="h-11 w-full gap-2 text-sm font-semibold sm:h-12">
+          </div>
+          <div class="space-y-2 border-t border-border/70 pt-2 sm:space-y-4 sm:pt-5">
+            <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <span class="text-xs font-medium text-muted-foreground sm:text-sm">{{ t('orderingUi.subtotal') }}</span>
+              <strong class="text-lg font-semibold tracking-tight text-primary sm:text-2xl">
+                {{ fmtM2(canAdd ? enteredBoxes * conversionRate : 0) }}
+              </strong>
+            </div>
+            <Button
+              type="submit"
+              :disabled="!canAdd"
+              class="h-11 w-full gap-2 rounded-xl text-sm font-semibold sm:h-12"
+            >
               <Check v-if="addedBoxes" class="h-4 w-4" aria-hidden="true" />
               <ShoppingCart v-else class="h-4 w-4" aria-hidden="true" />
               {{ addedBoxes ? t('orderingUi.addedTotal', { n: cartTotalBoxes }) : t('orderingUi.add') }}
@@ -875,7 +882,10 @@ const onLineBtn = (item: CartRow, delta: number) => {
           </div>
         </form>
       </Card>
-      <section v-if="relatedModels.length" class="min-w-0 pt-2 lg:col-span-2">
+      <p v-if="selectedModel.remark" class="px-1 text-sm leading-relaxed text-muted-foreground">
+        {{ selectedModel.remark }}
+      </p>
+      <section v-if="relatedModels.length" class="min-w-0 pt-2">
         <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold sm:text-base">
           {{ t('orderingUi.related') }}
           <span class="rounded-md bg-primary/10 px-2 py-0.5 text-xs text-primary">{{ selectedModel.category }}</span>
@@ -921,6 +931,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
     </div>
     <MaterialPreview
       v-if="materialPreviewOpen && view === 'colors' && selectedModel && previewImage"
+      v-model:split="faceSplit"
       :url="previewImage"
       :model="selectedModel.model"
       @close="materialPreviewOpen = false"
@@ -950,7 +961,7 @@ const onLineBtn = (item: CartRow, delta: number) => {
               <p class="font-mono text-sm font-semibold truncate" :title="c.model">{{ c.model }}</p>
               <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
                 <span class="font-mono">{{ c.color_code || t('orderingUi.noColor') }}</span>
-                · L{{ c.stock_level }} · {{ c.conversion_rate }} м²/ящ · ≈
+                · L{{ c.stock_level }} · {{ c.conversion_rate }} {{ t('customer.checkout.m2PerBox') }} · ≈
                 {{ fmtM2(c.boxes * c.conversion_rate) }}
               </p>
             </div>

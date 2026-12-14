@@ -10,6 +10,13 @@ export interface FaceAxis {
   seams: { at: number; inset: number }[]
 }
 
+export const MAX_FACE_AXIS = 9
+
+export interface FaceSplit {
+  columns: number
+  rows: number
+}
+
 /** Catalog seams run at a fixed coordinate through most of the orthogonal axis. */
 export function detectFaceAxis(pixels: ImageData, tileHeight: number, vertical: boolean, aspect = 1): FaceAxis {
   const length = vertical ? pixels.width : tileHeight
@@ -38,28 +45,40 @@ export function detectFaceAxis(pixels: ImageData, tileHeight: number, vertical: 
   }
   const scores = new Float32Array(length)
   const gridScores = new Float32Array(length)
-  const joins = aspect >= 3.5 ? new Float32Array(length) : null
-  const first = Math.max(radius, Math.floor((length / 8) * 0.85))
+  const joins = aspect >= 1.32 ? new Float32Array(length) : null
+  const contrastProfile = joins && length >= 96 ? new Float32Array(length) : null
+  const first = Math.max(radius, Math.floor((length / MAX_FACE_AXIS) * 0.65))
   const margin = Math.floor(across * 0.04)
   for (let at = first; at < length - first; at++) {
     let hits = 0
     let polarity = 0
     let joinHits = 0
+    let edgeContrast = 0
+    let edgeCoverage = 0
     let total = 0
     for (let cross = margin; cross < across - margin; cross += 2) {
       const middle = sample(at, cross)
       const left = sample(at - radius, cross) - middle
       const right = sample(at + radius, cross) - middle
-      if ((left >= 12 && right >= 12) || (left <= -12 && right <= -12) || colorLine(at, cross)) hits++
+      // A thin black divider on black marble may be only a few levels
+      // darker than its neighbours, but still spans the entire sheet.
+      const darkRule = middle < 14 && left >= 5 && right >= 5
+      if (darkRule || (left >= 12 && right >= 12) || (left <= -12 && right <= -12) || colorLine(at, cross)) hits++
       // A thin resampled rule can blend into the lighter of two adjacent faces.
       // Compare with their mean and require consistent polarity along the rule.
       const contrast = (left + right) / 2
       if (Math.abs(contrast) >= 8) polarity += Math.sign(contrast)
       if (joins) {
-        const previous = sample(at - 1, cross)
-        const jump = Math.abs(middle - previous)
-        const nearby = Math.max(Math.abs(previous - sample(at - 2, cross)), Math.abs(middle - sample(at + 1, cross)))
-        if (jump >= 8 && jump >= nearby + 4) joinHits++
+        // Resampling a borderless join can spread the transition over two pixels.
+        // Measure how much of the edge is sharper than the stone on either side.
+        const before = sample(at - 1, cross)
+        const after = sample(at + 1, cross)
+        const jump = Math.abs(after - before)
+        edgeContrast += Math.min(jump, 32)
+        if (jump >= 2) edgeCoverage++
+        const nearby =
+          (Math.abs(before - sample(at - radius, cross)) + Math.abs(after - sample(at + radius, cross))) / 2
+        if (jump >= 5 && jump >= nearby * 1.5 + 2) joinHits++
       }
       total++
     }
@@ -68,6 +87,36 @@ export function detectFaceAxis(pixels: ImageData, tileHeight: number, vertical: 
     // Keep some bilateral evidence to reject a plain step between different shades.
     gridScores[at] = hits / total >= 0.35 ? Math.abs(polarity) / total : 0
     if (joins) joins[at] = joinHits / total
+    if (contrastProfile && edgeCoverage >= total * 0.2) contrastProfile[at] = edgeContrast / total
+  }
+
+  // Pale, unframed sheets can have sub-threshold edges. Compare the mean jump
+  // to its local background and require every peak to line up within two pixels.
+  function alignedEdges(count: number) {
+    if (!contrastProfile) return []
+    const seams: FaceAxis['seams'] = []
+    let strong = 0
+    const reach = Math.min(16, Math.floor(length / count / 3))
+    if (reach < 8) return []
+    for (let index = 1; index < count; index++) {
+      const center = Math.round((index * length) / count)
+      let background = 0
+      for (let distance = 5; distance <= reach; distance++) {
+        background += contrastProfile[center - distance] + contrastProfile[center + distance]
+      }
+      background /= 2 * (reach - 4)
+      let best = center
+      for (let at = center - 2; at <= center + 2; at++) {
+        if (contrastProfile[at] > contrastProfile[best]) best = at
+      }
+      const peak = contrastProfile[best]
+      // A long sheet may contain one pair of very similar faces. Require a
+      // detectable step there, and stronger evidence at every other boundary.
+      if (peak < 2 || peak < background * 1.02) return []
+      if (peak >= background * (count >= 6 ? 1.22 : 1.55) + 0.4) strong++
+      seams.push({ at: best, inset: 2 })
+    }
+    return strong >= seams.length - (count >= 6 ? 1 : 0) ? seams : []
   }
 
   // Every expected split must have a strong line. A single vein cannot explain a multi-column strip.
@@ -85,21 +134,20 @@ export function detectFaceAxis(pixels: ImageData, tileHeight: number, vertical: 
     }
     return seams
   }
-  for (let count = 8; count >= 2; count--) {
+  for (let count = Math.min(MAX_FACE_AXIS, Math.floor(length / (radius * 3))); count >= 2; count--) {
     const seams = findSeams(scores, count, 0.72, radius)
     if (seams.length) return { length, seams }
-  }
-  // Only accept this weaker contrast test for a pair of regularly spaced lines.
-  const thirds = findSeams(gridScores, 3, 0.78, radius)
-  if (thirds.length) return { length, seams: thirds }
-  // Borderless strips must have at least three regularly spaced, abrupt joins.
-  // A long image or a single discontinuity alone is insufficient evidence.
-  if (joins) {
-    for (let count = Math.min(8, Math.floor(aspect / 0.85)); count >= 4; count--) {
-      const seams = findSeams(joins, count, 0.62, 1)
-      if (seams.length) return { length, seams }
+    // Only consider repeated, aligned jumps, never infer splits from aspect alone.
+    if (joins && count >= 3 && aspect / count >= 0.44) {
+      const edges = findSeams(joins, count, count === 3 ? 0.46 : 0.4, 2)
+      if (edges.length) return { length, seams: edges }
+      const aligned = alignedEdges(count)
+      if (aligned.length) return { length, seams: aligned }
     }
   }
+  // Only accept this weaker contrast test for a pair of regularly spaced lines.
+  const thirds = length >= 9 * radius ? findSeams(gridScores, 3, 0.78, radius) : []
+  if (thirds.length) return { length, seams: thirds }
   return { length, seams: [] }
 }
 

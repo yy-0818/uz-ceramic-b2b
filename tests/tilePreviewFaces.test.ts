@@ -17,6 +17,7 @@ describe('catalog tile faces', () => {
     [2, 2],
     [3, 1],
     [6, 1],
+    [9, 1],
   ])('separates %i columns × %i rows and excludes the seam pixels', (columns, rows) => {
     const width = 90 * columns
     const height = 60 * rows
@@ -29,6 +30,34 @@ describe('catalog tile faces', () => {
     expect(faces).toHaveLength(rows * columns)
     expect(faces[0].x + faces[0].width).toBeLessThan(90)
     expect(faces[1].x).toBeGreaterThan(90)
+  })
+
+  it('recognizes three unframed portrait faces after resampling a sheet like J12G955', () => {
+    const image = sample(768, 596, (x, y) => {
+      const shades = [190, 222, 175]
+      const i = Math.floor(x / 256)
+      const shade = x % 256 === 0 && i ? (shades[i] + shades[i - 1]) / 2 : shades[i]
+      return y < 240 ? 211 : shade + ((x + y) % 3)
+    })
+    const columns = detectFaceAxis(image, 596, true, 1600 / 1057)
+    const faces = tileFaces(columns, detectFaceAxis(image, 596, false), 1600, 1057)
+    expect(faces).toHaveLength(3)
+    for (const face of faces) {
+      expect(face.width / face.height).toBeCloseTo(0.5, 1)
+      for (const split of [1600 / 3, 3200 / 3]) expect(face.x > split || face.x + face.width < split).toBe(true)
+    }
+  })
+
+  it('does not cut a single stone slab with only one abrupt edge or a gradual gradient', () => {
+    const image = sample(600, 400, (x, y) => 100 + Math.floor(x / 12) + (x > 200 ? 42 : 0) + (y % 20))
+    expect(detectFaceAxis(image, 400, true, 1.5).seams).toEqual([])
+  })
+
+  it('recognizes faint aligned edges but leaves short isolated marks alone', () => {
+    const pale = sample(600, 400, (x, y) => 220 + Math.floor(x / 200) * 3 + (y % 7))
+    const marks = sample(600, 400, (x, y) => (y < 50 && (x === 200 || x === 400) ? 0 : 223))
+    expect(detectFaceAxis(pale, 400, true, 1.5).seams).toHaveLength(2)
+    expect(detectFaceAxis(marks, 400, true, 1.5).seams).toEqual([])
   })
 
   it('recognizes a long borderless strip with three regular joins', () => {

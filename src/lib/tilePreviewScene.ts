@@ -56,7 +56,7 @@ function tileGeometry(tile: PreviewTile, layout: TilePreviewLayout) {
   return geometry
 }
 
-export function createTilePreviewScene(host: HTMLElement, onFailure: () => void) {
+export function createTilePreviewScene(host: HTMLElement, onFailure: () => void, onView: (top: boolean) => void) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
   const coarse = window.matchMedia('(pointer: coarse)').matches
   renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2))
@@ -93,26 +93,23 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
     }
   }
   let disposed = false
-  let fitting = false
-  let adjusting = false
-  let previousDistance = 0
+  let fitted = false
+  const perspective = new T.Vector3(0.26, 1, 0.96)
   let activeLayout: TilePreviewLayout | undefined
   let previousSize = ''
   let halfWidth = 1
   let halfDepth = 1
-  let distance = 5
   const render = () => {
     if (!disposed && document.visibilityState !== 'hidden') renderer.render(scene, camera)
   }
-  const fit = (reframe = true) => {
-    fitting = true
-    const direction = previousDistance ? camera.position.clone().normalize() : new T.Vector3(0.26, 1, 0.96).normalize()
+  const fit = (reframe = true, preset?: T.Vector3) => {
+    const direction = (preset ?? (fitted ? camera.position : perspective)).clone().normalize()
     const right = new T.Vector3().crossVectors(camera.up, direction).normalize()
     const up = new T.Vector3().crossVectors(direction, right)
     const vertical = Math.tan(T.MathUtils.degToRad(camera.fov) / 2) * 0.93
     const horizontal = vertical * camera.aspect
     // Fit the projected corners instead of reserving space for a bounding sphere.
-    distance = Math.max(
+    const distance = Math.max(
       ...[-halfWidth, halfWidth].flatMap((x) =>
         [-halfDepth, halfDepth].map((z) => {
           const corner = new T.Vector3(x, 0, z)
@@ -129,22 +126,12 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
     if (reframe) camera.position.copy(direction.multiplyScalar(distance))
     camera.updateProjectionMatrix()
     controls.update()
-    previousDistance = camera.position.length()
-    fitting = false
+    fitted = true
     render()
   }
   const change = () => {
-    const current = camera.position.length()
-    // Pinch/wheel zoom gradually brings the board overhead; dragging still rotates freely.
-    if (!fitting && !adjusting && previousDistance > 0 && Math.abs(current - previousDistance) > 0.00001) {
-      const spherical = new T.Spherical().setFromVector3(camera.position)
-      spherical.phi = T.MathUtils.lerp(0.005, Math.PI / 4, T.MathUtils.clamp((current / distance - 0.3) / 0.7, 0, 1))
-      camera.position.setFromSpherical(spherical)
-      adjusting = true
-      controls.update()
-      adjusting = false
-    }
-    previousDistance = current
+    // Zoom at the chosen angle so close inspection never tilts the layout.
+    onView(controls.getPolarAngle() < 0.01)
     render()
   }
   const clear = () => {
@@ -174,6 +161,10 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void)
   observer.observe(host)
   resize()
   return {
+    setView(top: boolean) {
+      if (disposed) return
+      fit(true, top ? new T.Vector3(0, 1, 0.005) : perspective)
+    },
     setLayout(layout: TilePreviewLayout) {
       if (disposed) return
       clear()
