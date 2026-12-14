@@ -123,6 +123,30 @@ test('catalog units follow the language menu without losing the order draft', as
   await expect(page.locator('main')).not.toContainText('м²')
 })
 
+test('area calculator rounds up by grade and respects available stock', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: catalogMock }),
+  )
+  await page.goto('/catalog?product=tile-02')
+  const quantity = page.locator('#catalog-quantity')
+  const calculator = page.getByRole('button', { name: '目标铺贴面积' })
+  const area = page.locator('#target-area')
+  const confirm = page.getByRole('button', { name: '确认', exact: true })
+  await calculator.click()
+  await area.fill('4,32')
+  await confirm.click()
+  await expect(quantity).toHaveValue('3')
+  await page.getByRole('combobox', { name: '等级' }).click()
+  await page.getByRole('option', { name: 'L2', exact: true }).click()
+  await calculator.click()
+  await area.fill('6.001')
+  await expect(confirm).toBeDisabled()
+  await area.fill('4.801')
+  await confirm.click()
+  await expect(quantity).toHaveValue('5')
+  await expect(page.locator('#catalog-specification')).toContainText('6.00 ㎡')
+})
+
 test('customer searches across categories, reveals sold-out models and adds a color to the cart', async ({ page }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({
@@ -411,8 +435,8 @@ for (const [theme, locale, width] of [
       expect(bottomPadding).toBeLessThanOrEqual(80)
       await form.getByRole('button', { name: /.+/ }).last().scrollIntoViewIfNeeded()
       const action = (await form.getByRole('button', { name: /.+/ }).last().boundingBox())!
-      const navigation = (await page.locator('.mobile-nav').boundingBox())!
-      expect(action.y + action.height).toBeLessThanOrEqual(navigation.y)
+      await expect(page.locator('.mobile-nav')).toHaveCount(0)
+      expect(action.y + action.height).toBeLessThanOrEqual(page.viewportSize()!.height)
     }
     await capture('detail')
     await form.getByRole('button', { name: /.+/ }).last().click()
@@ -783,8 +807,8 @@ test('same-series shortcuts respect stock and reset the selected quantity', asyn
   if (isMobile) {
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
     const related = (await page.getByRole('button', { name: 'STOCK-50', exact: true }).boundingBox())!
-    const nav = (await page.locator('.mobile-nav').boundingBox())!
-    expect(related.y + related.height).toBeLessThan(nav.y)
+    await expect(page.locator('.mobile-nav')).toHaveCount(0)
+    expect(related.y + related.height).toBeLessThan(page.viewportSize()!.height)
   }
   await page.locator('#catalog-quantity').fill('12')
   await page.getByRole('button', { name: 'STOCK-50', exact: true }).click()
@@ -817,7 +841,10 @@ test('catalog tab restores the product link and order draft after visiting order
   await page.getByRole('option', { name: 'L2', exact: true }).click()
   await quantity.fill('3')
   await page.getByRole('button', { name: '客厅地铺' }).click()
-  await page.locator('a[href="/orders"]:visible').first().click()
+  await page
+    .locator('a[href="/orders"]')
+    .first()
+    .evaluate((link: HTMLAnchorElement) => link.click())
   await expect(page).toHaveURL(/\/orders$/)
   await expect(page.locator('.stage canvas')).toHaveCount(0)
   await page.locator('a[href="/catalog"]:visible').first().click()
@@ -1019,6 +1046,21 @@ test('showroom keeps the order draft across room, immersive and photo views', as
   await capture('wall')
   await dialog.getByRole('button', { name: '退出展厅' }).click()
   await expect(dialog).toBeHidden()
+  await expect(stage).toBeVisible()
+  await page.getByRole('button', { name: '沉浸展厅' }).click()
+  await dialog.locator('canvas').dblclick()
+  await expect(dialog).toBeHidden()
+  if (isMobile) {
+    await expect(stage).toBeVisible()
+    await page.getByRole('button', { name: '沉浸展厅' }).click()
+    await dialog.locator('canvas').evaluate((canvas) => {
+      const host = canvas.parentElement!
+      const touch = { pointerType: 'touch', isPrimary: true, pointerId: 1, clientX: 120 }
+      host.dispatchEvent(new PointerEvent('pointerdown', { ...touch, clientY: 120 }))
+      host.dispatchEvent(new PointerEvent('pointerup', { ...touch, clientY: 230 }))
+    })
+    await expect(dialog).toBeHidden()
+  }
   // The native close event moves the canvas back into the page after the dialog is hidden.
   await expect(stage).toBeVisible()
   await checkStage()
@@ -1073,8 +1115,8 @@ test('catalog faces are selectable and manual corrections follow the current mod
   await expect(orderAction).toBeInViewport({ ratio: 1 })
   if (isMobile) {
     const action = (await orderAction.boundingBox())!
-    const nav = (await page.locator('.mobile-nav').boundingBox())!
-    expect(action.y + action.height).toBeLessThanOrEqual(nav.y)
+    await expect(page.locator('.mobile-nav')).toHaveCount(0)
+    expect(action.y + action.height).toBeLessThanOrEqual(page.viewportSize()!.height)
   }
   await page.locator('#catalog-quantity').fill('3')
   await stage.getByRole('button', { name: '下一纹面' }).click()
@@ -1184,7 +1226,8 @@ test('narrow showroom and layout controls fit translated labels', async ({ page 
   const count = page.locator('.stage [aria-live]')
   await expect(count).toContainText('1 / 9', { timeout: 18000 })
   const labels = page.locator('.stage-tools button')
-  await expect(labels).toHaveText(['Схема', 'Панно', 'Швы', 'Свет', 'Экран'])
+  await expect(labels).toHaveCount(5)
+  for (const label of await labels.all()) await expect(label).toHaveAccessibleName(/.+/)
   expect(
     await labels.evaluateAll((buttons) => buttons.every((button) => button.scrollWidth <= button.clientWidth)),
   ).toBe(true)
@@ -1193,7 +1236,8 @@ test('narrow showroom and layout controls fit translated labels', async ({ page 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.screenshot({ path: test.info().outputPath('narrow.png'), scale: 'css' })
   const button = (await page.locator('#catalog-specification button[type=submit]').boundingBox())!
-  expect(button.y + button.height).toBeLessThanOrEqual((await page.locator('.mobile-nav').boundingBox())!.y)
+  await expect(page.locator('.mobile-nav')).toHaveCount(0)
+  expect(button.y + button.height).toBeLessThanOrEqual(page.viewportSize()!.height)
   await page.getByRole('button', { name: 'Настройки укладки' }).click()
   const dialog = page.locator('.paving-tools')
   await expect(dialog.getByText('Рисунков: 9')).toBeVisible()

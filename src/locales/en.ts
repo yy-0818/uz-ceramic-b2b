@@ -177,6 +177,8 @@ export default {
     available: '{n} boxes in stock',
     inCart: '{n} boxes in cart',
     subtotal: 'Area',
+    targetArea: 'Target area',
+    invalidArea: 'Enter a positive area with up to three decimal places.',
     add: 'Add to cart',
     added: 'Added {n} boxes',
     quantityRange: 'Enter 1–{n} boxes',

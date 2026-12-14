@@ -232,7 +232,9 @@ test('visible galleries load all small slides together, pause, and only zoom the
   await expect.poll(() => detailImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(640)
   const bounds = (await detailImage.boundingBox())!
   expect(bounds).toEqual(loadingBounds)
-  expect((await next.boundingBox())!.y).toBeGreaterThan(bounds.y + bounds.height)
+  const pager = (await next.boundingBox())!
+  expect(pager.y + pager.height).toBeLessThanOrEqual(bounds.y + bounds.height)
+  expect(pager.x + pager.width).toBeLessThan((await firstThumbnail.boundingBox())!.x)
   await secondThumbnail.click()
   await expect(secondThumbnail).toHaveAttribute('aria-pressed', 'true')
   await expect(detailImage).toHaveAttribute('src', `${otherBase}/detail.webp`)

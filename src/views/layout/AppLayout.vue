@@ -41,7 +41,7 @@ const { t } = useI18n()
 const compact = ref(false)
 const router = useRouter()
 const route = useRoute()
-const productDetail = computed(() => route.path === '/catalog' && !!route.query.product)
+const productDetail = computed(() => route.path === '/catalog' && !!(route.query.product || route.query.model))
 const { account, appUser, authUser, isAdmin, signOut } = useAuth()
 
 type NavItem = { name: string; to: string; icon: any }
@@ -367,7 +367,7 @@ watch(
         class="flex-1 min-w-0 p-3 sm:p-4 md:p-4 md:pb-8 max-w-[144rem] mx-auto w-full"
         :class="
           productDetail
-            ? 'max-md:!pb-[env(safe-area-inset-bottom)]'
+            ? 'max-md:!pb-[calc(1rem+env(safe-area-inset-bottom))]'
             : isGuest
               ? 'pb-4'
               : route.path.startsWith('/admin/accounts')
@@ -394,7 +394,7 @@ watch(
 
       <!-- 移动端底部 nav：精简 4 个 + "更多" -->
       <nav
-        v-if="!isGuest && route.path !== '/checkout'"
+        v-if="!isGuest && !productDetail && route.path !== '/checkout'"
         ref="mobileNav"
         aria-label="Mobile navigation"
         class="mobile-nav md:hidden fixed inset-x-2 z-40"
@@ -471,11 +471,12 @@ watch(
       v-if="appUser && !isGuest && !isTestCustomer"
       fab-size="sm"
       :hide-mobile-trigger="
-        (route.name === 'receipts' ||
+        productDetail ||
+        ((route.name === 'receipts' ||
           route.path === '/catalog' ||
           route.path === '/admin/products' ||
           route.path.startsWith('/orders')) &&
-        primaryItems.some((item) => item.to === '/chat')
+          primaryItems.some((item) => item.to === '/chat'))
       "
       :position="
         route.path === '/checkout'

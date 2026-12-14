@@ -177,6 +177,8 @@ export default {
     available: '可订 {n} 箱',
     inCart: '已在购物车 {n} 箱',
     subtotal: '本次面积',
+    targetArea: '目标铺贴面积',
+    invalidArea: '请输入正数，最多保留三位小数。',
     add: '加入购物车',
     added: '已加入 {n} 箱',
     quantityRange: '请输入 1 至 {n} 箱',

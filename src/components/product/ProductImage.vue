@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onDeactivated, ref, watch } from 'vue'
 import { ChevronLeft, ChevronRight, ImageOff, ZoomIn, Pause, Play } from 'lucide-vue-next'
-import { productImageUrl, productImageGallery, type ImageVariant } from '@/lib/productImages'
+import { productImageUrl, productImageGallery, visibleTileFraction, type ImageVariant } from '@/lib/productImages'
 import { useVisibleCarousel } from '@/composables/useVisibleCarousel'
 import { useI18n } from '@/lib/i18n'
 
@@ -39,16 +39,10 @@ const focused = ref(false)
 const stopped = ref(false)
 const current = computed(() => gallery.value[index.value])
 function cropCatalogImage(event: Event) {
-  if (!props.catalog) return
+  if (!props.catalog && !props.showcase) return
   const image = event.currentTarget as HTMLImageElement
   const aspect = image.naturalWidth / image.naturalHeight
-  // Older landscape sheets have taller model banners, especially 640 × 420 and panoramic exports.
-  let visible = 0.81
-  if ((aspect >= 0.9 && aspect <= 1.1) || (aspect >= 1.36 && aspect < 1.5)) visible = 0.9
-  else if (aspect >= 1.7 && aspect < 2) visible = 0.85
-  else if ((aspect >= 1.5 && aspect < 1.6) || aspect > 4.3) visible = 0.74
-  else if (aspect >= 2.4) visible = 0.78
-  image.style.setProperty('--tile-visible', String(visible))
+  image.style.setProperty('--tile-visible', String(visibleTileFraction(aspect)))
 }
 function openViewer(event: MouseEvent) {
   if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true })
@@ -80,7 +74,7 @@ onDeactivated(() => {
     class="relative"
     :class="{
       'h-full w-full': !mediaClass && !showcase,
-      'grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[minmax(0,1fr)_auto] items-center': showcase,
+      'isolate overflow-hidden': showcase,
     }"
     @mouseenter="hovering = true"
     @mouseleave="hovering = false"
@@ -89,11 +83,7 @@ onDeactivated(() => {
   >
     <div
       class="relative h-full w-full overflow-hidden"
-      :class="[
-        mediaClass,
-        { 'sample-face': catalog },
-        showcase ? 'col-span-2 min-h-0 bg-gradient-to-br from-muted/25 to-muted/75' : 'bg-muted/30',
-      ]"
+      :class="[mediaClass, { 'sample-face': catalog || showcase }, showcase ? '!absolute inset-0' : 'bg-muted/30']"
     >
       <template v-if="loaded || !lazy">
         <img
@@ -132,7 +122,7 @@ onDeactivated(() => {
     </div>
     <div
       v-if="showcase && (count > 1 || $slots.preview)"
-      class="m-1.5 flex min-w-0 w-fit max-w-[calc(100%-0.75rem)] items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl bg-card p-1 shadow-sm sm:m-2 sm:max-w-[calc(100%-1rem)]"
+      class="absolute bottom-2 right-2 z-10 flex max-w-[calc(100%-10rem)] items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl bg-card/90 p-0.5 shadow-sm backdrop-blur sm:bottom-4 sm:right-4 sm:max-w-[calc(100%-12rem)]"
     >
       <slot name="preview" />
       <button
@@ -150,7 +140,7 @@ onDeactivated(() => {
         type="button"
         :aria-label="t('productMedia.viewSlide', { n: position + 1 })"
         :aria-pressed="position === index"
-        class="grid h-11 w-12 sm:w-16 shrink-0 place-items-center overflow-hidden rounded-lg border bg-card p-0.5 text-muted-foreground hover:border-primary/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        class="sample-face relative h-9 w-10 shrink-0 overflow-hidden rounded-lg border-2 text-muted-foreground hover:border-primary/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-14"
         :class="position === index ? 'border-primary ring-1 ring-inset ring-primary' : 'border-border/80'"
         @click="selectSlide(position)"
       >
@@ -161,7 +151,8 @@ onDeactivated(() => {
           alt=""
           decoding="async"
           draggable="false"
-          class="h-full w-full rounded-[5px] object-cover"
+          class="absolute inset-0 h-full w-full rounded-[5px] object-cover"
+          @load="cropCatalogImage"
         />
       </button>
     </div>
@@ -171,7 +162,7 @@ onDeactivated(() => {
         $slots.caption
           ? ['flex min-w-0 items-center justify-between gap-1.5', captionClass]
           : showcase
-            ? 'mr-1.5 flex justify-end rounded-xl bg-card p-1 shadow-sm sm:mr-2'
+            ? 'absolute bottom-2 left-2 z-10 overflow-hidden rounded-full bg-card/90 shadow-sm backdrop-blur sm:bottom-4 sm:left-4'
             : 'absolute bottom-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background/90 p-1 shadow-sm'
       "
     >
@@ -180,7 +171,7 @@ onDeactivated(() => {
         <button
           type="button"
           class="grid place-items-center rounded-md hover:bg-muted hover:text-foreground"
-          :class="mobileFullscreen ? 'h-11 w-9' : 'h-8 w-6'"
+          :class="mobileFullscreen ? 'h-10 w-9' : 'h-8 w-6'"
           :aria-label="t('productMedia.previous')"
           @click="step(-1)"
         >
@@ -190,7 +181,7 @@ onDeactivated(() => {
         <button
           type="button"
           class="grid place-items-center rounded-md hover:bg-muted hover:text-foreground"
-          :class="mobileFullscreen ? 'h-11 w-9' : 'h-8 w-6'"
+          :class="mobileFullscreen ? 'h-10 w-9' : 'h-8 w-6'"
           :aria-label="t('productMedia.next')"
           @click="step(1)"
         >
@@ -199,7 +190,7 @@ onDeactivated(() => {
         <button
           type="button"
           class="grid place-items-center rounded-md hover:bg-muted hover:text-foreground"
-          :class="mobileFullscreen ? 'h-11 w-9' : 'h-8 w-6'"
+          :class="mobileFullscreen ? 'h-10 w-9' : 'h-8 w-6'"
           :aria-label="t(stopped ? 'productMedia.play' : 'productMedia.pause')"
           @click="stopped = !stopped"
         >
@@ -214,6 +205,7 @@ onDeactivated(() => {
       :urls="gallery"
       :model="model"
       :mobile-fullscreen="mobileFullscreen"
+      :crop-banner="showcase"
     />
   </div>
 </template>

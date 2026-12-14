@@ -178,6 +178,8 @@ export default {
     available: 'Mavjud: {n} quti',
     inCart: 'Savatda: {n} quti',
     subtotal: 'Qoʻshiladigan maydon',
+    targetArea: 'Kerakli maydon',
+    invalidArea: 'Musbat son kiriting, kasr qismi uch xonagacha.',
     add: 'Savatga qoʻshish',
     added: 'Qoʻshildi: {n} quti',
     quantityRange: '1 dan {n} gacha quti kiriting',

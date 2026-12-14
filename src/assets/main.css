@@ -108,7 +108,7 @@
     @apply h-full;
   }
   body {
-    @apply bg-background font-sans text-foreground antialiased;
+    @apply bg-background font-sans text-foreground antialiased tabular-nums;
     text-rendering: optimizeLegibility;
     font-feature-settings:
       'rlig' 1,
@@ -577,7 +577,6 @@ html.theme-transition::view-transition-new(root) {
   }
 }
 
-/* Cropping applies only to catalogue thumbnails. The viewer retains the full artwork. */
 .sample-face img {
   --tile-visible: 0.9;
   object-fit: cover;

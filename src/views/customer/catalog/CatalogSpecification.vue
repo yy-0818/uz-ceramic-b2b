@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
-import { Box, Check, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
+import { Box, Calculator, Check, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'radix-vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
@@ -53,6 +54,26 @@ const conversionRate = computed(() => {
   return specification.value.stock_level === 2 ? (conversion_rate_level2 ?? conversion_rate) : conversion_rate
 })
 const enteredBoxes = computed(() => Number(quantity.value))
+const calculatorOpen = ref(false)
+const targetArea = ref('')
+const requiredBoxes = computed(() => {
+  const area = targetArea.value.trim().replace(',', '.')
+  if (!/^\d+(?:\.\d{1,3})?$/.test(area) || !(conversionRate.value > 0)) return 0
+  const thousandths = Math.round(Number(area) * 1000)
+  if (!Number.isSafeInteger(thousandths)) return 0
+  return Math.ceil(thousandths / Math.round(conversionRate.value * 1000))
+})
+function applyArea() {
+  if (!requiredBoxes.value || requiredBoxes.value > remaining.value) return
+  quantity.value = requiredBoxes.value
+  calculatorOpen.value = false
+}
+function selectQuantity(event: FocusEvent) {
+  const input = event.target as HTMLInputElement
+  requestAnimationFrame(() => {
+    if (document.activeElement === input) input.select()
+  })
+}
 const canAdd = computed(
   () => Number.isInteger(enteredBoxes.value) && enteredBoxes.value > 0 && enteredBoxes.value <= remaining.value,
 )
@@ -77,6 +98,7 @@ watch(
   { immediate: true },
 )
 watch([grade, colorCode], () => {
+  calculatorOpen.value = false
   quantity.value = 1
   addedBoxes.value = 0
 })
@@ -163,7 +185,7 @@ const addSpecification = () => {
         </label>
         <span class="text-xs text-muted-foreground">{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</span>
       </div>
-      <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
+      <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2.5">
         <div
           class="grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center overflow-hidden rounded-xl border border-input/80 bg-card focus-within:ring-1 focus-within:ring-primary/40"
         >
@@ -181,6 +203,7 @@ const addSpecification = () => {
             v-model="quantity"
             type="number"
             inputmode="numeric"
+            @focus="selectQuantity"
             min="1"
             :max="remaining"
             step="1"
@@ -215,7 +238,55 @@ const addSpecification = () => {
     </div>
     <div class="space-y-2 border-t border-border/70 pt-2 sm:space-y-4 sm:pt-5">
       <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <span class="text-xs font-medium text-muted-foreground sm:text-sm">{{ t('orderingUi.subtotal') }}</span>
+        <PopoverRoot v-model:open="calculatorOpen" @update:open="targetArea = ''">
+          <PopoverTrigger as-child>
+            <Button
+              variant="ghost"
+              size="sm"
+              class="gap-1.5 px-1 text-xs text-[#165B43] dark:text-primary sm:text-sm"
+              :aria-label="t('orderingUi.targetArea')"
+              :disabled="!remaining || !(conversionRate > 0)"
+            >
+              {{ t('orderingUi.subtotal') }}
+              <Calculator class="size-4" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent
+              align="start"
+              :collision-padding="12"
+              :side-offset="6"
+              class="z-[90] w-[min(19rem,calc(100vw-1.5rem))] rounded-2xl border bg-card p-4 text-sm text-card-foreground shadow-lg"
+            >
+              <form class="space-y-3" @submit.prevent="applyArea">
+                <label for="target-area" class="block font-medium">
+                  {{ t('orderingUi.targetArea') }} ({{ t('common.m2') }})
+                </label>
+                <Input
+                  id="target-area"
+                  v-model="targetArea"
+                  inputmode="decimal"
+                  placeholder="0.00"
+                  autocomplete="off"
+                  @focus="selectQuantity"
+                />
+                <div aria-live="polite" class="text-xs text-muted-foreground">
+                  <p v-if="requiredBoxes" class="font-semibold text-primary">
+                    {{ requiredBoxes }} {{ t('customer.catalog.box') }} · {{ fmtM2(requiredBoxes * conversionRate) }}
+                  </p>
+                  <p v-else-if="targetArea" class="text-destructive">{{ t('orderingUi.invalidArea') }}</p>
+                  <p v-else>{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</p>
+                  <p v-if="requiredBoxes > remaining" class="mt-1 text-destructive">
+                    {{ t('orderingUi.available', { n: remaining }) }}
+                  </p>
+                </div>
+                <Button type="submit" class="w-full rounded-xl" :disabled="!requiredBoxes || requiredBoxes > remaining">
+                  {{ t('common.confirm') }}
+                </Button>
+              </form>
+            </PopoverContent>
+          </PopoverPortal>
+        </PopoverRoot>
         <strong class="text-lg font-semibold tracking-tight text-primary sm:text-2xl">
           {{ fmtM2(canAdd ? enteredBoxes * conversionRate : 0) }}
         </strong>
@@ -223,7 +294,7 @@ const addSpecification = () => {
       <Button
         type="submit"
         :disabled="!canAdd"
-        class="h-11 w-full gap-2 rounded-xl text-sm font-semibold sm:h-12 max-md:scroll-mb-[calc(4rem+env(safe-area-inset-bottom))]"
+        class="h-11 w-full gap-2 rounded-xl bg-[#165B43] text-sm font-semibold text-white sm:h-12 max-md:scroll-mb-[calc(1rem+env(safe-area-inset-bottom))]"
       >
         <Check v-if="addedBoxes" class="h-4 w-4" aria-hidden="true" />
         <ShoppingCart v-else class="h-4 w-4" aria-hidden="true" />
@@ -233,3 +304,12 @@ const addSpecification = () => {
     </div>
   </form>
 </template>
+
+<style scoped>
+@media (max-height: 720px) and (max-width: 767px) {
+  #catalog-specification {
+    gap: 0.375rem;
+    padding-block: 0.5rem;
+  }
+}
+</style>

@@ -5,6 +5,13 @@ export type ProductImageFiles = Record<ImageVariant, File>
 export const IMAGE_EDGES: Record<ImageVariant, number> = { list: 640, detail: 1600, zoom: 2560 }
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
+export function visibleTileFraction(aspect: number) {
+  if ((aspect >= 0.9 && aspect <= 1.1) || (aspect >= 1.36 && aspect < 1.5)) return 0.9
+  if (aspect >= 1.7 && aspect < 2) return 0.85
+  if ((aspect >= 1.5 && aspect < 1.6) || aspect > 4.3) return 0.74
+  return aspect >= 2.4 ? 0.78 : 0.81
+}
+
 export function productImageUrl(url: string | null | undefined, variant: ImageVariant): string | null {
   if (!url) return null
   return url.replace(/(\/assets\/v1\/[a-f0-9]{64}\/)(?:list|detail|zoom)\.webp(?=[?#]|$)/, `$1${variant}.webp`)

@@ -47,7 +47,6 @@ const host = ref<HTMLElement>()
 const dialog = ref<HTMLDialogElement>()
 const expanded = ref(false)
 const mobile = useMediaQuery('(max-width: 767px)')
-const showToolLabels = useMediaQuery('(max-width: 767px), (hover: none)')
 const lights = [
   ['studio.daylight', Sun],
   ['studio.warm', Lamp],
@@ -293,6 +292,34 @@ async function expand() {
   dialog.value?.showModal()
 }
 
+let swipeStart: PointerEvent | undefined
+let lastTap: PointerEvent | undefined
+function beginGesture(event: PointerEvent) {
+  if (!expanded.value || event.pointerType !== 'touch') return
+  swipeStart = event.isPrimary && !toolsOpen.value ? event : undefined
+  if (!swipeStart) lastTap = undefined
+}
+function finishGesture(event: PointerEvent) {
+  const start = swipeStart
+  swipeStart = undefined
+  if (!expanded.value || !start || start.pointerId !== event.pointerId) return
+  const horizontal = Math.abs(event.clientX - start.clientX)
+  const vertical = event.clientY - start.clientY
+  const elapsed = event.timeStamp - start.timeStamp
+  const tap = elapsed < 280 && Math.hypot(horizontal, vertical) < 12
+  const doubleTap =
+    tap &&
+    lastTap &&
+    event.timeStamp - lastTap.timeStamp < 340 &&
+    Math.hypot(event.clientX - lastTap.clientX, event.clientY - lastTap.clientY) < 32
+  lastTap = tap && !doubleTap ? event : undefined
+  if (doubleTap || (elapsed < 360 && vertical > 76 && vertical > horizontal * 3)) dialog.value?.close()
+}
+function closeTheater() {
+  expanded.value = false
+  toolsOpen.value = false
+  swipeStart = lastTap = undefined
+}
 const stageTools = computed(() =>
   [
     {
@@ -329,11 +356,11 @@ const stageTools = computed(() =>
       activate: () => (lightIndex.value = (lightIndex.value + 1) % lights.length),
     },
     {
-      key: expanded.value ? 'exit' : 'expand',
-      visible: true,
-      icon: expanded.value ? Minimize2 : Maximize2,
-      label: expanded.value ? t('studio.exit') : t('studio.expand'),
-      hint: expanded.value ? t('studio.exit') : t('studio.expandHint'),
+      key: 'expand',
+      visible: !expanded.value,
+      icon: Maximize2,
+      label: t('studio.expand'),
+      hint: t('studio.expandHint'),
       activate: expand,
     },
   ].filter((tool) => tool.visible),
@@ -342,7 +369,7 @@ const stageTools = computed(() =>
 
 <template>
   <div class="showroom-panel flex min-w-0 flex-1 flex-col">
-    <dialog ref="dialog" class="theater" :aria-label="model" @close="expanded = false"></dialog>
+    <dialog ref="dialog" class="theater" :aria-label="model" @close="closeTheater"></dialog>
     <Teleport :disabled="!expanded" :to="expanded && dialog ? dialog : 'body'">
       <div v-show="mode !== 'photo'" class="workbench" :class="{ immersive: expanded }">
         <section
@@ -355,7 +382,10 @@ const stageTools = computed(() =>
             ref="host"
             tabindex="0"
             :aria-label="t('studio.drag')"
-            @dblclick="resetView"
+            @pointerdown.capture="beginGesture"
+            @pointerup.capture="finishGesture"
+            @pointercancel="swipeStart = lastTap = undefined"
+            @dblclick="expanded ? dialog?.close() : resetView()"
             @keydown.home.prevent="resetView"
             @keydown.up.prevent="scene?.zoom(0.2)"
             @keydown.down.prevent="scene?.zoom(-0.2)"
@@ -368,15 +398,19 @@ const stageTools = computed(() =>
           </div>
           <div
             class="stage-tools pointer-events-none absolute inset-x-2 top-2 flex items-center justify-end gap-1.5 sm:inset-x-4 sm:top-4"
-            :class="{ compact: showToolLabels }"
           >
+            <button v-if="expanded" class="plate exit mr-auto" :aria-label="t('studio.exit')" @click="dialog?.close()">
+              <Minimize2 />
+              {{ t('studio.tools.exit') }}
+            </button>
             <span
+              v-else
               class="stage-hint plate mr-auto flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-medium sm:text-xs"
             >
-              <Move3D v-if="!expanded" />
-              <span class="truncate">{{ expanded ? model : t('studio.drag') }}</span>
+              <Move3D />
+              <span class="truncate">{{ t('studio.drag') }}</span>
             </span>
-            <TooltipProvider :delay-duration="200" :disabled="showToolLabels" ignore-non-keyboard-focus>
+            <TooltipProvider :delay-duration="200" ignore-non-keyboard-focus>
               <TooltipRoot v-for="tool in stageTools" :key="tool.key">
                 <TooltipTrigger as-child>
                   <button
@@ -390,8 +424,7 @@ const stageTools = computed(() =>
                     @click="tool.activate"
                   >
                     <component :is="tool.icon" />
-                    <span v-if="showToolLabels" class="tool-label">{{ t('studio.tools.' + tool.key) }}</span>
-                    <span v-else-if="tool.key === 'layout'" class="hidden xl:inline">{{ tool.label }}</span>
+                    <span v-if="tool.key === 'layout'" class="hidden xl:inline">{{ tool.label }}</span>
                     <span v-else-if="tool.key === 'settings'" class="hidden lg:inline">{{ tool.label }}</span>
                   </button>
                 </TooltipTrigger>
@@ -437,7 +470,7 @@ const stageTools = computed(() =>
             <span v-else-if="!expanded" class="plate hidden rounded-full px-3 py-1.5 text-[11px] sm:inline-flex">
               {{ t('studio.note') }}
             </span>
-            <div class="plate ml-auto flex rounded-full">
+            <div class="plate zoom ml-auto flex rounded-full">
               <button
                 :aria-label="t('productMedia.zoomOut')"
                 :title="t('productMedia.zoomOut')"
@@ -457,7 +490,10 @@ const stageTools = computed(() =>
               </button>
             </div>
           </div>
-          <div v-if="expanded" class="plate absolute left-1/2 top-16 flex -translate-x-1/2 rounded-full lg:top-4">
+          <div
+            v-if="expanded"
+            class="plate absolute bottom-16 left-1/2 flex -translate-x-1/2 gap-1 rounded-full p-1 lg:bottom-20"
+          >
             <button
               v-for="[key, icon] in modes.slice(0, 3)"
               :key="key"
@@ -559,7 +595,7 @@ const stageTools = computed(() =>
 <style scoped>
 .showroom-panel {
   --stage-height: clamp(
-    12.25rem,
+    clamp(10rem, calc(100svh - 31.5rem), 12.25rem),
     calc(100svh - 35.25rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)),
     min(37svh, 26rem)
   );
@@ -626,7 +662,7 @@ const stageTools = computed(() =>
 }
 .stage button[data-light]:not([data-light='0']),
 .stage button[aria-expanded='true'] {
-  background: #165c4e;
+  background: #165b43;
   color: white;
 }
 
@@ -643,7 +679,7 @@ const stageTools = computed(() =>
   background: radial-gradient(ellipse at 68% 21%, #fff0d5, #c0aa8f 60%, #8e7965);
 }
 .modes button {
-  @apply flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[11px] font-medium leading-tight text-muted-foreground hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground sm:text-xs xl:flex-row xl:gap-1.5;
+  @apply flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[11px] font-medium leading-tight text-muted-foreground hover:bg-muted aria-pressed:bg-[#165B43] aria-pressed:text-white sm:text-xs xl:flex-row xl:gap-1.5;
   overflow-wrap: anywhere;
 }
 .modes button.preview {
@@ -714,7 +750,7 @@ const stageTools = computed(() =>
   border-radius: 999px;
 }
 @container (max-width:520px) {
-  .stage button.paving span:not(.tool-label),
+  .stage button.paving span,
   .stage-hint {
     display: none;
   }
@@ -727,32 +763,32 @@ const stageTools = computed(() =>
     font-size: 0.68rem;
   }
 }
-.stage-tools.compact button {
-  flex: 1 1 0;
-  max-width: 4rem;
-  min-width: 0;
-  height: 2.75rem;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.2rem;
-  border-radius: 0.875rem;
-  padding: 0;
-  font-size: 0.6875rem;
-  line-height: 1.1;
-  font-weight: 500;
+.stage button.exit {
+  @apply flex w-auto gap-1.5 rounded-full px-3 text-xs font-semibold;
+}
+.zoom button:nth-child(2) {
+  position: relative;
+}
+.zoom button:nth-child(2)::before,
+.zoom button:nth-child(2)::after {
+  content: '';
+  @apply absolute inset-y-3 left-0 w-px bg-[#165B43]/20;
+}
+.zoom button:nth-child(2)::after {
+  left: auto;
+  right: 0;
 }
 .stage button:focus-visible {
   outline: 2px solid #106a5c;
 }
 @media (hover: hover) {
   .stage button:hover {
-    background: #165c4e;
+    background: #165b43;
     color: white;
   }
 }
 .stage button[aria-pressed='true'] {
-  background: #165c4e;
+  background: #165b43;
   color: white;
 }
 .stage svg {

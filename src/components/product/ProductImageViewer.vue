@@ -4,13 +4,27 @@ import { ZoomIn, ZoomOut, RotateCcw, Loader2, ChevronLeft, ChevronRight } from '
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import { useI18n } from '@/lib/i18n'
-import { productImageGallery, productImageUrl } from '@/lib/productImages'
+import { productImageGallery, productImageUrl, visibleTileFraction } from '@/lib/productImages'
 
-const props = defineProps<{ open: boolean; url: string; urls?: string[]; model: string; mobileFullscreen?: boolean }>()
+const props = defineProps<{
+  open: boolean
+  url: string
+  urls?: string[]
+  model: string
+  mobileFullscreen?: boolean
+  cropBanner?: boolean
+}>()
 const emit = defineEmits<{ 'update:open': [boolean] }>()
 const { t } = useI18n()
 const scale = ref(1)
 const loading = ref(true)
+const aspect = ref(1)
+const fraction = computed(() => (props.cropBanner ? visibleTileFraction(aspect.value) : 1))
+function imageLoaded(event: Event) {
+  const image = event.currentTarget as HTMLImageElement
+  aspect.value = image.naturalWidth / image.naturalHeight
+  loading.value = false
+}
 const failed = ref(false)
 const retryCount = ref(0)
 const viewport = ref<HTMLElement | null>(null)
@@ -155,18 +169,27 @@ function end(event: PointerEvent) {
         @keydown.right="scale === 1 && gallery.length > 1 && step(1)"
         @wheel.ctrl.prevent
       >
-        <img
+        <div
           v-if="open"
-          :key="retryCount"
-          :src="source ?? undefined"
-          :alt="model"
-          decoding="async"
-          draggable="false"
-          class="block max-w-none select-none object-contain"
+          class="grid place-items-center [container-type:size]"
           :style="{ width: `${scale * 100}%`, height: `${scale * 100}%` }"
-          @load="loading = false"
-          @error="onImageError"
-        />
+        >
+          <div
+            class="overflow-hidden"
+            :style="{ width: `min(100cqw, ${(100 * aspect) / fraction}cqh)`, aspectRatio: aspect / fraction }"
+          >
+            <img
+              :key="retryCount"
+              :src="source ?? undefined"
+              :alt="model"
+              decoding="async"
+              draggable="false"
+              class="block w-full select-none"
+              @load="imageLoaded"
+              @error="onImageError"
+            />
+          </div>
+        </div>
       </div>
       <div
         v-if="loading && !failed"
