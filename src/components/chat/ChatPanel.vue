@@ -9,6 +9,7 @@
 -->
 <script setup lang="ts">
 import { confirmAction, promptAction, notify } from '@/composables/useFeedback'
+import { mergeWindow } from '@/composables/chat/messageWindow'
 import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
 import { Package, ArrowRightLeft, UserPlus, X } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
@@ -212,12 +213,13 @@ const lastReadAt = computed(() => {
   return latest
 })
 
+let disposed = false
 let openInFlight: Promise<void> | null = null
 let openingConversationId: string | null = null
 
 const openConversation = async (opts?: { skipCache?: boolean; silent?: boolean }) => {
   // mutex: 同一会话并发请求直接复用
-  const targetId = props.accountId ?? ''
+  const targetId = JSON.stringify([props.accountId, props.subjectOrderId])
   if (openInFlight && openingConversationId === targetId) {
     return openInFlight
   }
@@ -229,6 +231,7 @@ const openConversation = async (opts?: { skipCache?: boolean; silent?: boolean }
         account_id: props.accountId,
         subject_order_id: props.subjectOrderId ?? null,
       })
+      if (disposed) return
       conversation.value = conv
 
       // 等 in-flight 预热完成 (ChatListPage 切会话时会主动调用 fetchMessages 预热)
@@ -236,6 +239,7 @@ const openConversation = async (opts?: { skipCache?: boolean; silent?: boolean }
       // - 2000ms 是因为 8 个会话并联预热时 RPC roundtrip 累积可能超过 1s
       await waitMessagesInFlight(conv.id, 2000)
 
+      if (disposed) return
       // Fast path: 缓存命中 → 直接渲染, 不显示 loading, 避免抖动
       // 关键: 不预先 loading=true, 而是先尝试命中缓存.
       // 不再订阅 realtime postgres_changes (auth 切换 + 同 topic channel 复用
@@ -252,6 +256,7 @@ const openConversation = async (opts?: { skipCache?: boolean; silent?: boolean }
           loading.value = false
           loadingMore.value = false
           await subscribeTyping(conv.id)
+          if (disposed) return
           scrollToBottom()
           startConversationPolling(conv.id)
           // 标记已读 (fire-and-forget, 触发乐观更新让侧边栏未读归零)
@@ -296,6 +301,7 @@ const openConversation = async (opts?: { skipCache?: boolean; silent?: boolean }
         chat.fetchMessages(conv.id, { limit: PAGE_SIZE }, { skipCache: opts?.skipCache }),
         chat.fetchMembers(conv.id, { skipCache: opts?.skipCache }),
       ])
+      if (disposed) return
       messages.value = ms
       members.value = mems
       lastMessageId.value = ms.length > 0 ? ms[ms.length - 1].id : null
@@ -325,8 +331,10 @@ const openConversation = async (opts?: { skipCache?: boolean; silent?: boolean }
           /* ignore */
         })
       }
+      if (disposed) return
       // Phase 3: 订阅 chat_typing
       await subscribeTyping(conv.id)
+      if (disposed) return
       // 启动会话消息轮询 (替代 postgres_changes realtime, 避免 socket pool 复用冲突)
       startConversationPolling(conv.id)
       scrollToBottom()
@@ -354,16 +362,9 @@ async function refreshInBackground(conversationId: string, currentLastId: string
       chat.fetchMessages(conversationId, { limit: PAGE_SIZE }, { skipCache: true }),
       chat.fetchMembers(conversationId, { skipCache: true }),
     ])
-    // 仅在数据变化时更新, 避免无谓的 reactive 触发
-    const last = ms.length > 0 ? ms[ms.length - 1].id : null
-    if (last !== currentLastId || ms.length !== messages.value.length) {
-      messages.value = ms
-      lastMessageId.value = last
-      hasMore.value = ms.length >= PAGE_SIZE
-    }
-    if (mems.length !== members.value.length) {
-      members.value = mems
-    }
+    if (disposed || conversation.value?.id !== conversationId || lastMessageId.value !== currentLastId) return
+    reconcile(ms)
+    members.value = mems
   } catch {
     /* ignore */
   }
@@ -377,62 +378,44 @@ async function refreshInBackground(conversationId: string, currentLastId: string
 let messagePollTimer: number | undefined
 let polledConvId: string | null = null
 
+function reconcile(page: ChatMessage[]) {
+  const container = messageList.value?.messagesContainer
+  const follow = !container || container.scrollHeight - container.scrollTop - container.clientHeight < 80
+  const old = new Set(messages.value.map((m) => m.id))
+  const added = page.filter((m) => !old.has(m.id))
+  messages.value = mergeWindow(messages.value, page, PAGE_SIZE)
+  lastMessageId.value = page.at(-1)?.id ?? null
+  const sent = new Set(page.map((m) => m.client_message_id).filter(Boolean))
+  pending.value = pending.value.filter((m) => !sent.has(m.client_message_id))
+  for (const upload of pendingUploads.value)
+    if (sent.has(upload.clientMessageId)) void onRemoveImage(upload.clientMessageId)
+  if (editingMessage.value && !messages.value.some((m) => m.id === editingMessage.value?.id)) {
+    editingMessage.value = null
+    editDraft.value = ''
+  }
+  if (added.length) {
+    void reloadExtras(added.map((m) => m.id)).catch((error) => console.warn('[chat] metadata', error))
+    if (follow) scrollToBottom()
+  }
+}
+
 function startConversationPolling(conversationId: string) {
   stopConversationPolling()
   polledConvId = conversationId
+  let busy = false
   messagePollTimer = window.setInterval(async () => {
-    if (!polledConvId || document.hidden) return
+    if (busy || disposed || polledConvId !== conversationId || document.hidden) return
+    busy = true
     try {
-      // 拉最近的消息 (跳过缓存, 走 in-flight 去重),
-      // 拿到后只 append 新消息 + 处理 UPDATE (编辑/撤回)
-      const ms = await chat.fetchMessages(polledConvId, { limit: PAGE_SIZE }, { skipCache: true })
-      if (ms.length === 0) return
-      const lastCached = messages.value[messages.value.length - 1]
-      const lastFetched = ms[ms.length - 1]
-      // 拉到了更新 (最后一条 id 变化 或 数量变多)
-      if (lastCached && lastFetched.id !== lastCached.id) {
-        // 仅 append 比当前 lastCached 新的消息
-        const lastCachedIdx = ms.findIndex((m) => m.id === lastCached.id)
-        if (lastCachedIdx >= 0) {
-          const newer = ms.slice(lastCachedIdx + 1)
-          for (const m of newer) {
-            if (!messages.value.some((mm) => mm.id === m.id)) {
-              messages.value.push(m)
-              reloadExtras([m.id])
-            }
-          }
-          // 处理 UPDATE (编辑/撤回) - 与原 realtime 行为一致
-          for (let i = 0; i <= lastCachedIdx; i++) {
-            const m = ms[i]
-            const idx = messages.value.findIndex((mm) => mm.id === m.id)
-            if (idx !== -1 && JSON.stringify(messages.value[idx]) !== JSON.stringify(m)) {
-              messages.value[idx] = m
-              if (editingMessage.value?.id === m.id && m.deleted_at) {
-                editingMessage.value = null
-                editDraft.value = ''
-              }
-            }
-          }
-          lastMessageId.value = lastFetched.id
-          scrollToBottom()
-        }
-      }
-      // 拉取成员更新 (替换 member 状态: 已读位置 / last_seen 等)
-      const mems = await chat.fetchMembers(polledConvId, { skipCache: true })
-      if (mems.length > 0) {
-        // 只在有差异时替换, 避免无谓的 reactive 触发
-        for (const m of mems) {
-          const idx = members.value.findIndex((mm) => mm.id === m.id)
-          if (idx === -1) {
-            members.value.push(m)
-          } else if (JSON.stringify(members.value[idx]) !== JSON.stringify(m)) {
-            members.value[idx] = m
-          }
-        }
-        // 不主动 splice 移除成员 (polling 可能漏瞬态状态)
-      }
-    } catch {
-      /* ignore */
+      const page = await chat.fetchMessages(conversationId, { limit: PAGE_SIZE }, { skipCache: true })
+      if (disposed || polledConvId !== conversationId) return
+      reconcile(page)
+      const people = await chat.fetchMembers(conversationId, { skipCache: true })
+      if (!disposed && polledConvId === conversationId) members.value = people
+    } catch (error) {
+      console.warn('[chat] refresh failed', error)
+    } finally {
+      busy = false
     }
   }, 4000)
 }
@@ -515,6 +498,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  disposed = true
   stopConversationPolling()
   stopTypingPolling()
   window.clearTimeout(typingTimer)
@@ -546,20 +530,7 @@ function onDocClick(e: MouseEvent) {
   }
 }
 
-watch(
-  () => [props.accountId, props.subjectOrderId],
-  () => {
-    // 不要立即清空 messages.value -- 保留旧内容直到新会话数据到达,
-    // 避免切会话时出现 '有数据 → empty → loading → 新数据' 的抖动
-    conversation.value = null
-    loadingMore.value = false
-    hasMore.value = true
-    // 切换会话时不要 skipCache: 让 openConversation 尝试命中缓存快速渲染
-    // (cachedMs/cachedMems 仍然有效, 因为确保同一个 conv.id 在缓存中)
-    openConversation()
-  },
-)
-
+// Parent keys the panel by conversation, disposing timers and the entire previous draft.
 /**
  * 向上滚动加载更久远的消息
  * - 触发条件：scrollTop <= 阈值 且 还能加载更多
@@ -584,7 +555,9 @@ const loadOlderMessages = async () => {
       hasMore.value = false
     } else {
       // prepend 到列表前
-      messages.value = [...older, ...messages.value]
+      if (disposed) return
+      const known = new Set(messages.value.map((m) => m.id))
+      messages.value = [...older.filter((m) => !known.has(m.id)), ...messages.value]
       await reloadExtras(older.map((m) => m.id))
       // 保持滚动位置（消息 prepend 后 scrollTop 必须补偿新高度）
       await nextTick()
@@ -858,11 +831,7 @@ const uploadOne = async (pending: PendingUpload) => {
       clientMessageId: pending.clientMessageId,
     })
     pending.status = 'sent'
-    // 移除占位行, 让 realtime 推回真实 message
-    setTimeout(() => {
-      const idx = pendingUploads.value.findIndex((u) => u.clientMessageId === pending.clientMessageId)
-      if (idx !== -1) pendingUploads.value.splice(idx, 1)
-    }, 200)
+    // Keep the preview until the server echoes its client message ID.
   } catch (e: any) {
     pending.status = 'failed'
     pending.failure = e?.message ?? String(e)

@@ -788,6 +788,7 @@ const titleOf = (c: ChatConversation) => {
           </div>
           <div class="flex-1 min-h-0">
             <ChatPanel
+              :key="selected.id"
               :account-id="selected.account_id"
               :subject-order-id="selected.subject_order_id"
               embedded

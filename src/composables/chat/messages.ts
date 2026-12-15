@@ -68,7 +68,8 @@ async function queryMessages(conversationId: string, limit: number, before?: str
       .maybeSingle<Pick<ChatMessage, 'created_at'>>()
     if (error) throw error
     if (!cursor?.created_at) return []
-    query = query.lt('created_at', cursor.created_at)
+    if (!/^[0-9a-f-]{36}$/i.test(before)) throw Error('Invalid message cursor')
+    query = query.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${before})`)
   }
   const { data, error } = await query
     .order('created_at', { ascending: false })

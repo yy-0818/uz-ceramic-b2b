@@ -83,7 +83,9 @@ const onMinimize = () => {
   minimized.value = !minimized.value
 }
 
+let generation = 0
 const ensureConversation = async () => {
+  const request = ++generation
   // 1. 强制 context
   if (props.accountId) {
     accountId.value = props.accountId
@@ -97,6 +99,7 @@ const ensureConversation = async () => {
       account_id: accountId.value,
       subject_order_id: subjectOrderId.value,
     })
+    if (request !== generation) return
     conversation.value = conv
     chat.fetchConversations().catch(() => {
       /* ignore */
@@ -276,6 +279,7 @@ const onShare = async () => {
         </div>
         <div v-if="!minimized" class="min-h-0 flex-1">
           <ChatPanel
+            :key="JSON.stringify([accountId, subjectOrderId])"
             v-if="conversation && accountId"
             :account-id="accountId"
             :subject-order-id="subjectOrderId"

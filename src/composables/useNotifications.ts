@@ -38,6 +38,12 @@ function create() {
   const list = ref<Notification[]>([])
   const unread = ref(0)
   const loading = ref(false)
+  const duringRead = new Map<string, Notification>()
+  function remember(notification: Notification) {
+    if (loading.value) duringRead.set(notification.id, notification)
+  }
+  let listVersion = 0
+  let countVersion = 0
   let channel: ReturnType<typeof supabase.channel> | null = null
   let currentUid: string | null = null
 
@@ -76,6 +82,9 @@ function create() {
 
   const fetchList = async (limit = 50, onlyUnread = false): Promise<Notification[]> => {
     if (!appUser.value?.id) return []
+    const uid = appUser.value.id
+    const version = ++listVersion
+    duringRead.clear()
     loading.value = true
     try {
       const { data, error } = await (supabase as any).rpc('rpc_notifications_list', {
@@ -83,16 +92,29 @@ function create() {
         p_only_unread: onlyUnread,
       })
       if (error) throw error
-      list.value = (data ?? []) as Notification[]
+      if (uid !== appUser.value?.id || version !== listVersion) return []
+      const rows = new Map<string, Notification>()
+      for (const row of (data ?? []) as Notification[]) rows.set(row.id, row)
+      for (const row of duringRead.values()) rows.set(row.id, row)
+      list.value = [...rows.values()]
+        .filter((row) => !onlyUnread || !row.read_at)
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .slice(0, limit)
       return list.value
     } finally {
-      loading.value = false
+      if (version === listVersion) {
+        loading.value = false
+        duringRead.clear()
+      }
     }
   }
 
   const fetchUnreadCount = async (): Promise<number> => {
     if (!appUser.value?.id) return 0
+    const uid = appUser.value.id
+    const version = ++countVersion
     const { data, error } = await (supabase as any).rpc('rpc_notifications_unread_count')
+    if (uid !== appUser.value?.id || version !== countVersion) return unread.value
     if (error) {
       console.warn('[notifications] unread_count failed', error)
       return unread.value
@@ -102,35 +124,45 @@ function create() {
   }
 
   const markRead = async (id: string): Promise<void> => {
-    const before = list.value.slice()
+    const before = list.value.find((n) => n.id === id)
+    const uid = appUser.value?.id
+    const now = new Date().toISOString()
     const idx = list.value.findIndex((n) => n.id === id)
     if (idx >= 0 && !list.value[idx].read_at) {
       const n = list.value[idx]
-      list.value[idx] = { ...n, read_at: new Date().toISOString() }
+      list.value[idx] = { ...n, read_at: now }
+      remember(list.value[idx])
+      countVersion++
       unread.value = Math.max(unread.value - 1, 0)
     }
     try {
       const { error } = await (supabase as any).rpc('rpc_notifications_mark_read', { p_id: id })
       if (error) throw error
     } catch (e) {
-      // 回滚
-      list.value = before
+      if (uid !== appUser.value?.id) throw e
+      if (before) list.value = list.value.map((n) => (n.id === id && n.read_at === now ? before : n))
+      for (const row of list.value) remember(row)
       await fetchUnreadCount()
       throw e
     }
   }
 
   const markAllRead = async (): Promise<number> => {
-    const before = list.value
+    const uid = appUser.value?.id
+    const before = new Map(list.value.filter((n) => !n.read_at).map((n) => [n.id, n]))
     const now = new Date().toISOString()
     list.value = list.value.map((n) => (n.read_at ? n : { ...n, read_at: now }))
+    for (const row of list.value) remember(row)
+    countVersion++
     unread.value = 0
     try {
       const { data, error } = await (supabase as any).rpc('rpc_notifications_mark_all_read')
       if (error) throw error
       return (data ?? 0) as number
     } catch (e) {
-      list.value = before
+      if (uid !== appUser.value?.id) throw e
+      list.value = list.value.map((n) => (n.read_at === now ? (before.get(n.id) ?? n) : n))
+      for (const row of list.value) remember(row)
       await fetchUnreadCount()
       throw e
     }
@@ -146,6 +178,13 @@ function create() {
         return
       }
       if (channel && currentUid === uid) return
+      if (currentUid && currentUid !== uid) {
+        listVersion++
+        countVersion++
+        loading.value = false
+        list.value = []
+        unread.value = 0
+      }
 
       await removeActiveChannel()
 
@@ -185,9 +224,11 @@ function create() {
             { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${latestUid}` },
             (payload: any) => {
               const n = payload?.new as Notification
-              if (!n) return
+              if (!n || channel !== nextChannel || appUser.value?.id !== latestUid) return
               // 避免重复
               if (list.value.some((x) => x.id === n.id)) return
+              countVersion++
+              remember(n)
               list.value = [n, ...list.value].slice(0, 100)
               if (!n.read_at) {
                 unread.value += 1
@@ -200,7 +241,9 @@ function create() {
             { event: 'UPDATE', schema: 'public', table: 'notifications', filter: `user_id=eq.${latestUid}` },
             (payload: any) => {
               const n = payload?.new as Notification
-              if (!n) return
+              if (!n || channel !== nextChannel || appUser.value?.id !== latestUid) return
+              countVersion++
+              remember(n)
               const idx = list.value.findIndex((x) => x.id === n.id)
               if (idx >= 0) {
                 if (!list.value[idx].read_at && n.read_at) unread.value = Math.max(0, unread.value - 1)
@@ -226,6 +269,9 @@ function create() {
   }
 
   const stop = async () => {
+    listVersion++
+    countVersion++
+    loading.value = false
     await runLifecycle(async () => {
       await removeActiveChannel()
       list.value = []

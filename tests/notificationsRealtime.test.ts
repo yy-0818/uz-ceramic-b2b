@@ -58,6 +58,20 @@ vi.mock('@/composables/useAuth', () => ({
 
 vi.mock('@/lib/supabase', () => ({ supabase: mocks.supabase }))
 
+async function mountNotifications() {
+  const { useNotifications } = await import('@/composables/useNotifications')
+  let api!: ReturnType<typeof useNotifications>
+  const view = mount(
+    defineComponent({
+      setup() {
+        api = useNotifications()
+        return () => h('div')
+      },
+    }),
+  )
+  return { api, view }
+}
+
 describe('useNotifications realtime lifecycle', () => {
   beforeEach(() => {
     vi.resetModules()
@@ -76,17 +90,7 @@ describe('useNotifications realtime lifecycle', () => {
   })
 
   it('serializes concurrent account switches before adding callbacks', async () => {
-    const { useNotifications } = await import('@/composables/useNotifications')
-    let notifications: ReturnType<typeof useNotifications> | undefined
-    const wrapper = mount(
-      defineComponent({
-        setup() {
-          notifications = useNotifications()
-          return () => h('div')
-        },
-      }),
-    )
-
+    const { api: notifications, view: wrapper } = await mountNotifications()
     await notifications!.ensureSubscribed()
     expect(mocks.state.channels).toHaveLength(1)
 
@@ -109,5 +113,57 @@ describe('useNotifications realtime lifecycle', () => {
     expect(mocks.state.channels[0].subscribe).toHaveBeenCalledTimes(1)
 
     wrapper.unmount()
+  })
+
+  it('preserves new notifications during a rejected mark-read and ignores stale account results', async () => {
+    const { api, view } = await mountNotifications()
+    const old = {
+      id: 'old',
+      kind: 'system' as const,
+      title: '',
+      body: '',
+      link: null,
+      payload: {},
+      read_at: null,
+      created_at: '',
+    }
+    api.list.value = [old]
+    mocks.supabase.rpc.mockRejectedValueOnce(Error('offline'))
+    const request = api.markRead('old')
+    api.list.value.unshift({ ...old, id: 'new' })
+    await expect(request).rejects.toThrow('offline')
+    expect(api.list.value.map((n) => n.id)).toEqual(['new', 'old'])
+    expect(api.list.value[1].read_at).toBeNull()
+    const fetch = api.fetchList()
+    mocks.state.appUser.value = { id: 'second' }
+    await fetch
+    expect(api.list.value).toHaveLength(2)
+    view.unmount()
+  })
+
+  it('merges realtime arrivals into a pending first page exactly once', async () => {
+    const { api, view } = await mountNotifications()
+    await api.ensureSubscribed()
+    const insert = mocks.state.channels[0].on.mock.calls[0][2]
+    const fetch = api.fetchList()
+    const count = api.fetchUnreadCount()
+    const payload = {
+      new: {
+        id: 'new',
+        kind: 'system',
+        title: '',
+        body: '',
+        link: null,
+        payload: {},
+        read_at: null,
+        created_at: '2026',
+      },
+    }
+    insert(payload)
+    insert(payload)
+    await Promise.all([fetch, count])
+    expect(api.list.value.map((n) => n.id)).toEqual(['new'])
+    expect(api.unread.value).toBe(1)
+    view.unmount()
   })
 })
