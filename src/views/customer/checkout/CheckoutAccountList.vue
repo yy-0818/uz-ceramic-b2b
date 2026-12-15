@@ -40,6 +40,13 @@ const filtered = computed(() => {
   // 代客下单时优先显示主联系账号，保留其他账号的目录顺序。
   return isParent.value || customer.value ? rows : [...rows].sort((a, b) => Number(b.is_main) - Number(a.is_main))
 })
+
+// A filtered-out account must not remain the target of a checkout.
+watch(filtered, (rows) => {
+  if (search.value.trim() && selectedId.value && !rows.some((row) => row.id === selectedId.value)) {
+    selectedId.value = ''
+  }
+})
 </script>
 <template>
   <div :class="{ 'relative rounded-lg border border-border/60 bg-muted/20 flex flex-col': searchable }">

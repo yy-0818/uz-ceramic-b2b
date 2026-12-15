@@ -158,6 +158,7 @@ test('area calculator rounds up by grade and respects available stock', async ({
 })
 
 test('customer searches across categories, reveals sold-out models and adds a color to the cart', async ({ page }) => {
+  test.setTimeout(60000)
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({
       contentType: 'application/javascript',
@@ -283,10 +284,16 @@ test('customer searches across categories, reveals sold-out models and adds a co
   await findAccount.fill('')
   await expect(accountList.getByRole('button', { name: /Warehouse 59/ })).toHaveAttribute('aria-pressed', 'true')
   expect(await accountList.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  // Wait for Warehouse 59 pricing so a pending quote cannot mask a stale selection.
+  await expect(submit).toBeEnabled()
   await findAccount.fill('showroom')
   const branch = page.getByRole('button', { name: /Second showroom/ })
   await expect(branch).toHaveAttribute('aria-pressed', 'false')
   await expect(submit).toBeDisabled()
+  await findAccount.clear()
+  await expect(accountList.getByRole('button', { name: /Warehouse 59/ })).toHaveAttribute('aria-pressed', 'false')
+  await expect(submit).toBeDisabled()
+  await findAccount.fill('showroom')
   await page.getByRole('button', { name: /Main showroom/ }).click()
   await expect(page.getByTestId('checkout-balance')).toContainText('预存 · 888.00 UZS')
   await expect(page.getByText(/66\s000\.00 UZS/).first()).toBeVisible()
