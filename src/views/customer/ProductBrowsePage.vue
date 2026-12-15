@@ -11,7 +11,6 @@ import { surface } from '@/lib/tileFinish'
 import { supabase } from '@/lib/supabase'
 import CollectionCover from '@/components/product/CollectionCover.vue'
 import type { ShowroomLayout } from '@/lib/tilePreviewFaces'
-import { productImageUrl } from '@/lib/productImages'
 import { ref, computed, onActivated, onDeactivated, watch, defineAsyncComponent } from 'vue'
 import { Search, ChevronLeft, Box, ShoppingCart, SlidersHorizontal } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
@@ -463,11 +462,12 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             class="group w-32 shrink-0 overflow-hidden rounded-xl border border-border/60 bg-card text-left transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:w-48 xl:w-[calc((100%-3.75rem)/6)]"
             @click="openRelated(item)"
           >
-            <img
-              :src="productImageUrl(item.image_url || item.image_urls?.[0], 'list') ?? undefined"
-              alt=""
-              loading="lazy"
-              class="aspect-[5/3] w-full object-cover"
+            <ProductImage
+              :url="item.image_url || item.image_urls?.[0]"
+              :model="item.model"
+              catalog
+              aria-hidden="true"
+              media-class="!h-auto aspect-[5/3]"
             />
             <span class="block truncate px-3 py-2 font-mono text-sm font-semibold group-hover:text-primary">
               {{ item.model }}
