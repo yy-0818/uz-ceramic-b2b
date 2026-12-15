@@ -1,4 +1,4 @@
-import { decor } from './showroomDecor'
+import { batchBoxes, decor } from './showroomDecor'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { finishes, type Finish } from './tileFinish'
 import * as T from 'three'
@@ -115,7 +115,10 @@ export function createShowroom(
   const sun = new T.DirectionalLight(0xffffff, 0.97)
   sun.position.set(-4, 6, 3)
   sun.castShadow = true
-  sun.shadow.mapSize.set(1024, 1024)
+  // Architecture stays fixed during orbit and zoom. Only scene switches change casters.
+  sun.shadow.autoUpdate = false
+  const shadowEdge = mobile ? 768 : 1024
+  sun.shadow.mapSize.set(shadowEdge, shadowEdge)
   Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 0.1, far: 18 })
   sun.shadow.radius = 2.5
   sun.shadow.normalBias = 0.005
@@ -158,10 +161,10 @@ export function createShowroom(
     z: number,
     r = 0,
   ) {
-    return put(g, r ? new RoundedBoxGeometry(w, h, d, 3, r) : new T.BoxGeometry(w, h, d), c, x, y, z)
+    return put(g, r ? new RoundedBoxGeometry(w, h, d, 2, r) : new T.BoxGeometry(w, h, d), c, x, y, z)
   }
   function round(g: T.Group, c: string | T.Material, r: number, h: number, x: number, y: number, z: number, base = r) {
-    return put(g, new T.CylinderGeometry(r, base, h, 48), c, x, y, z)
+    return put(g, new T.CylinderGeometry(r, base, h, 32), c, x, y, z)
   }
   const environment = studioLight()
   const glazes = maps.map((map) => new T.MeshPhysicalMaterial({ map, envMap: environment }))
@@ -179,16 +182,18 @@ export function createShowroom(
   const pavedRoom = { value: false }
   const jointWidth = { value: (settings?.gap ?? 4) / 1000 }
   const dimensions = { value: new T.Vector2() }
+  const gardenMap = { value: null as T.Texture | null }
   for (const glaze of glazes) {
     glaze.onBeforeCompile = (shader) => {
       shader.uniforms.outside = outside
+      shader.uniforms.courtyard = gardenMap
       shader.uniforms.windowLight = windowLight
       shader.uniforms.tileSize = dimensions
       shader.uniforms.pavedRoom = pavedRoom
       shader.uniforms.jointWidth = jointWidth
       shader.uniforms.jointColor = { value: grout.color }
       shader.fragmentShader =
-        'uniform bool outside; uniform bool pavedRoom; uniform float windowLight; uniform vec2 tileSize; uniform float jointWidth; uniform vec3 jointColor;\n' +
+        'uniform sampler2D courtyard; uniform bool outside; uniform bool pavedRoom; uniform float windowLight; uniform vec2 tileSize; uniform float jointWidth; uniform vec3 jointColor;\n' +
         shader.fragmentShader
           .replace(
             '#include <color_fragment>',
@@ -243,8 +248,10 @@ export function createShowroom(
         }
         if(windowLight>0. && outside){
           float horizon = smoothstep(-.08,.16,ray.y);
-          outgoingLight = mix(outgoingLight,mix(vec3(.09,.13,.08),vec3(.68,.85,1.),horizon),
-            windowLight*(1.-jointCoverage)*(.09+.18*pow(1.-abs(ray.z),3.)));
+          vec3 skyColor = mix(vec3(.09,.13,.08),vec3(.68,.85,1.),horizon);
+          vec3 courtyardColor=texture2D(courtyard,equirectUv(ray),3.).rgb;
+          outgoingLight = mix(outgoingLight,mix(skyColor,courtyardColor,.55),
+            windowLight*(1.-jointCoverage)*(.075+.16*pow(1.-abs(ray.z),3.)));
         }
         if(windowLight>0. && pavedRoom && !outside && ray.x < -.05){
           vec3 world = cameraPosition + (vec4(-vViewPosition,0.) * viewMatrix).xyz;
@@ -252,7 +259,9 @@ export function createShowroom(
           vec2 pane = abs(hit-vec2(.3,2.)) / vec2(3.3,2.);
           float mask = 1.-smoothstep(.76,1.,max(pane.x,pane.y));
           float bars = smoothstep(.01,.095,abs(fract((hit.x+3.)/1.1+.5)-.5));
-          outgoingLight += vec3(.09)*(1.-jointCoverage)*windowLight*mask*(.28+.72*bars);
+          vec3 garden=texture2D(courtyard,equirectUv(ray),2.5).rgb;
+          float falloff=smoothstep(.05,.58,-ray.x);
+          outgoingLight += (.016+.13*garden)*(1.-jointCoverage)*windowLight*mask*(.16+.84*bars)*falloff;
         }
         if(pavedRoom){
           vec3 pos=cameraPosition+(vec4(-vViewPosition,0.)*viewMatrix).xyz;
@@ -344,24 +353,37 @@ export function createShowroom(
     patch.rotation.x = -Math.PI / 2
     patch.castShadow = false
   }
-  const gardenMap = { value: null as T.Texture | null }
+
+  let skyDome: T.Mesh<T.SphereGeometry, T.MeshBasicMaterial> | undefined
   let mirror: Reflector | undefined
   const gloss = { value: 0 }
-  const furnishings = decor(materials, () => {
-    if (disposed) return
-    if (pavedRoom.value) updateGarden()
-    invalidate()
-  })
+  const furnishings = decor(
+    materials,
+    () => {
+      if (disposed) return
+      if (pavedRoom.value) updateGarden()
+      invalidate()
+    },
+    mobile,
+  )
   const { surface, tree, vase, cushion } = furnishings
   function updateGarden() {
     const garden = furnishings.texture('garden')
-    scene.backgroundIntensity = outside.value ? 1.08 : 1.75
-    scene.background = garden.image ? garden : new T.Color(0xe7edf0)
+    scene.background = new T.Color(0xe7edf0)
+    if (garden.image && !skyDome) {
+      // Share the panorama with the windows without allocating a second cube map.
+      const material = new T.MeshBasicMaterial({ map: garden, side: T.FrontSide, depthWrite: false })
+      skyDome = new T.Mesh(new T.SphereGeometry(32, 48, 24).scale(1, 1, -1), material)
+      skyDome.renderOrder = 100
+      skyDome.frustumCulled = false
+      scene.add(skyDome)
+    }
+    if (skyDome) skyDome.material.color.setScalar(outside.value ? 0.93 : 1.13)
     gardenMap.value = garden.image ? garden : null
   }
   function buildRoom() {
     if (renderer.extensions.has('EXT_color_buffer_float')) {
-      const resolution = canvas.clientWidth < 600 ? 256 : 512
+      const resolution = mobile || canvas.clientWidth < 600 ? 256 : 512
       mirror = new Reflector(new T.PlaneGeometry(8, 10), {
         textureWidth: resolution,
         textureHeight: resolution,
@@ -375,7 +397,18 @@ export function createShowroom(
       mat.depthWrite = false
       mat.uniforms.gloss = gloss
       mat.fragmentShader =
-        'uniform float gloss;\n' + mat.fragmentShader.replace('blendOverlay( base.rgb, color ), 1.0', 'base.rgb, gloss')
+        'uniform float gloss;\n' +
+        mat.fragmentShader
+          .replace(
+            'vec4 base = texture2DProj( tDiffuse, vUv );',
+            `
+            vec2 uv=vUv.xy/vUv.w;
+            vec2 stepUV=.78/vec2(textureSize(tDiffuse,0));
+            vec4 base=.25*(texture2D(tDiffuse,uv+stepUV)+texture2D(tDiffuse,uv-stepUV)
+              +texture2D(tDiffuse,uv+vec2(stepUV.x,-stepUV.y))+texture2D(tDiffuse,uv+vec2(-stepUV.x,stepUV.y)));
+          `,
+          )
+          .replace('blendOverlay( base.rgb, color ), 1.0', 'base.rgb, gloss')
       mirror.renderOrder = -1
       floor.add(mirror)
     }
@@ -401,8 +434,7 @@ export function createShowroom(
     box(room, plaster, 0.12, 5, 16, 4.06, 2.5, 0)
     // Oak fins and a recessed light frame the tiled wall.
     box(room, '#503c31', 2.15, 5, 0.08, 2.95, 2.5, -2.94)
-    for (let i = 0; i < 20; i++)
-      box(room, surface('oak', '#e6b887'), 0.075, 5, 0.095, 1.92 + i * 0.11, 2.5, -2.865, 0.006)
+    for (let i = 0; i < 20; i++) box(room, surface('oak', '#e6b887'), 0.075, 5, 0.095, 1.92 + i * 0.11, 2.5, -2.865)
     box(room, '#a5865e', 0.03, 5, 0.08, 1.87, 2.5, -2.9)
     box(room, '#aa9c87', 8, 0.065, 0.045, 0, 0.0325, -2.96)
     for (let i = 0; i < 7; i++) box(room, bronze, 0.08, 4, 0.065, -4, 2, -3 + i * 1.1)
@@ -419,7 +451,7 @@ export function createShowroom(
     ] as const) {
       round(room, bronze, 0.009, 4 - y, x, (4 + y) / 2, -1.66)
       round(room, '#af8557', 0.06, 0.14, x, y + 0.14, -1.66)
-      put(room, new T.SphereGeometry(0.135, 32, 20), lamp, x, y, -1.66)
+      put(room, new T.SphereGeometry(0.135, 20, 14), lamp, x, y, -1.66)
     }
     // Lounge with curved upholstery, separate seat cushions and stone coffee table.
     box(floor, wood, 3, 0.16, 1, -0.75, 0.14, -1.95, 0.045)
@@ -463,6 +495,9 @@ export function createShowroom(
     vase(wall, -1.15, 0.605, -2.23, 0.108, 0.214, '#524b41')
     books(wall, 0.66, 0.605, -2.36)
     round(wall, bronze, 0.134, 0.08, 0.69, 0.747, -2.36, 0.051)
+    batchBoxes(room, [plainFloor, plainWall])
+    batchBoxes(wall)
+    batchBoxes(floor)
   }
   // A separate courtyard with a tiled two-storey volume and recessed wings.
   function buildExterior() {
@@ -471,7 +506,12 @@ export function createShowroom(
       cedar = surface('oak', '#e4a16a')
     const block = (c: string | T.Material, w: number, h: number, d: number, x: number, y: number, z: number) =>
       box(exterior, c, w, h, d, x, y, z)
-    block('#8b9690', 64, 0.2, 56, 0, -0.13, 0)
+    // Continue the lawn around both wings, with a low boundary beyond the trees.
+    block(surface('soil', '#9ab671', 12), 42, 0.12, 32, 0, -0.064, -1)
+    for (const side of [-1, 1]) {
+      block(stone, 12, 0.94, 0.32, side * 13.5, 0.45, -6.45)
+      block(metal, 12, 0.045, 0.37, side * 13.5, 0.94, -6.45)
+    }
     block(stone, 7.2, 6, 4.8, 0, 3, -5.4)
     block(metal, 7.23, 0.18, 4.84, 0, 0.09, -5.4)
     block(metal, 7.36, 0.105, 4.94, 0, 5.99, -5.4)
@@ -540,7 +580,7 @@ export function createShowroom(
     for (let i = 0; i < 10; i++) block(surface('mineral', '#f6eee1'), 3.42, 0.055, 0.965, 1.94, 0, -0.58 + i)
     for (const side of [-1, 1]) {
       const x = side < 0 ? -3.8 : 7.7
-      block(surface('soil', '#abd06d', 4), 8, 0.08, 13, x, 0.008, 4.6)
+
       block(surface('mineral', '#d5cdbb'), 7.8, 0.42, 1.22, x, 0.21, -2.18)
       block('#504834', 7.7, 0.04, 1.1, x, 0.43, -2.18)
     }
@@ -548,35 +588,41 @@ export function createShowroom(
     const garden = new T.Group()
     exterior.add(garden)
     for (const side of [-1, 1]) {
-      tree(garden, side * 5.56, 0.44, -2.19, 3.65, side + 33)
-      tree(garden, side * 8.18, 0, -2, 6.7, side + 20)
+      tree(garden, side * 6.12, 0.44, -2.19, 3.22, side + 33)
+      tree(garden, side * 8.65, 0, -3.9, 5.55, side + 20)
     }
-    const blade = new T.PlaneGeometry(0.042, 1, 1, 7)
+    const blade = new T.PlaneGeometry(0.054, 1, 1, 4)
     const vertices = blade.attributes.position!
     for (let i = 0; i < vertices.count; i++) {
       const t = vertices.getY(i) + 0.5
       vertices.setXYZ(i, vertices.getX(i) * (1 - t * t), t - 0.41 * t * t * t, 0.65 * t * t)
     }
     blade.computeVertexNormals()
-    const leaf = paint('#94a653')
+    const leaf = paint('#819750')
     leaf.side = T.DoubleSide
-    const grass = new T.InstancedMesh(blade, leaf, 3900)
+    const blades = mobile ? 44 : 66
+    const grass = new T.InstancedMesh(blade, leaf, blades * 34)
     const stem = new T.Object3D()
     const random = (n: number) => {
       const seed = Math.sin(37.17 * n + 3.24) * 43758.5453
       return seed - Math.floor(seed)
     }
     for (let i = 0; i < grass.count; i++) {
-      const clump = Math.floor(i / 150)
-      stem.position.set((clump < 13 ? -5.3 : 3.95) + (clump % 13) * 0.415, 0.44, -2.23 + 0.46 * random(clump + 2100))
+      const clump = Math.floor(i / blades)
+      stem.position.set(
+        (clump < 17 ? -7.36 : 4.13) + (clump % 17) * 0.44 + 0.12 * random(clump),
+        0.44,
+        -2.23 + 0.46 * random(clump + 2100),
+      )
       stem.rotation.set(random(i) * 0.8 - 0.45, random(i + 4000) * 6.28, random(i + 6000) * 0.8 - 0.4, 'YXZ')
-      stem.scale.set(1, 0.27 + random(i + 8000) * 0.44, random(i + 321) * 0.68 + 0.12)
+      stem.scale.set(1, 0.22 + random(i + 8000) * 0.4 + 0.24 * random(clump + 800), random(i + 321) * 0.68 + 0.12)
       stem.updateMatrix()
       grass.setMatrixAt(i, stem.matrix)
       grass.setColorAt(i, new T.Color().setScalar(0.36 + random(i + 10000) * 0.9))
     }
     grass.castShadow = grass.receiveShadow = true
     garden.add(grass)
+    batchBoxes(exterior)
   }
   function pavedGroup(view: View) {
     return view === 'floor' ? floor : view === 'exterior' ? exterior : wall
@@ -737,10 +783,15 @@ export function createShowroom(
       else invalidate()
     }
     if (mirror) {
-      gloss.value = finishes[finish].reflection ** 2 * (reflecting ? 0.28 : 0.145)
+      gloss.value = finishes[finish].reflection ** 2 * (reflecting ? 0.19 : 0.115)
       mirror.visible = gloss.value > 0.008
     }
-    renderer.render(scene, transition ? tweenCamera : camera)
+    const activeCamera = transition ? tweenCamera : camera
+    if (skyDome) {
+      skyDome.visible = pavedRoom.value
+      skyDome.position.copy(activeCamera.position)
+    }
+    renderer.render(scene, activeCamera)
   }
   function invalidate() {
     clearTimeout(idleTimer)
@@ -760,6 +811,7 @@ export function createShowroom(
     const single = mode === 'tile'
     const ground = mode === 'floor'
     const outdoor = mode === 'exterior'
+    sun.shadow.needsUpdate = true
     exterior.visible = outside.value = outdoor
     sun.intensity = outdoor ? 2.72 : single || mode === 'board' ? 0.97 : 2.52
     sky.intensity = outdoor ? 1.31 : single || mode === 'board' ? 2.24 : 1.44
@@ -1000,6 +1052,7 @@ export function createShowroom(
       clearTimeout(idleTimer)
       canvas.removeEventListener('webglcontextlost', fail)
       controls.dispose()
+      skyDome?.material.dispose()
       mirror?.dispose()
       furnishings.dispose()
       scene.traverse((o) => {

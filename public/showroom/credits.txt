@@ -7,3 +7,4 @@ planks.webp    https://polyhaven.com/a/brown_planks_09
 soil.webp      https://polyhaven.com/a/grass_path_2
 print.webp     https://polyhaven.com/a/flower_road
 soft.webp      https://polyhaven.com/a/grey_plaster
+garden-small.webp https://polyhaven.com/a/garden_nook

@@ -2,13 +2,16 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 // Local textures are only requested when an architectural scene is opened.
-export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: () => void) {
+export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: () => void, mobile: boolean) {
   const textures = new Map<string, T.Texture>()
   function texture(name: string, repeat = 1) {
     if (!textures.has(name)) {
-      const map = new T.TextureLoader().load('/showroom/' + name + '.webp', refresh)
+      const map = new T.TextureLoader().load(
+        '/showroom/' + (mobile && name === 'garden' ? 'garden-small' : name) + '.webp',
+        refresh,
+      )
       map.colorSpace = T.SRGBColorSpace
-      if (name === 'garden') map.mapping = T.EquirectangularReflectionMapping
+      if (name === 'garden') map.wrapS = T.RepeatWrapping
       else {
         map.wrapS = map.wrapT = T.RepeatWrapping
         map.repeat.setScalar(repeat)
@@ -23,7 +26,7 @@ export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: (
     if (!materials.has(key)) {
       const map = texture(name, repeat)
       const mat = new T.MeshStandardMaterial({ map, color, roughness: 0.79 })
-      if (name !== 'print') {
+      if (!mobile && (name === 'mineral' || name === 'soil')) {
         mat.bumpMap = map
         mat.bumpScale = name === 'soil' ? 0.09 : 0.018
       }
@@ -35,7 +38,7 @@ export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: (
     const voile = surface('mineral', '#fff7eb')
     Object.assign(voile, { transparent: true, opacity: 0.76, side: T.DoubleSide, depthWrite: false })
     for (const center of [-2.37, 2.9]) {
-      const geo = new T.PlaneGeometry(1.36, 4, 140, 12)
+      const geo = new T.PlaneGeometry(1.36, 4, 96, 6)
       const p = geo.attributes.position!
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i),
@@ -62,7 +65,7 @@ export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: (
     z: number,
     tilt: number,
   ) {
-    const geo = new RoundedBoxGeometry(w, h, d, 10, Math.min(w, h, d) * 0.41)
+    const geo = new RoundedBoxGeometry(w, h, d, mobile ? 3 : 5, Math.min(w, h, d) * 0.41)
     const p = geo.attributes.position!
     for (let i = 0; i < p.count; i++) {
       const u = (2 * p.getX(i)) / w,
@@ -95,7 +98,7 @@ export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: (
         [0, 0.14],
       ].map(([a, b]) => new T.Vector2(a! * r, b! * h)),
     )
-    const mesh = new T.Mesh(new T.LatheGeometry(profile.getPoints(48), 48), surface('mineral', color))
+    const mesh = new T.Mesh(new T.LatheGeometry(profile.getPoints(24), mobile ? 20 : 32), surface('mineral', color))
     mesh.position.set(x, y, z)
     mesh.castShadow = mesh.receiveShadow = true
     group.add(mesh)
@@ -110,7 +113,7 @@ export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: (
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
       return seed / 4294967296
     }
-    const geometry = new T.PlaneGeometry(1, 1, 2, 5)
+    const geometry = new T.PlaneGeometry(1, 1, 1, 4)
     const p = geometry.attributes.position!
     for (let i = 0; i < p.count; i++) {
       const u = p.getX(i),
@@ -118,10 +121,11 @@ export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: (
       p.setXYZ(i, u * Math.sin(Math.PI * v), v, 0.09 * Math.abs(u) - 0.32 * v * v)
     }
     geometry.computeVertexNormals()
-    const foliage = surface('mineral', '#a2b75c')
+    const foliage = surface('soft', '#91ad65')
+    const density = mobile ? 7 : 10
     foliage.side = T.DoubleSide
-    const leaves = new T.InstancedMesh(geometry, foliage, 1296)
-    const stems = new T.InstancedMesh(new T.CylinderGeometry(0.54, 1, 1, 6), surface('oak', '#937659'), 121)
+    const leaves = new T.InstancedMesh(geometry, foliage, 81 * density)
+    const stems = new T.InstancedMesh(new T.CylinderGeometry(0.54, 1, 1, 5, 1, true), surface('oak', '#937659'), 121)
     const pose = new T.Object3D(),
       up = new T.Vector3(0, 1, 0)
     let s = 0,
@@ -141,10 +145,10 @@ export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: (
           branch(end, next.setLength((0.14 + 0.19 * random()) * 0.82 ** level), level + 1)
         }
       } else
-        for (let i = 0; i < 16; i++) {
+        for (let i = 0; i < density; i++) {
           pose.position.copy(start).addScaledVector(dir, random())
           pose.rotation.set(0.6 + random() * 1.6, i * 2.4, random() - 0.5, 'YXZ')
-          pose.scale.set(0.021 + random() * 0.017, 0.048 + random() * 0.05, 0.07)
+          pose.scale.set(0.028 + random() * 0.022, 0.048 + random() * 0.05, 0.07)
           pose.updateMatrix()
           leaves.setMatrixAt(l, pose.matrix)
           leaves.setColorAt(l++, new T.Color().setScalar(0.22 + 0.85 * random()))
@@ -157,4 +161,30 @@ export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: (
     }
   }
   return { surface, texture, curtains, cushion, vase, tree, dispose: () => textures.forEach((t) => t.dispose()) }
+}
+
+// Keep the static batches separate from the removable tile instances.
+export function batchBoxes(group: T.Group, exclude: T.Mesh[] = []) {
+  const batches = new Map<T.Material, T.Mesh<T.BoxGeometry, T.Material>[]>()
+  for (const child of group.children) {
+    if (!(child instanceof T.Mesh) || child.geometry.constructor !== T.BoxGeometry || exclude.includes(child)) continue
+    const list = batches.get(child.material) ?? []
+    list.push(child)
+    batches.set(child.material, list)
+  }
+  const architecture = new T.Group()
+  group.add(architecture)
+  for (const [material, boxes] of batches) {
+    if (boxes.length < 2) continue
+    const mesh = new T.InstancedMesh(new T.BoxGeometry(), material, boxes.length)
+    mesh.castShadow = mesh.receiveShadow = true
+    boxes.forEach((box, index) => {
+      const { width, height, depth } = box.geometry.parameters
+      box.updateMatrix()
+      mesh.setMatrixAt(index, box.matrix.scale(new T.Vector3(width, height, depth)))
+      group.remove(box)
+      box.geometry.dispose()
+    })
+    architecture.add(mesh)
+  }
 }
