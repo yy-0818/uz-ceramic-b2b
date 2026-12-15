@@ -11,6 +11,7 @@ export interface PricedLine {
   price_snapshot: PriceSnapshot
 }
 export interface PricingQuote {
+  site_available?: boolean
   currency: 'USD'
   price_basis: 'm2'
   items: PricedLine[]
@@ -24,5 +25,28 @@ export function quotedTotal(items: { unit_price: number | null; line_total: numb
 
 export function orderMoney(value: number | null | undefined, currency = 'UZS', decimals = 2): string {
   if (value == null) return '—'
-  return `${new Intl.NumberFormat('ru-RU', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value)} ${currency}`
+  return `${new Intl.NumberFormat('en-US', { minimumFractionDigits: Math.min(2, decimals), maximumFractionDigits: decimals }).format(value).replaceAll(',', '\u00a0')} ${currency}`
+}
+
+// Stored prices and rounded line totals are USD. Convert each line before summing.
+export type SalesRate = NonNullable<PriceSnapshot['sales_rate']>
+export function displayValue(n: number, rate?: SalesRate, unit = false) {
+  if (!rate) return n
+  const scale = unit ? 10000 : 100
+  const divisor = BigInt(scale) * 10000n
+  const scaled = BigInt(Math.round(n * scale)) * BigInt(Math.round(rate.per_usd * 10000)) * 100n
+  return Number((scaled + divisor / 2n) / divisor) / 100
+}
+export function displayTotal(
+  lines: { unit_price: number | null; line_total: number | null }[] | undefined,
+  rate?: SalesRate,
+) {
+  if (!rate) return quotedTotal(lines)
+  return quotedTotal(
+    lines?.map((i) => ({ ...i, line_total: i.line_total == null ? null : displayValue(i.line_total, rate) })),
+  )
+}
+export function displayMoney(value: number | null, rate?: SalesRate, unit = false) {
+  if (value == null) return '—'
+  return orderMoney(displayValue(value, rate, unit), rate ? 'UZS' : 'USD', unit && !rate ? 4 : 2)
 }

@@ -7,6 +7,51 @@ export interface LedgerCustomer {
   tax_no?: string | null
   category?: string | null
 }
+export interface GroupPrice {
+  customer_id: number
+  grp: string
+  series: string
+  model_pre: string
+  grade: string
+  valid_from: string
+  price: number | string | null
+}
+
+// Ledger cgPrice. A null price retires only this exact prefix and group.
+export function applyGroupPrice(snapshot: PriceSnapshot, rules: GroupPrice[], model: string, group: string) {
+  if (snapshot.kind !== '标准' || snapshot.table_id == null) return
+  const matches = rules
+    .filter(
+      (r) =>
+        r.customer_id === snapshot.ledger_customer_id &&
+        (!r.grp || r.grp === group) &&
+        r.series === snapshot.product_code &&
+        model.startsWith(r.model_pre) &&
+        r.grade === snapshot.grade &&
+        r.valid_from <= snapshot.pricing_date,
+    )
+    .sort(
+      (a, b) =>
+        b.model_pre.length - a.model_pre.length ||
+        b.grp.length - a.grp.length ||
+        b.valid_from.localeCompare(a.valid_from),
+    )
+  const seen = new Set<string>()
+  for (const rule of matches) {
+    const key = JSON.stringify([rule.grp, rule.model_pre])
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (rule.price === null) continue
+    const price = Number(rule.price)
+    if (!Number.isFinite(price) || price <= 0) throw Error('流水账单独定价无效')
+    snapshot.unit_price = price
+    snapshot.total_price = Math.round((price + (snapshot.cash_price ?? 0)) * 10000) / 10000
+    snapshot.reason = null
+    snapshot.group_price = { group: rule.grp, prefix: rule.model_pre, valid_from: rule.valid_from }
+    return
+  }
+}
+
 export interface LedgerPricingData {
   customers: LedgerCustomer[]
   codes: { code: string; grp?: string }[]
@@ -21,8 +66,14 @@ export interface LedgerPricingData {
   tables: { id: number; no: string }[]
   prices: { table_id: number; product: string; kind: string; value: number | string }[]
 }
+export interface SalesRate {
+  per_usd: number
+  eff_date: string
+}
 export interface PriceSnapshot {
+  sales_rate?: SalesRate
   version: 2
+  group_price?: { group: string; prefix: string; valid_from: string }
   captured_at: string
   pricing_date: string
   currency: 'USD'
@@ -67,6 +118,7 @@ export function resolveLedgerPrice(
   level: number,
   country = '',
   now = new Date(),
+  sitePrice = false,
 ): PriceSnapshot {
   const customer = data.customers.find((c) => c.id === customerId)
   const parts = (category ?? '')
@@ -113,11 +165,48 @@ export function resolveLedgerPrice(
           a.valid_from <= result.pricing_date,
       )
       .sort((a, b) => b.valid_from.localeCompare(a.valid_from))[0]
+  const destination = country
+    .trim()
+    .replace(/^EXPORT\s*/i, '')
+    .trim()
+  const site = sitePrice && level === 1 && kind !== '降级'
+  if (site) {
+    const special = at('工地')
+    if (!special) return missing('site_table_missing')
+    if (
+      kind === '标准' ||
+      data.prices.some((p) => p.table_id === special.table_id && p.product === productCode && p.kind === kind)
+    ) {
+      const table = data.tables.find((t) => t.id === special.table_id)
+      if (!table) throw Error('流水账工地价格表响应不完整')
+      const value = data.prices.find(
+        (p) => p.table_id === table.id && p.product === productCode && p.kind === kind,
+      )?.value
+      Object.assign(result, {
+        country: '工地',
+        table_id: table.id,
+        table_no: table.no,
+        assignment_id: special.id,
+        valid_from: special.valid_from,
+      })
+      if (value == null) return missing('price_missing')
+      const unit = Number(value)
+      if (!Number.isFinite(unit) || unit <= 0) throw Error('流水账工地价格无效')
+      return { ...result, unit_price: unit, total_price: unit }
+    }
+  }
   let assignment = at('')
-  if (!assignment && kind !== '降级') assignment = country ? at(country) : undefined
+  if (!assignment && kind !== '降级') assignment = destination && destination !== '工地' ? at(destination) : undefined
   if (!assignment)
     return missing(
-      data.assignments.some((a) => a.customer_id === customer.id && a.grade === grade && a.country)
+      data.assignments.some(
+        (a) =>
+          a.customer_id === customer.id &&
+          a.grade === grade &&
+          a.country &&
+          a.country !== '工地' &&
+          a.valid_from <= result.pricing_date,
+      )
         ? 'country_required'
         : 'table_missing',
     )

@@ -79,7 +79,7 @@ export function buildShare(rows: Stock[], rules: Rule[], customers: Customer[]) 
     }
     return { rule, parents, models, cats }
   })
-  return { sheets, fold }
+  return { sheets, fold, groups }
 }
 export async function readShare(source: any, rows: Stock[]) {
   const [rules, customers] = await Promise.all([
@@ -115,6 +115,7 @@ export function report(
   reservations: Reservation[],
   day: string,
   scope?: Scope,
+  colors: { model: string; color: string; b: number }[] = [],
 ) {
   const start = Date.parse(day + 'T00:00:00+05:00')
   const part = (row: Movement | Reservation) => receiptPart(share, row)
@@ -166,33 +167,72 @@ export function report(
       },
     ]
   }
+  // StockShare 2026-12-14. A negative shade cannot consume another shade.
+  const stock = new Map<string, [number, number]>()
+  const shades = new Map<string, Map<string, number>>()
+  for (const row of rows) {
+    const model = share.fold.get(row.model) ?? row.model
+    const level = share.fold.has(row.model) ? 2 : grade(row.grade)
+    const pair = stock.get(model) ?? [0, 0]
+    if (level) pair[level - 1] += Number(row.now_boxes) - Number(row.resv_boxes) - Number(row.pend_boxes)
+    stock.set(model, pair)
+  }
+  for (const { model, color, b } of colors) {
+    if (!stock.has(model) || share.fold.has(model)) continue
+    const byColor = shades.get(model) ?? new Map<string, number>()
+    const code = color.trim().toUpperCase()
+    byColor.set(code, (byColor.get(code) ?? 0) + Number(b))
+    shades.set(model, byColor)
+  }
+  const capped = (own: number, left: number) => Math.max(0, Math.min(own, own + left))
   return share.sheets.map(({ rule, parents, models, cats }) => {
-    const stock = new Map<string, number[]>()
-    function add(model: string, level: number, boxes: number) {
-      if (!((models.get(model) ?? 0) & level)) return
-      const values = stock.get(model) ?? [0, 0]
-      values[level - 1] += boxes
-      stock.set(model, values)
+    const byModel = new Map<string, Map<string, number>>()
+    for (const r of reserved) {
+      if (!cats.has(r.owner) || !r.level) continue
+      const own = byModel.get(r.model) ?? new Map<string, number>()
+      const code = r.level === 2 ? '2' : shades.get(r.model)?.has(r.color) ? '1:' + r.color : '1'
+      own.set(code, (own.get(code) ?? 0) + r.boxes)
+      byModel.set(r.model, own)
     }
-    for (const row of rows)
-      add(
-        share.fold.get(row.model) ?? row.model,
-        share.fold.has(row.model) ? 2 : grade(row.grade),
-        Number(row.now_boxes) - Number(row.resv_boxes) - Number(row.pend_boxes),
-      )
-    let held = 0
-    for (const r of reserved)
-      if (cats.has(r.owner) && (models.get(r.model) ?? 0) & r.level) {
-        held += r.boxes
-        add(r.model, r.level, r.boxes)
+    let first = 0,
+      second = 0,
+      held = 0,
+      count = 0
+    for (const [model, values] of stock) {
+      const groups = rule.grps.filter((g) => share.groups.get(model)?.includes(g.g))
+      if (!groups.length) continue
+      const own = byModel.get(model)
+      let left = values[0],
+        reservedFirst = own?.get('1') ?? 0
+      for (const [code, qty] of shades.get(model) ?? []) {
+        left -= Math.min(0, qty)
+        reservedFirst += capped(own?.get('1:' + code) ?? 0, qty)
       }
-    const active = [...stock.values()].filter((v) => v.some((n) => Math.abs(n) >= 0.5))
+      const amounts = [
+        Math.max(0, left),
+        Math.max(0, values[1]),
+        capped(reservedFirst, left),
+        capped(own?.get('2') ?? 0, values[1]),
+      ]
+      const group = groups.find((g) => amounts.some((n, i) => n >= 0.5 && mask(g) & ((i % 2) + 1)))
+      if (!group) continue
+      const bits = mask(group)
+      count++
+      if (bits & 1) {
+        first += amounts[0]
+        held += amounts[2]
+      }
+      if (bits & 2) {
+        second += amounts[1]
+        held += amounts[3]
+      }
+    }
     return {
       ...rule,
       parents,
-      count: active.length,
-      first: active.reduce((s, v) => s + v[0], 0),
-      second: active.reduce((s, v) => s + v[1], 0),
+      count,
+      first,
+      second,
       held,
       items: receipts(models, (_, owner) => cats.has(owner)),
     }
@@ -282,5 +322,5 @@ export async function readShareReport(source: any, admin: any, day: string, call
     if (error || !data) throw Error('客户分配不可用')
     scope = data
   }
-  return { day, sheets: report(share, snapshot.rows, moves, reservations, day, scope) }
+  return { day, sheets: report(share, snapshot.rows, moves, reservations, day, scope, snapshot.colors) }
 }

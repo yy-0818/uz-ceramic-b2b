@@ -75,6 +75,7 @@ export interface Database {
           id: string
           model: string
           category: string
+          stock_group?: string | null
           conversion_rate: number
           remark: string | null
           image_urls?: string[]
@@ -86,6 +87,7 @@ export interface Database {
         Insert: {
           model: string
           category: string
+          stock_group?: string | null
           conversion_rate: number
           remark?: string | null
           image_urls?: string[]
@@ -443,6 +445,19 @@ export interface Database {
       }
     }
     Functions: {
+      order_request_result: { Args: { p_operation: string }; Returns: string | null }
+      record_order_entry: {
+        Args: {
+          p_id: string
+          p_order: string
+          p_account: string
+          p_direction: string
+          p_amount: number
+          p_currency: string
+          p_memo: string | null
+        }
+        Returns: string
+      }
       catalog_surface_groups: {
         Args: Record<PropertyKey, never>
         Returns: { code: string; grp: string }[]

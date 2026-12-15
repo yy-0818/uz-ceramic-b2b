@@ -63,6 +63,8 @@ beforeAll(async () => {
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
     create schema auth;
+    create function auth.uid() returns uuid language sql as $$ select current_setting('test.actor',true)::uuid $$;
+    select set_config('test.actor','${caller}',false);
     create function auth.role() returns text language sql as $$ select current_setting('request.jwt.claim.role',true) $$;
     select set_config('request.jwt.claim.role','service_role',false);
     create table accounts(id uuid primary key,parent_id uuid,uzi_erp_customer_id uuid,status text default 'active',uzi_erp_archived boolean default false,uzi_erp_category_key text);
@@ -276,4 +278,164 @@ it('delivers once per eligible customer and movement, including child logins', a
   expect(await send(2, '组', '1', '2')).toBe(0)
   expect(await send(2, '组', '3')).toBe(2)
   expect((await db.query('select * from notifications')).rows).toHaveLength(4)
+})
+
+it('reproduces legacy shipping then checks replay, accounting, quota and shared dispatch after migration', async () => {
+  const original = await readFile(new URL('../supabase/migrations/0002_orders.sql', import.meta.url), 'utf8')
+  await db.exec(
+    original.slice(
+      original.indexOf('create or replace function public.fn_ship_deduct_stock'),
+      original.indexOf('execute function public.fn_ship_deduct_stock();') +
+        'execute function public.fn_ship_deduct_stock();'.length,
+    ),
+  )
+  await db.exec(`
+    alter table products add column remark text, add column image_url text, add column image_urls text[], add column display_order integer;
+    alter table account_products add column stock_level_1 integer, add column stock_level_2 integer;
+    delete from account_products;
+    insert into ledger_stock_access(category,product_id,levels) values ('组','${product}',1)
+      on conflict(category,product_id) do update set levels=1;
+    alter table stock_colors add column boxes integer default 100, add column color_code text default 'A';
+  `)
+  {
+    const id = (await create()).id
+    await db.query("update orders set status='accounted' where id=$1", [id])
+    const ship = () => db.query("update orders set status='shipped' where id=$1", [id])
+    await expect(ship()).rejects.toThrow('白名单')
+  }
+  for (const file of ['20261215000001_shared_shipping', '20261215000002_order_requests']) {
+    await db.exec(await readFile(new URL('../supabase/migrations/' + file + '.sql', import.meta.url), 'utf8'))
+  }
+  const q = await quote()
+  const expected = q.items.map((line: Record<string, unknown>) => {
+    const copy = { ...line }
+    delete copy.price_snapshot
+    return copy
+  })
+  const submit = async (remark = '', confirmed = expected, current = q) =>
+    (
+      await db.query<{ v: { id: string } }>('select submit_customer_order($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) v', [
+        caller,
+        root,
+        sub,
+        JSON.stringify(items),
+        remark,
+        JSON.stringify(snapshot),
+        JSON.stringify(current),
+        erp,
+        '',
+        JSON.stringify(confirmed),
+      ])
+    ).rows[0].v.id
+  await expect(submit('', [])).rejects.toThrow('QUOTE_CHANGED')
+  const rateChanged = structuredClone(q)
+  rateChanged.items[0].price_snapshot.sales_rate = { per_usd: 12500, eff_date: '2026-12-10' }
+  await expect(submit('', expected, rateChanged)).rejects.toThrow('QUOTE_CHANGED')
+  const pendingQuote = structuredClone(q)
+  pendingQuote.items[0].unit_price = null
+  pendingQuote.items[0].price_snapshot.unit_price = null
+  pendingQuote.items[0].price_snapshot.reason = 'pricing_unavailable'
+  await db.exec('begin')
+  const pendingId = await submit(
+    '',
+    expected.map((i: any) => ({ ...i, unit_price: null })),
+    pendingQuote,
+  )
+  expect(
+    (
+      await db.query(
+        'select o.status,i.unit_price,h.boxes from orders o join order_items i on i.order_id=o.id join order_stock_holds h on h.item_id=i.id where o.id=$1',
+        [pendingId],
+      )
+    ).rows,
+  ).toEqual([{ status: 'pending', unit_price: null, boxes: 100 }])
+  await db.exec('savepoint before_booking')
+  await expect(db.query("update orders set status='accounted' where id=$1", [pendingId])).rejects.toThrow('待报价')
+  await db.exec('rollback to before_booking')
+  expect((await db.query('select * from finance_ledger where order_id=$1', [pendingId])).rows).toHaveLength(0)
+  await db.exec('rollback')
+  const id = await submit()
+  const lookup = () => db.query('select order_request_result($1) result', [erp])
+  expect((await lookup()).rows).toEqual([{ result: id }])
+  await db.query("select set_config('test.actor',$1,false)", [sub])
+  expect((await lookup()).rows).toEqual([{ result: null }])
+  await db.query("select set_config('test.actor',$1,false)", [caller])
+  expect(await submit('', expected, { ...q, items: [] })).toBe(id)
+  await expect(submit('changed')).rejects.toThrow('ORDER_REQUEST_CONFLICT')
+  await db.exec(
+    'alter table finance_ledger add column account_id uuid, add column direction varchar(8), add column memo varchar(255),add column recorded_by uuid',
+  )
+  await db.exec(
+    await readFile(new URL('../supabase/migrations/20261215000003_finance_replay.sql', import.meta.url), 'utf8'),
+  )
+  const post = (amount: number, account = root) =>
+    db.query("select record_order_entry($1,$2,$3,'credit',$4,'USD',null)", [erp, id, account, amount])
+  await post(12.12)
+  await post(12.12)
+  await expect(post(13)).rejects.toThrow('ENTRY_CONFLICT')
+  await expect(post(12, sub)).rejects.toThrow('ORDER_MISMATCH')
+  await expect(post(12.123)).rejects.toThrow('INVALID_ENTRY')
+  expect((await db.query('select * from finance_ledger where id=$1', [erp])).rows).toHaveLength(1)
+  const ship = (order: string) => db.query("update orders set status='shipped' where id=$1", [order])
+  await db.query("update orders set status='accounted' where id=$1", [id])
+
+  await db.query("update orders set status='accounted' where id=$1", [id])
+  expect(
+    (
+      await db.query(
+        `select f.currency,f.amount=sum(i.line_total) exact from finance_ledger f
+    join order_items i on i.order_id=f.order_id where f.order_id=$1 and direction='debit' group by f.id`,
+        [id],
+      )
+    ).rows,
+  ).toEqual([{ currency: 'USD', exact: true }])
+  await expect(create()).rejects.toThrow('STOCK_SHORTAGE')
+  await db.exec('update stock_colors set boxes=99 where stock_level=1')
+  // Later snapshots may already include the backend invoice. Never charge stock twice.
+  await ship(id)
+  await ship(id)
+  expect((await db.query('select * from order_stock_holds')).rows).toHaveLength(1)
+  await db.exec(`
+    update stock_colors set boxes=200 where stock_level=1;
+    insert into accounts(id) values('${erp}');
+    insert into account_products values('${erp}','${product}',true,200,100);
+  `)
+  const pending = async (account: string) =>
+    (
+      await db.query<{ id: string }>("insert into orders(account_id,status) values($1,'pending') returning id", [
+        account,
+      ])
+    ).rows[0]!.id
+  const line = (order: string, boxes: number, level = 1) =>
+    db.query(
+      "insert into order_items(order_id,product_id,stock_level,boxes,color_code,m2_per_box,unit_price) values($1,$2,$3,$4,'A',1.44,5)",
+      [order, product, level, boxes],
+    )
+  const first = await pending(root)
+  const second = await pending(erp)
+  await expect(
+    db.query(
+      `insert into order_items(order_id,product_id,stock_level,boxes,color_code,m2_per_box,unit_price)
+    values($1,$2,1,80,'A',1.44,5),($1,$2,1,21,'A',1.44,5)`,
+      [first, product],
+    ),
+  ).rejects.toThrow('STOCK_SHORTAGE')
+  expect((await db.query('select * from order_stock_holds where order_id=$1', [first])).rows).toHaveLength(0)
+  await line(first, 80)
+  await expect(line(second, 70)).rejects.toThrow('STOCK_SHORTAGE')
+  await line(second, 1, 2)
+  await expect(line(second, 101, 2)).rejects.toThrow('STOCK_SHORTAGE')
+  await line(second, 20)
+  await expect(db.query('update order_items set boxes=1 where order_id=$1', [first])).rejects.toThrow(
+    'RESERVED_LINE_IMMUTABLE',
+  )
+  expect((await db.query('select stock_level from b2b_held_stock()')).rows).toEqual([{ stock_level: 1 }])
+  await db.exec('create or replace function is_admin() returns boolean language sql as $$select true$$')
+  const totals = async () =>
+    (await db.query('select total_boxes_level1,total_boxes_level2 from v_products_with_colors')).rows
+  expect(await totals()).toEqual([{ total_boxes_level1: 0, total_boxes_level2: 99 }])
+  await db.query("update orders set status='cancelled' where id=$1", [first])
+  expect(await totals()).toEqual([{ total_boxes_level1: 80, total_boxes_level2: 99 }])
+  await line(second, 80)
+  await expect(line(second, 1)).rejects.toThrow('STOCK_SHORTAGE')
 })

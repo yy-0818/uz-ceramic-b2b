@@ -59,6 +59,15 @@ it('subtracts holds and orders once and refuses incomplete stock snapshots', () 
   const item = { grade: '1级', model: 'A', now_boxes: 20, resv_boxes: 5, pend_boxes: 4 }
   const snapshot = { cutoff: '2026-12-10', rows: [item], colors: [{ model: 'A', color: 'red', b: 10, r: 5, p: 4 }] }
   expect(normalizeInventory(snapshot)[0].colors.map((x: any) => x.boxes)).toEqual([10, 1])
+  expect(
+    normalizeInventory({
+      ...snapshot,
+      colors: [
+        { model: 'A', color: 'red', b: -3 },
+        { model: 'A', color: 'blue', b: 14 },
+      ],
+    })[0].colors,
+  ).toEqual([{ color_code: 'BLUE', stock_level: 1, boxes: 14 }])
   expect(() => normalizeInventory({ ...snapshot, rows: [{ ...item, pend_boxes: null }] })).toThrow()
 })
 

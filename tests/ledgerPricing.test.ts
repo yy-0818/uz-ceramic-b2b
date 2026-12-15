@@ -161,3 +161,22 @@ describe('流水账价格规则独立对照', () => {
     expect(resolveLedgerPrice(data, 1, 'A1201', 1, '', now).unit_price).toBeNull()
   })
 })
+
+it('12DE 一级默认普通价，明确勾选工地后只切一级，未定价不冒用普通价', () => {
+  const data = fixture()
+  data.codes.push({ code: '12DE' })
+  data.assignments.push({ id: 9, customer_id: 1, grade: '1级', country: '工地', table_id: 2, valid_from: '2026-01-01' })
+  data.prices.push(
+    { table_id: 1, product: '12DE', kind: '标准', value: 5.5 },
+    { table_id: 2, product: '12DE', kind: '标准', value: 6.5 },
+  )
+  expect(resolveLedgerPrice(data, 1, '12DE', 1, '', now).unit_price).toBe(5.5)
+  expect(resolveLedgerPrice(data, 1, '12DE', 1, '', now, true)).toMatchObject({
+    unit_price: 6.5,
+    country: '工地',
+    cash_price: null,
+  })
+  expect(resolveLedgerPrice(data, 1, '12DE', 2, '', now, true).country).toBe('')
+  data.prices.pop()
+  expect(resolveLedgerPrice(data, 1, '12DE', 1, '', now, true).unit_price).toBeNull()
+})

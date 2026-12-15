@@ -50,7 +50,7 @@ it('uses first group and reconciliation category, never display name or ambiguou
 })
 it('folds downgraded SKUs and nets only new third party holds in the Tashkent day', () => {
   expect(report(share, rows, moves, reservations, day)[0]).toMatchObject({
-    first: 81,
+    first: 75,
     second: 75,
     held: 6,
     count: 2,
@@ -116,4 +116,29 @@ it('checks both sides of midnight and only dispatches visible movements after re
   expect(calls[1].p_batches).toMatchObject([
     { parent: 'west', items: [{ model: 'A', level: 2, movement: '["in",1]' }] },
   ])
+})
+
+it('shows sellable stock separately and caps holds by shade and grade across overlapping sheets', () => {
+  const stock = [
+    { ...rows[2], now_boxes: 100, resv_boxes: 130, pend_boxes: 0 },
+    { ...rows[2], grade: '2级', now_boxes: 50, resv_boxes: 60, pend_boxes: 0 },
+  ]
+  const rules = buildShare(stock, [rule, { ...rule, no: 20, resv_cats: [] }], [customer])
+  const result = report(
+    rules,
+    stock,
+    [],
+    [
+      { ...held, customer: 'W客户', boxes: 100 },
+      { ...held, customer: 'W客户', grade: '2级', boxes: 60 },
+    ],
+    day,
+    undefined,
+    [
+      { model: 'B', color: 'D1', b: -40 },
+      { model: 'B', color: 'D2', b: 10 },
+    ],
+  )
+  expect(result[0]).toMatchObject({ first: 10, second: 0, held: 110, count: 1 })
+  expect(result[1]).toMatchObject({ first: 10, second: 0, held: 0, count: 1, parents: [] })
 })

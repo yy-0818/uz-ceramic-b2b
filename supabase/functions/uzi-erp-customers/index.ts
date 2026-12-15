@@ -13,9 +13,8 @@ import {
   attachLedger,
   balanceRows,
   platformPending,
-  creditFor,
 } from '../_shared/ledger-directory.ts'
-import { withLedger, readAll, readLedgerCatalog, quoteOrder } from '../_shared/ledger-price-service.ts'
+import { withLedger, readAll, readLedgerCatalog, quoteOrder, readSalesRate } from '../_shared/ledger-price-service.ts'
 import { readExchangeRates } from '../_shared/cbu-exchange-rate.ts'
 import { accountPricing, scopedPriceList } from './directory-pricing.ts'
 
@@ -48,6 +47,9 @@ Deno.serve(async (req) => {
     includePricing?: boolean
     accountId?: string
     subAccountId?: string
+    operationId?: string
+    expected?: unknown[]
+    sitePrice?: boolean
     items?: unknown[]
     remark?: string
     country?: string
@@ -272,6 +274,7 @@ Deno.serve(async (req) => {
             account_type: ['1_public', '2_cash', '3_export'][customer.account_level - 1],
             uzi_erp_customer_id: customer.id,
           },
+          site_price: request.sitePrice === true,
           captured_at: new Date().toISOString(),
         }
         if (request.country !== undefined && (typeof request.country !== 'string' || request.country.length > 128))
@@ -286,39 +289,50 @@ Deno.serve(async (req) => {
           request.country?.trim() ?? '',
           new Date(),
           customer,
+          request.action === 'create-order' && Array.isArray(request.expected) && request.expected.length === 0,
+          request.sitePrice === true,
         )
         if (request.action === 'quote') return json({ quote })
-        {
-          const [credits, amounts] = await Promise.all([
-            (async () => {
-              const result = await source.rpc('b2b_credit')
-              if (result.error || !Array.isArray(result.data)) throw Error('授信读取失败')
-              return result.data
-            })(),
-            platformPending(admin, [parent.id]),
-          ])
-          const pending = amounts.get(parent.id)
-          Object.assign(snapshot, {
-            ledger_customer_id: customer.ledger_customer_id,
-            category_credit: creditFor(customer, credits, pending === undefined ? 0 : pending),
-          })
-        }
+        // Credit is informational. Its availability must not gate orders.
+        Object.assign(snapshot, { ledger_customer_id: customer.ledger_customer_id })
         return { snapshot, quote }
       })
       if (validated instanceof Response) return validated
       const { snapshot, quote } = validated
-      const { data: order, error } = await admin.rpc('create_live_customer_order', {
-        p_caller: authUserId,
-        p_account: parent.id,
-        p_sub: sub.id,
-        p_items: request.items,
-        p_remark: request.remark ?? null,
-        p_snapshot: snapshot,
-        p_quote: quote,
-      })
+      const confirmed = request.operationId !== undefined || request.expected !== undefined
+      if (confirmed && (!request.operationId || !Array.isArray(request.expected)))
+        return json({ error: 'INVALID_CONFIRMATION' }, 400)
+      const { data: order, error } = await admin.rpc(
+        confirmed ? 'submit_customer_order' : 'create_live_customer_order',
+        {
+          ...(confirmed
+            ? {
+                p_operation: request.operationId,
+                p_country: request.country?.trim() ?? '',
+                p_expected:
+                  request.expected?.length === 0
+                    ? quote.items.map((item: any) => {
+                        const copy = { ...item }
+                        delete copy.price_snapshot
+                        return copy
+                      })
+                    : request.expected,
+              }
+            : {}),
+          p_caller: authUserId,
+          p_account: parent.id,
+          p_sub: sub.id,
+          p_items: request.items,
+          p_remark: request.remark ?? null,
+          p_snapshot: snapshot,
+          p_quote: quote,
+        },
+      )
       if (error) return json({ error: error.message }, 400)
       return json({ order })
     } catch (error) {
+      if (error instanceof Error && error.message === 'SALES_RATE_UNAVAILABLE')
+        return json({ error: error.message }, 503)
       console.error('[uzi-erp-customers] live order validation failed:', error)
       return json({ error: '暂时无法验证客户或获取价格，请稍后重试' }, 502)
     }
@@ -369,13 +383,21 @@ Deno.serve(async (req) => {
     if (request.action === 'prices') {
       // Never accept an account/category from the request as the authority for this page.
       const result = scopedPriceList(await readLedger(), customers, currentIdentities, profile)
-      return result ? json(result) : json({ error: '无价格表访问权限' }, 403)
+      if (!result) return json({ error: '无价格表访问权限' }, 403)
+      const salesRate = result.accounts.some((a) => a.level === 1)
+        ? await fromLedger((source) => readSalesRate(source, result.date)).catch(() => null)
+        : null
+      return json({ ...result, salesRate })
     }
     if (request.action === 'balances') {
       const savedLedger = cache.get('ledger')
       const cached = (savedLedger?.payload as { finance?: { balances?: unknown[] } })?.finance?.balances
       const useCache =
-        Array.isArray(cached) && cached.length > 0 && savedLedger && savedLedger.observed_at === cachedErp?.observed_at
+        !request.subAccountId &&
+        Array.isArray(cached) &&
+        cached.length > 0 &&
+        savedLedger &&
+        savedLedger.observed_at === cachedErp?.observed_at
       const balances = useCache
         ? cached
         : await fromLedger(async (source) => {
@@ -383,8 +405,13 @@ Deno.serve(async (req) => {
             if (error || !Array.isArray(data) || !data.length) throw Error('余额读取失败')
             return data
           })
+      const rows = balanceRows(customers, balances, currentIdentities, profile)
+      const sub = currentIdentities.find(
+        (a) => a.id === request.subAccountId && a.parent_id && a.status === 'active' && !a.uzi_erp_archived,
+      )
+      const selected = sub && customers.find((c) => c.id === sub.uzi_erp_customer_id && c.is_active)
       return json({
-        rows: balanceRows(customers, balances, currentIdentities, profile),
+        rows: request.subAccountId ? rows.filter((r) => r.id === selected?.ledger_customer_id) : rows,
         retrieved_at: useCache ? savedLedger.observed_at : new Date().toISOString(),
       })
     }

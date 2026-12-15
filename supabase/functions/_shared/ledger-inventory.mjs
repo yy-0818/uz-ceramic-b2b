@@ -65,6 +65,10 @@ export function normalizeInventory(snapshot, fold = new Map()) {
     parent.rates[1] ??= child.rates[1] ?? child.rates[0]
     products.delete(model)
   }
+  for (const { model, b } of snapshot.colors) {
+    const product = products.get(model?.trim())
+    if (product && Number(b) < 0) product.available[0] -= Number(b)
+  }
   for (const product of products.values()) product.available = product.available.map(wholeBoxes)
 
   const seenColors = new Set()

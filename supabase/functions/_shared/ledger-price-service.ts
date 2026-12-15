@@ -1,4 +1,11 @@
-import { resolveLedgerPrice, lineAmount, findLedgerCustomer, type LedgerPricingData } from './ledger-pricing.ts'
+import { pricingDate, type SalesRate } from './ledger-pricing.ts'
+import {
+  applyGroupPrice,
+  resolveLedgerPrice,
+  lineAmount,
+  findLedgerCustomer,
+  type LedgerPricingData,
+} from './ledger-pricing.ts'
 
 // Supabase clients are injected so endpoint tests exercise the same service without Deno/network.
 export async function readAll(query: () => any): Promise<any[]> {
@@ -105,6 +112,21 @@ export async function readLedgerCatalog(source: any) {
   return { customers, codes, assignments, tables, prices }
 }
 
+// Match ledger sales orders, never substitute the central bank or a fixed rate.
+export async function readSalesRate(source: any, date: string): Promise<SalesRate> {
+  const { data, error } = await source
+    .from('sales_rates')
+    .select('eff_date,per_usd')
+    .lte('eff_date', date)
+    .order('eff_date', { ascending: false })
+    .limit(1)
+  const row = data?.[0]
+  const rate = Number(row?.per_usd)
+  if (error || !row?.eff_date || row.eff_date > date || !Number.isFinite(rate) || rate <= 0)
+    throw Error('SALES_RATE_UNAVAILABLE')
+  return { per_usd: rate, eff_date: row.eff_date }
+}
+
 export async function quoteOrder(
   admin: any,
   source: any,
@@ -121,6 +143,8 @@ export async function quoteOrder(
     account_level: number
     category: string
   },
+  pendingOnly = false,
+  sitePrice = false,
 ) {
   // 先核对账户权限和商品可见性；类别和面积只接受数据库当前值。
   const { data: context, error } = await admin.rpc('ledger_price_order_context', {
@@ -131,6 +155,30 @@ export async function quoteOrder(
   })
   if (error) throw new Error(error.message)
   if (context.erp_customer_id !== selectedCustomer.id) throw new Error('所选账户身份已变化，请重新选择')
+  // A failed price read may be submitted for manual pricing, never as a zero-price sale.
+  if (pendingOnly) {
+    const empty: LedgerPricingData = { customers: [], codes: [], assignments: [], tables: [], prices: [] }
+    return {
+      currency: 'USD',
+      price_basis: 'm2',
+      items: context.items.map((item: any) => {
+        const snapshot = resolveLedgerPrice(
+          empty,
+          selectedCustomer.ledger_customer_id ?? null,
+          item.category,
+          item.stock_level,
+          country,
+          now,
+        )
+        return {
+          ...item,
+          unit_price: null,
+          line_total: null,
+          price_snapshot: { ...snapshot, erp_customer_id: selectedCustomer.id, reason: 'pricing_unavailable' },
+        }
+      }),
+    }
+  }
   const customers = await readAll(() =>
     source
       .from('customers')
@@ -145,7 +193,7 @@ export async function quoteOrder(
   )
   const customer = findLedgerCustomer(selectedCustomer, customers)
   if (selectedCustomer.ledger_customer_id && !customer) throw Error('流水账客户身份已变化')
-  const [codes, assignments] = await Promise.all([
+  const [codes, assignments, rules, salesRate] = await Promise.all([
     readAll(() => source.from('price_products').select('code,grp', { count: 'exact' }).order('code')),
     customer
       ? readAll(() =>
@@ -157,6 +205,17 @@ export async function quoteOrder(
             .order('id'),
         )
       : [],
+    customer?.check_mode === '核价'
+      ? readAll(() =>
+          source
+            .from('cust_grp_prices')
+            .select('customer_id,grp,series,model_pre,grade,price,valid_from', { count: 'exact' })
+            .eq('customer_id', customer.id)
+            .is('deleted_at', null)
+            .order('id'),
+        )
+      : [],
+    selectedCustomer.account_level === 1 ? readSalesRate(source, pricingDate(now)).catch(() => undefined) : undefined,
   ])
   if (!codes.length) throw new Error('流水账计价类别为空，请检查来源权限')
   const tableIds = [...new Set(assignments.map((a) => a.table_id))]
@@ -172,12 +231,64 @@ export async function quoteOrder(
         ),
       ])
     : [[], []]
+  const models = new Map<string, string>()
+  const groups = new Map<string, string>()
+  if (rules.length) {
+    const ids = [...new Set<string>(context.items.map((item: any) => item.product_id))]
+    for (let offset = 0; offset < ids.length; offset += 50) {
+      const batch = ids.slice(offset, offset + 50)
+      const { data: products, error } = await admin.from('products').select('id,model').in('id', batch)
+      if (error || !products || products.length !== batch.length) throw Error('读取商品编号失败')
+      for (const p of products) models.set(p.id, p.model.trim())
+      const sourceProducts = await readAll(() =>
+        source
+          .from('products')
+          .select('model,kd_cat', { count: 'exact' })
+          .in(
+            'model',
+            products.map((p: any) => p.model),
+          )
+          .order('id'),
+      )
+      for (const p of sourceProducts)
+        groups.set(
+          p.model.trim(),
+          String(p.kd_cat ?? '')
+            .split('.')
+            .pop() ?? '',
+        )
+    }
+  }
   const data: LedgerPricingData = { customers, codes, assignments, tables, prices }
   return {
+    site_available:
+      customer?.check_mode === '核价' &&
+      context.items.some((i: any) => i.stock_level === 1) &&
+      assignments.some(
+        (a) =>
+          a.customer_id === customer.id &&
+          a.grade === '1级' &&
+          a.country === '工地' &&
+          a.valid_from <= pricingDate(now),
+      ),
     currency: 'USD',
     price_basis: 'm2',
     items: context.items.map((item: any) => {
-      const snapshot = resolveLedgerPrice(data, customer?.id ?? null, item.category, item.stock_level, country, now)
+      const snapshot = resolveLedgerPrice(
+        data,
+        customer?.id ?? null,
+        item.category,
+        item.stock_level,
+        country,
+        now,
+        sitePrice,
+      )
+      const model = models.get(item.product_id)
+      if (model && snapshot.country !== '工地') {
+        if (!groups.has(model)) throw Error('流水账商品库存组缺失')
+        applyGroupPrice(snapshot, rules, model, groups.get(model)!)
+      }
+      if (salesRate) snapshot.sales_rate = salesRate
       snapshot.erp_customer_id = selectedCustomer.id
       return {
         ...item,
