@@ -367,12 +367,36 @@ export function createShowroom(
     mobile,
   )
   const { surface, tree, vase, cushion } = furnishings
+  const detailMap = { value: null as T.Texture | null }
+  const detailReady = { value: false }
   function updateGarden() {
+    const detail = outside.value ? furnishings.texture('courtyard') : null
+    detailReady.value = !!detail?.image
+    detailMap.value = detailReady.value ? detail : null
     const garden = furnishings.texture('garden')
     scene.background = new T.Color(0xe7edf0)
     if (garden.image && !skyDome) {
       // Share the panorama with the windows without allocating a second cube map.
       const material = new T.MeshBasicMaterial({ map: garden, side: T.FrontSide, depthWrite: false })
+      // The visible courtyard occupies the left half of the 8192x4096
+      // panorama, rows 896..2431. WebGL texture coordinates start at the bottom.
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.detailMap = detailMap
+        shader.uniforms.detailReady = detailReady
+        shader.fragmentShader =
+          'uniform sampler2D detailMap; uniform bool detailReady;\n' +
+          shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            `
+          vec2 detailUV=(vMapUv-vec2(0.,.40625))*vec2(2.,8./3.);
+          vec2 border=min(detailUV,1.-detailUV);
+          float blend=detailReady?smoothstep(0.,.045,min(border.x,border.y)):0.;
+          vec4 backdrop=texture2D(map,vMapUv);
+          if(detailReady) backdrop=mix(backdrop,texture2D(detailMap,detailUV),blend);
+          diffuseColor*=backdrop;
+          `,
+          )
+      }
       skyDome = new T.Mesh(new T.SphereGeometry(32, 48, 24).scale(1, 1, -1), material)
       skyDome.renderOrder = 100
       skyDome.frustumCulled = false
