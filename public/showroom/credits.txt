@@ -1,0 +1,9 @@
+CC0 assets from Poly Haven — https://polyhaven.com/license
+Local WebP derivatives for interactive architectural previews.
+garden.webp    https://polyhaven.com/a/garden_nook
+oak.webp       https://polyhaven.com/a/wood_table_001
+mineral.webp   https://polyhaven.com/a/grey_plaster
+planks.webp    https://polyhaven.com/a/brown_planks_09
+soil.webp      https://polyhaven.com/a/grass_path_2
+print.webp     https://polyhaven.com/a/flower_road
+soft.webp      https://polyhaven.com/a/grey_plaster
