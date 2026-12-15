@@ -17,7 +17,6 @@ import {
   Move3D,
   ChevronLeft,
   ChevronRight,
-  Loader2,
   Image as Photo,
   Box,
   House,
@@ -56,6 +55,7 @@ const modes = [
 const mode = ref<Setting | 'photo'>('tile')
 const paused = computed(() => props.paused || mode.value === 'photo')
 const host = ref<HTMLElement>()
+const marker = ref<HTMLElement>()
 const dialog = ref<HTMLDialogElement>()
 const expanded = ref(false)
 const mobile = useMediaQuery('(max-width: 767px)')
@@ -242,6 +242,9 @@ function redraw() {
       prior,
       props.finish,
       props.span,
+      () => {
+        ready.value = true
+      },
     )
     if (!manualSize.value) {
       width.value = Math.max(50, Math.round(Math.min(1, scene.aspect) * props.span))
@@ -256,7 +259,6 @@ function redraw() {
     scene.pause(paused.value)
     scene.warm(warm.value)
     if (view.value !== 'board' && topView.value) scene.overhead(true)
-    ready.value = true
   } catch {
     prior?.renderer.dispose()
     prior?.renderer.domElement.remove()
@@ -308,11 +310,14 @@ watch(paused, (value) => scene?.pause(value))
 watch(view, (value) => {
   topView.value = false
   if (value === 'photo') toolsOpen.value = false
-  else {
-    scene?.switchTo(value)
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      host.value?.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 210, easing: 'ease-out' })
-    }
+  else scene?.switchTo(value)
+})
+watch(mode, () => {
+  if (mobile.value && !expanded.value && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    marker.value?.animate([{ scale: '1' }, { scale: '1.14 .87' }, { scale: '.96 1.04' }, { scale: '1' }], {
+      duration: 310,
+      easing: 'ease-out',
+    })
   }
 })
 function resetView() {
@@ -418,6 +423,7 @@ const stageTools = computed(() =>
         >
           <div
             ref="host"
+            :class="{ revealed: ready }"
             tabindex="0"
             :aria-label="t('studio.drag')"
             @pointerdown.capture="beginGesture"
@@ -429,11 +435,15 @@ const stageTools = computed(() =>
             @keydown.down.prevent="scene?.zoom(-0.2)"
             @keydown.left.prevent="scene?.orbit(-1)"
             @keydown.right.prevent="scene?.orbit(1)"
-            class="absolute inset-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+            class="model-host absolute inset-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
           />
-          <div v-if="!ready" class="pointer-events-none absolute inset-0 grid place-items-center text-primary">
-            <Loader2 class="animate-spin" />
-          </div>
+          <Transition name="loader">
+            <div v-if="!ready" aria-hidden="true" class="pointer-events-none absolute inset-0 grid place-items-center">
+              <div class="tile-loader">
+                <i v-for="n in 4" :key="n" />
+              </div>
+            </div>
+          </Transition>
           <div
             class="stage-tools pointer-events-none absolute inset-x-2 top-2 flex items-center justify-end gap-1.5 sm:inset-x-4 sm:top-4"
           >
@@ -530,7 +540,7 @@ const stageTools = computed(() =>
           </div>
           <div
             v-if="expanded"
-            class="plate absolute bottom-16 left-1/2 flex -translate-x-1/2 gap-1 rounded-full p-1 lg:bottom-20"
+            class="plate absolute bottom-14 left-1/2 flex -translate-x-1/2 gap-1 rounded-full p-1 sm:bottom-16 lg:bottom-2"
           >
             <button
               v-for="[key, icon] in modes.slice(0, -1)"
@@ -620,14 +630,27 @@ const stageTools = computed(() =>
       class="photo-stage min-h-[var(--stage-height)] flex-1"
     />
     <div
-      class="modes grid items-stretch gap-0.5 bg-card p-1.5 sm:gap-1 sm:p-3"
+      class="modes relative grid items-stretch bg-card px-1.5 md:gap-1 md:p-3"
       :class="failed ? 'grid-cols-[1fr_auto]' : 'grid-cols-5'"
     >
       <span v-if="failed" class="self-center px-2 text-xs text-muted-foreground">{{ t('studio.fallback') }}</span>
       <template v-else>
-        <button v-for="[key, icon] in modes" :key="key" :aria-pressed="mode === key" @click="mode = key">
-          <component :is="icon" class="size-4 shrink-0" />
-          {{ t('studio.' + key) }}
+        <span
+          ref="marker"
+          aria-hidden="true"
+          class="mode-marker md:hidden"
+          :style="{ '--index': modes.findIndex(([key]) => key === mode) }"
+        />
+        <button
+          v-for="[key, icon] in modes"
+          :key="key"
+          :aria-label="t('studio.' + key)"
+          :title="t('studio.' + key)"
+          :aria-pressed="mode === key"
+          @click="mode = key"
+        >
+          <component :is="icon" class="size-5 shrink-0 md:size-4" />
+          <span class="hidden md:inline">{{ t('studio.' + key) }}</span>
         </button>
       </template>
       <button v-if="failed" class="preview" :aria-label="t('materialPreview.title')" @click="$emit('preview')">
@@ -686,8 +709,8 @@ const stageTools = computed(() =>
 @media (max-width: 767px) {
   .showroom-panel {
     --stage-height: clamp(
-      10.5rem,
-      min(38svh, calc(100svh - 32rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))),
+      11rem,
+      min(41svh, calc(100svh - 31.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))),
       26rem
     );
   }
@@ -732,8 +755,106 @@ const stageTools = computed(() =>
 .stage.amber {
   background: radial-gradient(ellipse at 68% 21%, #ffe6bb, #c8a27c 60%, #946e50);
 }
+.model-host {
+  opacity: 0;
+}
+.model-host.revealed {
+  opacity: 1;
+}
+.tile-loader {
+  display: grid;
+  grid-template-columns: repeat(2, 17px);
+  gap: 3px;
+  transform: rotate(-12deg) skewY(5deg);
+}
+.tile-loader i {
+  height: 17px;
+  border-radius: 3px;
+  background: #165b43;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tile-loader i {
+    animation: tile-pulse 1.2s ease-in-out infinite;
+  }
+  .tile-loader i:nth-child(2) {
+    animation-delay: -0.9s;
+  }
+  .tile-loader i:nth-child(4) {
+    animation-delay: -0.6s;
+  }
+  .tile-loader i:nth-child(3) {
+    animation-delay: -0.3s;
+  }
+  @keyframes tile-pulse {
+    0%,
+    100% {
+      opacity: 0.35;
+      transform: scale(0.85);
+    }
+    50% {
+      opacity: 0.95;
+      transform: translateY(-3px);
+    }
+  }
+  .loader-leave-active {
+    transition: opacity 150ms ease-out;
+  }
+  .loader-leave-to {
+    opacity: 0;
+  }
+  .model-host.revealed {
+    animation: model-in 420ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+  }
+  @keyframes model-in {
+    from {
+      opacity: 0;
+      filter: blur(3px);
+    }
+  }
+}
+.mode-marker {
+  position: absolute;
+  left: 0.375rem;
+  top: 5px;
+  bottom: 5px;
+  width: calc((100% - 0.75rem) / 5);
+  translate: calc(var(--index) * 100%);
+  pointer-events: none;
+}
+.mode-marker::before {
+  content: '';
+  position: absolute;
+  inset: 0 2px;
+  border-radius: 11px;
+  background: #165b43;
+}
+@media (max-width: 767px) {
+  .modes button[aria-pressed] {
+    position: relative;
+    background: transparent;
+  }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .mode-marker {
+    transition: translate 270ms cubic-bezier(0.22, 0.8, 0.28, 1);
+  }
+  .modes button[aria-pressed] {
+    transition: color 150ms ease;
+  }
+  .modes button[aria-pressed='true'] svg {
+    animation: settle 300ms ease-out;
+  }
+  @keyframes settle {
+    0% {
+      transform: scale(0.82, 1.08);
+    }
+    55% {
+      transform: scale(1.12, 0.93);
+    }
+  }
+}
 .modes button {
-  @apply flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[11px] font-medium leading-tight text-muted-foreground hover:bg-muted aria-pressed:bg-[#165B43] aria-pressed:text-white sm:text-xs xl:flex-row xl:gap-1.5;
+  @apply flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[11px] font-medium leading-tight text-muted-foreground md:hover:bg-muted md:aria-pressed:bg-[#165B43] aria-pressed:text-white sm:text-xs xl:flex-row xl:gap-1.5;
   overflow-wrap: anywhere;
 }
 .modes button.preview {

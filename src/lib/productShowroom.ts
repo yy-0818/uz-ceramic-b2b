@@ -69,6 +69,7 @@ export function createShowroom(
   previous?: { renderer: T.WebGLRenderer; views: Map<View, T.Spherical> },
   finish: Finish = 'satin',
   nominalSpan = 600,
+  onFirstFrame?: () => void,
 ) {
   const faces = tileFaces(a.columns, a.rows, a.sourceWidth, a.sourceHeight, split.columns, split.rows)
   const settings = split.settings
@@ -764,6 +765,7 @@ export function createShowroom(
   const tweenCamera = camera.clone()
   let transition: { start: number; position: T.Vector3; target: T.Vector3; zoom: number; fov: number } | undefined
   const focus = new T.Vector3()
+  let veil: Animation | undefined
   function transitionTo(change: () => void) {
     const from = transition ? tweenCamera : camera
     const pose = {
@@ -771,6 +773,16 @@ export function createShowroom(
       target: (transition ? focus : controls.target).clone(),
       zoom: from.zoom,
       fov: from.fov,
+    }
+    veil?.cancel()
+    veil = undefined
+    if (!motion.matches && canRender() && camera.aspect) {
+      veil = canvas.animate([{ opacity: 1 }, { opacity: 0.28 }], {
+        duration: 100,
+        easing: 'ease-out',
+        fill: 'forwards',
+      })
+      veil.onfinish = invalidate
     }
     change()
     transition = undefined
@@ -793,6 +805,9 @@ export function createShowroom(
   function draw() {
     frame = 0
     if (!canRender()) return
+    // Keep the previous frame visible until the fade completes, even on a slow scene build.
+    if (veil?.playState === 'running' && !motion.matches) return
+    if (veil && transition) transition.start = performance.now()
     if (studio.visible) {
       panel.position.y = slab.position.y = motion.matches ? 0 : 0.013 * Math.sin(performance.now() * 0.0016)
       contact.scale.setScalar(1 + slab.position.y * 3)
@@ -820,6 +835,13 @@ export function createShowroom(
       skyDome.position.copy(activeCamera.position)
     }
     renderer.render(scene, activeCamera)
+    onFirstFrame?.()
+    onFirstFrame = undefined
+    if (veil) {
+      veil.cancel()
+      veil = undefined
+      if (!motion.matches) canvas.animate([{ opacity: 0.28 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' })
+    }
   }
   function invalidate() {
     clearTimeout(idleTimer)
@@ -1072,6 +1094,7 @@ export function createShowroom(
     dispose(reuse = false) {
       if (disposed) return
       disposed = true
+      veil?.cancel()
       observer.disconnect()
       intersection.disconnect()
       document.removeEventListener('visibilitychange', invalidate)
