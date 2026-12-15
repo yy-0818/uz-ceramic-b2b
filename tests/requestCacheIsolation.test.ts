@@ -15,6 +15,9 @@ vi.mock('@/lib/supabase', () => ({
         select: () => chain,
         eq: () => chain,
         order: () => chain,
+        limit: () => chain,
+        or: () => chain,
+        maybeSingle: () => chain,
         then: (resolve: any, reject: any) => pending.then(resolve, reject),
       }
       return chain
@@ -86,4 +89,31 @@ describe('singleton request isolation', () => {
       expect(rows.value.map((row) => row.id)).toEqual(['new'])
     },
   )
+})
+
+it('isolates a paged list from detail reads and clears failed finance results', async () => {
+  const { useOrders } = await import('@/composables/useOrders')
+  const { useFinance } = await import('@/composables/useFinance')
+  const history = useOrders()
+  const detail = history
+  const rows = Array.from({ length: 51 }, (_, i) => ({ id: String(i), created_at: '2026-01-01' }))
+  requests.query
+    .mockResolvedValueOnce({ data: rows })
+    .mockResolvedValueOnce({ data: rows[2] })
+    .mockResolvedValueOnce({ data: rows.slice(50) })
+  await Promise.all([history.fetchByStatus(undefined, 'first'), detail.fetchById('2')])
+  expect(history.items.value).toHaveLength(50)
+  expect(history.hasMore.value).toBe(true)
+  await history.fetchByStatus(undefined, 'more')
+  expect(history.items.value).toHaveLength(51)
+  expect(history.hasMore.value).toBe(false)
+  const finance = useFinance()
+  requests.query
+    .mockResolvedValueOnce({ data: [{ order_id: 'A' }] })
+    .mockResolvedValueOnce({ error: { message: 'offline' } })
+  await finance.fetchByOrder('A')
+  expect(finance.entries.value).toHaveLength(1)
+  await finance.fetchByOrder('B')
+  expect(finance.entries.value).toEqual([])
+  expect(finance.error.value).toBe('offline')
 })

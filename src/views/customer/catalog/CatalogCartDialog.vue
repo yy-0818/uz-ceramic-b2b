@@ -81,7 +81,7 @@ watch(open, (value) => {
           class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 rounded-2xl border border-border/50 bg-card p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:p-4"
         >
           <div class="h-14 w-14 overflow-hidden rounded-xl bg-muted sm:h-16 sm:w-16">
-            <ProductImage :url="image" :model="item.model" compact />
+            <ProductImage :url="image" :model="item.model" compact catalog />
           </div>
           <div class="min-w-0">
             <p class="font-mono text-sm font-semibold truncate" :title="item.model">{{ item.model }}</p>

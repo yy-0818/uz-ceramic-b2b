@@ -13,7 +13,7 @@
 <script setup lang="ts">
 import { orderMoney, quotedTotal } from '@/lib/orderPricing'
 import { usePageBack } from '@/composables/usePageBack'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Loader2, FileText, Receipt, ArrowRight, User, Box, Wallet, ListOrdered } from 'lucide-vue-next'
 
@@ -46,14 +46,17 @@ const orderId = computed(() => route.params.id as string)
 const order = ref<OrderRow | null>(null)
 
 const refresh = async () => {
+  const id = orderId.value
+  order.value = null
   loading.value = true
   try {
-    order.value = await ordersApi.fetchById(orderId.value)
+    const row = await ordersApi.fetchById(id)
+    if (orderId.value === id) order.value = row
   } finally {
-    loading.value = false
+    if (orderId.value === id) loading.value = false
   }
 }
-onMounted(refresh)
+watch(orderId, refresh, { immediate: true })
 
 const totalBoxes = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.boxes ?? 0), 0))
 const totalM2 = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0))

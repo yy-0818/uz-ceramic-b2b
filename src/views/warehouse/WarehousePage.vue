@@ -1,8 +1,9 @@
 <!--
   src/views/warehouse/WarehousePage.vue
-  仓库：对 accounted 订单进行发货（点击后状态机转移至 shipped，触发器自动扣减库存）
+  仓库：对 accounted 订单进行发货（点击后状态机转移至 shipped，整单校验预占）
 -->
 <script setup lang="ts">
+import { reviewShipping } from '@/lib/shippingReview'
 import { notify } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, onMounted } from 'vue'
@@ -39,6 +40,7 @@ const onShip = async (o: OrderRow) => {
   s.add(o.id)
   acting.value = s
   try {
+    if (!(await reviewShipping(o))) return
     await ordersApi.transition(o.id, 'shipped')
     notify.success(t('feedback.updated'))
     await refresh()
@@ -81,7 +83,7 @@ const goBack = usePageBack()
         <Button size="sm" variant="outline" class="shrink-0" :disabled="ordersApi.loading.value" @click="refresh">
           <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
           <Truck v-else class="h-4 w-4" />
-          <span class="hidden sm:inline ml-1">刷新</span>
+          <span class="hidden sm:inline ml-1">{{ t('common.refresh') }}</span>
         </Button>
       </div>
     </header>
@@ -95,9 +97,9 @@ const goBack = usePageBack()
             <Truck class="h-4 w-4 text-primary" />
           </div>
           <div class="min-w-0 flex-1">
-            <p class="text-sm font-semibold leading-tight">待发货订单</p>
+            <p class="text-sm font-semibold leading-tight">{{ t('warehouse.ready') }}</p>
             <p class="text-[11px] text-muted-foreground leading-snug">
-              点击"发货"后状态机转移至 shipped，触发器自动扣减库存
+              {{ t('warehouse.review') }}
             </p>
           </div>
         </div>
@@ -116,7 +118,12 @@ const goBack = usePageBack()
             <TableRow v-for="o in ordersApi.items.value" :key="o.id">
               <TableCell :data-label="t('orders.colNo')" class="font-mono text-sm">{{ o.order_no }}</TableCell>
               <TableCell :data-label="t('orders.colAccount')">{{ o.account?.account_name }}</TableCell>
-              <TableCell :data-label="t('orders.colItems')" class="tabular-nums">{{ o.items?.length ?? 0 }}</TableCell>
+              <TableCell :data-label="t('orders.colItems')" class="tabular-nums">
+                <p v-for="line in o.items" :key="line.id" class="whitespace-normal break-words">
+                  {{ line.product?.model || line.product_id }} · {{ t('share.grade') }} {{ line.stock_level }} ·
+                  {{ t('share.color') }} {{ line.color_code || '—' }} · {{ line.boxes }} {{ t('share.boxes') }}
+                </p>
+              </TableCell>
               <TableCell :data-label="t('orders.colM2')" class="tabular-nums">{{ fmtM2(totalM2(o)) }}</TableCell>
               <TableCell :data-label="t('orders.colAction')" class="text-right">
                 <Button size="sm" :disabled="acting.has(o.id)" class="shadow-md shadow-primary/20" @click="onShip(o)">
@@ -137,6 +144,7 @@ const goBack = usePageBack()
                 </div>
               </div>
             </TableEmpty>
+            <TableEmpty :columns="5" v-else-if="ordersApi.error.value">{{ ordersApi.error.value }}</TableEmpty>
             <TableEmpty :columns="5" v-else-if="ordersApi.items.value.length === 0">
               {{ t('warehouse.empty') }}
             </TableEmpty>

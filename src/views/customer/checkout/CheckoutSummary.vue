@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CheckoutBalance from './CheckoutBalance.vue'
 import { computed } from 'vue'
 import { CheckCircle2, Loader2, Receipt, Star } from 'lucide-vue-next'
 import Badge from '@/components/ui/Badge.vue'
@@ -10,11 +11,15 @@ import { useI18n } from '@/lib/i18n'
 import { orderMoney } from '@/lib/orderPricing'
 import type { PickupAccount } from './useCheckoutAccounts'
 
+const sitePrice = defineModel<boolean>('sitePrice', { required: true })
 const props = defineProps<{
+  siteAvailable: boolean
   totalBoxes: number
   totalM2: number
   priceTotal: number | null
   pricingLoading: boolean
+  pricingFailed: boolean
+  priceCurrency: 'USD' | 'UZS'
   isTestOrder: boolean
   isOnBehalf: boolean
   selectedParent?: PickupAccount
@@ -25,8 +30,10 @@ const props = defineProps<{
 const emit = defineEmits<{ submit: [] }>()
 const { t } = useI18n()
 const priceLabel = computed(() => {
+  if (!props.selectedSub) return '—'
+  if (props.pricingFailed) return t('pricing.pending')
   if (props.pricingLoading) return t('pricing.loading')
-  return props.priceTotal === null ? t('pricing.pending') : orderMoney(props.priceTotal, 'USD')
+  return props.priceTotal === null ? t('pricing.pending') : orderMoney(props.priceTotal, props.priceCurrency)
 })
 const submitLabel = computed(() =>
   props.submitting
@@ -96,6 +103,31 @@ const submitLabel = computed(() =>
             </div>
           </div>
 
+          <button
+            v-if="siteAvailable || sitePrice"
+            type="button"
+            role="switch"
+            :aria-checked="sitePrice"
+            class="flex w-full items-center justify-between rounded-lg border px-3 py-2 text-sm font-medium"
+            :class="sitePrice ? 'bg-primary/10 text-primary border-primary' : ''"
+            :disabled="submitting"
+            @click="sitePrice = !sitePrice"
+          >
+            {{ t('pricing.site') }}
+            <span
+              class="flex w-10 rounded-full p-0.5"
+              :class="sitePrice ? 'justify-end bg-primary' : 'bg-muted-foreground'"
+            >
+              <span class="size-5 rounded-full bg-white shadow-sm" />
+            </span>
+          </button>
+          <CheckoutBalance
+            v-if="!isTestOrder && selectedSub?.ledger_customer_id"
+            :sub-id="selectedSub.id"
+            :ledger-id="selectedSub.ledger_customer_id"
+            :currency="priceCurrency"
+            :total="pricingFailed || pricingLoading ? null : priceTotal"
+          />
           <!-- 提示：父客户 / 子账号未选 -->
           <div
             v-if="isOnBehalf && !selectedParent"

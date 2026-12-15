@@ -4,6 +4,7 @@ import { RefreshCw, Tags } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useI18n } from '@/lib/i18n'
+import { displayValue, type SalesRate } from '@/lib/orderPricing'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 
 interface Sheet {
@@ -14,6 +15,7 @@ interface Sheet {
   from: string
 }
 interface PriceList {
+  salesRate?: SalesRate | null
   date: string
   accounts: { id: string; category: string; name: string; level: number; sheets: Sheet[] }[]
   prices: { table: number; code: string; kind: string; value: number }[]
@@ -26,6 +28,7 @@ const sheetIndex = ref(0)
 const busy = ref(false)
 const failed = ref(false)
 const account = computed(() => data.value?.accounts.find((a) => a.id === accountId.value))
+const isPublic = computed(() => account.value?.level === 1)
 const sheet = computed(() => account.value?.sheets[sheetIndex.value])
 const money = computed(
   () => new Intl.NumberFormat(locale.value, { minimumFractionDigits: 2, maximumFractionDigits: 4 }),
@@ -141,10 +144,16 @@ onBeforeUnmount(() => {
         </label>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <strong class="rounded-lg bg-primary/10 px-3 py-1.5 text-primary">USD / {{ t('common.m2') }}</strong>
+        <strong class="rounded-lg bg-primary/10 px-3 py-1.5 text-primary">
+          {{ isPublic ? 'UZS' : 'USD' }} / {{ t('common.m2') }}
+        </strong>
         <span class="text-muted-foreground">{{ t('accountPricing.effectiveDate') }} · {{ sheet?.from }}</span>
       </div>
-      <div v-if="rows.length" class="overflow-auto rounded-xl border bg-card">
+      <p v-if="isPublic && data.salesRate" class="text-xs">
+        {{ t('pricing.salesRate') }} · {{ data.salesRate.eff_date }} · 1 USD = {{ data.salesRate.per_usd }} UZS
+      </p>
+      <p v-if="isPublic && !data.salesRate" role="alert">{{ t('pricing.noRate') }}</p>
+      <div v-else-if="rows.length" class="overflow-auto rounded-xl border bg-card">
         <table class="w-full whitespace-nowrap text-right text-sm tabular-nums">
           <thead class="bg-muted">
             <tr>
@@ -161,7 +170,9 @@ onBeforeUnmount(() => {
                 class="p-3"
                 :class="{ 'font-semibold text-primary': key === 'total' }"
               >
-                {{ r[key] == null ? '—' : money.format(r[key]) }}
+                {{
+                  r[key] == null ? '—' : money.format(isPublic ? displayValue(r[key], data.salesRate!, true) : r[key])
+                }}
               </td>
             </tr>
           </tbody>

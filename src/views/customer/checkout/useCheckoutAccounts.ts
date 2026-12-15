@@ -6,7 +6,8 @@ import { customerDirectory } from '@/lib/customerDirectory'
 import { useI18n } from '@/lib/i18n'
 import { TEST_PARENT_ID, TEST_SUB_ACCOUNT_IDS } from '@/lib/testCatalog'
 
-export type PickupAccount = Pick<Account, 'id' | 'account_name' | 'is_main' | 'status' | 'inn'>
+export type PickupAccount = Pick<Account, 'id' | 'account_name' | 'is_main' | 'status' | 'inn' | 'ledger_customer_id'> &
+  Partial<Pick<Account, 'account_type'>>
 
 export function useCheckoutAccounts({ account, role }: Pick<ReturnType<typeof useAuth>, 'account' | 'role'>) {
   const accs = useAccounts()

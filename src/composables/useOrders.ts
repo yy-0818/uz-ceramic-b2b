@@ -6,9 +6,10 @@
  *  - 财务/仓库：按状态筛选订单
  *  - 状态机更新（pending → accounted → shipped）
  *
- * 状态提升到模块单例：同一页面多次进入 / 页面间共享时，数据只从 Supabase 拉取一次。
+ * 各页面独立查询，账号切换统一失效。
  */
-import { ref, computed } from 'vue'
+import { ref, computed, watch, getCurrentScope } from 'vue'
+import { useI18n } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import { quotedTotal, type PriceSnapshot } from '@/lib/orderPricing'
 import { invokeCustomerService } from '@/lib/customerDirectory'
@@ -16,20 +17,9 @@ import { invokeCustomerService } from '@/lib/customerDirectory'
 /** audited 仅用于读取历史订单，新流程不再生成。 */
 export type OrderStatus = 'pending' | 'audited' | 'accounted' | 'shipped' | 'cancelled'
 
-// Module-level singleton state
-const items = ref<OrderRow[]>([])
-const loading = ref(false)
-const error = ref<string | null>(null)
-const fetched = ref(false)
-let requestRevision = 0
-
-/** 清除所有缓存（切换账号时调用） */
+const epoch = ref(0)
 export function resetOrders() {
-  requestRevision++
-  items.value = []
-  loading.value = false
-  error.value = null
-  fetched.value = false
+  epoch.value++
 }
 
 export interface OrderRow {
@@ -59,6 +49,7 @@ export interface OrderItemRow {
   line_total: number | null
   price_basis?: 'm2' | 'box'
   price_snapshot?: PriceSnapshot | null
+  color_code?: string | null
   stock_level: 1 | 2
   remark: string | null
   product?: { model: string; category: string; conversion_rate: number }
@@ -76,6 +67,33 @@ export interface CartItemForSubmit {
 }
 
 export function useOrders() {
+  const items = ref<OrderRow[]>([])
+  const loading = ref(false)
+  const error = ref<string | null>(null)
+  const fetched = ref(false)
+  const hasMore = ref(false)
+  let requestRevision = 0
+  let detailRevision = 0
+  const detailLoading = ref(false)
+  const detailError = ref<string | null>(null)
+
+  if (getCurrentScope())
+    watch(
+      epoch,
+      () => {
+        requestRevision++
+        detailRevision++
+        detailLoading.value = false
+        detailError.value = null
+        items.value = []
+        loading.value = false
+        hasMore.value = false
+        fetched.value = false
+        error.value = null
+      },
+      { flush: 'sync' },
+    )
+
   const totalAmount = computed(() => items.value.reduce((s, o) => s + (o.total_amount ?? 0), 0))
 
   /** 客户：拉自己的订单（含子账户信息） — 委托给 fetchByStatus。
@@ -85,7 +103,8 @@ export function useOrders() {
   const fetchMine = async () => fetchByStatus(undefined)
 
   /** 员工：按状态拉所有订单 */
-  const fetchByStatus = async (status?: OrderStatus | readonly OrderStatus[]) => {
+  const fetchByStatus = async (status?: OrderStatus | readonly OrderStatus[], page?: 'first' | 'more') => {
+    const session = epoch.value
     const revision = ++requestRevision
     loading.value = true
     error.value = null
@@ -95,10 +114,21 @@ export function useOrders() {
         '*, account:accounts!orders_account_id_fkey(account_name, company_name), sub_account:accounts!orders_sub_account_id_fkey(id, account_name, inn), items:order_items(*, product:products(model, category, conversion_rate))',
       )
       .order('created_at', { ascending: false })
+    if (page) {
+      if (page === 'first') {
+        items.value = []
+        fetched.value = false
+        hasMore.value = false
+      }
+      const cursor = items.value.at(-1)
+      if (cursor)
+        q = q.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`)
+      q = q.order('id', { ascending: false }).limit(51)
+    }
     if (typeof status === 'string') q = q.eq('status', status)
     else if (status) q = q.in('status', [...status])
     const { data, error: e } = await q
-    if (revision !== requestRevision) return []
+    if (session !== epoch.value || revision !== requestRevision) return []
     loading.value = false
     if (e) {
       // 错误也要标 fetched=true — 否则 UI 会一直卡在 skeleton
@@ -107,7 +137,10 @@ export function useOrders() {
       fetched.value = true
       return []
     }
-    items.value = (data ?? []).map(decorateOrder)
+    const rows = data ?? []
+    hasMore.value = !!page && rows.length > 50
+    const incoming = (page ? rows.slice(0, 50) : rows).map(decorateOrder)
+    items.value = page === 'more' ? [...items.value, ...incoming] : incoming
     fetched.value = true
     return items.value
   }
@@ -120,9 +153,10 @@ export function useOrders() {
    * - 不会覆盖 items 单例（详情页只关心自己）
    */
   const fetchById = async (id: string): Promise<OrderRow | null> => {
-    const revision = ++requestRevision
-    loading.value = true
-    error.value = null
+    const session = epoch.value
+    const revision = ++detailRevision
+    detailLoading.value = true
+    detailError.value = null
     const { data, error: e } = await supabase
       .from('orders')
       .select(
@@ -130,14 +164,12 @@ export function useOrders() {
       )
       .eq('id', id)
       .maybeSingle()
-    if (revision !== requestRevision) return null
-    loading.value = false
+    if (session !== epoch.value || revision !== detailRevision) return null
+    detailLoading.value = false
     if (e) {
-      error.value = e.message
-      fetched.value = true
+      detailError.value = e.message
       return null
     }
-    fetched.value = true
     if (!data) return null
     return decorateOrder(data)
   }
@@ -157,11 +189,13 @@ export function useOrders() {
     remark: string | null = null,
     subAccountId: string | null = null,
     country = '',
+    confirmation?: { operationId: string; expected: unknown[]; sitePrice?: boolean },
   ): Promise<OrderRow> => {
     if (cartItems.length === 0) throw new Error('购物车为空')
 
     const { order } = await invokeCustomerService<{ order: OrderRow }>({
       action: 'create-order',
+      ...confirmation,
       accountId,
       subAccountId,
       country,
@@ -169,7 +203,7 @@ export function useOrders() {
         product_id: item.product_id,
         boxes: item.boxes,
         stock_level: item.stock_level ?? 1,
-        color_code: item.color_code ?? null,
+        color_code: item.color_code || null,
       })),
       remark,
     })
@@ -181,15 +215,30 @@ export function useOrders() {
    * 由数据库触发器负责校验合法性 + 写入日志 + 扣减库存
    */
   const transition = async (orderId: string, to: Exclude<OrderStatus, 'audited'>) => {
-    const patch: any = { status: to }
-    // 标记执行人
-    if (to === 'accounted') patch.accounted_by = (await supabase.auth.getUser()).data.user?.id
-    if (to === 'shipped') patch.shipped_by = (await supabase.auth.getUser()).data.user?.id
-
-    // Supabase v2 类型在 Update 含可选字段时与 Partial<Row> 兼容性有限，此处做一次明确断言
-
-    const { error: e } = await (supabase.from('orders') as any).update(patch).eq('id', orderId)
-    if (e) throw e
+    const patch: { status: OrderStatus; accounted_by?: string; shipped_by?: string } = { status: to }
+    const { t } = useI18n()
+    if (to === 'accounted' || to === 'shipped') {
+      const { data, error } = await supabase.auth.getUser()
+      if (error || !data.user) throw Error(t('feedback.failed'))
+      if (to === 'accounted') patch.accounted_by = data.user.id
+      else patch.shipped_by = data.user.id
+    }
+    const expected = to === 'shipped' ? ['accounted'] : ['pending', 'audited']
+    const { data, error: e } = await (supabase.from('orders') as any)
+      .update(patch)
+      .eq('id', orderId)
+      .in('status', expected)
+      .select('id')
+      .maybeSingle()
+    if (e) {
+      const code = String(e.message).split(' ')[0]
+      if (code === 'RECEIVABLE_MISMATCH') throw Error(t('finance.mismatch'))
+      if (code === 'STOCK_SHORTAGE') throw Error(t('warehouse.shortage'))
+      if (code === 'STOCK_UNKNOWN') throw Error(t('warehouse.unknown'))
+      if (code === 'SHIPPING_SCOPE_REQUIRED') throw Error(t('warehouse.scope'))
+      throw e
+    }
+    if (!data) throw Error(t('warehouse.stale'))
   }
 
   return {
@@ -197,10 +246,13 @@ export function useOrders() {
     loading,
     error,
     totalAmount,
+    hasMore,
     fetched,
     fetchMine,
     fetchByStatus,
     fetchById,
+    detailLoading,
+    detailError,
     submit,
     transition,
     $reset: resetOrders,

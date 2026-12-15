@@ -131,11 +131,11 @@ function printSheet(el: HTMLElement) {
     </div>
     <p v-if="error" role="alert" class="p-4 text-destructive">{{ error }}</p>
     <p v-else-if="!loading && !rows.length" class="p-8 text-center text-muted-foreground">{{ t('share.empty') }}</p>
-    <div v-else class="overflow-auto max-h-[55vh]">
+    <div v-else class="overflow-x-auto">
       <table class="w-full text-sm text-left">
         <thead class="sticky top-0 bg-muted">
           <tr>
-            <th>{{ t('share.sheet') }}</th>
+            <th>{{ t('share.sheet') }} ({{ rows.length }})</th>
             <th>{{ t('admin.assignPage.grpList') }}</th>
             <th>{{ t('share.recon') }}</th>
             <th>{{ t('share.parents') }}</th>

@@ -7,7 +7,7 @@ const workflowMock = uiSupabaseModule
     `
 const makeOrder = (id, status, price = 5) => ({ id, order_no: id, account_id: parent.id,
   status, currency: 'USD', created_at: now, account: parent,
-  items: [{ id: id + '-item', product_id: 'tile-1', boxes: 10, stock_level: 1,
+  items: [{ id: id + '-item', product_id: 'tile-1', color_code:'D19', boxes: 10, stock_level: 1,
     m2_per_box: 1.44, m2_total: 14.4, unit_price: price, line_total: price === null ? null : 72 }]
 })
 records.orders = [makeOrder('NEW-ORDER', 'pending'), makeOrder('OLD-REVIEW', 'audited'),
@@ -79,4 +79,17 @@ test('order columns align on desktop and become labeled fields on mobile', async
   await expect(page.locator('table.order-lines thead')).toHaveCSS('clip-path', 'inset(100%)')
   await expect(page.locator('table.order-lines td[data-label]')).toHaveCount(5)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('warehouse verifies grade, shade and boxes before shipping', async ({ page }) => {
+  await page.goto('/warehouse')
+  await page.getByRole('button', { name: '发货', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('等级 1')
+  await expect(dialog).toContainText('D19')
+  await expect(dialog).toContainText('10 箱')
+  expect(await page.evaluate(() => Reflect.get(window, '__lastOrderUpdate'))).toBeUndefined()
+  await dialog.getByRole('button', { name: '发货' }).click()
+  await expect(page.getByText('BOOKED', { exact: true })).toHaveCount(0)
+  expect(await page.evaluate(() => Reflect.get(window, '__lastOrderUpdate'))).toMatchObject({ status: 'shipped' })
 })

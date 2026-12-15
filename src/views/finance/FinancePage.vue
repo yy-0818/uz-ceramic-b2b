@@ -1,6 +1,6 @@
 <!--
   src/views/finance/FinancePage.vue
-  财务：对待记账订单进行登记（伪资金流），并查看流水
+  财务：确认订单并查看后台余额
 -->
 <script setup lang="ts">
 import { orderMoney, quotedTotal } from '@/lib/orderPricing'
@@ -9,15 +9,12 @@ import { usePageBack } from '@/composables/usePageBack'
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
-import { Plus, Loader2, ArrowLeft, Receipt } from 'lucide-vue-next'
+import { Loader2, ArrowLeft, Receipt } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import CardContent from '@/components/ui/CardContent.vue'
-import Input from '@/components/ui/Input.vue'
-import Label from '@/components/ui/Label.vue'
 import Badge from '@/components/ui/Badge.vue'
-import Dialog from '@/components/ui/Dialog.vue'
 import Table from '@/components/ui/Table.vue'
 import TableHeader from '@/components/ui/TableHeader.vue'
 import TableBody from '@/components/ui/TableBody.vue'
@@ -28,20 +25,10 @@ import TableEmpty from '@/components/ui/TableEmpty.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 
 import { useOrders, type OrderRow } from '@/composables/useOrders'
-import { useFinance } from '@/composables/useFinance'
 
 const { t } = useI18n()
 const router = useRouter()
 const ordersApi = useOrders()
-const finance = useFinance()
-
-const dialogOpen = ref(false)
-const dialogOrder = ref<OrderRow | null>(null)
-const dialogAmount = ref(0)
-const dialogDirection = ref<'debit' | 'credit'>('debit')
-const dialogMemo = ref('')
-const recording = ref(false)
-const recordError = ref<string | null>(null)
 const confirming = ref<string | null>(null)
 
 const refresh = async () => {
@@ -53,37 +40,6 @@ onMounted(refresh)
 const fmt = (n: number | null, currency = 'UZS') => orderMoney(n, currency)
 
 const totalAmount = (o: OrderRow) => quotedTotal(o.items)
-
-const openDialog = (o: OrderRow, dir: 'debit' | 'credit') => {
-  recordError.value = null
-  dialogOrder.value = o
-  dialogDirection.value = dir
-  dialogAmount.value = totalAmount(o) ?? 0
-  dialogMemo.value = dir === 'debit' ? t('finance.debitMemo') : t('finance.creditMemo')
-  dialogOpen.value = true
-}
-
-const onRecord = async () => {
-  if (!dialogOrder.value || dialogAmount.value <= 0 || recording.value) return
-  recording.value = true
-  recordError.value = null
-  try {
-    await finance.record({
-      order_id: dialogOrder.value.id,
-      account_id: dialogOrder.value.account_id,
-      direction: dialogDirection.value,
-      amount: dialogAmount.value,
-      currency: dialogOrder.value.currency ?? 'UZS',
-      memo: dialogMemo.value || null,
-    })
-    dialogOpen.value = false
-    notify.success(t('feedback.saved'))
-  } catch (e) {
-    recordError.value = e instanceof Error ? e.message : t('feedback.failed')
-  } finally {
-    recording.value = false
-  }
-}
 
 const onAccountConfirmed = async (o: OrderRow) => {
   if (confirming.value) return
@@ -145,7 +101,7 @@ const goBack = usePageBack()
           </div>
           <div class="min-w-0 flex-1">
             <p class="text-sm font-semibold leading-tight">待记账订单</p>
-            <p class="text-[11px] text-muted-foreground leading-snug">登记收支明细，确认无误后点"确认记账"转移至仓库</p>
+            <p class="text-[11px] text-muted-foreground leading-snug">{{ t('warehouse.hint') }}</p>
           </div>
         </div>
 
@@ -160,8 +116,13 @@ const goBack = usePageBack()
           </TableHeader>
           <TableBody>
             <TableRow v-for="o in ordersApi.items.value" :key="o.id">
-              <TableCell :data-label="t('orders.colNo')" class="font-mono text-sm">{{ o.order_no }}</TableCell>
-              <TableCell :data-label="t('orders.colAccount')" class="text-sm">{{ o.account?.account_name }}</TableCell>
+              <TableCell :data-label="t('orders.colNo')" class="font-mono text-sm">
+                <RouterLink class="underline" :to="'/orders/' + o.id">{{ o.order_no }}</RouterLink>
+              </TableCell>
+              <TableCell :data-label="t('orders.colAccount')" class="text-sm">
+                {{ o.account?.account_name }}
+                <p class="text-xs">{{ o.sub_account?.account_name }}</p>
+              </TableCell>
               <TableCell :data-label="t('orders.colTotal')" class="font-medium tabular-nums">
                 {{ fmt(totalAmount(o), o.currency) }}
                 <p v-if="totalAmount(o) === null" class="mt-1 max-w-xs text-xs text-muted-foreground">
@@ -169,19 +130,6 @@ const goBack = usePageBack()
                 </p>
               </TableCell>
               <TableCell :data-label="t('orders.colAction')" class="text-right space-x-1">
-                <Button size="sm" variant="outline" :disabled="totalAmount(o) === null" @click="openDialog(o, 'debit')">
-                  <Plus class="h-3.5 w-3.5 mr-1" />
-                  {{ t('finance.debit') }}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  :disabled="totalAmount(o) === null"
-                  @click="openDialog(o, 'credit')"
-                >
-                  <Plus class="h-3.5 w-3.5 mr-1" />
-                  {{ t('finance.credit') }}
-                </Button>
                 <Button
                   size="sm"
                   class="shadow-md shadow-primary/20"
@@ -205,6 +153,7 @@ const goBack = usePageBack()
                 </div>
               </div>
             </TableEmpty>
+            <TableEmpty :columns="4" v-else-if="ordersApi.error.value">{{ ordersApi.error.value }}</TableEmpty>
             <TableEmpty :columns="4" v-else-if="ordersApi.items.value.length === 0">
               {{ t('finance.empty') }}
             </TableEmpty>
@@ -212,57 +161,5 @@ const goBack = usePageBack()
         </Table>
       </CardContent>
     </Card>
-
-    <Dialog v-model:open="dialogOpen" :busy="recording" :title="t('finance.recordTitle')">
-      <p v-if="recordError" role="alert" class="form-error mb-4">{{ recordError }}</p>
-      <div v-if="dialogOrder" class="space-y-3">
-        <div class="text-sm space-y-1">
-          <p class="text-muted-foreground">
-            {{ t('orders.colNo') }}:
-            <span class="font-mono">{{ dialogOrder.order_no }}</span>
-          </p>
-          <p class="text-muted-foreground">{{ t('orders.colAccount') }}: {{ dialogOrder.account?.account_name }}</p>
-        </div>
-
-        <div class="space-y-2">
-          <Label>{{ t('finance.direction') }}</Label>
-          <div class="flex gap-2">
-            <Button
-              size="sm"
-              :variant="dialogDirection === 'debit' ? 'default' : 'outline'"
-              @click="dialogDirection = 'debit'"
-            >
-              {{ t('finance.debit') }}
-            </Button>
-            <Button
-              size="sm"
-              :variant="dialogDirection === 'credit' ? 'default' : 'outline'"
-              @click="dialogDirection = 'credit'"
-            >
-              {{ t('finance.credit') }}
-            </Button>
-          </div>
-        </div>
-
-        <div class="space-y-2">
-          <Label for="amount">{{ t('finance.amount') }} · {{ dialogOrder?.currency ?? 'UZS' }}</Label>
-          <Input id="amount" type="number" v-model="dialogAmount" class="h-10" />
-        </div>
-
-        <div class="space-y-2">
-          <Label for="memo">{{ t('finance.memo') }}</Label>
-          <Input id="memo" v-model="dialogMemo" />
-        </div>
-
-        <Button
-          class="w-full shadow-md shadow-primary/20"
-          :disabled="dialogAmount <= 0"
-          :loading="recording"
-          @click="onRecord"
-        >
-          {{ t('finance.saveBtn') }}
-        </Button>
-      </div>
-    </Dialog>
   </div>
 </template>

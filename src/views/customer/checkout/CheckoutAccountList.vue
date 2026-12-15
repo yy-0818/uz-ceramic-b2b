@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { AlertCircle, Check, ChevronRight, Loader2, Search, Star, X } from 'lucide-vue-next'
 import Badge from '@/components/ui/Badge.vue'
 import { useI18n } from '@/lib/i18n'
@@ -14,8 +14,20 @@ const props = defineProps<{
 const selectedId = defineModel<string>({ required: true })
 const { t } = useI18n()
 const isParent = computed(() => props.kind === 'parent')
-const searchable = computed(() => props.kind !== 'customer')
+const customer = computed(() => props.kind === 'customer')
+const searchable = computed(() => !customer.value || props.accounts.length > 8)
 const search = ref('')
+const viewport = ref<HTMLElement>()
+watch(
+  search,
+  () => {
+    const box = viewport.value
+    if (!box) return
+    const selected = box.querySelector<HTMLElement>('button[aria-pressed="true"]')
+    box.scrollTop = !search.value && selected ? selected.offsetTop : 0
+  },
+  { flush: 'post' },
+)
 const filtered = computed(() => {
   if (!searchable.value) return props.accounts
   const term = search.value.trim().toLowerCase()
@@ -26,13 +38,14 @@ const filtered = computed(() => {
       })
     : props.accounts
   // 代客下单时优先显示主联系账号，保留其他账号的目录顺序。
-  return isParent.value ? rows : [...rows].sort((a, b) => Number(b.is_main) - Number(a.is_main))
+  return isParent.value || customer.value ? rows : [...rows].sort((a, b) => Number(b.is_main) - Number(a.is_main))
 })
 </script>
 <template>
   <div :class="{ 'relative rounded-lg border border-border/60 bg-muted/20 flex flex-col': searchable }">
     <template v-if="searchable">
       <div
+        v-if="!customer"
         class="flex items-center gap-2 px-3 py-2 border-b border-border/60 bg-background/95 backdrop-blur rounded-t-lg"
       >
         <span
@@ -63,7 +76,8 @@ const filtered = computed(() => {
         />
         <input
           v-model="search"
-          type="text"
+          type="search"
+          :aria-label="t(isParent ? 'customer.checkout.parentSearchPh' : 'customer.checkout.subSearchPh')"
           :placeholder="t(isParent ? 'customer.checkout.parentSearchPh' : 'customer.checkout.subSearchPh')"
           :disabled="disabled"
           class="w-full h-8 pl-9 pr-9 text-xs rounded-md border border-input bg-background focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50 disabled:cursor-not-allowed"
@@ -104,17 +118,19 @@ const filtered = computed(() => {
     </div>
     <div
       v-else-if="filtered.length === 0"
-      class="m-2 flex gap-2 border border-border bg-muted/40 text-muted-foreground rounded-lg p-2.5 text-xs"
+      class="h-72 lg:h-[360px] flex gap-2 border border-border bg-muted/40 text-muted-foreground rounded-lg p-2.5 text-xs"
     >
       <Search class="h-4 w-4 shrink-0 mt-0.5" />
       <p class="leading-relaxed">{{ t('customer.checkout.noSearchMatch') }}</p>
     </div>
     <div v-else class="relative">
       <div
-        :class="{ 'max-h-[480px] overflow-y-auto overscroll-contain p-2': searchable }"
-        :data-testid="searchable ? kind + '-account-list-scroll' : undefined"
+        ref="viewport"
+        class="relative overflow-y-auto overscroll-contain max-h-72 lg:max-h-[360px] [scrollbar-gutter:stable]"
+        :class="{ 'p-2 h-72 lg:h-[360px]': searchable }"
+        :data-testid="kind + '-account-list-scroll'"
       >
-        <div :class="isParent ? 'space-y-1.5' : ['grid grid-cols-1 gap-2', { 'sm:grid-cols-2': !searchable }]">
+        <div :class="isParent ? 'space-y-1.5' : ['grid grid-cols-1 gap-2', { 'sm:grid-cols-2': customer }]">
           <button
             v-for="row in filtered"
             :key="row.id"

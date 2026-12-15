@@ -131,8 +131,6 @@ export function useAccountProducts() {
       account_id: string
       product_id: string
       is_visible: boolean
-      stock_level_1: number
-      stock_level_2: number
     }>,
   ) => {
     if (assignments.length === 0) return 0

@@ -8,6 +8,8 @@
  *
  * 状态提升到模块单例：entries 只从后端拉取一次。
  */
+import { orderRpc } from '@/lib/orderRpc'
+import { operationId } from '@/lib/orderIntent'
 import { ref } from 'vue'
 import { supabase } from '@/lib/supabase'
 
@@ -44,6 +46,8 @@ export function useFinance() {
   /** 拉某订单的流水 */
   const fetchByOrder = async (orderId: string) => {
     const revision = ++requestRevision
+    error.value = null
+    entries.value = []
     loading.value = true
     const { data, error: e } = await supabase
       .from('finance_ledger')
@@ -65,6 +69,8 @@ export function useFinance() {
   /** 拉某账户的流水 */
   const fetchByAccount = async (accountId: string) => {
     const revision = ++requestRevision
+    error.value = null
+    entries.value = []
     loading.value = true
     const { data, error: e } = await supabase
       .from('finance_ledger')
@@ -92,14 +98,22 @@ export function useFinance() {
     currency?: string
     memo?: string | null
   }) => {
-    if (input.amount <= 0) throw new Error('金额必须 > 0')
-    const { data: user } = await supabase.auth.getUser()
-    const { error: e } = await supabase.from('finance_ledger').insert({
-      ...input,
-      currency: input.currency ?? 'UZS',
-      recorded_by: user.user?.id ?? null,
-    } as any)
-    if (e) throw e
+    const { data: user, error } = await supabase.auth.getUser()
+    if (error || !user.user) throw error ?? Error('AUTH_REQUIRED')
+    const key = 'finance:' + (await operationId('entry', user.user.id, input))
+    const id = sessionStorage.getItem(key) ?? crypto.randomUUID()
+    sessionStorage.setItem(key, id)
+    const { data, error: failure } = await orderRpc.rpc('record_order_entry', {
+      p_id: id,
+      p_order: input.order_id,
+      p_account: input.account_id,
+      p_direction: input.direction,
+      p_amount: input.amount,
+      p_currency: input.currency ?? 'UZS',
+      p_memo: input.memo ?? null,
+    })
+    if (failure || data !== id) throw failure ?? Error('ENTRY_UNCONFIRMED')
+    sessionStorage.removeItem(key)
   }
 
   /** 计算订单净收支 */

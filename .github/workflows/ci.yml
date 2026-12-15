@@ -203,7 +203,7 @@ jobs:
           retention-days: 14
 
   directory-refresh:
-    name: Directory refresh E2E (Chromium and mobile Safari)
+    name: Order and directory E2E (Chromium and mobile Safari)
     runs-on: macos-15-intel
     timeout-minutes: 12
     env:
@@ -225,10 +225,10 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install chromium webkit
 
-      - name: Test directory refresh in Chromium and mobile Safari
+      - name: Test checkout, finance, shipping and directory refresh
         run: >-
-          npx playwright test mobile.navigation.spec.ts
-          --grep 'directory revisions refresh customers and retain the last successful data on failure'
+          npx playwright test mobile.navigation.spec.ts order-workflow.mobile.spec.ts catalog.mobile.spec.ts
+          --grep 'directory revisions refresh customers and retain the last successful data on failure|customer searches across categories|order-workflow.mobile.spec.ts'
           --project=chromium --project=mobile-safari
 
       - name: Upload directory refresh report

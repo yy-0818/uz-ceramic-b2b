@@ -5,10 +5,11 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
-import { orderMoney, quotedTotal } from '@/lib/orderPricing'
+import { orderMoney, displayMoney, displayTotal } from '@/lib/orderPricing'
+import { reviewShipping } from '@/lib/shippingReview'
 import { notify } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { fmtBoxes, fmtM2, formatFileSize } from '@/lib/formatters'
@@ -56,30 +57,41 @@ const attachments = ref<OrderAttachmentRow[]>([])
 // 由 fetchById 直接按 ID 拉取（避免「items 单例还没装好 → 订单不存在」）。
 const order = ref<OrderRow | null>(null)
 
+let generation = 0
+const attachmentFailed = ref(false)
 const refresh = async () => {
-  // 详情页只关心自己；不污染全局 items 单例
-  const o = await ordersApi.fetchById(orderId.value)
-  order.value = o
-  if (o) {
-    // 把首屏订单状态塞进 cache, 这样 ChatOrderCard 复用 realtime 通道时初始值就对
-    statusCache.setImmediate(o.id, o.status, o.total_amount ?? null, o.order_no, o.currency)
-    await finance.fetchByOrder(orderId.value)
-    ledger.value = finance.entries.value
-    try {
-      attachments.value = await fetchOrderAttachments(orderId.value)
-    } catch {
-      // 附件拉取失败不阻塞订单主信息（RLS 拒绝 / network 错）
-      attachments.value = []
-    }
-  } else {
-    ledger.value = []
-    attachments.value = []
-  }
+  const version = ++generation
+  const id = orderId.value
+  const row = await ordersApi.fetchById(id)
+  if (version !== generation || orderId.value !== id) return
+  order.value = row
+  ledger.value = []
+  attachments.value = []
+  attachmentFailed.value = false
+  if (!row) return
+  statusCache.setImmediate(row.id, row.status, row.total_amount ?? null, row.order_no, row.currency)
+  const [entries, files] = await Promise.allSettled([finance.fetchByOrder(id), fetchOrderAttachments(id)])
+  if (version !== generation || orderId.value !== id) return
+  if (entries.status === 'fulfilled') ledger.value = entries.value
+  if (files.status === 'fulfilled') attachments.value = files.value
+  else attachmentFailed.value = true
 }
+watch(
+  orderId,
+  () => {
+    order.value = null
+    void refresh()
+  },
+  { immediate: true },
+)
 
-onMounted(refresh)
-
-const fmt = (n: number | null, decimals = 2) => orderMoney(n, order.value?.currency ?? 'UZS', decimals)
+const salesRate = computed(() =>
+  order.value?.currency === 'USD' ? order.value.items?.[0]?.price_snapshot?.sales_rate : undefined,
+)
+const fmt = (n: number | null, decimals = 2) =>
+  salesRate.value
+    ? displayMoney(n, salesRate.value, decimals === 4)
+    : orderMoney(n, order.value?.currency ?? 'UZS', decimals)
 
 const fmtDate = (s: string | null) =>
   s ? new Date(s).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
@@ -170,9 +182,13 @@ const canCancel = computed(
 
 const acting = ref(false)
 const doTransition = async (to: 'accounted' | 'shipped' | 'cancelled') => {
+  if (acting.value) return
+  const id = orderId.value
   acting.value = true
   try {
-    await ordersApi.transition(orderId.value, to)
+    if (to === 'shipped' && (!order.value || order.value.id !== id || !(await reviewShipping(order.value)))) return
+    if (id !== orderId.value) return
+    await ordersApi.transition(id, to)
     await refresh()
   } catch (e: unknown) {
     notify.error(e instanceof Error ? e.message : t('customer.order.statusChangeFail'))
@@ -181,7 +197,7 @@ const doTransition = async (to: 'accounted' | 'shipped' | 'cancelled') => {
   }
 }
 
-const total = computed(() => quotedTotal(order.value?.items))
+const total = computed(() => displayTotal(order.value?.items, salesRate.value))
 const totalBoxes = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.boxes ?? 0), 0))
 const totalM2 = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0))
 
@@ -235,7 +251,7 @@ const progress = computed(() => {
     </header>
 
     <!-- 加载/未找到态 -->
-    <Card v-if="ordersApi.loading.value && !order" class="overflow-hidden">
+    <Card v-if="ordersApi.detailLoading.value && !order" class="overflow-hidden">
       <CardContent class="py-10 text-center text-sm text-muted-foreground">
         <Loader2 class="inline h-4 w-4 mr-2 animate-spin" />
         加载中…
@@ -244,8 +260,8 @@ const progress = computed(() => {
     <Card v-else-if="!order" class="overflow-hidden">
       <CardContent class="py-10 text-center text-sm text-muted-foreground space-y-2">
         <p>{{ t('orders.detail.notFound') }}</p>
-        <p v-if="ordersApi.error.value" class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed">
-          {{ ordersApi.error.value }}
+        <p v-if="ordersApi.detailError.value" class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed">
+          {{ ordersApi.detailError.value }}
         </p>
       </CardContent>
     </Card>
@@ -297,6 +313,7 @@ const progress = computed(() => {
                 <TableRow v-for="i in order.items" :key="i.id">
                   <TableCell :data-label="t('orders.colModel')">
                     <p class="font-mono text-sm">{{ i.product?.model }}</p>
+                    <p>{{ t('share.grade') }} {{ i.stock_level }} · {{ t('share.color') }} {{ i.color_code || '—' }}</p>
                     <p class="text-xs text-muted-foreground">{{ i.product?.category }}</p>
                   </TableCell>
                   <TableCell :data-label="t('orders.colBoxes')" class="tabular-nums">{{ i.boxes }}</TableCell>
@@ -338,7 +355,13 @@ const progress = computed(() => {
             </div>
             <div class="flex justify-between text-sm font-semibold pt-1.5 border-t">
               <span>{{ t('orders.detail.totalAmount') }}</span>
-              <span class="tabular-nums">{{ total === null ? t('pricing.pending') : fmt(total) }}</span>
+              <span class="tabular-nums">
+                {{
+                  total === null
+                    ? t('pricing.pending')
+                    : orderMoney(total, salesRate ? 'UZS' : (order?.currency ?? 'UZS'))
+                }}
+              </span>
             </div>
           </div>
         </section>
@@ -386,6 +409,10 @@ const progress = computed(() => {
           <!-- 右：附件 + 流水 -->
           <div class="px-5 sm:px-6 py-5 space-y-5">
             <!-- 附件 -->
+            <p v-if="attachmentFailed || finance.error.value" role="alert">
+              {{ t('feedback.failed') }}
+              <Button variant="outline" @click="refresh">{{ t('common.refresh') }}</Button>
+            </p>
             <section v-if="attachments.length > 0">
               <div class="flex items-center gap-2 mb-3">
                 <span class="h-5 w-5 rounded-full bg-muted text-muted-foreground flex items-center justify-center">

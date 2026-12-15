@@ -165,7 +165,11 @@ const onCloseAutoFocus = (event: Event) => {
               {{ title || t('common.dialogTitle') }}
             </DialogTitle>
             <DialogDescription
-              :class="description ? 'mt-1.5 text-sm leading-relaxed text-muted-foreground' : 'sr-only'"
+              :class="
+                description
+                  ? 'mt-1.5 max-h-[38dvh] overflow-y-auto whitespace-pre-line break-words text-sm leading-relaxed text-muted-foreground'
+                  : 'sr-only'
+              "
             >
               {{ description || title || t('common.dialogTitle') }}
             </DialogDescription>

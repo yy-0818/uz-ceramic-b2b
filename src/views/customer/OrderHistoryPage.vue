@@ -4,7 +4,7 @@
 -->
 <script setup lang="ts">
 import { usePageBack } from '@/composables/usePageBack'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { fmtM2 } from '@/lib/formatters'
@@ -24,48 +24,41 @@ import TableEmpty from '@/components/ui/TableEmpty.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 
 import { useOrders } from '@/composables/useOrders'
-import { useAuth } from '@/composables/useAuth'
 
 const { t, locale } = useI18n()
 const router = useRouter()
 const ordersApi = useOrders()
-const { appUser } = useAuth()
 const statusFilter = ref<'all' | 'pending' | 'accounted' | 'shipped' | 'cancelled'>('all')
 const STATUSES = ['all', 'pending', 'accounted', 'shipped', 'cancelled'] as const
 const keyword = ref('')
 
-/**
- * 兜底超时：fetch 出错 / promise 挂起时，fetched.value 不会变 true，
- * skeleton 会一直显示。让 refresh 启动一个 8s 定时器，
- * 超时后强制 fetched=true（只在组件内部维护的视图 flag），
- * 让 UI 退出 skeleton 显示空状态 / 错误。
- */
-const forceShowEmpty = ref(false)
-const refresh = async () => {
-  forceShowEmpty.value = false
-  const timer = setTimeout(() => {
-    // 8s 内 fetch 没完成，强制退出 skeleton
-    if (ordersApi.loading.value) {
-      forceShowEmpty.value = true
-    }
+const delayed = ref(false)
+let timer: ReturnType<typeof setTimeout>
+let sequence = 0
+const refresh = async (more = false) => {
+  const token = ++sequence
+  clearTimeout(timer)
+  delayed.value = false
+  timer = setTimeout(() => {
+    delayed.value = true
   }, 8000)
   try {
-    // 按 statusFilter 拉：'all' → undefined，其他 → 对应状态
     const target =
       statusFilter.value === 'all'
         ? undefined
         : statusFilter.value === 'pending'
           ? (['pending', 'audited'] as const)
           : statusFilter.value
-    await ordersApi.fetchByStatus(target)
+    await ordersApi.fetchByStatus(target, more ? 'more' : 'first')
   } finally {
-    clearTimeout(timer)
-    // fetch 完成后立刻关闭兜底（fetched 已 true）
-    if (!ordersApi.loading.value) forceShowEmpty.value = false
+    if (sequence === token) {
+      clearTimeout(timer)
+      delayed.value = false
+    }
   }
 }
-
-onMounted(refresh)
+onMounted(() => refresh())
+onBeforeUnmount(() => clearTimeout(timer))
 
 const selectStatus = (status: (typeof STATUSES)[number]) => {
   statusFilter.value = status
@@ -120,9 +113,9 @@ const filteredOrders = computed(() => {
           size="sm"
           variant="outline"
           class="shrink-0"
-          :disabled="ordersApi.loading.value"
+          :disabled="ordersApi.loading.value && !delayed"
           :aria-label="t('common.refresh')"
-          @click="refresh"
+          @click="refresh()"
         >
           <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
           <History v-else class="h-4 w-4" />
@@ -168,6 +161,9 @@ const filteredOrders = computed(() => {
           </div>
         </div>
 
+        <p v-if="delayed || ordersApi.error.value" role="alert" class="p-4 text-destructive">
+          {{ delayed ? t('orders.slow') : ordersApi.error.value }}
+        </p>
         <!-- 表格 -->
         <div v-if="filteredOrders.length" class="lg:hidden divide-y">
           <RouterLink
@@ -237,7 +233,7 @@ const filteredOrders = computed(() => {
               <!-- skeleton -->
               <TableEmpty
                 :columns="7"
-                v-if="!forceShowEmpty && !ordersApi.fetched.value && ordersApi.items.value.length === 0"
+                v-if="!delayed && !ordersApi.fetched.value && ordersApi.items.value.length === 0"
               >
                 <table class="w-full">
                   <tr v-for="i in 5" :key="i" class="border-b">
@@ -259,23 +255,21 @@ const filteredOrders = computed(() => {
               </TableEmpty>
               <TableEmpty :columns="7" v-else-if="ordersApi.items.value.length === 0">
                 <div class="space-y-2 py-3 text-center">
-                  <p class="text-sm">{{ t('orders.empty') }}</p>
-                  <p v-if="ordersApi.error.value" class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed">
-                    {{ ordersApi.error.value }}
-                  </p>
-                  <p
-                    v-if="!ordersApi.error.value && forceShowEmpty"
-                    class="text-[11px] text-muted-foreground max-w-md mx-auto leading-relaxed"
-                  >
-                    加载超时（>8s）。当前角色：
-                    <b>{{ appUser?.role ?? 'unknown' }}</b>
-                    。 如应为 admin 但看到空列表，请检查 public.users 里该用户的 role 是否为 'admin'。
-                  </p>
+                  <p v-if="!ordersApi.error.value && !delayed">{{ t('orders.empty') }}</p>
                 </div>
               </TableEmpty>
             </TableBody>
           </Table>
         </div>
+        <Button
+          v-if="ordersApi.hasMore.value"
+          class="m-3"
+          :disabled="ordersApi.loading.value"
+          variant="outline"
+          @click="refresh(true)"
+        >
+          {{ t('orders.moreRows') }}
+        </Button>
       </CardContent>
     </Card>
   </div>

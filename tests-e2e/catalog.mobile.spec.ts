@@ -3,9 +3,18 @@ import { test, expect } from './fixtures'
 import type { Locator } from '@playwright/test'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 
-const catalogMock = uiSupabaseModule.replace(
-  'function from(table) {',
-  `
+const catalogMock = uiSupabaseModule
+  .replace(
+    'window.__directoryCalls =',
+    `
+          if(body.action==='balances')return {data:{rows:[{id:18,currency:'UZS',balance:888},{id:19,currency:'USD',balance:-12.34,as_of:'2026-12-15'}]},error:null}
+          if (body.action === 'quote' && window.__quoteUnavailable) return {data:null,error:{message:'offline'}}
+          if (body.action === 'quote') return {data:{quote:{site_available:body.subAccountId==='sub-1',currency:'USD',price_basis:'m2',items:body.items.map(i=>({...i,m2_per_box:1.44,price_snapshot:body.subAccountId==='sub-1'?{sales_rate:{per_usd:12000,eff_date:'2026-12-01'}}:{},unit_price:body.subAccountId==='sub-1'?(body.sitePrice && i.stock_level===1?6.5:5.5):4.65,line_total:i.boxes*(body.subAccountId==='sub-1'?(body.sitePrice && i.stock_level===1?9.36:7.92):6.696)}))}},error:null}
+  window.__directoryCalls =`,
+  )
+  .replace(
+    'function from(table) {',
+    `
 const product = { product_id: 'tile-01', model: 'A12F004', category: '12F', conversion_rate: 1.44,
   image_url: 'https://images.example/tile.png', total_boxes_level1: 20, total_boxes_level2: 0, colors: [{ color_code: 'D1', stock_level: 1, boxes: 20 }] }
 const other = { ...product, product_id: 'tile-02', model: 'B60F002', category: '60F', image_url: null,
@@ -13,13 +22,14 @@ const other = { ...product, product_id: 'tile-02', model: 'B60F002', category: '
     ...product.colors, { color_code: 'D2', stock_level: 2, boxes: 5 },
   ] }
 const soldOut = { ...other, product_id: 'tile-03', model: 'B60F002清仓', total_boxes_level1: 0, total_boxes_level2: 0, colors: [] }
-const branch = { ...sub, id: 'sub-2', account_name: 'Tashkent · Second showroom', is_main: false }
+const branch = { ...sub, ledger_customer_id:19, account_type:'2_cash', id: 'sub-2', account_name: 'Tashkent · Second showroom', is_main: false }
 const outside = { ...sub, id: 'sub-other', parent_id: 'other-parent', account_name: 'Other customer showroom' }
-records.accounts = [parent, sub, branch, outside]
+records.accounts = [parent, {...sub,ledger_customer_id:18}, branch, outside,
+  ...Array.from({length:60},(_,n)=>({...branch,id:'branch-'+n,account_name:'Warehouse '+n,inn:String(800000000+n)}))]
 records.v_products_with_colors = [product, other, soldOut]
 function from(table) {
 `,
-)
+  )
 
 test.beforeEach(async ({ page, baseURL }) => {
   test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local mocked UI only')
@@ -169,7 +179,14 @@ test('customer searches across categories, reveals sold-out models and adds a co
         .replace(
           'window.__directoryCalls =',
           `
+
           if (body.action === 'create-order') {
+            if(!window.__requoted){
+              window.__requoted = true
+              window.__firstIntent = body.operationId
+              return {data:null,error:{message:'QUOTE_CHANGED'}}
+            }
+            window.__confirmation = [body.operationId, body.expected]
             window.__submittedItems = body.items
             window.__submittedSubAccount = body.subAccountId
             return { data: { order: { id: '00000000-0000-4000-8000-000000000123' } }, error: null }
@@ -251,11 +268,56 @@ test('customer searches across categories, reveals sold-out models and adds a co
   await expect(page.getByText('暂无图片', { exact: true })).toHaveCount(2)
   await expect(page.getByRole('heading', { name: '客户账号（双步选）' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /Other customer showroom/ })).toHaveCount(0)
+  await expect(page.getByRole('img', { name: 'A12F004' })).toHaveCSS('object-fit', 'cover')
+  await expect(page.locator('.sample-face img[alt="A12F004"]')).toHaveCount(1)
+  const accountList = page.getByTestId('customer-account-list-scroll')
+  const height = await accountList.evaluate((el) => el.clientHeight)
+  expect(height).toBeLessThanOrEqual(360)
+  expect(await accountList.evaluate((el) => el.scrollHeight)).toBeGreaterThan(height)
+  if (page.viewportSize()!.width >= 1024)
+    expect((await page.locator('main aside').boundingBox())!.width).toBeGreaterThan(320)
+  const findAccount = page.locator('main input[type=search]')
+  await findAccount.fill('800000059')
+  await expect(accountList.getByRole('button')).toHaveCount(1)
+  await accountList.getByRole('button').click()
+  await findAccount.fill('')
+  await expect(accountList.getByRole('button', { name: /Warehouse 59/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(await accountList.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await findAccount.fill('showroom')
   const branch = page.getByRole('button', { name: /Second showroom/ })
   await expect(branch).toHaveAttribute('aria-pressed', 'false')
   await expect(submit).toBeDisabled()
+  await page.getByRole('button', { name: /Main showroom/ }).click()
+  await expect(page.getByTestId('checkout-balance')).toContainText('预存 · 888.00 UZS')
+  await expect(page.getByText(/66\s000\.00 UZS/).first()).toBeVisible()
+  await expect(page.getByText(/380\s160\.00 UZS/).first()).toBeVisible()
+  await expect(page.getByText(/销售汇率 · 2026-12-01/)).toBeVisible()
+  await expect(page.locator('aside').getByTestId('checkout-remaining')).toContainText(/379\s272\.00 UZS/)
+  const site = page.getByRole('switch', { name: '工地价' })
+  await expect(site).toHaveAttribute('aria-checked', 'false')
+  await site.click()
+  await expect(page.getByText(/78\s000\.00 UZS/).first()).toBeVisible()
+  await expect(page.getByTestId('checkout-remaining')).toContainText(/413\s832\.00 UZS/)
+  await page.evaluate(() => Reflect.set(window, '__quoteUnavailable', true))
   await branch.click()
+  await expect(site).toHaveCount(0)
+  await expect(page.getByTestId('checkout-balance')).toContainText('欠款 · 12.34 USD')
+  await expect(page.getByTestId('checkout-balance')).not.toContainText('888')
+  await expect(page.getByText(/66\s000\.00 UZS/)).toHaveCount(0)
+  await expect(page.getByText(/暂时无法获取价格/)).toBeVisible()
   await expect(submit).toBeEnabled()
+  await expect(page.getByTestId('checkout-remaining')).toContainText('暂无法估算')
+  await page.evaluate(() => Reflect.set(window, '__quoteUnavailable', false))
+  await page
+    .locator('section')
+    .filter({ has: page.locator('#pricing-country') })
+    .getByRole('button', { name: '刷新', exact: true })
+    .last()
+    .click()
+  await expect(submit).toBeEnabled()
+  await expect(page.getByText(/4\.65 USD/).first()).toBeVisible()
+  await expect(page.getByText('单价', { exact: true }).first()).toBeVisible()
+  await expect(page.getByText('小计', { exact: true }).first()).toBeVisible()
   await page.evaluate(() => Reflect.set(window, '__stockDropped', true))
   await submit.click()
   await expect(page.getByText('原订 2 箱，当前可订 1 箱')).toBeVisible()
@@ -267,7 +329,15 @@ test('customer searches across categories, reveals sold-out models and adds a co
     page.viewportSize()!.width,
   )
   await submit.click()
+  await expect(page.getByText(/订单内容或价格已变化/)).toBeVisible()
+  expect(await page.evaluate(() => Reflect.get(window, '__submittedItems'))).toBeUndefined()
+  await expect(submit).toBeEnabled()
+  await submit.click()
   await expect(page).toHaveURL(/\/orders\/[^/]+\/pay$/)
+  const confirmation = await page.evaluate(() => Reflect.get(window, '__confirmation'))
+  expect(confirmation[0]).toMatch(/^[0-9a-f-]{36}$/)
+  expect(confirmation[1]).toHaveLength(3)
+  expect(confirmation[0]).toBe(await page.evaluate(() => Reflect.get(window, '__firstIntent')))
   expect(await page.evaluate(() => Reflect.get(window, '__submittedItems'))).toEqual([
     { product_id: 'tile-02', stock_level: 1, color_code: 'D1', boxes: 1 },
     { product_id: 'tile-02', stock_level: 2, color_code: 'D2', boxes: 1 },
@@ -859,6 +929,47 @@ test('catalog tab restores the product link and order draft after visiting order
   await expect(page).toHaveURL(/\/catalog$/)
   await expect(page.getByRole('searchbox')).toBeVisible()
 })
+
+for (const mode of ['offline', 'unpriced', 'no-rate']) {
+  test('checkout submits ' + mode + ' without inventing a price', async ({ page }) => {
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: catalogMock.replace("role: 'admin'", "role: 'customer'").replace(
+          "if(body.action==='balances')",
+          `
+     if(body.action==='create-order'){
+       window.__pending=body.expected
+       return {data:{order:{id:'00000000-0000-4000-8000-000000000123'}},error:null}
+     }
+     if(body.action==='quote'){
+       if('${mode}'==='offline')return {data:null,error:{message:'offline'}}
+       const priced='${mode}'==='no-rate'
+       return {data:{quote:{currency:'USD',price_basis:'m2',items:body.items.map(i=>({...i,m2_per_box:1.44,unit_price:priced?5.5:null,line_total:priced?7.92:null}))}},error:null}
+     }
+     if(body.action==='balances')`,
+        ),
+      }),
+    )
+    await page.setViewportSize({ width: 360, height: 800 })
+    await page.goto('/catalog')
+    await page.getByRole('searchbox').fill('B60F002')
+    await page.getByRole('button', { name: 'B60F002', exact: true }).click()
+    await page.locator('#catalog-specification').getByRole('button', { name: '加入购物车' }).click()
+    await page.locator('main header').getByRole('button', { name: '返回', exact: true }).click()
+    await page.locator('.cart-dock').getByRole('button', { name: '去下单' }).click()
+    await page.getByRole('button', { name: /Main showroom/ }).click()
+    const submit = page.getByRole('button', { name: '提交订单', exact: true })
+    await expect(submit).toBeEnabled()
+    await expect(page.getByTestId('checkout-remaining')).toContainText('暂无法估算')
+    if (mode === 'no-rate') await expect(page.getByText(/5\.50 USD/).first()).toBeVisible()
+    await submit.click()
+    await expect(page).toHaveURL(/000000000123\/pay$/)
+    const expected = await page.evaluate(() => Reflect.get(window, '__pending'))
+    if (mode === 'offline') expect(expected).toEqual([])
+    else expect(expected[0].unit_price).toBe(mode === 'no-rate' ? 5.5 : null)
+  })
+}
 
 test('catalog sidebar and cart summary preserve a selection through checkout', async ({ page }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>

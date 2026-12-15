@@ -28,6 +28,15 @@ function keyOf(item: Pick<CartItem, 'product_id' | 'color_code' | 'stock_level'>
 }
 
 const STORAGE_KEY = 'cart:current'
+const draftKey = 'cart:revision'
+let draft = ''
+export function cartRevision() {
+  try {
+    return localStorage.getItem(draftKey) === draft ? draft : ''
+  } catch {
+    return ''
+  }
+}
 const items = ref<CartItem[]>([])
 let initialized = false
 let persistenceStarted = false
@@ -36,6 +45,8 @@ function load() {
   if (initialized) return
   initialized = true
   try {
+    draft = localStorage.getItem(draftKey) || crypto.randomUUID()
+    localStorage.setItem(draftKey, draft)
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
@@ -60,6 +71,8 @@ function load() {
         items,
         (v) => {
           try {
+            draft = crypto.randomUUID()
+            localStorage.setItem(draftKey, draft)
             localStorage.setItem(STORAGE_KEY, JSON.stringify(v))
           } catch {
             /* ignore */
