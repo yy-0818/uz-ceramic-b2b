@@ -13,6 +13,7 @@ import {
   Factory,
   Package,
   PackagePlus,
+  Tags,
   Filter,
   FileText,
   Landmark,
@@ -52,6 +53,7 @@ const navItems = computed<NavItem[]>(() => {
   if (appUser.value?.role === 'test_customer') return [{ name: t('nav.catalog'), to: '/catalog', icon: Package }]
   if (['customer', 'fin_customer'].includes(appUser.value?.role ?? '') || isAdmin.value) {
     items.push({ name: t('nav.catalog'), to: '/catalog', icon: Package })
+    items.push({ name: t('accountPricing.table'), to: '/prices', icon: Tags })
     items.push({ name: t('share.daily'), to: '/receipts', icon: PackagePlus })
     items.push({ name: t('nav.orders'), to: '/orders', icon: FileText })
     if (!isAdmin.value) items.push({ name: t('funds.title'), to: '/finance/balances', icon: Landmark })

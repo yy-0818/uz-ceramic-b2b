@@ -50,6 +50,11 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void,
   const render = () => {
     if (!disposed && document.visibilityState !== 'hidden') renderer.render(scene, camera)
   }
+  let animation = 0
+  function stopTransition() {
+    cancelAnimationFrame(animation)
+  }
+  controls.addEventListener('start', stopTransition)
   const fit = (reframe = true, preset?: T.Vector3) => {
     const direction = (preset ?? (fitted ? camera.position : perspective)).clone().normalize()
     const distance = boardDistance(camera, direction, halfWidth, halfDepth)
@@ -74,6 +79,7 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void,
   }
   const resize = () => {
     if (disposed) return
+    stopTransition()
     const width = host.clientWidth
     const height = host.clientHeight
     if (!width || !height) return
@@ -96,7 +102,21 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void,
   return {
     setView(top: boolean) {
       if (disposed) return
-      fit(true, top ? new T.Vector3(0, 1, 0.005) : perspective)
+      stopTransition()
+      const from = camera.position.clone()
+      const direction = top ? new T.Vector3(0, 1, 0.005) : perspective
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return fit(true, direction)
+      const start = performance.now()
+      const dest = direction.clone().normalize()
+      dest.multiplyScalar(boardDistance(camera, dest, halfWidth, halfDepth))
+      const step = (now: number) => {
+        const t = Math.min(1, Math.max(0, (now - start) / 400))
+        if (t === 1) return fit(true, direction)
+        camera.position.lerpVectors(from, dest, t * t * (3 - 2 * t))
+        controls.update()
+        animation = requestAnimationFrame(step)
+      }
+      animation = requestAnimationFrame(step)
     },
     setLayout(layout: TilePreviewLayout) {
       if (disposed) return
@@ -121,22 +141,22 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void,
       fit(size !== previousSize)
       previousSize = size
     },
-    setTextures(canvases: HTMLCanvasElement[]) {
+    setTextures(canvases: HTMLCanvasElement[], pale = false) {
       if (disposed) return
       releaseFaces()
       faces = canvases.map((canvas) => {
         const texture = new T.CanvasTexture(canvas)
         texture.colorSpace = T.SRGBColorSpace
         texture.anisotropy = Math.min(coarse ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
-        return boardSurface(texture, reflection, ceiling)
+        return boardSurface(texture, reflection, ceiling, pale)
       })
       const layout = activeLayout
       if (layout)
         tiles.forEach((tile, index) => (tile.material[0] = faces[tileFaceIndex(layout, index, faces.length)] ?? face))
       render()
     },
-    setReflection(enabled: boolean) {
-      reflection.value = enabled ? 1 : 0
+    setReflection(strength: number) {
+      reflection.value = strength
       render()
     },
     setGrout(color: string) {
@@ -145,6 +165,7 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void,
     },
     dispose() {
       if (disposed) return
+      stopTransition()
       disposed = true
       observer.disconnect()
       renderer.domElement.removeEventListener('webglcontextlost', lost)

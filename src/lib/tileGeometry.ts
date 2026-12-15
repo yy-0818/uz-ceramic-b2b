@@ -82,9 +82,15 @@ export function boardDistance(
   )
 }
 
-export function boardSurface(texture: T.Texture, reflection: { value: number }, ceiling: { value: number }) {
+export function boardSurface(
+  texture: T.Texture,
+  reflection: { value: number },
+  ceiling: { value: number },
+  lightTile = false,
+) {
   const material = new T.MeshBasicMaterial({ map: texture, toneMapped: false })
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.uPale = { value: lightTile ? 1 : 0 }
     shader.uniforms.uReflection = reflection
     shader.uniforms.uCeiling = ceiling
     shader.vertexShader =
@@ -98,12 +104,14 @@ export function boardSurface(texture: T.Texture, reflection: { value: number }, 
       )
     shader.fragmentShader =
       `varying vec3 vTileWorld;
-            uniform float uReflection;
+            uniform float uPale; uniform float uReflection;
             uniform float uCeiling;
           ` +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
+            // Leave headroom for white stone and increase contrast in faint veins.
+            outgoingLight *= mix(vec3(1.),.94*pow(max(outgoingLight,vec3(.001)),vec3(.32)),uPale);
             if(uReflection>0.0){
               vec3 eye=normalize(cameraPosition-vTileWorld);
               vec3 ray=reflect(-eye,vec3(0.,1.,0.));
@@ -112,8 +120,8 @@ export function boardSurface(texture: T.Texture, reflection: { value: number }, 
               vec2 frame=abs(fract(uv*vec2(2.2,1.25))-.5);
               float pane=1.-smoothstep(.42,.5,max(frame.x,frame.y));
               float falloff=1.-smoothstep(.48,1.25,length((uv-vec2(-.45,-.88))*vec2(.8,1.)));
-              float fresnel=.095+.62*pow(1.-max(eye.y,0.),5.);
-              outgoingLight=mix(outgoingLight,vec3(1.,.964,.88),fresnel*(.12+pane*falloff));
+              float fresnel=.075+.12*pow(1.-max(eye.y,0.),5.);
+              outgoingLight=mix(outgoingLight,vec3(1.),uReflection*fresnel*(.12+pane*falloff));
             }
             #include <opaque_fragment>
           `,

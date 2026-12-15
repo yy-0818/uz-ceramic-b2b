@@ -1,3 +1,4 @@
+import { finishes, type Finish } from './tileFinish'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -59,6 +60,8 @@ export function createShowroom(
   fail: () => void,
   onBoardView: (top: boolean) => void,
   previous?: { renderer: T.WebGLRenderer; views: Map<View, T.Spherical> },
+  finish: Finish = 'satin',
+  nominalSpan = 600,
 ) {
   const faces = tileFaces(a.columns, a.rows, a.sourceWidth, a.sourceHeight, split.columns, split.rows)
   const settings = split.settings
@@ -99,19 +102,20 @@ export function createShowroom(
     floor = new T.Group(),
     wall = new T.Group()
   scene.add(studio, room, floor, wall)
-  const sun = new T.DirectionalLight(0xfff3da, 2.2)
+  const sun = new T.DirectionalLight(0xffffff, 0.97)
   sun.position.set(-4, 6, 3)
   sun.castShadow = true
   sun.shadow.mapSize.set(1024, 1024)
   Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 0.1, far: 18 })
-  sun.shadow.radius = 5
-  sun.shadow.normalBias = 0.009
+  sun.shadow.radius = 7
+  sun.shadow.normalBias = 0.005
   sun.shadow.bias = -0.0002
-  const sky = new T.HemisphereLight(0xf6fcff, 0xffefe0, 2.05)
-  const glow = new T.PointLight(0xffbc71, 0, 5)
-  glow.position.set(1.8, 1.55, -1.7)
-  scene.add(sun, sky, glow)
-  const rake = new T.DirectionalLight(0xfff5e6, 1.85)
+  const sky = new T.HemisphereLight(0xffffff, 0xf4f3f1, 2.24)
+  const glow = new T.PointLight(0xffc58a, 1.15, 2.6)
+  glow.position.set(2.57, 1.86, -2.18)
+  scene.add(sun, sky)
+  room.add(glow)
+  const rake = new T.DirectionalLight(0xffffff, 1.05)
   rake.position.set(4, 3, -2.5)
   studio.add(rake)
   const materials = new Map<string, T.MeshStandardMaterial>()
@@ -150,38 +154,74 @@ export function createShowroom(
     return put(g, new T.CylinderGeometry(r, base, h, 48), c, x, y, z)
   }
   const environment = studioLight()
-  const glazes = maps.map(
-    (map) =>
-      new T.MeshPhysicalMaterial({
-        map,
-        roughness: 0.36,
-        clearcoat: settings?.reflection ? 1 : 0.56,
-        clearcoatRoughness: settings?.reflection ? 0.09 : 0.21,
-        envMap: environment,
-        envMapIntensity: 0.9,
-      }),
-  )
-  // Project a soft four-pane window in view space so the highlight moves with the viewing angle.
-  const windowLight = { value: settings?.reflection ? 1 : 0 }
+  const glazes = maps.map((map) => new T.MeshPhysicalMaterial({ map, envMap: environment }))
+  const windowLight = { value: 0 }
+  let reflecting = !!settings?.reflection
+  function updateFinish(value: Finish = 'satin') {
+    finish = value
+    const { reflection, ...params } = finishes[value]
+    windowLight.value = reflecting ? reflection * (a.lightTile ? 0.55 : 1) : 0
+    for (const glaze of glazes) glaze.setValues(params)
+  }
+  updateFinish(finish)
+  const grout = new T.MeshStandardMaterial({ color: settings?.grout ?? '#b4b0a8', roughness: 0.93 })
+  const pavedRoom = { value: false }
+  const jointWidth = { value: (settings?.gap ?? 4) / 1000 }
+  const dimensions = { value: new T.Vector2() }
   for (const glaze of glazes) {
     glaze.onBeforeCompile = (shader) => {
       shader.uniforms.windowLight = windowLight
+      shader.uniforms.tileSize = dimensions
+      shader.uniforms.pavedRoom = pavedRoom
+      shader.uniforms.jointWidth = jointWidth
+      shader.uniforms.jointColor = { value: grout.color }
       shader.fragmentShader =
-        'uniform float windowLight;\n' +
-        shader.fragmentShader.replace(
-          '#include <opaque_fragment>',
-          `
-        if(windowLight>0.5){
-          vec3 ray=reflect(-normalize(vViewPosition),normal);
-          vec2 uv=vec2(ray.x+0.53*ray.y,ray.y);
-          vec2 pane=abs(fract(uv*vec2(3.6,2.1))-.5);
-          float mullion=1.-smoothstep(.40,.50,max(pane.x,pane.y));
-          float halo=1.-smoothstep(.1,.64,length(uv-vec2(-.34,.24)));
-          outgoingLight+=vec3(1.,.956,.89)*halo*(.045+.32*mullion);
+        'uniform bool pavedRoom; uniform float windowLight; uniform vec2 tileSize; uniform float jointWidth; uniform vec3 jointColor;\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <color_fragment>',
+            `
+          #include <color_fragment>
+          float jointCoverage = 0.;
+          if (pavedRoom) {
+            // Integrate the recessed joint across a pixel, even when it is narrower than a pixel.
+            vec2 edge = min(vMapUv,1.-vMapUv)*(tileSize+jointWidth);
+            vec2 pixel = max(fwidth(vMapUv)* (tileSize+jointWidth),vec2(.00001));
+            vec2 coverage = clamp((.5*(pixel+jointWidth)-edge)/pixel,vec2(0.),min(vec2(1.),jointWidth/pixel));
+            jointCoverage = max(coverage.x,coverage.y);
+            vec2 bevel = 1.-smoothstep(vec2(0.),pixel+.001,edge-.5*jointWidth);
+            bevel *= min(vec2(1.),.002/pixel);
+            diffuseColor.rgb = mix(diffuseColor.rgb,jointColor*.88,jointCoverage)*(1.-.18*max(bevel.x,bevel.y));
+          }
+        `,
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `
+          #include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor,.96,jointCoverage);
+        `,
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `
+        // The left window stays fixed in world space as the camera orbits.
+        vec3 eye = normalize(vViewPosition);
+        vec3 ray = inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+        if(windowLight>0. && ray.x < -.05){
+          vec3 world = cameraPosition + (vec4(-vViewPosition,0.) * viewMatrix).xyz;
+          vec2 hit = world.zy + ray.zy * (4.1+world.x)/(-ray.x);
+          vec2 pane = abs(hit-vec2(.3,2.)) / vec2(3.3,2.);
+          float mask = 1.-smoothstep(.76,1.,max(pane.x,pane.y));
+          float bars = smoothstep(.01,.095,abs(fract((hit.x+3.)/1.1+.5)-.5));
+          outgoingLight += vec3(.095)*(1.-jointCoverage)*windowLight*mask*(.28+.72*bars);
         }
+        // Compress specular peaks without tinting the glaze.
+        float peak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+        if(peak>.78) outgoingLight *= (.78+.21*(1.-exp(-4.76*(peak-.78))))/peak;
         #include <opaque_fragment>
       `,
-        )
+          )
     }
   }
   const rim = paint('#c4b8a5')
@@ -196,8 +236,8 @@ export function createShowroom(
     bumpMap: relief,
     bumpScale: 0.004,
   })
-  const grout = new T.MeshStandardMaterial({ color: settings?.grout ?? '#b4b0a8', roughness: 0.93 })
-  const span = settings?.size ? Math.max(size.width, size.height) : 600
+  const span = settings?.size ? Math.max(size.width, size.height) : nominalSpan
+  dimensions.value.set((w * span) / 1000, (h * span) / 1000)
   let staggered = !!settings?.staggered
   let seam = (settings?.gap ?? 4) / span
   const slab = put(
@@ -254,11 +294,22 @@ export function createShowroom(
   contact.castShadow = false
   let plainFloor: T.Mesh, plainWall: T.Mesh
   const light = new T.MeshBasicMaterial({ color: 0xfff8e6 })
+  const lamp = new T.MeshStandardMaterial({ color: 0xe2d6bd, emissive: 0xffcf91, emissiveIntensity: 0.38 })
+  function contactPatch(group: T.Group, x: number, z: number, width: number, depth: number) {
+    const patch = put(group, new T.PlaneGeometry(width, depth), shadow, x, 0.003, z)
+    patch.rotation.x = -Math.PI / 2
+    patch.castShadow = false
+  }
   function buildRoom() {
+    contactPatch(floor, -0.75, -1.95, 4.6, 1.85)
+    contactPatch(floor, -0.44, -0.46, 1.42, 1.42)
+    for (const x of [-1.53, 0.89]) contactPatch(wall, x, -2.18, 0.42, 0.95)
     // Architectural shell, open towards the camera and clerestory.
     const plaster = '#e7e3da',
       wood = '#785039',
       bronze = '#493a2d'
+    for (const x of [-2.08, 0.58]) box(floor, wood, 0.13, 0.07, 0.76, x, 0.035, -1.95)
+
     box(floor, grout, 16, 0.06, 15, 0, -0.03, 1)
     box(wall, grout, 16, 5, 0.06, 0, 2.5, -3.03)
     plainFloor = box(room, '#d1cabd', 16, 0.08, 15, 0, -0.04, 1)
@@ -287,7 +338,7 @@ export function createShowroom(
     ] as const) {
       round(room, bronze, 0.009, 4 - y, x, (4 + y) / 2, -1.66)
       round(room, '#af8557', 0.06, 0.14, x, y + 0.14, -1.66)
-      put(room, new T.SphereGeometry(0.135, 32, 20), light, x, y, -1.66)
+      put(room, new T.SphereGeometry(0.135, 32, 20), lamp, x, y, -1.66)
     }
     // Lounge with curved upholstery, separate seat cushions and stone coffee table.
     box(floor, wood, 3, 0.16, 1, -0.75, 0.14, -1.95, 0.045)
@@ -351,18 +402,24 @@ export function createShowroom(
     for (let i = -Math.ceil(4 / tw) - 1; i < Math.ceil(4 / tw); i++) {
       for (let j = 0; j < (flat ? 10 : 5) / th; j++) {
         const m = new T.Matrix4().makeRotationX(flat ? -Math.PI / 2 : 0)
+        // Half turns preserve the grain axis and physical dimensions.
+        if ((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & 8) m.multiply(new T.Matrix4().makeRotationZ(Math.PI))
         m.setPosition(
           (i + 0.5 + (staggered && j % 2 ? 0.5 : 0)) * tw,
           flat ? 0.002 : (j + 0.5) * th,
-          flat ? -3 + (j + 0.5) * th : -2.99,
+          flat ? -3 + (j + 0.5) * th : -2.998,
         )
         poses[patternFace(i, j, maps.length)]!.push(m)
       }
     }
     poses.forEach((list, i) => {
       if (!list.length) return
-      const batch = new T.InstancedMesh(new T.PlaneGeometry(tw - joint, th - joint), glazes[i], list.length)
-      list.forEach((m, k) => batch.setMatrixAt(k, m))
+      const batch = new T.InstancedMesh(new T.PlaneGeometry(tw, th), glazes[i], list.length)
+      list.forEach((m, k) => {
+        batch.setMatrixAt(k, m)
+        const seed = Math.sin(m.elements[12] * 127.1 + (m.elements[13] + m.elements[14]) * 311.7) * 43758.5453
+        batch.setColorAt(k, new T.Color().setScalar(0.98 + 0.04 * (seed - Math.floor(seed))))
+      })
       batch.receiveShadow = true
       group.add(batch)
     })
@@ -371,7 +428,7 @@ export function createShowroom(
   let baseDistance = 0
   let mode: View = 'tile'
   const ceiling = { value: 1 }
-  const boardFaces = maps.map((map) => boardSurface(map, windowLight, ceiling))
+  const boardFaces = maps.map((map) => boardSurface(map, windowLight, ceiling, a.lightTile))
   const board = new T.Group()
   scene.add(board)
   let halfWidth = 0,
@@ -437,6 +494,36 @@ export function createShowroom(
   function canRender() {
     return !disposed && !paused && visible && !document.hidden
   }
+  // OrbitControls retains the fitted destination, so limits never clamp an intermediate pose.
+  const tweenCamera = camera.clone()
+  let transition: { start: number; position: T.Vector3; target: T.Vector3; zoom: number; fov: number } | undefined
+  const focus = new T.Vector3()
+  function transitionTo(change: () => void) {
+    const from = transition ? tweenCamera : camera
+    const pose = {
+      position: from.position.clone(),
+      target: (transition ? focus : controls.target).clone(),
+      zoom: from.zoom,
+      fov: from.fov,
+    }
+    change()
+    transition = undefined
+    if (motion.matches || !canRender() || !camera.aspect) return
+    // Limit travel when entering a different room to avoid passing through furniture.
+    const offset = pose.position.clone().sub(pose.target)
+    const distance = camera.position.distanceTo(controls.target)
+    pose.target.lerp(controls.target, 0.68)
+    pose.position
+      .copy(offset.setLength(T.MathUtils.clamp(offset.length(), distance * 0.85, distance * 1.15)))
+      .add(pose.target)
+    tweenCamera.copy(camera)
+    transition = { ...pose, start: performance.now() }
+    invalidate()
+  }
+  controls.addEventListener('start', () => {
+    transition = undefined
+    invalidate()
+  })
   function draw() {
     frame = 0
     if (!canRender()) return
@@ -445,7 +532,19 @@ export function createShowroom(
       contact.scale.setScalar(1 + slab.position.y * 3)
       if (!motion.matches) idleTimer = window.setTimeout(invalidate, 20)
     }
-    renderer.render(scene, camera)
+    if (transition) {
+      const t = motion.matches ? 1 : Math.min(1, (performance.now() - transition.start) / 420)
+      const u = t * t * (3 - 2 * t)
+      focus.lerpVectors(transition.target, controls.target, u)
+      tweenCamera.position.lerpVectors(transition.position, camera.position, u)
+      tweenCamera.lookAt(focus)
+      tweenCamera.zoom = T.MathUtils.lerp(transition.zoom, camera.zoom, u)
+      tweenCamera.fov = T.MathUtils.lerp(transition.fov, camera.fov, u)
+      tweenCamera.updateProjectionMatrix()
+      if (t === 1) transition = undefined
+      else invalidate()
+    }
+    renderer.render(scene, transition ? tweenCamera : camera)
   }
   function invalidate() {
     clearTimeout(idleTimer)
@@ -466,11 +565,11 @@ export function createShowroom(
     const ground = mode === 'floor'
     studio.visible = single
     for (const glaze of glazes) {
-      glaze.color.setScalar(ground && a.lightTile ? 0.77 : 1)
-      glaze.envMapIntensity = ground ? 0.52 : 0.9
+      glaze.color.setScalar(a.lightTile ? 0.9 : 1)
     }
     board.visible = mode === 'board'
     room.visible = !single && !board.visible
+    pavedRoom.value = room.visible
     floor.visible = ground
     wall.visible = mode === 'wall'
     if (board.visible) {
@@ -483,7 +582,7 @@ export function createShowroom(
     camera.fov = 40
     camera.far = 50
     if (!single) {
-      if (!room.children.length) buildRoom()
+      if (!plainFloor) buildRoom()
       const group = ground ? floor : wall
       if (!paved.has(group)) pave(group)
       plainFloor.visible = !ground
@@ -496,16 +595,16 @@ export function createShowroom(
     controls.minPolarAngle = single ? 0.4 : ground ? 0.72 : 1.05
     controls.maxPolarAngle = single ? 1.63 : 1.55
     const portrait = T.MathUtils.clamp((1.25 - camera.aspect) / 0.7, 0, 1)
-    controls.target.set(single ? 0 : -0.1, single ? 0 : ground ? 0.4 : 1.29, single ? 0 : ground ? -0.3 : -2.35)
+    controls.target.set(single ? 0 : -0.1, single ? 0 : ground ? 0.76 : 1.29, single ? 0 : ground ? -0.3 : -2.35)
     const direction = single
       ? new T.Vector3(0.36, 0.19, 1)
       : ground
-        ? new T.Vector3(1.02, 2.34, 4.18)
+        ? new T.Vector3(0.42, 2.06, 4.72)
         : new T.Vector3(-0.85, 0.44, 5.05)
     // At the default angle a standing tile fills about 80% of the canvas. Leave both toolbars clear on short screens.
     const verticalFit = T.MathUtils.clamp((1 - 112 / host.clientHeight) / 0.8, 0.55, 1)
     baseDistance = single ? Math.max(h / verticalFit, w / camera.aspect, 0.66) * 1.92 : direction.length()
-    camera.zoom = single ? 1 : 1 - portrait * 0.44
+    camera.zoom = single ? 1 : (ground ? 0.82 : 0.87) - portrait * 0.33
     controls.minDistance = baseDistance * (single ? 0.38 : 0.54)
     controls.maxDistance = baseDistance * (single ? 1.6 : 1.12)
     const view = views.get(mode) ?? new T.Spherical().setFromVector3(direction.normalize())
@@ -525,6 +624,7 @@ export function createShowroom(
     )
     canvas.style.width = canvas.style.height = '100%'
     saveView()
+    transition = undefined
     camera.aspect = x / y
     frameView()
   }
@@ -551,15 +651,17 @@ export function createShowroom(
     aspect: faces[0]!.width / faces[0]!.height,
     faceCount: faces.length,
     lightTile: a.lightTile,
+    finish(value?: Finish) {
+      updateFinish(value)
+      invalidate()
+    },
     reflect(enabled: boolean) {
-      windowLight.value = enabled ? 1 : 0
-      for (const glaze of glazes) {
-        glaze.clearcoat = enabled ? 1 : 0.56
-        glaze.clearcoatRoughness = enabled ? 0.09 : 0.21
-      }
+      reflecting = enabled
+      updateFinish(finish)
       invalidate()
     },
     layout(gap: number, offset: boolean) {
+      jointWidth.value = gap / 1000
       seam = gap / span
       staggered = offset
       arrange()
@@ -600,23 +702,25 @@ export function createShowroom(
       invalidate()
     },
     overhead(enabled: boolean) {
-      if (mode === 'board') {
-        fitBoard(enabled, false)
-        return
-      }
-      if (!enabled) {
-        views.delete(mode)
-        frameView()
-        return
-      }
-      controls.minPolarAngle = 0.001
-      controls.minAzimuthAngle = -Infinity
-      controls.maxAzimuthAngle = Infinity
-      camera.position
-        .copy(controls.target)
-        .add(mode === 'floor' ? new T.Vector3(0, baseDistance, 0.01) : new T.Vector3(0, 0, baseDistance))
-      controls.update()
-      invalidate()
+      transitionTo(() => {
+        if (mode === 'board') {
+          fitBoard(enabled, false)
+          return
+        }
+        if (!enabled) {
+          views.delete(mode)
+          frameView()
+          return
+        }
+        controls.minPolarAngle = 0.001
+        controls.minAzimuthAngle = -Infinity
+        controls.maxAzimuthAngle = Infinity
+        camera.position
+          .copy(controls.target)
+          .add(mode === 'floor' ? new T.Vector3(0, baseDistance, 0.01) : new T.Vector3(0, 0, baseDistance))
+        controls.update()
+        invalidate()
+      })
     },
     panel(enabled: boolean) {
       panel.visible = enabled
@@ -638,12 +742,13 @@ export function createShowroom(
       invalidate()
     },
     warm(value: boolean) {
-      for (const surface of boardFaces) surface.color.setHex(value ? 0xffe3c6 : 0xffffff)
-      sun.intensity = value ? 1.75 : 2.2
-      sun.color.setHex(value ? 0xffca9d : 0xfffbf5)
-      sun.position.x = value ? 2 : -4
-      sky.intensity = value ? 1.65 : 2.05
-      glow.intensity = value ? 5 : 0
+      // Keep a neutral fill so warm directional light does not overwhelm pale stone.
+      for (const surface of boardFaces) surface.color.setHex(value ? 0xfff6ea : 0xffffff)
+      sky.color.setHex(value ? 0xfffaf2 : 0xffffff)
+      sun.color.setHex(value ? 0xffdcac : 0xffffff)
+      lamp.emissiveIntensity = value ? 0.78 : 0.38
+      glow.intensity = value ? 3.6 : 1.15
+      rake.color.setHex(value ? 0xffdfb8 : 0xffffff)
       invalidate()
     },
     orbit(direction: number) {
@@ -656,7 +761,7 @@ export function createShowroom(
       if (next === mode) return
       saveView()
       mode = next
-      frameView()
+      transitionTo(frameView)
     },
     reset() {
       views.delete(mode)
@@ -694,6 +799,7 @@ export function createShowroom(
         shadow,
         shadowMap,
         light,
+        lamp,
         sun.shadow,
       ])
         resource.dispose()

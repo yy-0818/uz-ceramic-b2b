@@ -90,6 +90,10 @@ export default {
     retry: 'Retry',
   },
   accountPricing: {
+    customer: 'Customer account',
+    series: 'Series',
+    empty: 'No active price list.',
+    loadFailed: 'Could not load prices. Please refresh.',
     ratesTitle: 'FX rates',
     ratesDescription: 'Uzbekistan central bank rates. Change since the last update.',
     currency: 'Currency',
@@ -122,6 +126,7 @@ export default {
     caption: 'Account prices (UZS/m²)',
     table: 'Price list',
     grade: 'Grade {n}',
+    finish: { glossy: 'Glossy', matte: 'Matte', satin: 'Satin' },
     glossy12: '12 gloss',
     matte12: '12 matte',
     glossy600: '600 gloss',

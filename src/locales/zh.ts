@@ -90,6 +90,10 @@ export default {
     retry: '重试',
   },
   accountPricing: {
+    customer: '客户账户',
+    series: '产品系列',
+    empty: '当前没有生效的价格表。',
+    loadFailed: '价格表加载失败，请刷新重试。',
     ratesTitle: '实时汇率',
     ratesDescription: '乌兹别克斯坦中央银行官方汇率，涨跌按上次公布值比较。',
     currency: '货币',
@@ -122,6 +126,7 @@ export default {
     caption: '账户价格表（苏姆／平方米）',
     table: '价格表',
     grade: '{n}级',
+    finish: { glossy: '亮面', matte: '哑光', satin: '柔光' },
     glossy12: '12亮面',
     matte12: '12哑光',
     glossy600: '600亮面',

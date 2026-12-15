@@ -7,6 +7,8 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import { surface } from '@/lib/tileFinish'
+import { supabase } from '@/lib/supabase'
 import CollectionCover from '@/components/product/CollectionCover.vue'
 import type { ShowroomLayout } from '@/lib/tilePreviewFaces'
 import { productImageUrl } from '@/lib/productImages'
@@ -65,11 +67,23 @@ const {
   pagedModels,
 } = useCatalogInventory()
 
+const groups = ref(new Map<string, string>())
+const selectedSurface = computed(() => surface(selectedModel.value?.category ?? '', groups.value))
+function surfaceLabel(category = '') {
+  const { finish } = surface(category, groups.value)
+  return finish ? t(`accountPricing.finish.${finish}`) : ''
+}
+async function refreshGroups() {
+  const { data } = await supabase.rpc('catalog_surface_groups')
+  const rows = data as { code: string; grp: string }[] | null
+  if (rows?.length) groups.value = new Map(rows.map(({ code, grp }) => [code.trim().toUpperCase(), grp]))
+}
 const refresh = () => {
   if (refreshInFlight) return refreshInFlight
   refreshError.value = null
   refreshInFlight = (async () => {
     try {
+      void refreshGroups().catch(() => undefined)
       await loadProducts()
       if (selectedCategory.value !== undefined && !products.value.some((p) => p.category === selectedCategory.value)) {
         selectedCategory.value = undefined
@@ -237,7 +251,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
               v-if="view === 'colors'"
               class="inline-flex rounded-md bg-primary/10 px-1.5 py-0.5 font-medium text-primary"
             >
-              {{ selectedModel?.category }}
+              {{ selectedModel?.category }} {{ surfaceLabel(selectedModel?.category) }}
             </span>
             <span v-else-if="showModels">{{ matchingModels.length }} {{ t('customer.catalog.modelsUnit') }}</span>
             <span v-else>{{ t('customer.catalog.subtitle') }}</span>
@@ -354,7 +368,10 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             <ProductImage :url="cover" :model="cat" compact catalog />
           </div>
           <div class="min-w-0 flex-1 space-y-1.5">
-            <p class="truncate text-lg font-semibold tracking-tight" :title="cat">{{ cat }}</p>
+            <p class="truncate text-lg font-semibold tracking-tight" :title="cat">
+              {{ cat }}
+              <span class="text-xs font-medium text-muted-foreground">{{ surfaceLabel(cat) }}</span>
+            </p>
             <p class="text-xs text-muted-foreground">
               {{ models }} {{ t('customer.catalog.modelsUnit') }} · {{ colors }} {{ t('customer.catalog.colorsUnit') }}
             </p>
@@ -413,6 +430,8 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             :key="selectedModel.product_id + previewImage"
             :paused="materialPreviewOpen || cartDetailOpen"
             :split="faceSplit"
+            :finish="selectedSurface.finish"
+            :span="selectedSurface.span"
             :url="previewImage"
             :urls="selectedModel.image_urls"
             :model="selectedModel.model"
@@ -431,7 +450,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
       <p v-if="selectedModel.remark" class="px-1 text-sm leading-relaxed text-muted-foreground">
         {{ selectedModel.remark }}
       </p>
-      <section v-if="relatedModels.length" class="min-w-0 pt-2">
+      <section v-if="relatedModels.length" class="hidden min-w-0 pt-2 md:block">
         <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold sm:text-base">
           {{ t('orderingUi.related') }}
           <span class="rounded-md bg-primary/10 px-2 py-0.5 text-xs text-primary">{{ selectedModel.category }}</span>
@@ -478,6 +497,8 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     <MaterialPreview
       v-if="materialPreviewOpen && view === 'colors' && selectedModel && previewImage"
       v-model:split="faceSplit"
+      :finish="selectedSurface.finish"
+      :span="selectedSurface.span"
       :url="previewImage"
       :model="selectedModel.model"
       @close="materialPreviewOpen = false"

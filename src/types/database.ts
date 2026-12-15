@@ -443,6 +443,10 @@ export interface Database {
       }
     }
     Functions: {
+      catalog_surface_groups: {
+        Args: Record<PropertyKey, never>
+        Returns: { code: string; grp: string }[]
+      }
       set_staff_role: {
         Args: { p_user_id: string; p_role: string }
         Returns: void

@@ -425,6 +425,17 @@ describe('price quote endpoint', () => {
     expect((await e.call({ action: 'create-order', accountId: root, subAccountId: sub, items: [] })).status).toBe(502)
     expect(e.rpc).not.toHaveBeenCalled()
   })
+  it('only serves the authenticated category regardless of price list parameters', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    e.state.profile.role = 'customer'
+    const result = await e.call({ action: 'prices', accountId: 'other', includePricing: true, includeArchived: true })
+    expect(result.status).toBe(200)
+    const payload = await result.json()
+    expect(payload.accounts.map((a: { category: string }) => a.category)).toEqual(['Group'])
+    expect(payload.prices).toEqual([{ table: 1, code: '12J', kind: '标准', value: 6.25 }])
+    e.state.profile.account_id = 'other'
+    expect((await e.call({ action: 'prices', accountId: root })).status).toBe(403)
+  })
   it('blocks cross-account preview and nonadmin mapping management', async () => {
     const e = await endpoint('uzi-erp-customers')
     e.state.profile.role = 'customer'

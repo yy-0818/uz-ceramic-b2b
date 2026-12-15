@@ -13,7 +13,8 @@ import { analyzeTilePreviewImage, createTilePreviewTexture } from '@/lib/tilePre
 import { tileFaces, type ShowroomLayout } from '@/lib/tilePreviewFaces'
 import type { createTilePreviewScene } from '@/lib/tilePreviewScene'
 
-const props = defineProps<{ url: string; model: string }>()
+import { finishes, type Finish } from '@/lib/tileFinish'
+const props = defineProps<{ finish?: Finish; span: number; url: string; model: string }>()
 const split = defineModel<ShowroomLayout>('split', { required: true })
 const emit = defineEmits<{ close: [] }>()
 // Stage edits locally. Rebuild the showroom once, after the preview is closed.
@@ -135,7 +136,7 @@ function updateTexture() {
     )
     if (flat.value) staticSources.value = staticTextures(canvases)
     textureCanvases.value = canvases
-    scene?.setTextures(canvases)
+    scene?.setTextures(canvases, lightTile.value)
   } catch {
     imageAnalysis.value = null
     fallback()
@@ -220,13 +221,16 @@ watch(imageSource, loadImage)
 watch(faces, ([face]) => {
   if (!face || manualSize.value || localTexture.value) return
   const ratio = face.width / face.height
-  width.value = Math.max(50, Math.round(Math.min(1, ratio) * 600))
-  height.value = Math.max(50, Math.round(Math.min(1, 1 / ratio) * 600))
+  width.value = Math.max(50, Math.round(Math.min(1, ratio) * props.span))
+  height.value = Math.max(50, Math.round(Math.min(1, 1 / ratio) * props.span))
   size.value = { width: Number(width.value), height: Number(height.value) }
 })
 watch([faces, size, cropX, cropY, cropZoom], updateTexture)
 watch(layout, (next) => scene?.setLayout(next))
-watch(reflection, (value) => scene?.setReflection(value))
+const reflectionStrength = computed(() =>
+  reflection.value ? finishes[props.finish ?? 'satin'].reflection * (lightTile.value ? 0.55 : 1) : 0,
+)
+watch(reflectionStrength, (value) => scene?.setReflection(value))
 watch(grout, (color) => scene?.setGrout(color))
 onMounted(async () => {
   loadImage()
@@ -240,8 +244,8 @@ onMounted(async () => {
     })
     scene.setLayout(layout.value)
     scene.setGrout(grout.value)
-    scene.setReflection(reflection.value)
-    scene.setTextures(textureCanvases.value)
+    scene.setReflection(reflectionStrength.value)
+    scene.setTextures(textureCanvases.value, lightTile.value)
     sceneLoading.value = false
   } catch {
     if (!disposed) fallback()
@@ -350,7 +354,7 @@ onBeforeUnmount(() => {
           </p>
         </div>
         <div v-if="!flat && !loading" class="flex items-center justify-between gap-1 max-[380px]:[&_svg]:hidden">
-          <div class="flex rounded-xl bg-muted p-0.5">
+          <div class="hidden rounded-xl bg-muted p-0.5 md:flex">
             <Button
               size="sm"
               class="gap-1 rounded-lg px-2 text-xs aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm sm:px-3"

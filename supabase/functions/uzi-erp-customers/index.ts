@@ -17,7 +17,7 @@ import {
 } from '../_shared/ledger-directory.ts'
 import { withLedger, readAll, readLedgerCatalog, quoteOrder } from '../_shared/ledger-price-service.ts'
 import { readExchangeRates } from '../_shared/cbu-exchange-rate.ts'
-import { accountPricing } from './directory-pricing.ts'
+import { accountPricing, scopedPriceList } from './directory-pricing.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -33,7 +33,16 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
   let request: {
     day?: string
-    action?: 'stock-share' | 'balances' | 'list' | 'sync' | 'create-order' | 'quote' | 'price-config' | 'refresh-cache'
+    action?:
+      | 'prices'
+      | 'stock-share'
+      | 'balances'
+      | 'list'
+      | 'sync'
+      | 'create-order'
+      | 'quote'
+      | 'price-config'
+      | 'refresh-cache'
     source?: 'erp' | 'ledger'
     includeArchived?: boolean
     includePricing?: boolean
@@ -51,9 +60,17 @@ Deno.serve(async (req) => {
   if (
     !request ||
     (request.action &&
-      !['stock-share', 'balances', 'list', 'sync', 'create-order', 'quote', 'price-config', 'refresh-cache'].includes(
-        request.action,
-      ))
+      ![
+        'prices',
+        'stock-share',
+        'balances',
+        'list',
+        'sync',
+        'create-order',
+        'quote',
+        'price-config',
+        'refresh-cache',
+      ].includes(request.action))
   ) {
     return json(
       { code: 'UNSUPPORTED_ACTION', error: '后台不支持此操作，请检查前端与 uzi-erp-customers 的部署版本是否一致。' },
@@ -330,7 +347,10 @@ Deno.serve(async (req) => {
         ? saved
         : undefined
     const syncing = request.action === 'sync'
-    const customers = !syncing && cachedErp ? (cachedErp.payload as ErpCustomer[]) : await readDirectory()
+    const customers =
+      request.action !== 'prices' && !syncing && cachedErp
+        ? (cachedErp.payload as ErpCustomer[])
+        : await readDirectory()
     const currentIdentities: LocalAccount[] = []
     for (let offset = 0; ; offset += PAGE_SIZE) {
       const { data, error: accountsError } = await admin
@@ -346,6 +366,11 @@ Deno.serve(async (req) => {
       if ((data ?? []).length < PAGE_SIZE) break
     }
 
+    if (request.action === 'prices') {
+      // Never accept an account/category from the request as the authority for this page.
+      const result = scopedPriceList(await readLedger(), customers, currentIdentities, profile)
+      return result ? json(result) : json({ error: '无价格表访问权限' }, 403)
+    }
     if (request.action === 'balances') {
       const savedLedger = cache.get('ledger')
       const cached = (savedLedger?.payload as { finance?: { balances?: unknown[] } })?.finance?.balances

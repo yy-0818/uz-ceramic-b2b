@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, it } from 'vitest'
-import { accountPricing } from '../supabase/functions/uzi-erp-customers/directory-pricing'
+import { accountPricing, scopedPriceList } from '../supabase/functions/uzi-erp-customers/directory-pricing'
 import type { LedgerPricingData } from '../supabase/functions/_shared/ledger-pricing'
 
 const buyer = { name: 'Buyer', account: '开票公账', check_mode: '核价' }
@@ -40,4 +40,39 @@ it('keeps assignment order and distinguishes matching names, legacy rows and sta
     ['moved', null, []],
     ['missing', null, []],
   ])
+})
+
+it('isolates linked categories and rolls over only the effective sheets at Tashkent midnight', () => {
+  const base = { status: 'active', account_name: 'Buyer', company_name: '', inn: '', account_type: '1_public' }
+  const links = [
+    { ...base, id: 'parent', parent_id: null, uzi_erp_category_key: 'B' },
+    { ...base, id: 'other', parent_id: null, uzi_erp_category_key: 'A' },
+    { ...base, ...account('known') },
+    { ...base, ...account('moved') },
+    { ...base, ...account('different'), parent_id: 'other' },
+  ]
+  const customers = [
+    { ...customer, id: 'known', ledger_customer_id: 3 },
+    { ...customer, id: 'moved', category: 'A', ledger_customer_id: 9 },
+    { ...customer, id: 'different', category: 'A', ledger_customer_id: 9 },
+  ]
+  const data = {
+    ...catalog,
+    assignments: [
+      { ...assignment, id: 1, customer_id: 9, table_id: 1 },
+      { ...assignment, id: 2, customer_id: 3, table_id: 2 },
+      { ...assignment, id: 3, customer_id: 3, table_id: 3, valid_from: '2026-12-15' },
+    ],
+    tables: [1, 2, 3].map((id) => ({ id, no: 'N' + id })),
+    prices: [1, 2, 3].map((table_id) => ({ table_id, product: '12P', kind: '标准', value: table_id })),
+  }
+  const get = (id: string, at = '2026-12-14T19:00:00Z') =>
+    scopedPriceList(data, customers, links, { role: 'fin_customer', account_id: id }, new Date(at))
+  expect(get('parent')?.accounts.map((a) => a.id)).toEqual(['known'])
+  expect(get('parent')?.prices.map((p) => p.value)).toEqual([3])
+  expect(get('known', '2026-12-14T18:59:59Z')?.prices.map((p) => p.value)).toEqual([2])
+  expect(get('moved')).toBeNull()
+  expect(get('different')?.prices.map((p) => p.value)).toEqual([1])
+  links[0].status = 'inactive'
+  expect(get('known')).toBeNull()
 })

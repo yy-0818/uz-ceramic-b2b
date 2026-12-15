@@ -27,12 +27,21 @@ import { TooltipContent, TooltipPortal, TooltipProvider, TooltipRoot, TooltipTri
 import { useI18n } from '@/lib/i18n'
 import { productImageUrl } from '@/lib/productImages'
 import { defaultPaving, type ShowroomLayout } from '@/lib/tilePreviewFaces'
+import type { Finish } from '@/lib/tileFinish'
 import type { Setting, createShowroom } from '@/lib/productShowroom'
 import PavingSettings from './PavingSettings.vue'
 import PavingControls from './PavingControls.vue'
 import { analyzeTilePreviewImage } from '@/lib/tilePreviewTexture'
 import ProductImage from './ProductImage.vue'
-const props = defineProps<{ url: string; urls?: string[]; model: string; paused: boolean; split: ShowroomLayout }>()
+const props = defineProps<{
+  finish?: Finish
+  span: number
+  url: string
+  urls?: string[]
+  model: string
+  paused: boolean
+  split: ShowroomLayout
+}>()
 defineEmits<{ preview: [] }>()
 const { t } = useI18n()
 const modes = [
@@ -208,10 +217,12 @@ function redraw() {
         boardTop.value = top
       },
       prior,
+      props.finish,
+      props.span,
     )
     if (!manualSize.value) {
-      width.value = Math.max(50, Math.round(Math.min(1, scene.aspect) * 600))
-      height.value = Math.max(50, Math.round(Math.min(1, 1 / scene.aspect) * 600))
+      width.value = Math.max(50, Math.round(Math.min(1, scene.aspect) * props.span))
+      height.value = Math.max(50, Math.round(Math.min(1, 1 / scene.aspect) * props.span))
     }
     faceCount.value = scene.faceCount
     face.value %= scene.faceCount
@@ -232,6 +243,10 @@ function redraw() {
 watch([columns, rows], () => {
   face.value = 0
 })
+watch(
+  () => props.finish,
+  (value) => scene?.finish(value),
+)
 watch([gap, staggered], ([n, v]) => scene?.layout(n, v))
 let cropFrame = 0
 watch([cropX, cropY, cropZoom], () => {
@@ -444,7 +459,7 @@ const stageTools = computed(() =>
           <div
             class="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-between gap-1 sm:inset-x-4 sm:bottom-4"
           >
-            <div v-if="view === 'board'" class="plate flex rounded-full">
+            <div v-if="view === 'board'" class="plate hidden rounded-full md:flex">
               <button
                 v-for="top in [false, true]"
                 :key="String(top)"
@@ -524,7 +539,7 @@ const stageTools = computed(() =>
                 <X class="size-4" />
               </button>
             </div>
-            <div v-if="view !== 'board'" class="grid text-xs">
+            <div v-if="view !== 'board'" class="hidden text-xs md:grid">
               <button
                 class="min-h-9 rounded-lg border px-1 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
                 :aria-pressed="topView"
@@ -624,7 +639,8 @@ const stageTools = computed(() =>
 .paving-tools {
   position: absolute;
   z-index: 5;
-  inset: 4rem 0.75rem 0.75rem auto;
+  inset: 4rem 0.75rem auto auto;
+  max-height: calc(100% - 4.75rem);
   width: 19rem;
   max-width: calc(100% - 1.5rem);
   overflow: auto;
@@ -637,6 +653,9 @@ const stageTools = computed(() =>
   --slide: translateX(1rem);
 }
 @media (max-width: 767px) {
+  .showroom-panel {
+    --stage-height: clamp(12rem, 38svh, 26rem);
+  }
   .paving-tools {
     position: fixed;
     inset: auto 0 0;
@@ -676,7 +695,7 @@ const stageTools = computed(() =>
   background: radial-gradient(ellipse at 36% 23%, #e3e4dc 0%, #b6c3be 54%, #82948f 100%);
 }
 .stage.amber {
-  background: radial-gradient(ellipse at 68% 21%, #fff0d5, #c0aa8f 60%, #8e7965);
+  background: radial-gradient(ellipse at 68% 21%, #ffe6bb, #c8a27c 60%, #946e50);
 }
 .modes button {
   @apply flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[11px] font-medium leading-tight text-muted-foreground hover:bg-muted aria-pressed:bg-[#165B43] aria-pressed:text-white sm:text-xs xl:flex-row xl:gap-1.5;

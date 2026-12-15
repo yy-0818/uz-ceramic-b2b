@@ -90,6 +90,10 @@ export default {
     retry: 'Qayta urinish',
   },
   accountPricing: {
+    customer: 'Mijoz hisobi',
+    series: 'Seriya',
+    empty: 'Amaldagi narxlar jadvali mavjud emas.',
+    loadFailed: 'Narxlarni yuklab boʻlmadi. Sahifani yangilang.',
     ratesTitle: 'Joriy valyuta kurslari',
     ratesDescription:
       'O‘zbekiston Markaziy bankining rasmiy kurslari. O‘zgarish avvalgi e’longa nisbatan ko‘rsatilgan.',
@@ -123,6 +127,7 @@ export default {
     caption: 'Hisob narx jadvali (so‘m/m²)',
     table: 'Narx jadvali',
     grade: '{n}-nav',
+    finish: { glossy: 'Yaltiroq', matte: 'Mat', satin: 'Satin' },
     glossy12: '12 yaltiroq',
     matte12: '12 mat',
     glossy600: '600 yaltiroq',

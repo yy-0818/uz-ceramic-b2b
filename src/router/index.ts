@@ -62,6 +62,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'nav.catalog', roles: ['customer', 'fin_customer', 'test_customer', 'admin'] },
       },
       {
+        path: 'prices',
+        name: 'prices',
+        component: () => import('@/views/customer/PriceListPage.vue'),
+        meta: { title: 'accountPricing.table', roles: ['admin', 'customer', 'fin_customer'] },
+      },
+      {
         path: 'checkout',
         name: 'checkout',
         component: () => import('@/views/customer/CheckoutPage.vue'),
