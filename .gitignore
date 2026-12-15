@@ -21,7 +21,14 @@ test-results/
 .vscode/
 
 # Local documentation
-/docs/
+/docs/*
+!/docs/system-audit.md
+!/docs/upgrade-roadmap.md
+!/docs/business-rules.md
+!/docs/order-inventory-consistency.md
+!/docs/ui-ux-guidelines.md
+!/docs/regression-test-matrix.md
+!/docs/audit-evidence/
 
 # Local Python image processing
 __pycache__/
