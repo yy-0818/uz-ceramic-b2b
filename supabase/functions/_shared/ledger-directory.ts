@@ -198,7 +198,11 @@ export function balanceRows(
     const own = current.find((a) => a.id === profile.account_id)
     const parent = current.find((a) => a.id === (own?.parent_id ?? own?.id) && !a.parent_id)
     if (!own || !parent || parent.status !== 'active' || own.status !== 'active') throw Error('账户已停用')
-    const linked = new Set(current.filter((a) => a.parent_id === parent.id).map((a) => a.uzi_erp_customer_id))
+    const linked = new Set(
+      current
+        .filter((a) => a.parent_id === parent.id && (!own.parent_id || a.id === own.id))
+        .map((a) => a.uzi_erp_customer_id),
+    )
     visible = customers.filter((c) => linked.has(c.id) && c.category === parent.uzi_erp_category_key)
   }
   const amounts = new Map(balances.map((b) => [b.customer_id, b]))

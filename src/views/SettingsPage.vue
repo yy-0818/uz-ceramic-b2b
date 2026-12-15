@@ -17,7 +17,10 @@ import { useI18n } from '@/lib/i18n'
 
 const { t } = useI18n()
 const route = useRoute()
-const { appUser, authUser, isAdmin, canManageStaff } = useAuth()
+const passwordPanel = ref(false)
+const managesChildren = computed(() => appUser.value?.role === 'customer' && account.value && !account.value.parent_id)
+const CustomerChildren = defineAsyncComponent(() => import('./settings/CustomerChildren.vue'))
+const { account, appUser, authUser, isAdmin, canManageStaff } = useAuth()
 const StaffManagementPage = defineAsyncComponent(() => import('@/views/admin/StaffManagementPage.vue'))
 const TestCustomerAccounts = defineAsyncComponent(() => import('./settings/TestCustomerAccounts.vue'))
 const panel = computed(() => {
@@ -131,8 +134,24 @@ const onSubmit = async () => {
 </script>
 
 <template>
-  <div class="mx-auto space-y-4 p-4 md:p-6" :class="canManageStaff ? 'max-w-6xl' : 'max-w-2xl'">
+  <div
+    class="mx-auto space-y-4 p-4 md:p-6"
+    :class="managesChildren ? 'max-w-screen-2xl' : canManageStaff ? 'max-w-6xl' : 'max-w-2xl'"
+  >
     <h1 class="text-2xl font-semibold">{{ t('nav.settings') }}</h1>
+    <div v-if="managesChildren" class="grid grid-cols-2 rounded-xl border bg-muted p-1 xl:hidden">
+      <button
+        v-for="password in [false, true]"
+        :key="String(password)"
+        type="button"
+        :aria-pressed="passwordPanel === password"
+        class="rounded-lg py-2 px-1 min-h-11 text-sm font-medium"
+        :class="passwordPanel === password ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground'"
+        @click="passwordPanel = password"
+      >
+        {{ t(password ? 'child.password' : 'child.title') }}
+      </button>
+    </div>
     <nav v-if="canManageStaff" :aria-label="t('nav.settings')" class="glass segmented-control">
       <RouterLink
         v-for="tab in [
@@ -150,10 +169,22 @@ const onSubmit = async () => {
     </nav>
 
     <Transition name="settings-panel" mode="out-in" appear>
-      <div :key="panel" class="space-y-4" :class="{ 'max-w-2xl': panel !== 'staff' }">
+      <div
+        :key="panel"
+        :class="
+          managesChildren
+            ? 'grid gap-5 items-start xl:grid-cols-[minmax(0,1fr)_22rem]'
+            : ['space-y-4', { 'max-w-2xl': panel !== 'staff' }]
+        "
+      >
         <StaffManagementPage v-if="panel === 'staff'" />
         <TestCustomerAccounts v-else-if="panel === 'testCustomers'" />
         <template v-else>
+          <CustomerChildren
+            :class="{ 'hidden xl:block': passwordPanel }"
+            v-if="appUser?.role === 'customer' && account && !account.parent_id"
+            :key="account.id"
+          />
           <Card v-if="isAdmin">
             <CardHeader>
               <CardTitle class="flex items-center gap-2 text-base">
@@ -171,11 +202,11 @@ const onSubmit = async () => {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card :class="managesChildren && !passwordPanel ? 'hidden xl:block' : ''">
             <CardHeader>
               <CardTitle class="flex items-center gap-2 text-base">
                 <KeyRound class="h-4 w-4" />
-                修改密码
+                {{ t('child.password') }}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -257,7 +288,7 @@ const onSubmit = async () => {
                   <Button type="button" variant="outline" @click="reset">重置</Button>
                   <Button type="submit" :disabled="!canSubmit">
                     <Loader2 v-if="submitting" class="mr-2 h-4 w-4 animate-spin" />
-                    修改密码
+                    {{ t('child.password') }}
                   </Button>
                 </div>
               </form>

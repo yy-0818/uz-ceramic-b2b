@@ -1,0 +1,261 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { customerDirectory } from '@/lib/customerDirectory'
+import { supabase } from '@/lib/supabase'
+import { manageAccess, useCustomerAuth } from '@/composables/useCustomerAuth'
+import { useI18n } from '@/lib/i18n'
+import Button from '@/components/ui/Button.vue'
+import { RefreshCw, Search, UsersRound } from 'lucide-vue-next'
+import { confirmAction, notify } from '@/composables/useFeedback'
+type Child = {
+  id: string
+  name: string
+  inn?: string
+  active: boolean
+  bound: boolean
+  prices: boolean
+  balance: boolean
+}
+const { t } = useI18n()
+const auth = useCustomerAuth()
+const rows = ref<Child[]>([])
+const busy = ref(false)
+const query = ref('')
+const mode = ref('all')
+const list = ref<HTMLElement>()
+const groups = computed(() => [
+  { key: 'all', count: rows.value.length },
+  { key: 'bound', count: rows.value.filter((r) => r.bound).length },
+  { key: 'unbound', count: rows.value.filter((r) => !r.bound).length },
+])
+const filtered = computed(() =>
+  rows.value.filter(
+    (r) =>
+      (mode.value === 'all' || r.bound === (mode.value === 'bound')) &&
+      [r.name, r.inn].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()),
+  ),
+)
+watch([query, mode], () => list.value?.scrollTo(0, 0))
+const sending = ref('')
+
+const error = ref('')
+const link = ref({ id: '', url: '' })
+async function load() {
+  busy.value = true
+  link.value = { id: '', url: '' }
+  const result = await supabase.rpc('customer_children' as never)
+  error.value = result.error?.message ?? ''
+  const live = new Map(customerDirectory.value.map((a) => [a.id, a]))
+  rows.value = ((result.data ?? []) as Child[])
+    .map((row) => {
+      const customer = live.get(row.id)
+      return {
+        ...row,
+        inn: customer?.inn,
+        name: customer?.account_name ?? row.name,
+        active: row.active && customer?.status === 'active',
+      }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+  busy.value = false
+}
+onMounted(load)
+async function change(row: Child, key: 'invite' | 'prices' | 'balance') {
+  if (busy.value) return
+  if (
+    key === 'invite' &&
+    link.value.id === row.id &&
+    !(await confirmAction({ title: row.name, description: t('child.hint'), confirmText: t('child.renew') }))
+  )
+    return
+  sending.value = row.id
+  busy.value = true
+  try {
+    if (key === 'invite') {
+      link.value = { id: row.id, url: (await auth.createInvite(row.id)).url }
+    } else {
+      await manageAccess(row.id, key, !row[key])
+      row[key] = !row[key]
+    }
+  } catch (e) {
+    notify.error(e instanceof Error ? e.message : t('feedback.failed'))
+  } finally {
+    sending.value = ''
+    busy.value = false
+  }
+}
+async function copy() {
+  try {
+    await navigator.clipboard.writeText(link.value.url)
+    notify.success(t('admin.invites.copied'))
+  } catch {
+    notify.error(t('feedback.failed'))
+  }
+}
+</script>
+<template>
+  <section class="glass child-panel min-w-0 rounded-2xl border overflow-hidden">
+    <header class="p-4 sm:p-5 space-y-3">
+      <div class="flex items-center gap-2">
+        <UsersRound class="size-5 text-primary" />
+        <h2 class="font-semibold">{{ t('child.title') }}</h2>
+        <button
+          class="ml-auto rounded-full p-2 hover:bg-muted"
+          :disabled="busy"
+          :aria-label="t('child.refresh')"
+          @click="load"
+        >
+          <RefreshCw class="size-4" :class="{ 'animate-spin': busy && !sending }" />
+        </button>
+      </div>
+      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('child.hint') }}</p>
+      <div class="flex flex-wrap items-center gap-3 justify-between">
+        <div class="flex flex-wrap gap-1">
+          <button
+            v-for="g in groups"
+            :key="g.key"
+            class="rounded-full px-3 py-2 text-xs font-medium"
+            :class="mode === g.key ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground'"
+            :aria-pressed="mode === g.key"
+            @click="mode = g.key"
+          >
+            {{ t('child.' + g.key) }} · {{ g.count }}
+          </button>
+        </div>
+        <label class="relative grow max-w-sm">
+          <Search class="absolute left-3 top-3 size-4 text-muted-foreground" />
+          <input
+            v-model="query"
+            type="search"
+            class="border bg-background/70 rounded-xl pl-9 pr-3 h-10 w-full text-sm"
+            :placeholder="t('child.search')"
+            :aria-label="t('child.search')"
+          />
+        </label>
+      </div>
+    </header>
+    <div ref="list" class="max-h-[min(62dvh,46rem)] overflow-y-auto divide-y border-t" :aria-busy="busy">
+      <div class="line headings sticky top-0 z-10 bg-muted text-xs text-muted-foreground font-medium">
+        <span>{{ t('child.title') }} · {{ filtered.length }}</span>
+        <span>{{ t('child.balance') }}</span>
+        <span>{{ t('child.prices') }}</span>
+        <span></span>
+      </div>
+      <button v-if="error" class="p-5 text-destructive" @click="load">{{ error }} ↻</button>
+      <p v-else-if="!filtered.length" class="p-8 text-center text-muted-foreground text-sm" role="status">
+        {{ busy ? t('common.loading') : t('child.empty') }}
+      </p>
+      <div
+        v-for="row in filtered"
+        :key="row.id"
+        class="hover:bg-primary/5"
+        :class="{ 'bg-primary/5': link.id === row.id }"
+      >
+        <div class="line">
+          <div class="min-w-0">
+            <strong class="block text-sm break-words">{{ row.name }}</strong>
+            <small v-if="row.inn && row.inn !== '-'" class="text-muted-foreground tabular-nums">
+              INN {{ row.inn }}
+            </small>
+          </div>
+          <button
+            v-for="key in ['balance', 'prices'] as const"
+            :key="key"
+            role="switch"
+            :aria-label="t('child.' + key) + ' · ' + row.name"
+            :aria-checked="row[key]"
+            :disabled="busy || !row.active"
+            class="permission flex items-center gap-2 min-h-10 text-xs disabled:opacity-60"
+            @click="change(row, key)"
+          >
+            <span class="rounded-full p-1 w-9 shrink-0" :class="row[key] ? 'bg-primary' : 'bg-muted-foreground/65'">
+              <span
+                class="block size-3 rounded-full bg-white transition-transform"
+                :class="{ 'translate-x-4': row[key] }"
+              />
+            </span>
+            <span class="mobile-label">{{ t('child.' + key) }}</span>
+          </button>
+          <div class="action justify-self-end">
+            <span
+              v-if="row.bound || !row.active"
+              class="text-xs font-medium"
+              :class="row.active ? 'text-primary' : 'text-muted-foreground'"
+            >
+              {{ row.active ? '✓ ' + t('child.bound') : t('admin.accounts.inactive') }}
+            </span>
+            <Button
+              v-else
+              size="sm"
+              variant="outline"
+              class="text-primary"
+              :disabled="busy"
+              @click="change(row, 'invite')"
+            >
+              {{ link.id === row.id ? t('child.renew') : t('admin.invites.generateBtn') }}
+            </Button>
+          </div>
+        </div>
+        <div v-if="link.id === row.id" class="flex gap-2 px-4 pb-3">
+          <input
+            readonly
+            :aria-label="t('admin.invites.colUrl')"
+            :value="link.url"
+            class="min-w-0 flex-1 rounded-md bg-background px-2 text-xs"
+            @focus="($event.target as HTMLInputElement).select()"
+          />
+          <Button size="sm" @click="copy">{{ t('admin.invites.copyLink') }}</Button>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
+<style scoped>
+.child-panel {
+  container-type: inline-size;
+}
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem 7rem 11rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.25rem;
+}
+.headings,
+.permission {
+  justify-content: center;
+  text-align: center;
+}
+.headings span:first-child {
+  text-align: left;
+}
+.mobile-label {
+  display: none;
+}
+@container (max-width: 44rem) {
+  .line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 0.75rem 1rem;
+  }
+  .action {
+    grid-row: 1;
+    grid-column: 2;
+    max-width: 100%;
+  }
+  .action :deep(button) {
+    max-width: 100%;
+    white-space: normal;
+    height: auto;
+  }
+  .headings {
+    display: none;
+  }
+  .mobile-label {
+    display: inline;
+  }
+  .permission {
+    justify-content: start;
+    text-align: left;
+  }
+}
+</style>

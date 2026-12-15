@@ -1,11 +1,3 @@
-<!--
-  src/views/CustomerInvitePage.vue
-  公开页面：客户点邀请链接进来设置密码、激活账号
-  URL: /customer-invite?token=...
-  - 不需要 admin 登录
-  - 验证 token → 选密码 → 自动登录
-  - 客户登录邮箱从 accounts.login_email 读（admin 在邀请前应已填好）
--->
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -16,20 +8,19 @@ import Label from '@/components/ui/Label.vue'
 import Card from '@/components/ui/Card.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 import { useCustomerAuth } from '@/composables/useCustomerAuth'
-import { useStockGroups } from '@/composables/useStockGroups'
+
 import { useI18n } from '@/lib/i18n'
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const auth = useCustomerAuth()
-const stockGroups = useStockGroups()
 
 const step = ref<'verify' | 'setPassword' | 'done' | 'error'>('verify')
 const error = ref<string | null>(null)
 const accountId = ref<string | null>(null)
 const parentName = ref<string | null>(null)
-const loginEmail = ref<string | null>(null)
+const loginEmail = ref('')
 const expiresAt = ref<string | null>(null)
 const password = ref('')
 const passwordAgain = ref('')
@@ -55,13 +46,6 @@ onMounted(async () => {
 
     parentName.value = t('invite.parentFallback')
     loginEmail.value = info.loginEmail
-    if (!loginEmail.value) {
-      error.value = t('invite.errNoLoginEmail')
-      step.value = 'error'
-      return
-    }
-
-    assignedGroups.value = await stockGroups.fetchAssignedForParent(info.accountId)
     step.value = 'setPassword'
   } catch (e: any) {
     error.value = e.message ?? String(e)
@@ -70,7 +54,11 @@ onMounted(async () => {
 })
 
 const submit = async () => {
-  if (!accountId.value || !loginEmail.value) return
+  loginEmail.value = loginEmail.value.trim()
+  if (!accountId.value || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginEmail.value)) {
+    error.value = t('invite.loginEmail')
+    return
+  }
   if (password.value.length < 8) {
     error.value = t('invite.errPasswordShort')
     return
@@ -158,7 +146,13 @@ const goBack = () => {
           <!-- 登录邮箱 -->
           <div class="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs">
             <p class="font-semibold text-blue-900 mb-0.5">{{ t('invite.loginEmail') }}</p>
-            <p class="font-mono text-blue-800 break-all">{{ loginEmail }}</p>
+            <Input
+              v-model="loginEmail"
+              type="email"
+              :aria-label="t('invite.loginEmail')"
+              autocomplete="email"
+              required
+            />
             <p class="text-blue-700 mt-1 leading-relaxed">{{ t('invite.loginEmailHint') }}</p>
           </div>
 

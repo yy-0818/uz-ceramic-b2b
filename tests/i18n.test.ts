@@ -41,7 +41,7 @@ describe('i18n runtime', () => {
     expect(ru).toContain('Acme')
     expect(ru).toContain('7')
     expect(ru).toContain('https://x')
-    expect(ru).toContain('a@b.com')
+    expect(ru).not.toContain('a@b.com')
     expect(ru).toContain('ZP · B2B')
   })
 
@@ -103,7 +103,7 @@ describe('English locale', () => {
       accountName: 'Acme',
       expiresDays: 7,
       url: 'https://example.com/invite',
-      loginEmail: 'a@example.com',
+
       brand: 'ZP',
     }
     const body = tForLocale('en', 'admin.invites.templateBody', values)

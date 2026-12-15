@@ -30,7 +30,7 @@ const props = defineProps<{
 const emit = defineEmits<{ submit: [] }>()
 const { t } = useI18n()
 const priceLabel = computed(() => {
-  if (!props.selectedSub) return '—'
+  if (!props.selectedSub || (!props.isOnBehalf && props.selectedSub.can_view_prices === false)) return '—'
   if (props.pricingFailed) return t('pricing.pending')
   if (props.pricingLoading) return t('pricing.loading')
   return props.priceTotal === null ? t('pricing.pending') : orderMoney(props.priceTotal, props.priceCurrency)
@@ -104,7 +104,7 @@ const submitLabel = computed(() =>
           </div>
 
           <button
-            v-if="siteAvailable || sitePrice"
+            v-if="(siteAvailable || sitePrice) && (isOnBehalf || selectedSub?.can_view_prices !== false)"
             type="button"
             role="switch"
             :aria-checked="sitePrice"
@@ -122,7 +122,9 @@ const submitLabel = computed(() =>
             </span>
           </button>
           <CheckoutBalance
-            v-if="!isTestOrder && selectedSub?.ledger_customer_id"
+            v-if="
+              !isTestOrder && selectedSub?.ledger_customer_id && (isOnBehalf || selectedSub.can_view_balance !== false)
+            "
             :sub-id="selectedSub.id"
             :ledger-id="selectedSub.ledger_customer_id"
             :currency="priceCurrency"

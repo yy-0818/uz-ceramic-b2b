@@ -1,5 +1,27 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
+  child: {
+    password: 'Change password',
+    search: 'Search name or INN',
+    all: 'All',
+    unbound: 'Unactivated',
+    empty: 'No matching subaccounts',
+    refresh: 'Refresh',
+    renew: 'Regenerate',
+    title: 'Subaccounts',
+    hint: 'Links expire after 7 days and replace previous links. Review all subaccount orders.',
+    bound: 'Activated',
+    balance: 'View balance',
+    prices: 'View prices',
+    reset: 'Reset login',
+    confirm: 'Disable the old login and invitations? Customer data and orders will be kept.',
+    pending: 'Awaiting parent review',
+    approved: 'Approved',
+    rejected: 'Rejected',
+    approve: 'Approve',
+    reject: 'Reject and cancel order',
+    release: 'Reject and release reserved stock?',
+  },
   pricing: {
     site: 'Construction site price',
     submitPending: 'Price unavailable. You can submit the order for pricing.',
@@ -394,7 +416,7 @@ export default {
       regenerateDone: 'New link ready',
       templateSubject: 'Your login invite — {brand}',
       templateBody:
-        '{greeting} {accountName},\n\nYou are invited to log in. Activate within {expiresDays} days.\n\nOpen this link:\n{url}\n\nLogin email: {loginEmail}\n\n{brand}',
+        '{greeting} {accountName},\n\nYou are invited to log in. Activate within {expiresDays} days.\n\nOpen this link:\n{url}\n\n{brand}',
       tabSend: 'Send link',
       tabHistory: 'History',
       sendHint1: 'Valid for 7 days. One use only.',

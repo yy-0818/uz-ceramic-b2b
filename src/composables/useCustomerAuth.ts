@@ -1,22 +1,5 @@
-/**
- * useCustomerAuth —— 客户登录 / 邀请 / 重置密码
- *
- * 业务规则：
- *   - 客户登录 = 父账号 login_email + 密码（auth.users 双重生成）
- *   - accounts.login_email + accounts.user_id 唯一对应一个 auth user
- *   - 子账号共享父.user_id（不单独登录）
- *
- * API:
- *   - createInvite(parentId)                  生成邀请链接（7 天有效）
- *   - resetPassword(parentId, newPassword)    admin 重置密码 → 拿到临时密码
- *   - completeInvite(token, password)         客户点链接 → 设密码
- *   - bindLoginEmail(parentId, email)         把父账号绑到 auth.users
- *   - signIn(email, password)                 客户登录
- */
 import { ref } from 'vue'
 import { sessionFetch, supabase } from '@/lib/supabase'
-
-const INVITE_TTL_DAYS = 7
 
 export interface CustomerInvite {
   id: string
@@ -27,66 +10,28 @@ export interface CustomerInvite {
   created_at: string
 }
 
-function generateToken(): string {
-  // 22 字节 base64url = 30 字符左右
-  const buf = new Uint8Array(22)
-  crypto.getRandomValues(buf)
-  return btoa(String.fromCharCode(...buf))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '')
+export async function manageAccess(
+  target: string,
+  action: 'balance' | 'prices' | 'invite' | 'reset',
+  enabled?: boolean,
+) {
+  const { data, error } = await supabase.rpc(
+    'manage_customer_access' as never,
+    { target, action, enabled: enabled ?? null } as never,
+  )
+  if (error) throw new Error(error.message)
+  return data as unknown as string
 }
 
 export function useCustomerAuth() {
   const loading = ref(false)
   const error = ref<string | null>(null)
 
-  /**
-   * 给父账号发邀请链接
-   * 流程：
-   *   1. 读取父账号已绑定的登录邮箱
-   *   2. 生成 token
-   *   3. 写 customer_invites
-   *   4. 返回 token + 完整 URL + 客户登录邮箱
-   */
-  const createInvite = async (
-    parentId: string,
-  ): Promise<{ token: string; url: string; loginEmail: string; emailSource: 'preset' }> => {
-    loading.value = true
-    try {
-      // 1. 拉父账号 login_email（admin 在 UI 里必须填；占位域名 Supabase 一律拒）
-      const { data: parent } = await supabase.from('accounts').select('login_email').eq('id', parentId).single()
-      const parentRow = parent as { login_email: string | null } | null
-      const loginEmail = parentRow?.login_email?.trim() || ''
-      if (!loginEmail) {
-        // 没有真实邮箱就禁止生成邀请：占位 email 会被 Supabase Auth 拒绝（example.* / .local / .test 都过不了）
-        throw new Error(
-          '该主账号尚未绑定真实登录邮箱。请先在父账号编辑里填一个有效邮箱（如 customer@yourcompany.com），再生成邀请链接。',
-        )
-      }
-
-      // 2. 生成 token
-      const token = generateToken()
-      const expires = new Date()
-      expires.setDate(expires.getDate() + INVITE_TTL_DAYS)
-      const { error: e } = await supabase.from('customer_invites').insert({
-        account_id: parentId,
-        token,
-        expires_at: expires.toISOString(),
-        created_by: (await supabase.auth.getUser()).data.user?.id ?? null,
-      } as any)
-      if (e) throw e
-      const origin = window.location.origin
-      const url = `${origin}/customer-invite?token=${token}`
-      return { token, url, loginEmail, emailSource: 'preset' }
-    } finally {
-      loading.value = false
-    }
+  const createInvite = async (id: string) => {
+    const token = await manageAccess(id, 'invite')
+    return { token, url: window.location.origin + '/customer-invite?token=' + token }
   }
 
-  /**
-   * 验证 token，返回该 token 对应的 account_id（用于 Invite 页面）
-   */
   const validateInvite = async (
     token: string,
   ): Promise<{ accountId: string; expiresAt: string; loginEmail: string } | null> => {
@@ -97,19 +42,6 @@ export function useCustomerAuth() {
     return { accountId: info.account_id, expiresAt: info.expires_at, loginEmail: info.login_email.trim() }
   }
 
-  /**
-   * 客户点邀请链接 → 设置密码 → 流量：
-   *   1. 验证 token（validateInvite）
-   *   2. 创建 auth.users（admin SDK）或调用 admin 端 API
-   *   3. 写 accounts.login_email + accounts.user_id
-   *   4. 标记 invite.used_at
-   *
-   * 注意：创建 auth.users 需要 service_role 密钥（不能直接前端调）。
-   * 本函数假设前端被管理员代理：客户填完表单后调一个 Edge Function。
-   * 这里实现的是占位：
-   *   - 如果 SUPABASE_FUNCTIONS_URL 已配，则 POST 到 /functions/v1/complete-invite
-   *   - 否则报"未启用"错误
-   */
   const completeInvite = async (token: string, password: string, loginEmail: string): Promise<void> => {
     loading.value = true
     try {

@@ -24,6 +24,7 @@ export function resetOrders() {
 
 export interface OrderRow {
   id: string
+  parent_review?: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'not_required'
   order_no: string
   account_id: string
   sub_account_id: string | null
@@ -66,7 +67,17 @@ export interface CartItemForSubmit {
   color_code?: string
 }
 
-export function useOrders() {
+export function useOrders(childSession: () => boolean = () => false) {
+  const readOrders = () =>
+    childSession()
+      ? (supabase.from('child_orders' as never).select('*') as unknown as ReturnType<typeof normalOrders>)
+      : normalOrders()
+  const normalOrders = () =>
+    supabase
+      .from('orders')
+      .select(
+        '*, account:accounts!orders_account_id_fkey(account_name, company_name), sub_account:accounts!orders_sub_account_id_fkey(id, account_name, inn), items:order_items(*, product:products(model, category, conversion_rate))',
+      )
   const items = ref<OrderRow[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
@@ -103,17 +114,17 @@ export function useOrders() {
   const fetchMine = async () => fetchByStatus(undefined)
 
   /** 员工：按状态拉所有订单 */
-  const fetchByStatus = async (status?: OrderStatus | readonly OrderStatus[], page?: 'first' | 'more') => {
+  const fetchByStatus = async (
+    status?: OrderStatus | readonly OrderStatus[],
+    page?: 'first' | 'more',
+    reviewedOnly = false,
+  ) => {
     const session = epoch.value
     const revision = ++requestRevision
     loading.value = true
     error.value = null
-    let q = supabase
-      .from('orders')
-      .select(
-        '*, account:accounts!orders_account_id_fkey(account_name, company_name), sub_account:accounts!orders_sub_account_id_fkey(id, account_name, inn), items:order_items(*, product:products(model, category, conversion_rate))',
-      )
-      .order('created_at', { ascending: false })
+    let q = readOrders().order('created_at', { ascending: false })
+    if (reviewedOnly) q = q.neq('parent_review', 'pending')
     if (page) {
       if (page === 'first') {
         items.value = []
@@ -157,13 +168,7 @@ export function useOrders() {
     const revision = ++detailRevision
     detailLoading.value = true
     detailError.value = null
-    const { data, error: e } = await supabase
-      .from('orders')
-      .select(
-        '*, account:accounts!orders_account_id_fkey(account_name, company_name), sub_account:accounts!orders_sub_account_id_fkey(id, account_name, inn), items:order_items(*, product:products(model, category, conversion_rate))',
-      )
-      .eq('id', id)
-      .maybeSingle()
+    const { data, error: e } = await readOrders().eq('id', id).maybeSingle()
     if (session !== epoch.value || revision !== detailRevision) return null
     detailLoading.value = false
     if (e) {

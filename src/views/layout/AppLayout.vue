@@ -45,6 +45,13 @@ const route = useRoute()
 const productDetail = computed(() => route.path === '/catalog' && !!(route.query.product || route.query.model))
 const { account, appUser, authUser, isAdmin, signOut } = useAuth()
 
+const sidebarName = computed(() => {
+  const name = account.value?.account_name?.trim()
+  const profile = appUser.value?.full_name?.trim()
+  const customer = ['customer', 'fin_customer'].includes(appUser.value?.role ?? '')
+  return (customer ? name || profile : profile || name) || 'ZP B2B'
+})
+
 type NavItem = { name: string; to: string; icon: any }
 
 const navItems = computed<NavItem[]>(() => {
@@ -53,10 +60,12 @@ const navItems = computed<NavItem[]>(() => {
   if (appUser.value?.role === 'test_customer') return [{ name: t('nav.catalog'), to: '/catalog', icon: Package }]
   if (['customer', 'fin_customer'].includes(appUser.value?.role ?? '') || isAdmin.value) {
     items.push({ name: t('nav.catalog'), to: '/catalog', icon: Package })
-    items.push({ name: t('accountPricing.table'), to: '/prices', icon: Tags })
+    if (!account.value?.parent_id || account.value.can_view_prices)
+      items.push({ name: t('accountPricing.table'), to: '/prices', icon: Tags })
     items.push({ name: t('share.daily'), to: '/receipts', icon: PackagePlus })
     items.push({ name: t('nav.orders'), to: '/orders', icon: FileText })
-    if (!isAdmin.value) items.push({ name: t('funds.title'), to: '/finance/balances', icon: Landmark })
+    if (!isAdmin.value && (!account.value?.parent_id || account.value.can_view_balance))
+      items.push({ name: t('funds.title'), to: '/finance/balances', icon: Landmark })
   }
   if (isAdmin.value) {
     items.push({ name: t('nav.allProducts'), to: '/admin/products', icon: Database })
@@ -298,15 +307,15 @@ watch(
           </RouterLink>
         </div>
       </nav>
-      <div class="rail-account mx-3 mb-3 shrink-0 rounded-xl border border-border/50 bg-card/70">
+      <div :title="sidebarName" class="rail-account mx-3 mb-3 shrink-0 rounded-xl border border-border/50 bg-card/70">
         <div
           class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
         >
-          {{ (appUser?.full_name || account?.account_name || 'C').slice(0, 1).toUpperCase() }}
+          {{ sidebarName.slice(0, 1).toUpperCase() }}
         </div>
         <div class="rail-label min-w-0">
           <p class="truncate text-xs font-semibold">
-            {{ appUser?.full_name || account?.account_name || 'ZP B2B' }}
+            {{ sidebarName }}
           </p>
           <p class="mt-0.5 truncate text-[11px] text-muted-foreground">{{ roleLabel }}</p>
         </div>
@@ -457,7 +466,7 @@ watch(
         <p class="text-xs text-muted-foreground">
           {{ t('common.currentRole') }}
           <strong>{{ roleLabel }}</strong>
-          · {{ account?.account_name }}
+          · {{ sidebarName }}
         </p>
         <div class="flex justify-end md:hidden">
           <Button variant="ghost" @click="onLogout">

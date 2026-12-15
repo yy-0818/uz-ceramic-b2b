@@ -176,7 +176,7 @@ export function scopeCustomers(accounts: LocalAccount[], role: string, ownAccoun
     .filter((account) => {
       if (account.legacy_retired_at) return false
       if (account.uzi_erp_archived && !(includeArchived && role === 'admin')) return false
-      return staff || account.id === root || account.parent_id === root
+      return staff || account.id === root || (own?.parent_id ? account.id === own.id : account.parent_id === root)
     })
     .map((account) => {
       // Staff outside account administration only need display and identity data.

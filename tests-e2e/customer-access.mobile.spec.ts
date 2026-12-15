@@ -1,0 +1,70 @@
+import { test, expect } from './fixtures'
+import { uiSupabaseModule } from './support/ui-supabase.mock'
+test.beforeEach(async ({ page, baseURL }) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
+  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  const mock = uiSupabaseModule
+    .replace("role: 'admin'", "role: 'customer'")
+    .replace(
+      'rpc: async (name, args) => {',
+      `rpc: async (name,args)=>{
+ if(name==='customer_children')return {data:[{id:sub.id,name:'internal',active:true,bound:false,balance:false,prices:false},{id:'missing',name:'Offline',active:true,bound:false}]}
+ if(name==='manage_customer_access' && args.target===sub.id)return {data:args.action==='invite'?'demo-token':'saved'}
+ `,
+    )
+    .replace(
+      'function from(table) {',
+      `records.orders=[{id:'request',order_no:'NO-1',account_id:parent.id,sub_account_id:sub.id,account:parent,sub_account:sub,status:'pending',parent_review:'pending',created_at:now,items:[]}];function from(table) {`,
+    )
+    .replace(
+      "if(name==='customer_children')",
+      `if(name==='review_child_order' && args.target==='request' && args.approve){records.orders[0].parent_review='approved';return {error:null}}
+  if(name==='customer_children')`,
+    )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+})
+test('主账户通过设置管理子账户，无需预填邮箱', async ({ page }) => {
+  await page.goto('/settings')
+  const identity = page.locator('.rail-account')
+  await expect(identity).toHaveAttribute('title', 'Tashkent Ceramics')
+  await expect(identity.locator('.rail-label p').first()).toHaveText('Tashkent Ceramics')
+  const panel = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: /子账户管理/ }) })
+    .last()
+  await expect(panel).toContainText('Tashkent · Main showroom')
+  await expect(panel.getByRole('button', { name: /未激活 · 2/ })).toBeVisible()
+  if ((page.viewportSize()?.width ?? 0) < 1280) {
+    const password = page.getByRole('button', { name: '修改密码', exact: true })
+    await expect(password).toBeInViewport()
+    await password.click()
+    await expect(page.locator('#current-pwd')).toBeInViewport()
+    await page.getByRole('button', { name: '子账户管理', exact: true }).click()
+  }
+  const search = panel.getByRole('searchbox')
+  await search.fill('unknown')
+  await expect(panel.getByText('未找到匹配的子账户')).toBeVisible()
+  await search.fill('123456789')
+  await panel.getByRole('button', { name: /^已激活/ }).click()
+  await expect(panel.getByRole('switch')).toHaveCount(0)
+  await panel.getByRole('button', { name: /未激活/ }).click()
+  await expect(panel).toContainText('Tashkent · Main showroom')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  const price = panel.getByRole('switch', { name: '查看单价' })
+  await price.click()
+  await expect(price).toHaveAttribute('aria-checked', 'true')
+  await expect(panel.getByRole('switch', { name: '查看余额' })).toHaveAttribute('aria-checked', 'false')
+  await panel.getByRole('button', { name: /生成/ }).click()
+  await expect(panel.getByRole('textbox')).toHaveValue(/customer-invite\?token=demo-token/)
+})
+
+test('主账户在订单详情审核，刷新后不再显示操作', async ({ page }) => {
+  await page.goto('/orders/request')
+  await expect(page.getByText('待主账户审核', { exact: true })).toBeVisible()
+  const approve = page.getByRole('button', { name: '通过', exact: true })
+  await approve.click()
+  await expect(page.getByText('审核通过', { exact: true })).toBeVisible()
+  await expect(approve).toHaveCount(0)
+})

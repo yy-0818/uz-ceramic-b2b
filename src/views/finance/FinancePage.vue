@@ -32,7 +32,7 @@ const ordersApi = useOrders()
 const confirming = ref<string | null>(null)
 
 const refresh = async () => {
-  await ordersApi.fetchByStatus(['pending', 'audited'])
+  await ordersApi.fetchByStatus(['pending', 'audited'], undefined, true)
 }
 
 onMounted(refresh)

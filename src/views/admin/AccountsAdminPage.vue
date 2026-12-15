@@ -26,9 +26,9 @@ import type { AccountPricing, ExchangeRate, UsdExchangeRate } from '@/lib/accoun
 import { customerDirectoryUpdatedAt } from '@/lib/customerDirectory'
 import { useAccounts, type Account } from '@/composables/useAccounts'
 import { useStockGroups, type StockGroup } from '@/composables/useStockGroups'
-import { useCustomerAuth } from '@/composables/useCustomerAuth'
+import { manageAccess, useCustomerAuth } from '@/composables/useCustomerAuth'
 import { useCustomerInvites } from '@/composables/useCustomerInvites'
-import { notify } from '@/composables/useFeedback'
+import { confirmAction, notify } from '@/composables/useFeedback'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
@@ -87,7 +87,7 @@ const stockList = ref<StockGroup[]>([])
 const stockCodes = ref<string[]>([])
 const stockTargets = ref<string[]>([])
 const tempPassword = ref<string | null>(null)
-const inviteResult = ref<{ url: string; loginEmail: string; expiresAt: string; token: string } | null>(null)
+const inviteResult = ref<{ url: string; expiresAt: string; token: string } | null>(null)
 const categoryName = (parent: Account) =>
   parent.source === 'ledger' || parent.source === 'uzi_erp'
     ? parent.account_name
@@ -233,6 +233,28 @@ const saveStock = async ({ codes }: { codes: string[] }) => {
     saving.value = false
   }
 }
+async function resetLogin(row: Account) {
+  if (
+    saving.value ||
+    !(await confirmAction({
+      title: row.account_name,
+      description: t('child.confirm'),
+      destructive: true,
+      confirmText: t('child.reset'),
+    }))
+  )
+    return
+  saving.value = true
+  try {
+    await manageAccess(row.id, 'reset')
+    await load()
+    openInvite({ ...row, user_id: null, login_email: null })
+  } catch (e) {
+    notify.error(e instanceof Error ? e.message : t('feedback.failed'))
+  } finally {
+    saving.value = false
+  }
+}
 const openInvite = (parent: Account) => {
   begin(parent)
   inviteResult.value = null
@@ -244,8 +266,8 @@ const generateInvite = async () => {
   saving.value = true
   dialogError.value = null
   try {
-    const { url, loginEmail, token } = await customerAuth.createInvite(target.value.id)
-    inviteResult.value = { url, loginEmail, token, expiresAt: new Date(Date.now() + 7 * 86400000).toISOString() }
+    const { url, token } = await customerAuth.createInvite(target.value.id)
+    inviteResult.value = { url, token, expiresAt: new Date(Date.now() + 7 * 86400000).toISOString() }
   } catch (cause) {
     dialogError.value = cause instanceof Error ? cause.message : t('feedback.failed')
   } finally {
@@ -558,6 +580,9 @@ onBeforeUnmount(() => {
                     <DropdownMenuItem class="account-action" @select="editStock(parent)">
                       {{ t('admin.accounts.menuAssign') }}
                     </DropdownMenuItem>
+                    <DropdownMenuItem class="account-action" @select="resetLogin(parent)">
+                      {{ t('child.reset') }}
+                    </DropdownMenuItem>
                     <DropdownMenuItem class="account-action" @select="openInvite(parent)">
                       {{ t('admin.accounts.menuInvite') }}
                     </DropdownMenuItem>
@@ -595,6 +620,17 @@ onBeforeUnmount(() => {
                       </p>
                     </div>
                   </div>
+                  <Button
+                    v-if="!sub.uzi_erp_archived && sub.status === 'active'"
+                    variant="outline"
+                    size="sm"
+                    @click="openInvite(sub)"
+                  >
+                    {{ t('admin.accounts.menuInvite') }}
+                  </Button>
+                  <Button v-if="sub.user_id" size="sm" variant="outline" @click="resetLogin(sub)">
+                    {{ t('child.reset') }}
+                  </Button>
                   <Badge :variant="sub.status === 'active' ? 'secondary' : 'outline'">
                     {{ sub.status === 'active' ? t('admin.accounts.active') : t('admin.accounts.inactive') }}
                   </Badge>

@@ -175,6 +175,26 @@ Deno.serve(async (req) => {
     }
     profile = data
   }
+  let child: { id: string; can_view_balance: boolean; can_view_prices: boolean } | null = null
+  if (profile.role !== 'admin') {
+    const { data: own, error } = await admin
+      .from('accounts')
+      .select('id,parent_id,status,uzi_erp_archived,legacy_retired_at,can_view_balance,can_view_prices')
+      .eq('id', profile.account_id)
+      .single()
+    if (error || !own || own.status !== 'active' || own.uzi_erp_archived || own.legacy_retired_at)
+      return json({ error: '账户不可用' }, 403)
+    if (own.parent_id) {
+      child = own
+      if (
+        (request.subAccountId && request.subAccountId !== own.id) ||
+        (request.action === 'balances' && !own.can_view_balance) ||
+        (request.action === 'prices' && !own.can_view_prices)
+      )
+        return json({ error: '未获主账户授权' }, 403)
+    }
+  }
+  const hidePrices = !!child && !child.can_view_prices
   if (request.action === 'stock-share') {
     const day = request.day
     if ((!serviceSync && !authUserId) || !day || typeof day !== 'string' || !validDay(day))
@@ -279,19 +299,27 @@ Deno.serve(async (req) => {
         }
         if (request.country !== undefined && (typeof request.country !== 'string' || request.country.length > 128))
           return json({ error: '出口地区无效' }, 400)
-        const quote = await quoteOrder(
-          admin,
-          source,
-          authUserId!,
-          parent.id,
-          sub.id,
-          request.items!,
-          request.country?.trim() ?? '',
-          new Date(),
-          customer,
-          request.action === 'create-order' && Array.isArray(request.expected) && request.expected.length === 0,
-          request.sitePrice === true,
-        )
+        const resolveQuote = (pending: boolean) =>
+          quoteOrder(
+            admin,
+            source,
+            authUserId!,
+            parent.id,
+            sub.id,
+            request.items!,
+            request.country?.trim() ?? '',
+            new Date(),
+            customer,
+            pending,
+            request.sitePrice === true,
+          )
+        const creating = request.action === 'create-order'
+        const quote =
+          hidePrices && creating
+            ? await resolveQuote(false).catch(() => resolveQuote(true))
+            : await resolveQuote(
+                hidePrices || (creating && Array.isArray(request.expected) && request.expected.length === 0),
+              )
         if (request.action === 'quote') return json({ quote })
         // Credit is informational. Its availability must not gate orders.
         Object.assign(snapshot, { ledger_customer_id: customer.ledger_customer_id })
@@ -310,9 +338,10 @@ Deno.serve(async (req) => {
                 p_operation: request.operationId,
                 p_country: request.country?.trim() ?? '',
                 p_expected:
-                  request.expected?.length === 0
+                  hidePrices || request.expected?.length === 0
                     ? quote.items.map((item: any) => {
                         const copy = { ...item }
+                        if (item.price_snapshot?.sales_rate != null) copy.sales_rate = item.price_snapshot.sales_rate
                         delete copy.price_snapshot
                         return copy
                       })
@@ -329,7 +358,7 @@ Deno.serve(async (req) => {
         },
       )
       if (error) return json({ error: error.message }, 400)
-      return json({ order })
+      return json({ order: hidePrices ? { id: order.id, order_no: order.order_no, status: order.status } : order })
     } catch (error) {
       if (error instanceof Error && error.message === 'SALES_RATE_UNAVAILABLE')
         return json({ error: error.message }, 503)
@@ -467,6 +496,16 @@ Deno.serve(async (req) => {
         }
       }
     }
+    if (child)
+      for (const a of accounts) {
+        Object.assign(a, {
+          can_view_balance: child.can_view_balance,
+          can_view_prices: child.can_view_prices,
+          category_credit: null,
+        })
+        if (!child.can_view_balance) Object.assign(a, { balance: null, balance_currency: null, balance_as_of: null })
+        if (!child.can_view_prices) Object.assign(a, { price_code: null })
+      }
     const directory = {
       accounts,
       source: 'ledger',

@@ -7,7 +7,7 @@ import { useI18n } from '@/lib/i18n'
 import { TEST_PARENT_ID, TEST_SUB_ACCOUNT_IDS } from '@/lib/testCatalog'
 
 export type PickupAccount = Pick<Account, 'id' | 'account_name' | 'is_main' | 'status' | 'inn' | 'ledger_customer_id'> &
-  Partial<Pick<Account, 'account_type'>>
+  Partial<Pick<Account, 'account_type' | 'can_view_balance' | 'can_view_prices'>>
 
 export function useCheckoutAccounts({ account, role }: Pick<ReturnType<typeof useAuth>, 'account' | 'role'>) {
   const accs = useAccounts()
@@ -37,6 +37,8 @@ export function useCheckoutAccounts({ account, role }: Pick<ReturnType<typeof us
       const rows = await accs.fetchSubAccounts(parentId)
       if (parentAccountId.value !== parentId) return
       subs.value = rows.filter((row) => row.parent_id === parentId && row.status === 'active')
+      if (account.value?.parent_id && !isOnBehalf.value)
+        subId.value = subs.value.find((s) => s.id === account.value?.id)?.id ?? ''
       if (isOnBehalf.value) {
         const main = subs.value.find((sub) => sub.is_main)
         subId.value = main?.id ?? subs.value[0]?.id ?? ''

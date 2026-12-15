@@ -36,8 +36,8 @@ import { useAuth } from '@/composables/useAuth'
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const ordersApi = useOrders()
-useAuth() // 注册页面挂载时的会话检查
+const login = useAuth()
+const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
 
 const loading = ref(true)
 
@@ -61,7 +61,7 @@ watch(orderId, refresh, { immediate: true })
 const totalBoxes = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.boxes ?? 0), 0))
 const totalM2 = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0))
 const totalAmount = computed(() => quotedTotal(order.value?.items))
-const isPricePending = computed(() => (order.value?.items ?? []).some((i) => i.unit_price === null))
+const isPricePending = computed(() => (order.value?.items ?? []).some((i) => i.unit_price == null))
 
 const fmtMoney = (n: number | null) => orderMoney(n, order.value?.currency ?? 'UZS')
 
@@ -107,7 +107,7 @@ const statusVariant = (s?: string) => {
               {{ order.order_no }}
             </span>
             <Badge v-if="order" :variant="statusVariant(order.status) as any" class="text-[10px]">
-              {{ t(`orders.status.${order.status}`) }}
+              {{ order.parent_review === 'pending' ? t('child.pending') : t(`orders.status.${order.status}`) }}
             </Badge>
           </div>
           <p v-if="order" class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl">

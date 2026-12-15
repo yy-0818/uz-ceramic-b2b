@@ -19,6 +19,8 @@ export interface Account extends Omit<AccountRow, DirectoryFields>, Partial<Pick
   source?: 'ledger' | 'uzi_erp' | 'unavailable'
   last_ship?: string | null
   activity?: Activity
+  can_view_balance?: boolean
+  can_view_prices?: boolean
   ledger_customer_id?: number
   balance_currency?: 'USD' | 'UZS'
   login_email?: string | null

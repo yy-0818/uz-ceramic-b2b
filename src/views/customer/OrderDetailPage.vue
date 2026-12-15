@@ -5,9 +5,10 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import { supabase } from '@/lib/supabase'
 import { orderMoney, displayMoney, displayTotal } from '@/lib/orderPricing'
 import { reviewShipping } from '@/lib/shippingReview'
-import { notify } from '@/composables/useFeedback'
+import { confirmAction, notify } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, reactive, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -41,8 +42,24 @@ import { useOrderStatusCache } from '@/composables/useOrderStatusCache'
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const { appUser, isAdmin } = useAuth()
-const ordersApi = useOrders()
+const login = useAuth()
+const { appUser, isAdmin } = login
+const reviewing = ref(false)
+async function review(approve: boolean) {
+  if (!order.value || reviewing.value) return
+  const target = order.value.id
+  if (!approve && !(await confirmAction({ title: t('child.release'), destructive: true }))) return
+  if (target !== order.value?.id) return
+  reviewing.value = true
+  try {
+    const { error } = await supabase.rpc('review_child_order' as never, { target, approve } as never)
+    if (error) notify.error(error.message)
+    await refresh()
+  } finally {
+    reviewing.value = false
+  }
+}
+const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
 const finance = useFinance()
 const chat = useChat()
 const statusCache = useOrderStatusCache()
@@ -171,13 +188,19 @@ const onShare = async () => {
 
 const canAccount = computed(
   () =>
-    (appUser.value?.role === 'finance' || isAdmin.value) && ['pending', 'audited'].includes(order.value?.status ?? ''),
+    (appUser.value?.role === 'finance' || isAdmin.value) &&
+    order.value?.parent_review !== 'pending' &&
+    ['pending', 'audited'].includes(order.value?.status ?? ''),
 )
 const canShip = computed(
   () => (appUser.value?.role === 'warehouse' || isAdmin.value) && order.value?.status === 'accounted',
 )
 const canCancel = computed(
-  () => (appUser.value?.role === 'customer' || isAdmin.value) && order.value?.status === 'pending',
+  () =>
+    (appUser.value?.role === 'customer' || isAdmin.value) &&
+    !login.account.value?.parent_id &&
+    order.value?.status === 'pending' &&
+    order.value.parent_review !== 'pending',
 )
 
 const acting = ref(false)
@@ -268,6 +291,20 @@ const progress = computed(() => {
 
     <!-- ===================== 主区 ===================== -->
     <Card v-else class="overflow-hidden">
+      <div
+        v-if="order.parent_review && ['pending', 'approved', 'rejected'].includes(order.parent_review)"
+        class="bg-primary/5 p-4 flex flex-wrap gap-3 items-center"
+      >
+        <strong class="mr-auto">{{ t('child.' + order.parent_review) }}</strong>
+        <template
+          v-if="
+            order.parent_review === 'pending' && appUser?.role === 'customer' && appUser.account_id === order.account_id
+          "
+        >
+          <Button variant="outline" :disabled="reviewing" @click="review(false)">{{ t('child.reject') }}</Button>
+          <Button :disabled="reviewing" @click="review(true)">{{ t('child.approve') }}</Button>
+        </template>
+      </div>
       <CardContent class="p-0">
         <ol v-if="order.status !== 'cancelled'" class="grid gap-3 border-b p-5 sm:grid-cols-3 bg-primary/5">
           <li

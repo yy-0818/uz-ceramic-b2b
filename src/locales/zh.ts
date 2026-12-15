@@ -1,4 +1,26 @@
 export default {
+  child: {
+    password: '修改密码',
+    search: '搜索账户名称或税号',
+    all: '全部',
+    unbound: '未激活',
+    empty: '未找到匹配的子账户',
+    refresh: '刷新',
+    renew: '重新生成',
+    title: '子账户管理',
+    hint: '邀请链接 7 天内有效，重新生成后旧链接失效。子账户订单须经您审核。',
+    bound: '已激活',
+    balance: '查看余额',
+    prices: '查看单价',
+    reset: '重置登录',
+    confirm: '旧登录及邀请链接将失效，客户资料和订单保留。确认重置？',
+    pending: '待主账户审核',
+    approved: '审核通过',
+    rejected: '已拒绝',
+    approve: '通过',
+    reject: '拒绝并取消订单',
+    release: '确认拒绝并释放预占库存？',
+  },
   pricing: {
     site: '工地价',
     submitPending: '暂时无法获取价格，可直接提交待报价订单。',
@@ -399,7 +421,6 @@ export default {
         '{greeting} {accountName}：\n\n' +
         '您收到一条登录邀请，请在 {expiresDays} 天内完成激活。\n\n' +
         '激活链接：\n{url}\n\n' +
-        '登录邮箱：{loginEmail}\n\n' +
         '{brand}',
       tabSend: '发链接',
       tabHistory: '历史记录',

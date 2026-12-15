@@ -1,7 +1,7 @@
 <!--
   src/views/admin/accounts-admin/InviteDialog.vue
   邀请链接对话框 —— Tab 切换：发链接 / 历史记录
-  - 父级持有业务结果：inviteResult (发链接成功后的 url/loginEmail/expiresAt/token)
+  - 父级持有业务结果：inviteResult (发链接成功后的 url/expiresAt/token)
   - 父级持有 invMgr (useCustomerInvites) 实例，通过 prop 传入
   - 父级调 createInvite → 把结果写回 :invite-result；切到 history 时父级调 invMgr.fetchForAccount(target.id)
   - dialog 内只做模板渲染、tab 切换、多语言模板拼装、复制操作
@@ -23,7 +23,6 @@ import type { Account } from '@/composables/useAccounts'
 
 type InviteResult = {
   url: string
-  loginEmail: string
   expiresAt: string
   token: string
 }
@@ -82,7 +81,7 @@ const inviteTemplate = (result: InviteResult) => {
     accountName,
     expiresDays: 7,
     url: result.url,
-    loginEmail: result.loginEmail,
+
     brand,
   })
 }
@@ -174,23 +173,12 @@ watch(
         <div v-if="!inviteResult" class="space-y-2">
           <div class="text-xs text-muted-foreground space-y-1">
             <p>{{ t('admin.invites.sendHint1') }}</p>
-            <p>{{ t('admin.invites.sendHint2') }}</p>
-          </div>
-          <div
-            v-if="!target?.login_email?.trim()"
-            class="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2"
-          >
-            ✗ {{ t('admin.invites.noEmail') }}
-          </div>
-          <div v-else class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md p-2">
-            {{ t('admin.invites.willUseEmail') }}：
-            <span class="font-mono">{{ target.login_email }}</span>
           </div>
           <div class="dialog-actions">
             <Button variant="outline" :disabled="loading" @click="emit('update:open', false)">
               {{ t('common.cancel') }}
             </Button>
-            <Button @click="emit('generate')" :disabled="loading || !target?.login_email?.trim()">
+            <Button @click="emit('generate')" :disabled="loading">
               <Loader2 v-if="loading" class="mr-2 h-4 w-4 animate-spin" />
               <Mail class="mr-2 h-4 w-4" />
               {{ t('admin.invites.generateBtn') }}
@@ -209,15 +197,6 @@ watch(
             <div class="flex items-center gap-2 mt-1">
               <Input :model-value="inviteResult.url" readonly class="font-mono text-xs h-9" />
               <Button size="sm" variant="outline" @click="copy(inviteResult.url)">
-                <Copy class="h-3.5 w-3.5" />
-              </Button>
-            </div>
-          </div>
-          <div>
-            <Label class="text-xs text-muted-foreground">{{ t('admin.invites.colLoginEmail') }}</Label>
-            <div class="flex items-center gap-2 mt-1">
-              <Input :model-value="inviteResult.loginEmail" readonly class="font-mono text-xs h-9" />
-              <Button size="sm" variant="outline" @click="copy(inviteResult.loginEmail)">
                 <Copy class="h-3.5 w-3.5" />
               </Button>
             </div>

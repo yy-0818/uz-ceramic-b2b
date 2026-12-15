@@ -73,6 +73,7 @@ export function scopedPriceList(
   const children = active.filter(
     (a) =>
       a.parent_id &&
+      (profile.role === 'admin' || !own?.parent_id || a.id === own.id) &&
       parents.has(a.parent_id) &&
       live.get(a.uzi_erp_customer_id ?? '')?.category === parents.get(a.parent_id),
   )

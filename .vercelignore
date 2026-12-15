@@ -7,3 +7,9 @@ playwright-report/
 test-results/
 __pycache__/
 *.zip
+
+*.xlsx
+*.xls
+supabase/.temp/
+supabase/migrations/
+supabase/ledger/

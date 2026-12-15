@@ -91,10 +91,13 @@ const onSubmit = () => {
       <div>
         <Label for="parent-email">
           客户登录邮箱
-          <span class="text-xs text-muted-foreground">（用于接收邀请，邀请前必须填写有效邮箱）</span>
+          <span class="text-xs text-muted-foreground">
+            （可留空，客户激活时自行填写。已激活账户请通过重置登录更换邮箱）
+          </span>
         </Label>
         <Input
           id="parent-email"
+          :readonly="!!target?.user_id"
           :disabled="loading"
           v-model="form.login_email"
           type="email"

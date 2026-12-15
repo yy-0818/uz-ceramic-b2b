@@ -117,10 +117,11 @@ it('scopes funds by the authenticated root, excludes unrelated or moved accounts
   for (const [role, account_id] of [
     ['customer', 'p'],
     ['fin_customer', 'sub8'],
+    ['customer', 'sub8'],
   ] as const) {
     const visible = balanceRows(customers, balances, links, { role, account_id })
-    expect(visible.map((x) => x.id)).toEqual([8, 9])
-    expect(visible.map((x) => x.balance)).toEqual([-42, null])
+    expect(visible.map((x) => x.id)).toEqual(account_id === 'p' ? [8, 9] : [8])
+    expect(visible.map((x) => x.balance)).toEqual(account_id === 'p' ? [-42, null] : [-42])
   }
   expect(balanceRows(customers, balances, links, { role: 'admin', account_id: 'root' })).toHaveLength(4)
   links[0].uzi_erp_archived = true

@@ -35,6 +35,8 @@ function clearAllCaches() {
 }
 
 export interface Account {
+  can_view_balance?: boolean
+  can_view_prices?: boolean
   id: string
   parent_id: string | null
   account_type: AccountType

@@ -23,11 +23,13 @@ import TableCell from '@/components/ui/TableCell.vue'
 import TableEmpty from '@/components/ui/TableEmpty.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 
+import { useAuth } from '@/composables/useAuth'
 import { useOrders } from '@/composables/useOrders'
 
 const { t, locale } = useI18n()
 const router = useRouter()
-const ordersApi = useOrders()
+const login = useAuth()
+const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
 const statusFilter = ref<'all' | 'pending' | 'accounted' | 'shipped' | 'cancelled'>('all')
 const STATUSES = ['all', 'pending', 'accounted', 'shipped', 'cancelled'] as const
 const keyword = ref('')
@@ -173,7 +175,12 @@ const filteredOrders = computed(() => {
             class="block p-4 pr-12 space-y-2 hover:bg-accent [overflow-wrap:anywhere]"
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <strong>{{ o.order_no }}</strong>
+              <strong>
+                {{ o.order_no }}
+                <Badge v-if="o.parent_review && ['pending', 'approved', 'rejected'].includes(o.parent_review)">
+                  {{ t('child.' + o.parent_review) }}
+                </Badge>
+              </strong>
               <Badge :data-order-status="o.status">{{ t('orders.status.' + o.status) }}</Badge>
             </div>
             <p class="text-xs text-muted-foreground">
@@ -209,7 +216,12 @@ const filteredOrders = computed(() => {
             </TableHeader>
             <TableBody>
               <TableRow v-for="o in filteredOrders" :key="o.id">
-                <TableCell class="font-mono text-sm">{{ o.order_no }}</TableCell>
+                <TableCell class="font-mono text-sm">
+                  {{ o.order_no }}
+                  <Badge v-if="o.parent_review && ['pending', 'approved', 'rejected'].includes(o.parent_review)">
+                    {{ t('child.' + o.parent_review) }}
+                  </Badge>
+                </TableCell>
                 <TableCell class="text-xs text-muted-foreground">{{ fmtDate(o.created_at) }}</TableCell>
                 <TableCell>
                   <span v-if="o.sub_account" class="font-mono text-xs">{{ o.sub_account.account_name }}</span>

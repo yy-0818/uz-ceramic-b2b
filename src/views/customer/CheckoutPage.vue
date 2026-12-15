@@ -602,7 +602,10 @@ const onSubmit = async () => {
             :subs-loaded="subsLoaded"
           />
 
-          <section v-if="!isTestOrder" class="px-5 py-4 border-b space-y-2">
+          <section
+            v-if="!isTestOrder && (isOnBehalf || selectedSub?.can_view_prices !== false)"
+            class="px-5 py-4 border-b space-y-2"
+          >
             <template
               v-if="
                 country ||

@@ -1,0 +1,81 @@
+// @vitest-environment node
+import { PGlite } from '@electric-sql/pglite'
+import { readFile } from 'node:fs/promises'
+import { it, expect } from 'vitest'
+
+it('isolates child orders, enforces parent review, and rebinds login without losing history', async () => {
+  const db = new PGlite()
+  const [parent, child, owner, buyer, order, other, rejected, replacement] = Array.from({ length: 8 }, () =>
+    crypto.randomUUID(),
+  )
+  const value = async (sql: string) => (await db.query<{ v: any }>('select ' + sql + ' as v')).rows[0]?.v
+  try {
+    await db.exec(`
+ create role anon;create role authenticated;create role service_role;
+ create schema auth;
+ create table auth.users(id uuid primary key,email text,banned_until timestamptz);
+ create table auth.sessions(user_id uuid);
+ create function auth.uid() returns uuid language sql as $$select current_setting('app.actor')::uuid$$;
+ create function auth.role() returns text language sql as $$select 'service_role'::text$$;
+ create table accounts(id uuid primary key,parent_id uuid,account_name text default 'A',company_name text,inn text,status text default 'active',uzi_erp_archived boolean default false,legacy_retired_at timestamptz,user_id uuid,login_email text);
+ create table users(id uuid primary key,account_id uuid,role text default 'customer',staff_disabled boolean default false,is_main boolean,full_name text,updated_at timestamptz);
+ create function current_user_role() returns text language sql as $$ select role from public.users where id=auth.uid() and not staff_disabled $$;
+ create function current_account_id() returns uuid language sql as $$ select account_id from public.users where id=auth.uid() and not staff_disabled $$;
+ create function is_admin() returns boolean language sql as $$select public.current_user_role()='admin'$$;
+ create table customer_invites(id uuid primary key default gen_random_uuid(),account_id uuid,token text,status text default 'pending',created_by uuid,expires_at timestamptz,used_at timestamptz,used_by uuid,auth_user_id uuid);
+ create table customer_invite_auth_attempts(invite_id uuid primary key,creation_key uuid default gen_random_uuid(),login_email text);
+ create table chat_message_metadata(payload jsonb);
+ create table chat_conversations(subject_order_id uuid);
+ create table order_attachments(order_id uuid);
+ create table notifications(user_id uuid,kind text,title text,body text,link text,payload jsonb);
+ create table orders(id uuid primary key,customer_snapshot jsonb,order_no text default '1',account_id uuid,sub_account_id uuid,created_by uuid,status text default 'pending',created_at timestamptz,remark text,accounted_at timestamptz,shipped_at timestamptz,currency text);
+ create table order_items(order_id uuid,product_id uuid,unit_price numeric,line_total numeric,price_snapshot jsonb);
+ create table products(id uuid,model text,category text,conversion_rate numeric);
+ insert into accounts(id,parent_id) values('${parent}',null),('${child}','${parent}'),('${other}',null);
+ insert into users(id,account_id) values('${owner}','${parent}');
+ insert into auth.users(id,email) values('${owner}','owner@company.com'),('${buyer}','a@company.com'),('${replacement}','b@company.com');
+ set app.actor='${owner}';
+ `)
+    for (const name of ['20261215000004_customer_access', '20261215000005_parent_review'])
+      await db.exec(await readFile(new URL('../supabase/migrations/' + name + '.sql', import.meta.url), 'utf8'))
+    expect(await value('customer_children()')).toMatchObject([{ id: child, prices: false, balance: false }])
+    await expect(value(`manage_customer_access('${other}','invite')`)).rejects.toThrow()
+    const invite = () => value(`manage_customer_access('${child}','invite')`)
+    const old = await invite()
+    async function bind(uid: string, email: string) {
+      const code = await invite()
+      const id = await value(`(select id from customer_invites where token='${code}')`)
+      await value(`prepare_customer_invite('${id}','${email}')`)
+      await value(`claim_customer_invite_user('${id}','${uid}','${email}')`)
+      await value(`complete_customer_invite_binding('${id}','${uid}','${email}')`)
+      expect(await value(`get_customer_invite_info('${code}')`)).toBeNull()
+    }
+    await bind(buyer, 'a@company.com')
+    expect(await value(`get_customer_invite_info('${old}')`)).toBeNull()
+    await expect(invite()).rejects.toThrow()
+    await expect(value(`manage_customer_access('${child}','reset')`)).rejects.toThrow()
+    await db.exec(`set app.actor='${buyer}'; insert into orders(id,account_id,sub_account_id,created_by) values('${order}','${parent}','${child}','${buyer}'),('${rejected}','${parent}','${child}','${buyer}');
+ insert into products(id) values('${other}');insert into order_items values('${order}','${other}',6,60,'{}');`)
+    expect(await value(`(select count(*)::int from notifications where user_id='${owner}')`)).toBe(2)
+    const price = () => value(`(select items#>>'{0,unit_price}' from child_orders where id='${order}')`)
+    expect(await price()).toBeNull()
+    await expect(value(`manage_customer_access('${child}','prices',true)`)).rejects.toThrow()
+    await expect(value(`review_child_order('${order}',true)`)).rejects.toThrow()
+    await expect(db.exec("update orders set status='accounted'")).rejects.toThrow()
+    await db.exec(`set app.actor='${owner}'`)
+    await value(`review_child_order('${order}',true)`)
+    await expect(value(`review_child_order('${order}',false)`)).rejects.toThrow()
+    await value(`review_child_order('${rejected}',false)`)
+    expect(await value(`(select status from orders where id='${rejected}')`)).toBe('cancelled')
+    await value(`manage_customer_access('${child}','prices',true)`)
+    await db.exec("update users set role='admin' where id=auth.uid()")
+    await value(`manage_customer_access('${child}','reset')`)
+    await bind(replacement, 'b@company.com')
+    await db.exec(`set app.actor='${buyer}'`)
+    expect(await value('current_account_id()')).toBeNull()
+    await db.exec(`set app.actor='${replacement}'`)
+    expect(await price()).toBe('6')
+  } finally {
+    await db.close()
+  }
+}, 20000)
