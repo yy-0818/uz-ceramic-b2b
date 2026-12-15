@@ -369,7 +369,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           </div>
           <div class="min-w-0 flex-1 space-y-1.5">
             <p class="truncate text-lg font-semibold tracking-tight" :title="cat">
-              {{ cat }}
+              <span class="mr-1">{{ cat }}</span>
               <span class="text-xs font-medium text-muted-foreground">{{ surfaceLabel(cat) }}</span>
             </p>
             <p class="text-xs text-muted-foreground">

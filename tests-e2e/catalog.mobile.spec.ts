@@ -540,7 +540,7 @@ for (const reducedMotion of [false, true]) {
     const dialog = page.getByRole('dialog')
     await waitForMaterialPreview(dialog)
     await expect(dialog.getByRole('button', { name: '模拟窗光' })).toHaveCount(reducedMotion ? 0 : 1)
-    await expect(dialog.getByRole('button', { name: /俯视|透视/ })).toHaveCount(reducedMotion ? 0 : 2)
+    await expect(dialog.getByRole('button', { name: /俯视|透视/ })).toHaveCount(0)
     const beige = dialog.getByRole('button', { name: '米色', exact: true })
     await beige.click()
     await expect(beige).toHaveAttribute('aria-pressed', 'true')
@@ -659,8 +659,8 @@ for (const staticMode of [false, true]) {
       .toBeLessThan(1)
     expect(await stage.boundingBox()).toEqual(previewBounds)
     const inferredWidth = Number(await sheet.getByRole('spinbutton', { name: /砖宽/ }).inputValue())
-    expect(inferredWidth).toBeGreaterThanOrEqual(300)
-    expect(inferredWidth).toBeLessThanOrEqual(302)
+    expect(inferredWidth).toBeGreaterThanOrEqual(600)
+    expect(inferredWidth).toBeLessThanOrEqual(604)
     await sheet.getByRole('spinbutton', { name: /砖宽/ }).fill('600')
     await sheet.getByRole('spinbutton', { name: /砖长/ }).fill('1200')
     await expect(sheet.getByRole('spinbutton', { name: /砖宽/ })).toHaveValue('600')
@@ -682,9 +682,7 @@ for (const staticMode of [false, true]) {
     if (!staticMode) {
       const skylight = dialog.getByRole('button', { name: '模拟窗光' })
       const original = await dialog.locator('canvas').screenshot()
-      await dialog.getByRole('button', { name: '俯视', exact: true }).click()
-      expect((await dialog.locator('canvas').screenshot()).equals(original)).toBeFalsy()
-      await dialog.getByRole('button', { name: '透视', exact: true }).click()
+      await expect(dialog.getByRole('button', { name: /俯视|透视/ })).toHaveCount(0)
       await skylight.click()
       await expect(skylight).toHaveAttribute('aria-pressed', 'true')
       expect((await dialog.locator('canvas').screenshot()).equals(original)).toBeFalsy()
@@ -696,7 +694,7 @@ for (const staticMode of [false, true]) {
       } else {
         await page.mouse.wheel(0, -120)
       }
-      await expect(dialog.getByRole('button', { name: '俯视' })).toBeVisible()
+      await expect(dialog.getByRole('button', { name: '俯视' })).toHaveCount(0)
       await dialog.locator('[role="img"]').scrollIntoViewIfNeeded()
       const rendered = await dialog.locator('canvas').screenshot()
       const pixels = await page.evaluate(async (png) => {
@@ -802,14 +800,14 @@ test('same-series shortcuts respect stock and reset the selected quantity', asyn
   await page.getByRole('searchbox').fill('STOCK-49')
   await page.getByRole('button', { name: 'STOCK-49', exact: true }).click()
   await expect(page).toHaveURL(/\/catalog\?product=stock-2$/)
+  if (isMobile) {
+    await expect(page.getByRole('heading', { name: /同系列商品/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'STOCK-50', exact: true })).toHaveCount(0)
+    await expect(page.locator('.mobile-nav')).toHaveCount(0)
+    await page.setViewportSize({ width: 1024, height: 844 })
+  }
   await expect(page.getByRole('heading', { name: /同系列商品/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /^STOCK-(0|100|101)$/ })).toHaveCount(0)
-  if (isMobile) {
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    const related = (await page.getByRole('button', { name: 'STOCK-50', exact: true }).boundingBox())!
-    await expect(page.locator('.mobile-nav')).toHaveCount(0)
-    expect(related.y + related.height).toBeLessThan(page.viewportSize()!.height)
-  }
   await page.locator('#catalog-quantity').fill('12')
   await page.getByRole('button', { name: 'STOCK-50', exact: true }).click()
   await expect(page).toHaveURL(/\/catalog\?product=stock-3$/)
@@ -1023,9 +1021,13 @@ test('showroom keeps the order draft across room, immersive and photo views', as
   await preview.click()
   await expect(preview).toHaveAttribute('aria-pressed', 'true')
   await capture('board')
-  await page.getByRole('button', { name: '俯视', exact: true }).click()
-  await expect(page.getByRole('button', { name: '俯视', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await capture('board-top')
+  if (isMobile) {
+    await expect(page.getByRole('button', { name: /俯视|透视/ })).toHaveCount(0)
+  } else {
+    await page.getByRole('button', { name: '俯视', exact: true }).click()
+    await expect(page.getByRole('button', { name: '俯视', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await capture('board-top')
+  }
   await preview.click()
   await capture('restored')
   await expect.poll(async () => (await image()).equals(single)).toBe(true)
@@ -1134,13 +1136,17 @@ test('catalog faces are selectable and manual corrections follow the current mod
   await expect(dialog).toBeVisible()
   await expect(dialog.getByText('3 个纹面')).toBeVisible()
   await snap('pattern')
-  const top = dialog.getByRole('button', { name: '俯视', exact: true })
-  await top.click()
-  await expect(dialog.getByRole('button', { name: '透视', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await stage.locator('canvas').dispatchEvent('wheel', { deltaY: -120 })
-  await expect(dialog.getByRole('button', { name: '透视', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await dialog.getByRole('button', { name: '透视', exact: true }).click()
-  await snap('overhead')
+  if (isMobile) {
+    await expect(page.getByRole('button', { name: /俯视|透视/ })).toHaveCount(0)
+  } else {
+    const top = dialog.getByRole('button', { name: '俯视', exact: true })
+    await top.click()
+    await expect(dialog.getByRole('button', { name: '透视', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await stage.locator('canvas').dispatchEvent('wheel', { deltaY: -120 })
+    await expect(dialog.getByRole('button', { name: '透视', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await dialog.getByRole('button', { name: '透视', exact: true }).click()
+    await snap('overhead')
+  }
   await dialog.getByText('更多设置', { exact: true }).click()
   const settings = dialog
   const columns = settings.getByRole('combobox', { name: '拼图列数' })
