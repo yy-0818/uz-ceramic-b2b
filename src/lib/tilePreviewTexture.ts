@@ -1,5 +1,5 @@
 import { tileTextureCrop } from './tilePreviewLayout'
-import { detectFaceAxis, type FaceAxis, type TileFace } from './tilePreviewFaces'
+import { detectFaceGrid, type FaceAxis, type TileFace } from './tilePreviewFaces'
 
 export interface TextureOptions {
   face: TileFace
@@ -181,8 +181,9 @@ export function analyzeTilePreviewImage(image: HTMLImageElement, catalog: boolea
     }
   }
   const aspect = width / sourceHeight
-  const detected = catalog ? detectFaceAxis(pixels, textureRows, true, aspect) : { length: sample.width, seams: [] }
-  let tileRows = catalog ? detectFaceAxis(pixels, textureRows, false, 1 / aspect) : { length: rows, seams: [] }
+  const grid = catalog ? detectFaceGrid(pixels, textureRows, aspect) : null
+  const detected = grid?.columns ?? { length: sample.width, seams: [] }
+  let tileRows = grid?.rows ?? { length: rows, seams: [] }
   let columns =
     rows < sample.height && !tileRows.seams.length
       ? catalogStripColumns(detected, width, height, sourceHeight)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
-import { Box, Calculator, Check, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
+import { Boxes, Box, Calculator, Check, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'radix-vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
@@ -62,11 +62,19 @@ const unitSize = computed(() => (pallets.value ? palletSize.value : 1))
 const unit = computed(() => (pallets.value ? t('orderingUi.pallet') : t('customer.catalog.box')))
 const limit = computed(() => (unitSize.value ? Math.floor(remaining.value / unitSize.value) : 0))
 const enteredBoxes = computed(() => Number(quantity.value) * unitSize.value)
+let boxDraft: number | undefined
 function switchUnit(next: boolean) {
   if (next === pallets.value) return
   const boxes = enteredBoxes.value
   pallets.value = next
-  quantity.value = Math.max(1, Math.ceil(boxes / unitSize.value) || 1)
+  if (next) {
+    boxDraft = boxes
+    quantity.value = Math.max(1, Math.ceil(boxes / unitSize.value) || 1)
+  } else {
+    quantity.value =
+      boxDraft && Math.ceil(boxDraft / palletSize.value) === Number(quantity.value) ? boxDraft : boxes || 1
+    boxDraft = undefined
+  }
   addedBoxes.value = 0
 }
 watch([palletSize, () => props.product.product_id], () => {
@@ -118,6 +126,7 @@ watch(
 )
 watch([grade, colorCode], () => {
   calculatorOpen.value = false
+  boxDraft = undefined
   quantity.value = 1
   addedBoxes.value = 0
 })
@@ -135,6 +144,7 @@ const addSpecification = () => {
     option.color_code,
     option.stock_level,
   )
+  boxDraft = undefined
   addedBoxes.value = boxes
   emit('added')
   clearTimeout(addFeedbackTimer)
@@ -198,27 +208,55 @@ const addSpecification = () => {
       <p v-if="inCart" class="text-xs text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</p>
     </div>
     <div>
-      <div class="mb-1.5 flex flex-wrap items-center justify-between gap-x-2">
-        <label for="catalog-quantity" class="text-xs font-medium sm:text-sm">
-          {{ t('customer.cart.qty') }} ({{ unit }})
-        </label>
-        <div v-if="palletSize" class="inline-flex rounded-lg bg-primary/5 p-0.5 text-xs">
-          <button
-            v-for="mode in [false, true]"
-            :key="String(mode)"
-            type="button"
-            :aria-pressed="pallets === mode"
-            class="rounded-md px-3 py-2 font-medium aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-            @click="switchUnit(mode)"
-          >
-            {{ mode ? t('orderingUi.pallet') : t('customer.catalog.box') }}
-          </button>
-        </div>
-        <span class="text-xs text-muted-foreground">
-          <template v-if="palletSize">
-            {{ palletSize }} {{ t('customer.catalog.box') }}/{{ t('orderingUi.pallet') }} ·
-          </template>
+      <div
+        v-if="palletSize"
+        role="group"
+        :aria-label="t('customer.cart.qty')"
+        class="relative mb-2 grid grid-cols-2 rounded-xl bg-muted/70 p-1"
+      >
+        <span
+          aria-hidden="true"
+          class="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg border border-primary/25 bg-card shadow-sm motion-safe:transition-transform motion-safe:duration-200"
+          :class="{ 'translate-x-full': pallets }"
+        />
+        <button
+          v-for="mode in [false, true]"
+          :key="String(mode)"
+          type="button"
+          :aria-label="mode ? t('orderingUi.pallet') : t('customer.catalog.box')"
+          :aria-pressed="pallets === mode"
+          class="relative flex min-h-11 items-center justify-center gap-2 rounded-lg px-1 text-muted-foreground transition-colors aria-pressed:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+          @click="switchUnit(mode)"
+        >
+          <component :is="mode ? Boxes : Box" class="size-[18px] shrink-0 max-[360px]:hidden" aria-hidden="true" />
+          <span class="flex flex-col items-start text-left">
+            <span class="text-sm font-semibold">{{ mode ? t('orderingUi.byPallet') : t('orderingUi.byBox') }}</span>
+            <span class="text-xs tabular-nums">
+              {{
+                mode
+                  ? palletSize + ' ' + t('customer.catalog.box') + '/' + t('orderingUi.pallet')
+                  : conversionRate + ' ' + t('customer.checkout.m2PerBox')
+              }}
+            </span>
+          </span>
+        </button>
+      </div>
+      <div class="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 text-xs">
+        <label for="catalog-quantity" class="font-medium sm:text-sm">{{ t('customer.cart.qty') }} ({{ unit }})</label>
+        <span
+          v-if="pallets"
+          aria-live="polite"
+          class="tabular-nums"
+          :class="canAdd ? 'text-primary' : 'text-destructive'"
+        >
+          <template v-if="canAdd">{{ enteredBoxes }} {{ t('customer.catalog.box') }} ·</template>
+          {{ t('orderingUi.maxPallets', { n: limit }) }}
+        </span>
+        <span v-else-if="!palletSize" class="text-muted-foreground">
           {{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}
+        </span>
+        <span v-else class="text-muted-foreground tabular-nums">
+          1 {{ t('orderingUi.pallet') }} = {{ fmtM2(palletSize * conversionRate) }}
         </span>
       </div>
       <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2.5">
@@ -268,15 +306,11 @@ const addSpecification = () => {
           +{{ increment }}
         </button>
       </div>
-      <p v-if="pallets" class="mt-2 text-xs" :class="canAdd ? 'text-muted-foreground' : 'text-destructive'">
-        {{ canAdd ? enteredBoxes + ' ' + t('customer.catalog.box') + ' · ' : '' }}{{ limit ? '1–' + limit : 0 }}
-        {{ unit }}
-      </p>
-      <p v-else-if="remaining > 0 && !canAdd" class="mt-2 text-xs text-destructive">
+      <p v-if="!pallets && remaining > 0 && !canAdd" class="mt-2 text-xs text-destructive">
         {{ t('orderingUi.quantityRange', { n: remaining }) }}
       </p>
     </div>
-    <div class="space-y-2 border-t border-border/70 pt-2 sm:space-y-4 sm:pt-5">
+    <div class="order-summary space-y-2 border-t border-border/70 pt-2 sm:space-y-4 sm:pt-5">
       <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <PopoverRoot v-model:open="calculatorOpen" @update:open="targetArea = ''">
           <PopoverTrigger as-child>
@@ -349,8 +383,40 @@ const addSpecification = () => {
 <style scoped>
 @media (max-height: 720px) and (max-width: 767px) {
   #catalog-specification {
-    gap: 0.375rem;
-    padding-block: 0.5rem;
+    gap: 0.25rem;
+    padding-block: 0.25rem;
+  }
+  #catalog-specification [role='group'],
+  #catalog-specification [role='group'] + div {
+    margin-bottom: 0.25rem;
+  }
+  .order-summary {
+    padding-top: 0.25rem;
+  }
+}
+@media (max-width: 639px) {
+  .order-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .order-summary > div {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+  .order-summary :deep(button[type='button']) {
+    height: auto;
+    white-space: normal;
+    text-align: left;
+  }
+  .order-summary > button {
+    margin: 0;
+    height: auto;
+    min-height: 2.75rem;
+    white-space: normal;
+    padding: 0.375rem;
   }
 }
 </style>

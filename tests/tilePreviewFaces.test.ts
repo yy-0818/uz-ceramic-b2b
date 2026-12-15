@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectFaceAxis, tileFaces } from '@/lib/tilePreviewFaces'
+import { detectFaceGrid, detectFaceAxis, tileFaces } from '@/lib/tilePreviewFaces'
 
 function sample(width: number, height: number, shade: (x: number, y: number) => number): ImageData {
   const data = new Uint8ClampedArray(width * height * 4)
@@ -109,4 +109,18 @@ it('does not infer columns from three rows alone or one partial guide', () => {
   })
   expect(detectFaceAxis(image, 180, true).seams).toEqual([])
   expect(detectFaceAxis(image, 180, false).seams).toHaveLength(2)
+})
+
+it.each([true, false])('detects faint perpendicular joins on a captioned 3×3 sheet, landscape=%s', (landscape) => {
+  const image = sample(768, 612, (x, y) => {
+    const col = Math.floor(x / 256),
+      row = Math.floor(y / 204)
+    return 25 + col * (landscape ? 18 : 4) + row * (landscape ? 4 : 18) + ((x + y) % 2)
+  })
+  const { columns, rows } = detectFaceGrid(image, 612, landscape ? 1.94 : 1 / 1.94)
+  expect(tileFaces(columns, rows, 1600, 824)).toHaveLength(9)
+})
+it('keeps a strip with three columns and one horizontal vein intact', () => {
+  const image = sample(768, 612, (x, y) => 25 + Math.floor(x / 256) * 18 + (y > 206 ? 6 : 0))
+  expect(detectFaceGrid(image, 612, 1.94).rows.seams).toHaveLength(0)
 })

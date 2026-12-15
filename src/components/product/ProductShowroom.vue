@@ -655,7 +655,7 @@ const stageTools = computed(() =>
 @media (max-width: 767px) {
   .showroom-panel {
     --stage-height: clamp(
-      12rem,
+      10.5rem,
       min(38svh, calc(100svh - 32rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))),
       26rem
     );

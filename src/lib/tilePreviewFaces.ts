@@ -17,6 +17,17 @@ export interface FaceSplit {
   rows: number
 }
 
+// After finding one axis, measure the other against a single strip.
+// Still require actual aligned edges: a wide slab alone is not a grid.
+export function detectFaceGrid(pixels: ImageData, height: number, aspect: number) {
+  let columns = detectFaceAxis(pixels, height, true, aspect)
+  const rows = detectFaceAxis(pixels, height, false, (columns.seams.length + 1) / aspect)
+  if (!columns.seams.length && rows.seams.length && aspect < 1.32) {
+    columns = detectFaceAxis(pixels, height, true, aspect * (rows.seams.length + 1))
+  }
+  return { columns, rows }
+}
+
 /** Catalog seams run at a fixed coordinate through most of the orthogonal axis. */
 export function detectFaceAxis(pixels: ImageData, tileHeight: number, vertical: boolean, aspect = 1): FaceAxis {
   const length = vertical ? pixels.width : tileHeight
