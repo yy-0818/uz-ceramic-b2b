@@ -1,3 +1,4 @@
+import { pageRead, invalidatePages } from '@/lib/pageCache'
 /**
  * useProducts —— products + stock_colors 联动管理
  *
@@ -22,6 +23,7 @@ let requestRevision = 0
 
 /** 清除所有缓存（切换账号时调用） */
 export function resetProducts() {
+  invalidatePages('inventory', 'surfaces')
   requestRevision++
   items.value = []
   loading.value = false
@@ -52,25 +54,31 @@ export function useProducts() {
   }
 
   /** 按商品 ID 游标分页读取商品及其色号库存。 */
-  const fetchAllWithColors = async (): Promise<ProductWithColors[]> => {
-    const products: ProductWithColors[] = []
-    const pageSize = 500
-    let cursor = '00000000-0000-0000-0000-000000000000'
-    while (true) {
-      const { data, error: e } = await supabase
-        .from('v_products_with_colors')
-        .select('*')
-        .gt('product_id', cursor)
-        .order('product_id')
-        .limit(pageSize)
-      if (e) throw e
-      const page = (data ?? []) as unknown as ProductWithColors[]
-      if (!page.length) return products
-      products.push(...page)
-      if (page.length < pageSize) return products
-      cursor = page[page.length - 1].product_id
-    }
-  }
+  const fetchAllWithColors = (force = false): Promise<ProductWithColors[]> =>
+    pageRead(
+      'inventory:colors',
+      60000,
+      async () => {
+        const products: ProductWithColors[] = []
+        const pageSize = 500
+        let cursor = '00000000-0000-0000-0000-000000000000'
+        while (true) {
+          const { data, error: e } = await supabase
+            .from('v_products_with_colors')
+            .select('*')
+            .gt('product_id', cursor)
+            .order('product_id')
+            .limit(pageSize)
+          if (e) throw e
+          const page = (data ?? []) as unknown as ProductWithColors[]
+          if (!page.length) return products
+          products.push(...page)
+          if (page.length < pageSize) return products
+          cursor = page[page.length - 1].product_id
+        }
+      },
+      force,
+    )
 
   const fetchCheckoutProducts = async (productIds: string[]) => {
     const ids = [...new Set(productIds)]

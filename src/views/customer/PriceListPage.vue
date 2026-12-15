@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
+import AccountPicker from '@/components/ui/AccountPicker.vue'
+import DataLoading from '@/components/ui/DataLoading.vue'
+
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RefreshCw, Tags } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useI18n } from '@/lib/i18n'
 import { displayValue, type SalesRate } from '@/lib/orderPricing'
+import { pageRead } from '@/lib/pageCache'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 
 interface Sheet {
@@ -20,7 +25,7 @@ interface PriceList {
   accounts: { id: string; category: string; name: string; level: number; sheets: Sheet[] }[]
   prices: { table: number; code: string; kind: string; value: number }[]
 }
-const { appUser } = useAuth()
+const { appUser, account: identity } = useAuth()
 const { t, locale } = useI18n()
 const data = ref<PriceList>()
 const accountId = ref('')
@@ -30,6 +35,25 @@ const failed = ref(false)
 const account = computed(() => data.value?.accounts.find((a) => a.id === accountId.value))
 const isPublic = computed(() => account.value?.level === 1)
 const sheet = computed(() => account.value?.sheets[sheetIndex.value])
+const accountOptions = computed(
+  () =>
+    data.value?.accounts.map((a) => {
+      const category = a.category.trim()
+      const name = a.name.trim()
+      return {
+        value: a.id,
+        detail: t('funds.level' + a.level),
+        label: [name.startsWith(category) ? '' : category, name].filter(Boolean).join(' · '),
+      }
+    }) ?? [],
+)
+const sheetOptions = computed(
+  () =>
+    account.value?.sheets.map((s, i) => ({
+      value: i,
+      label: [s.no, t('accountPricing.grade', { n: s.grade }), s.country].filter(Boolean).join(' · '),
+    })) ?? [],
+)
 const money = computed(
   () => new Intl.NumberFormat(locale.value, { minimumFractionDigits: 2, maximumFractionDigits: 4 }),
 )
@@ -61,25 +85,35 @@ const columns = computed(() =>
 )
 let sequence = 0
 let timer = 0
-async function load() {
+async function load(force = false) {
   const ticket = ++sequence
   clearTimeout(timer)
   busy.value = true
   failed.value = false
   try {
-    const next = await invokeCustomerService<PriceList>({ action: 'prices' })
+    const date = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tashkent' }).format(new Date())
+    const next = await pageRead(
+      ['prices', appUser.value?.id, appUser.value?.account_id, appUser.value?.role, date].join(':'),
+      300000,
+      async () => {
+        const result = await invokeCustomerService<PriceList>({ action: 'prices' })
+        if (!Array.isArray(result.accounts) || !Array.isArray(result.prices)) throw Error('Invalid price list')
+        return result
+      },
+      force,
+    )
     if (ticket !== sequence) return
-    if (!Array.isArray(next.accounts) || !Array.isArray(next.prices)) throw Error('Invalid price list')
+    const previousSheet = sheet.value?.id
     data.value = next
     if (!account.value) accountId.value = next.accounts[0]?.id ?? ''
-    sheetIndex.value = 0
+    sheetIndex.value = Math.max(0, account.value?.sheets.findIndex((s) => s.id === previousSheet) ?? 0)
     const midnight = Date.parse(next.date + 'T00:00:00+05:00') + 86400000
     timer = window.setTimeout(
       () => {
         data.value = undefined
-        void load()
+        void load(true)
       },
-      Math.max(60000, midnight - Date.now() + 500),
+      midnight > Date.now() ? midnight - Date.now() + 500 : 60000,
     )
   } catch {
     if (ticket === sequence) {
@@ -91,7 +125,16 @@ async function load() {
   }
 }
 watch(
-  () => [appUser.value?.id, appUser.value?.account_id, appUser.value?.role].join('/'),
+  () =>
+    [
+      appUser.value?.id,
+      appUser.value?.account_id,
+      appUser.value?.role,
+      identity.value?.id,
+      identity.value?.status,
+      identity.value?.parent_id,
+      identity.value?.can_view_prices,
+    ].join('/'),
   () => {
     sequence++
     clearTimeout(timer)
@@ -112,36 +155,35 @@ onBeforeUnmount(() => {
     <header class="flex items-center gap-3">
       <Tags class="size-5 text-primary" />
       <h1 class="flex-1 text-xl font-semibold">{{ t('accountPricing.table') }}</h1>
-      <Button size="sm" variant="outline" :disabled="busy" @click="load">
+      <Button size="sm" variant="outline" :disabled="busy" @click="load(true)">
         <RefreshCw class="mr-2 size-4" :class="{ 'animate-spin': busy }" />
         {{ t('common.refresh') }}
       </Button>
     </header>
-    <p v-if="busy && !data" role="status">{{ t('common.loading') }}</p>
+    <DataLoading v-if="busy && !data" filters />
     <p v-else-if="failed" role="alert" class="text-destructive">{{ t('accountPricing.loadFailed') }}</p>
     <p v-else-if="!data?.accounts.length" class="text-muted-foreground">{{ t('accountPricing.empty') }}</p>
     <template v-else>
       <div class="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-2">
-        <label class="min-w-0 space-y-2 text-sm">
-          {{ t('accountPricing.customer') }}
-          <select
+        <div class="min-w-0 space-y-2 text-sm">
+          <span>{{ t('accountPricing.customer') }}</span>
+          <AccountPicker
             v-model="accountId"
-            class="block w-full truncate rounded-lg border bg-background p-2.5 font-medium"
-            @change="sheetIndex = 0"
-          >
-            <option v-for="a in data.accounts" :key="a.id" :value="a.id">
-              {{ a.category }} · {{ a.name }} · {{ t('funds.level' + a.level) }}
-            </option>
-          </select>
-        </label>
-        <label class="min-w-0 space-y-2 text-sm">
-          {{ t('accountPricing.table') }}
-          <select v-model="sheetIndex" class="block w-full truncate rounded-lg border bg-background p-2.5 font-medium">
-            <option v-for="(s, i) in account?.sheets" :key="i" :value="i">
-              {{ s.no }} · {{ t('accountPricing.grade', { n: s.grade }) }} {{ s.country }}
-            </option>
-          </select>
-        </label>
+            :label="t('accountPricing.customer')"
+            :options="accountOptions"
+            @update:model-value="sheetIndex = 0"
+          />
+        </div>
+        <div class="min-w-0 space-y-2 text-sm">
+          <span>{{ t('accountPricing.table') }}</span>
+          <Select
+            v-model="sheetIndex"
+            :aria-label="t('accountPricing.table')"
+            class="w-full"
+            :options="sheetOptions"
+            :disabled="!sheetOptions.length"
+          />
+        </div>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
         <strong class="rounded-lg bg-primary/10 px-3 py-1.5 text-primary">

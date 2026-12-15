@@ -1,3 +1,4 @@
+import { invalidatePages } from '@/lib/pageCache'
 /**
  * useFinance —— 财务记账流水（伪资金流）
  *
@@ -113,6 +114,7 @@ export function useFinance() {
       p_memo: input.memo ?? null,
     })
     if (failure || data !== id) throw failure ?? Error('ENTRY_UNCONFIRMED')
+    invalidatePages('balances', 'orders')
     sessionStorage.removeItem(key)
   }
 

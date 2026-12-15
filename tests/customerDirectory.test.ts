@@ -91,3 +91,12 @@ describe('external directory request lifecycle', () => {
     expect(customerDirectory.value[0]?.id).toBe('synced')
   })
 })
+
+it('reuses the authenticated directory for navigation but refreshes after explicit sync', async () => {
+  invoke.mockResolvedValueOnce(result('initial')).mockResolvedValueOnce(result('sync'))
+  await readCustomerDirectory()
+  expect((await readCustomerDirectory(false, false, true))[0]?.id).toBe('initial')
+  await readCustomerDirectory(false, true)
+  expect((await readCustomerDirectory(false, false, true))[0]?.id).toBe('sync')
+  expect(invoke).toHaveBeenCalledTimes(2)
+})

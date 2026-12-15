@@ -7,6 +7,8 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import { pageRead } from '@/lib/pageCache'
+
 import { surface } from '@/lib/tileFinish'
 import { supabase } from '@/lib/supabase'
 import CollectionCover from '@/components/product/CollectionCover.vue'
@@ -73,7 +75,11 @@ function surfaceLabel(category = '') {
   return finish ? t(`accountPricing.finish.${finish}`) : ''
 }
 async function refreshGroups() {
-  const { data } = await supabase.rpc('catalog_surface_groups')
+  const data = await pageRead('surfaces:catalog', 1800000, async () => {
+    const { data, error } = await supabase.rpc('catalog_surface_groups')
+    if (error) throw error
+    return data
+  })
   const rows = data as { code: string; grp: string }[] | null
   if (rows?.length) groups.value = new Map(rows.map(({ code, grp }) => [code.trim().toUpperCase(), grp]))
 }
@@ -98,7 +104,7 @@ const refresh = () => {
   return refreshInFlight
 }
 
-// onActivated also runs on the initial mount: one request per visit.
+// Reuse the latest inventory snapshot on short navigation round trips.
 onActivated(() => {
   if (fetched.value) syncModel('return')
   void refresh()

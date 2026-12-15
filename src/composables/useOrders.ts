@@ -1,3 +1,4 @@
+import { pageRead, invalidatePages } from '@/lib/pageCache'
 /**
  * useOrders —— 订单 composable
  *
@@ -19,6 +20,7 @@ export type OrderStatus = 'pending' | 'audited' | 'accounted' | 'shipped' | 'can
 
 const epoch = ref(0)
 export function resetOrders() {
+  invalidatePages('orders')
   epoch.value++
 }
 
@@ -118,6 +120,7 @@ export function useOrders(childSession: () => boolean = () => false) {
     status?: OrderStatus | readonly OrderStatus[],
     page?: 'first' | 'more',
     reviewedOnly = false,
+    force = false,
   ) => {
     const session = epoch.value
     const revision = ++requestRevision
@@ -138,7 +141,15 @@ export function useOrders(childSession: () => boolean = () => false) {
     }
     if (typeof status === 'string') q = q.eq('status', status)
     else if (status) q = q.in('status', [...status])
-    const { data, error: e } = await q
+    const key = 'orders:' + JSON.stringify([childSession(), status, page, reviewedOnly])
+    const read = async () => {
+      const result = await q
+      if (result.error) throw result.error
+      return result.data
+    }
+    const { data, error: e } = await (page === 'more' ? read() : pageRead(key, 30000, read, force))
+      .then((data) => ({ data, error: null }))
+      .catch((error: Error) => ({ data: null, error }))
     if (session !== epoch.value || revision !== requestRevision) return []
     loading.value = false
     if (e) {
@@ -212,6 +223,7 @@ export function useOrders(childSession: () => boolean = () => false) {
       })),
       remark,
     })
+    invalidatePages('orders', 'inventory', 'balances')
     return decorateOrder(order)
   }
 
@@ -243,6 +255,7 @@ export function useOrders(childSession: () => boolean = () => false) {
       if (code === 'SHIPPING_SCOPE_REQUIRED') throw Error(t('warehouse.scope'))
       throw e
     }
+    invalidatePages('orders', 'inventory', 'balances')
     if (!data) throw Error(t('warehouse.stale'))
   }
 

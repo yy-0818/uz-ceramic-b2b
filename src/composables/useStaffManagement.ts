@@ -1,3 +1,4 @@
+import { pageRead, invalidatePages } from '@/lib/pageCache'
 import { ref, type Ref } from 'vue'
 import { sessionFetch, supabase } from '@/lib/supabase'
 import { reportIfInteresting } from '@/lib/sentry'
@@ -22,7 +23,7 @@ interface UseStaffManagement {
   loading: Ref<boolean>
   error: Ref<string | null>
   setRole(userId: string, role: CreateMemberInput['role']): Promise<{ error: string | null }>
-  fetchMembers(): Promise<void>
+  fetchMembers(force?: boolean): Promise<void>
   createMember(input: CreateMemberInput): Promise<{ ok: boolean; userId?: string; error?: string }>
   resetPassword(userId: string): Promise<{ ok: boolean; tempPassword?: string; email?: string; error?: string }>
   roles: typeof STAFF_ROLES
@@ -74,18 +75,25 @@ export function useStaffManagement(): UseStaffManagement {
   const loading = ref(false)
   const error = ref<string | null>(null)
 
-  const fetchMembers = async (): Promise<void> => {
+  const fetchMembers = async (force = false): Promise<void> => {
     loading.value = true
     error.value = null
     try {
-      const { data: list, error: e } = await supabase
-        .from('users')
-        .select('id, full_name, phone, role, is_super_admin, created_at')
-        .in('role', ['admin', 'guest', 'checker', 'warehouse', 'finance'])
-        .eq('staff_disabled', false)
-        .order('created_at', { ascending: false })
-      if (e) throw e
-
+      const list = await pageRead(
+        'staff:list',
+        120000,
+        async () => {
+          const { data, error: e } = await supabase
+            .from('users')
+            .select('id, full_name, phone, role, is_super_admin, created_at')
+            .in('role', ['admin', 'guest', 'checker', 'warehouse', 'finance'])
+            .eq('staff_disabled', false)
+            .order('created_at', { ascending: false })
+          if (e) throw e
+          return data
+        },
+        force,
+      )
       const rows = (list ?? []) as Array<{
         id: string
         full_name: string | null
@@ -115,7 +123,10 @@ export function useStaffManagement(): UseStaffManagement {
   const createMember = async (input: CreateMemberInput) => {
     error.value = null
     const result = await provisionAccount(input)
-    if (result.ok) await fetchMembers()
+    if (result.ok) {
+      invalidatePages('staff')
+      await fetchMembers(true)
+    }
     return result
   }
 
@@ -153,7 +164,10 @@ export function useStaffManagement(): UseStaffManagement {
 
   const setRole = async (userId: string, role: CreateMemberInput['role']) => {
     const { error } = await supabase.rpc('set_staff_role', { p_user_id: userId, p_role: role } as never)
-    if (!error) await fetchMembers()
+    if (!error) {
+      invalidatePages('staff')
+      await fetchMembers(true)
+    }
     return { error: error?.message ?? null }
   }
 

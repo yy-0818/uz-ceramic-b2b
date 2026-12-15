@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { invalidatePages } from '@/lib/pageCache'
+
 import CollectionCover from '@/components/product/CollectionCover.vue'
 import Select from '@/components/ui/Select.vue'
 import { confirmAction } from '@/composables/useFeedback'
@@ -60,11 +62,11 @@ const uploadErr = ref<string | null>(null)
 const uploads = ref<Map<string, UploadState>>(new Map())
 const statusFor = (id: string) => uploads.value.get(id)
 
-const load = async () => {
+const load = async (force = false) => {
   loading.value = true
   error.value = null
   try {
-    items.value = await productsApi.fetchAllWithColors()
+    items.value = await productsApi.fetchAllWithColors(force)
   } catch (e: any) {
     error.value = e.message ?? String(e)
   } finally {
@@ -133,6 +135,7 @@ const performUpload = async (productId: string, file: File) => {
         uploads.value = new Map(uploads.value)
       },
     })
+    invalidatePages('inventory')
     const cur = uploads.value.get(productId)
     if (cur) {
       uploads.value.set(productId, { ...cur, percent: 100, status: 'done' })
@@ -176,6 +179,7 @@ const onRemove = async (productId: string) => {
   if (!(await confirmAction({ title: t('admin.productsAll.confirmDelImage'), destructive: true }))) return
   try {
     await removeProductImage(productId)
+    invalidatePages('inventory')
     const target = items.value.find((p) => p.product_id === productId)
     if (target) {
       target.image_url = null
@@ -217,7 +221,7 @@ const openBulkImport = () => {
 }
 const onBulkDone = async () => {
   // 批量上传完成后重新拉一次列表, 让新图即时显示
-  await load()
+  await load(true)
 }
 </script>
 
@@ -280,7 +284,7 @@ const onBulkDone = async () => {
           variant="ghost"
           :aria-label="t('admin.productsAll.refresh')"
           :disabled="loading"
-          @click="load"
+          @click="load(true)"
         >
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
         </Button>

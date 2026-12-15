@@ -28,10 +28,10 @@ import { useOrders, type OrderRow } from '@/composables/useOrders'
 const { t } = useI18n()
 const ordersApi = useOrders()
 
-const refresh = async () => {
-  await ordersApi.fetchByStatus('accounted')
+const refresh = async (force = true) => {
+  await ordersApi.fetchByStatus('accounted', undefined, false, force)
 }
-onMounted(refresh)
+onMounted(() => refresh(false))
 
 const acting = ref<Set<string>>(new Set())
 const onShip = async (o: OrderRow) => {
@@ -80,7 +80,7 @@ const goBack = usePageBack()
             {{ t('warehouse.hint') }}
           </p>
         </div>
-        <Button size="sm" variant="outline" class="shrink-0" :disabled="ordersApi.loading.value" @click="refresh">
+        <Button size="sm" variant="outline" class="shrink-0" :disabled="ordersApi.loading.value" @click="refresh()">
           <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
           <Truck v-else class="h-4 w-4" />
           <span class="hidden sm:inline ml-1">{{ t('common.refresh') }}</span>

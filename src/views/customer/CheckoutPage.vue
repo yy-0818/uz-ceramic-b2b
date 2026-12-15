@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { invalidatePages } from '@/lib/pageCache'
+
 import { orderRpc } from '@/lib/orderRpc'
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import {
@@ -140,6 +142,7 @@ const pendingKey = (buyer: string, revision: string) => 'checkout:pending:' + bu
 async function lookup(operation: string) {
   const { data, error } = await orderRpc.rpc('order_request_result', { p_operation: operation })
   if (error) throw error
+  if (data) invalidatePages('orders', 'inventory', 'balances')
   return data
 }
 onMounted(async () => {

@@ -5,6 +5,8 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import { invalidatePages } from '@/lib/pageCache'
+
 import { supabase } from '@/lib/supabase'
 import { orderMoney, displayMoney, displayTotal } from '@/lib/orderPricing'
 import { reviewShipping } from '@/lib/shippingReview'
@@ -54,6 +56,7 @@ async function review(approve: boolean) {
   try {
     const { error } = await supabase.rpc('review_child_order' as never, { target, approve } as never)
     if (error) notify.error(error.message)
+    else invalidatePages('orders', 'inventory')
     await refresh()
   } finally {
     reviewing.value = false

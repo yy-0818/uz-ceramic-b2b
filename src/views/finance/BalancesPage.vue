@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
+import DataLoading from '@/components/ui/DataLoading.vue'
+
 import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { ArrowLeft, RefreshCw, Wallet } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
@@ -6,6 +9,7 @@ import Input from '@/components/ui/Input.vue'
 import { useAuth } from '@/composables/useAuth'
 import { usePageBack } from '@/composables/usePageBack'
 import { useI18n } from '@/lib/i18n'
+import { pageRead } from '@/lib/pageCache'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 import { orderMoney } from '@/lib/orderPricing'
 
@@ -21,7 +25,7 @@ interface Row {
   active: boolean
 }
 const { t, locale } = useI18n()
-const { isAdmin, appUser } = useAuth()
+const { isAdmin, appUser, account: identity } = useAuth()
 const back = usePageBack(() => (isAdmin.value ? '/finance' : '/catalog'))
 const rows = ref<Row[]>([])
 const retrieved = ref('')
@@ -33,15 +37,25 @@ const state = ref('')
 const page = ref(1)
 const size = 20
 let revision = 0
-async function load() {
+async function load(force = false) {
   if (busy.value || !appUser.value) return
   const ticket = ++revision
   busy.value = true
   try {
-    const result = await invokeCustomerService<{ rows: Row[]; retrieved_at: string }>({ action: 'balances' })
+    const result = await pageRead(
+      ['balances', appUser.value.id, appUser.value.account_id, appUser.value.role].join(':'),
+      60000,
+      async () => {
+        const value = await invokeCustomerService<{ rows: Row[]; retrieved_at: string }>({ action: 'balances' })
+        if (!Array.isArray(value.rows)) throw Error('Missing balances')
+        return value
+      },
+      force,
+    )
     if (ticket !== revision) return
-    if (!Array.isArray(result.rows)) throw Error('Missing balances')
-    rows.value = result.rows.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name))
+    rows.value = result.rows
+      .slice()
+      .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name))
     retrieved.value = new Date(result.retrieved_at).toLocaleString(locale.value, {
       timeZone: 'Asia/Tashkent',
       hour12: false,
@@ -54,7 +68,16 @@ async function load() {
   }
 }
 watch(
-  () => [appUser.value?.id, appUser.value?.account_id, appUser.value?.role].join('/'),
+  () =>
+    [
+      appUser.value?.id,
+      appUser.value?.account_id,
+      appUser.value?.role,
+      identity.value?.id,
+      identity.value?.status,
+      identity.value?.parent_id,
+      identity.value?.can_view_balance,
+    ].join('/'),
   () => {
     revision++
     busy.value = false
@@ -63,7 +86,7 @@ watch(
     search.value = currency.value = state.value = ''
     void load()
   },
-  { immediate: true },
+  { immediate: true, flush: 'sync' },
 )
 let timer: number
 onMounted(() => {
@@ -132,7 +155,7 @@ function turn(step: number) {
           {{ t('funds.updated') }} {{ retrieved }} · UTC+5
         </p>
       </div>
-      <Button variant="outline" size="sm" :disabled="busy" @click="load">
+      <Button variant="outline" size="sm" :disabled="busy" @click="load(true)">
         <RefreshCw class="size-4 mr-2" :class="{ 'animate-spin': busy }" />
         {{ t('common.refresh') }}
       </Button>
@@ -146,15 +169,23 @@ function turn(step: number) {
         :aria-label="t('funds.search')"
         class="flex-1 basis-60 min-w-0"
       />
-      <select v-model="currency" :aria-label="t('funds.currencies')">
-        <option value="">{{ t('funds.currencies') }}</option>
-        <option>UZS</option>
-        <option>USD</option>
-      </select>
-      <select v-model="state" :aria-label="t('funds.states')">
-        <option value="">{{ t('funds.states') }}</option>
-        <option v-for="k in ['deposit', 'debt', 'zero', 'missing']" :key="k" :value="k">{{ t('funds.' + k) }}</option>
-      </select>
+      <Select
+        v-model="currency"
+        class="flex-1 basis-32 lg:flex-none"
+        :aria-label="t('funds.currencies')"
+        :options="['', 'UZS', 'USD'].map((value) => ({ value, label: value || t('funds.currencies') }))"
+      />
+      <Select
+        v-model="state"
+        class="flex-1 basis-32 lg:flex-none"
+        :aria-label="t('funds.states')"
+        :options="
+          ['', 'deposit', 'debt', 'zero', 'missing'].map((value) => ({
+            value,
+            label: t('funds.' + (value || 'states')),
+          }))
+        "
+      />
     </div>
     <div class="grid gap-4 lg:grid-cols-2">
       <article v-for="s in summaries" :key="s.code" class="glass p-5 min-w-0">
@@ -176,7 +207,8 @@ function turn(step: number) {
     </div>
     <p class="text-xs text-muted-foreground">{{ t('funds.note') }}</p>
     <div class="glass px-4 sm:px-6 divide-y">
-      <p v-if="!shown.length" class="py-10 text-center text-muted-foreground">
+      <DataLoading v-if="busy && !rows.length" />
+      <p v-else-if="!shown.length" class="py-10 text-center text-muted-foreground">
         {{ busy ? t('common.loading') : failed ? '—' : t('externalCustomers.noResults') }}
       </p>
       <article v-for="r in shown" :key="r.id" class="grid gap-2 py-4 md:grid-cols-[minmax(0,1fr)_auto] items-center">
@@ -219,20 +251,3 @@ function turn(step: number) {
     </nav>
   </section>
 </template>
-<style scoped>
-select {
-  min-width: 0;
-  max-width: 100%;
-  border-radius: 1rem;
-  background: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-  padding: 0.6rem 0.8rem;
-  font-size: 0.875rem;
-  flex: 1 1 8rem;
-}
-@media (min-width: 1024px) {
-  select {
-    flex: 0 1 auto;
-  }
-}
-</style>

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { pageRead, invalidatePages } from '@/lib/pageCache'
+
+import DataLoading from '@/components/ui/DataLoading.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { customerDirectory } from '@/lib/customerDirectory'
 import { supabase } from '@/lib/supabase'
@@ -40,10 +43,19 @@ const sending = ref('')
 
 const error = ref('')
 const link = ref({ id: '', url: '' })
-async function load() {
+async function load(force = false) {
   busy.value = true
   link.value = { id: '', url: '' }
-  const result = await supabase.rpc('customer_children' as never)
+  const result = await pageRead(
+    'children:list',
+    60000,
+    async () => {
+      const result = await supabase.rpc('customer_children' as never)
+      if (result.error) throw result.error
+      return result
+    },
+    force,
+  ).catch((error: Error) => ({ data: null, error }))
   error.value = result.error?.message ?? ''
   const live = new Map(customerDirectory.value.map((a) => [a.id, a]))
   rows.value = ((result.data ?? []) as Child[])
@@ -73,8 +85,10 @@ async function change(row: Child, key: 'invite' | 'prices' | 'balance') {
   try {
     if (key === 'invite') {
       link.value = { id: row.id, url: (await auth.createInvite(row.id)).url }
+      invalidatePages('children')
     } else {
       await manageAccess(row.id, key, !row[key])
+      invalidatePages('children', 'prices', 'balances', 'directory')
       row[key] = !row[key]
     }
   } catch (e) {
@@ -103,7 +117,7 @@ async function copy() {
           class="ml-auto rounded-full p-2 hover:bg-muted"
           :disabled="busy"
           :aria-label="t('child.refresh')"
-          @click="load"
+          @click="load(true)"
         >
           <RefreshCw class="size-4" :class="{ 'animate-spin': busy && !sending }" />
         </button>
@@ -141,7 +155,8 @@ async function copy() {
         <span>{{ t('child.prices') }}</span>
         <span></span>
       </div>
-      <button v-if="error" class="p-5 text-destructive" @click="load">{{ error }} ↻</button>
+      <button v-if="error" class="p-5 text-destructive" @click="load(true)">{{ error }} ↻</button>
+      <DataLoading v-else-if="busy && !rows.length" />
       <p v-else-if="!filtered.length" class="p-8 text-center text-muted-foreground text-sm" role="status">
         {{ busy ? t('common.loading') : t('child.empty') }}
       </p>

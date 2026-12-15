@@ -108,7 +108,7 @@ export function useAccountProducts() {
       return []
     }
     try {
-      const directory = await readCustomerDirectory()
+      const directory = await readCustomerDirectory(false, false, true)
       if (revision !== requestRevision) return []
       items.value = ((data ?? []) as AccountProductRow[]).map((row) => ({
         ...row,

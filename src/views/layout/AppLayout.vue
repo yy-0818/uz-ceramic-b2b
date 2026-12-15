@@ -203,7 +203,7 @@ const refreshCustomers = async () => {
   if (!authUser.value || isGuest.value || isTestCustomer.value || document.hidden || route.path === '/admin/accounts')
     return
   try {
-    await readCustomerDirectory()
+    await readCustomerDirectory(false, false, true)
     customerReadError.value = null
   } catch (cause) {
     customerReadError.value = cause instanceof Error ? cause.message : t('feedback.failed')
@@ -212,7 +212,7 @@ const refreshCustomers = async () => {
 let customerTimer: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   void refreshCustomers()
-  customerTimer = setInterval(() => void refreshCustomers(), 30_000)
+  customerTimer = setInterval(() => void refreshCustomers(), 120_000)
   window.addEventListener('focus', refreshCustomers)
 })
 onBeforeUnmount(() => {

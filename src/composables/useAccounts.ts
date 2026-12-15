@@ -1,3 +1,4 @@
+import { invalidatePages } from '@/lib/pageCache'
 /**
  * 客户目录读取流水账，本地仅维护身份关联、登录邮箱和主联系选择。
  * 同时发起的目录请求合并，之后每次读取都重新请求外部来源。
@@ -39,15 +40,15 @@ export function resetAccounts() {
 }
 
 export function useAccounts() {
-  const fetchTree = async (includeArchived = false, sync = false, includePricing = false) => {
+  const fetchTree = async (includeArchived = false, sync = false, includePricing = false, reuse = false) => {
     const request = ++treeRequest
     loading.value = true
     error.value = null
     try {
       const snapshot = includePricing
-        ? await readCustomerDirectoryWithPricing(includeArchived, sync)
+        ? await readCustomerDirectoryWithPricing(includeArchived, sync, reuse)
         : {
-            accounts: await readCustomerDirectory(includeArchived, sync),
+            accounts: await readCustomerDirectory(includeArchived, sync, reuse),
             pricing: null,
             exchangeRate: null,
             exchangeRates: [],
@@ -72,7 +73,7 @@ export function useAccounts() {
   }
   const fetchSubAccounts = async (parentId: string): Promise<Account[]> => {
     const version = cacheRevision
-    const accounts = await readCustomerDirectory()
+    const accounts = await readCustomerDirectory(false, false, true)
     if (version !== cacheRevision) return []
     return accounts
       .filter((account) => account.parent_id === parentId && account.status === 'active')
@@ -80,7 +81,7 @@ export function useAccounts() {
   }
   const listParents = async (): Promise<Account[]> => {
     const version = cacheRevision
-    const accounts = await readCustomerDirectory()
+    const accounts = await readCustomerDirectory(false, false, true)
     if (version !== cacheRevision) return []
     return accounts
       .filter((account) => !account.parent_id && account.status === 'active')
@@ -92,6 +93,7 @@ export function useAccounts() {
       .update({ login_email: patch.login_email } as never)
       .eq('id', id)
     if (failure) throw new Error(failure.message)
+    invalidatePages('directory')
   }
   const setMain = async (parentId: string, subId: string) => {
     const { error: failure } = await supabase.rpc(
@@ -102,6 +104,7 @@ export function useAccounts() {
       } as never,
     )
     if (failure) throw new Error(failure.message)
+    invalidatePages('directory')
   }
   return {
     items,

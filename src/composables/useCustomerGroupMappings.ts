@@ -41,7 +41,7 @@ export function useCustomerGroupMappings() {
       return []
     }
     try {
-      const directory = await readCustomerDirectory()
+      const directory = await readCustomerDirectory(false, false, true)
       items.value = ((data ?? []) as CustomerGroupMapping[]).map((mapping) => ({
         ...mapping,
         account: directory.find((account) => account.id === mapping.account_id),

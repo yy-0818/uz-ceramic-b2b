@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { pageRead } from '@/lib/pageCache'
+
+import DataLoading from '@/components/ui/DataLoading.vue'
+
 import { confirmAction, notify } from '@/composables/useFeedback'
 import { ref, computed } from 'vue'
 import { CheckCircle2, AlertTriangle, Send, Loader2, Layers, X, Link2, Edit3, Boxes } from 'lucide-vue-next'
@@ -119,22 +123,24 @@ const expectedSummary = computed(() => {
 })
 
 async function loadManualProducts() {
-  const list: typeof products.value = []
-  let cursor = '00000000-0000-0000-0000-000000000000'
-  while (true) {
-    const { data, error } = await supabase
-      .from('products')
-      .select('id,model,category,stock_group')
-      .gt('id', cursor)
-      .order('id')
-      .limit(500)
-    if (error) throw error
-    if (!data?.length) break
-    list.push(...data)
-    cursor = list[list.length - 1]!.id
-    if (data.length < 500) break
-  }
-  products.value = list
+  products.value = await pageRead('inventory:manual', 300000, async () => {
+    const list: typeof products.value = []
+    let cursor = '00000000-0000-0000-0000-000000000000'
+    while (true) {
+      const { data, error } = await supabase
+        .from('products')
+        .select('id,model,category,stock_group')
+        .gt('id', cursor)
+        .order('id')
+        .limit(500)
+      if (error) throw error
+      if (!data?.length) break
+      list.push(...data)
+      cursor = list[list.length - 1]!.id
+      if (data.length < 500) break
+    }
+    return list
+  })
 }
 
 const manualState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
@@ -142,7 +148,7 @@ async function loadManual() {
   if (['loading', 'ready'].includes(manualState.value)) return
   manualState.value = 'loading'
   try {
-    await Promise.all([loadManualProducts(), accounts.fetchTree(), mappings.fetchAll()])
+    await Promise.all([loadManualProducts(), accounts.fetchTree(false, false, false, true), mappings.fetchAll()])
     manualState.value = 'ready'
   } catch {
     manualState.value = 'error'
@@ -259,7 +265,7 @@ const onSubmit = async () => {
     <StockSharePage rules />
     <details class="space-y-4" @toggle="($event.target as HTMLDetailsElement).open && loadManual()">
       <summary class="cursor-pointer rounded-xl border bg-card px-4 py-3 font-medium">{{ t('share.extra') }}</summary>
-      <p v-if="manualState === 'loading'" role="status">{{ t('common.loading') }}</p>
+      <DataLoading v-if="manualState === 'loading'" />
       <Button v-else-if="manualState === 'error'" @click="loadManual">
         {{ t('share.failed') }} · {{ t('share.reload') }}
       </Button>

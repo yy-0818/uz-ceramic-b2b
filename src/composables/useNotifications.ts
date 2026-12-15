@@ -1,3 +1,4 @@
+import { invalidatePages } from '@/lib/pageCache'
 /**
  * useNotifications — 通知中心 composable
  * - fetchList: 拉最近 N 条
@@ -68,6 +69,7 @@ function create() {
   }
 
   const removeActiveChannel = async () => {
+    recent = undefined
     const activeChannel = channel
     channel = null
     currentUid = null
@@ -80,9 +82,14 @@ function create() {
     }
   }
 
-  const fetchList = async (limit = 50, onlyUnread = false): Promise<Notification[]> => {
+  // Reuse the live list, including optimistic reads and realtime arrivals.
+  let recent: { uid: string; limit: number; until: number } | undefined
+  const fetchList = async (limit = 50, onlyUnread = false, reuse = false): Promise<Notification[]> => {
     if (!appUser.value?.id) return []
     const uid = appUser.value.id
+    if (reuse && !onlyUnread && recent?.uid === uid && recent.limit >= limit && Date.now() < recent.until)
+      return list.value
+    recent = undefined
     const version = ++listVersion
     duringRead.clear()
     loading.value = true
@@ -100,6 +107,7 @@ function create() {
         .filter((row) => !onlyUnread || !row.read_at)
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .slice(0, limit)
+      if (!onlyUnread) recent = { uid, limit, until: Date.now() + 30000 }
       return list.value
     } finally {
       if (version === listVersion) {
@@ -225,11 +233,13 @@ function create() {
             (payload: any) => {
               const n = payload?.new as Notification
               if (!n || channel !== nextChannel || appUser.value?.id !== latestUid) return
+              if (n.kind === 'stock_receipt') invalidatePages('receipts', 'inventory')
+              if (n.kind === 'order_status') invalidatePages('orders', 'inventory', 'balances')
               // 避免重复
               if (list.value.some((x) => x.id === n.id)) return
               countVersion++
               remember(n)
-              list.value = [n, ...list.value].slice(0, 100)
+              list.value = [n, ...list.value].slice(0, Math.max(100, recent?.limit ?? 0))
               if (!n.read_at) {
                 unread.value += 1
                 maybeBrowserNotify(n)

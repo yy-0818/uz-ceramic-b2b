@@ -37,7 +37,7 @@ const keyword = ref('')
 const delayed = ref(false)
 let timer: ReturnType<typeof setTimeout>
 let sequence = 0
-const refresh = async (more = false) => {
+const refresh = async (more = false, force = false) => {
   const token = ++sequence
   clearTimeout(timer)
   delayed.value = false
@@ -51,7 +51,7 @@ const refresh = async (more = false) => {
         : statusFilter.value === 'pending'
           ? (['pending', 'audited'] as const)
           : statusFilter.value
-    await ordersApi.fetchByStatus(target, more ? 'more' : 'first')
+    await ordersApi.fetchByStatus(target, more ? 'more' : 'first', false, force)
   } finally {
     if (sequence === token) {
       clearTimeout(timer)
@@ -117,7 +117,7 @@ const filteredOrders = computed(() => {
           class="shrink-0"
           :disabled="ordersApi.loading.value && !delayed"
           :aria-label="t('common.refresh')"
-          @click="refresh()"
+          @click="refresh(false, true)"
         >
           <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
           <History v-else class="h-4 w-4" />

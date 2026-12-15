@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { invalidatePages } from '@/lib/pageCache'
+
 import { rankCategories } from '@/lib/categoryActivity'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
@@ -153,7 +155,7 @@ const toggle = (id: string) => {
   else next.add(id)
   expanded.value = next
 }
-const load = async (sync = false) => {
+const load = async (sync = false, reuse = false) => {
   if (loading.value) {
     if (!sync) reloadPending = true
     return
@@ -161,7 +163,7 @@ const load = async (sync = false) => {
   loading.value = true
   error.value = null
   try {
-    const data = await accounts.fetchTree(includeArchived.value, sync, true)
+    const data = await accounts.fetchTree(includeArchived.value, sync, true, reuse)
     parents.value = data.parents.sort((a, b) => a.account_name.localeCompare(b.account_name))
     subs.value = data.subs
     pricing.value = data.pricing
@@ -336,19 +338,21 @@ const syncMobileLayout = () => {
   isMobile.value = window.innerWidth < 768
 }
 onMounted(() => {
-  void load()
+  void load(false, true)
+  let connected = false
   syncMobileLayout()
   window.addEventListener('resize', syncMobileLayout)
   revisionChannel = supabase
     .channel('account-directory-revision')
-    .on(
-      'postgres_changes',
-      { event: 'UPDATE', schema: 'public', table: 'account_directory_revision' },
-      () => void load(),
-    )
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'account_directory_revision' }, () => {
+      invalidatePages('directory', 'children', 'prices')
+      void load()
+    })
     .subscribe((status) => {
-      // Catch up after the initial connection or a reconnect.
-      if (status === 'SUBSCRIBED') void load()
+      if (status === 'SUBSCRIBED') {
+        if (connected) void load()
+        connected = true
+      }
     })
 })
 onBeforeUnmount(() => {

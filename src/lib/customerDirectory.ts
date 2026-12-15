@@ -1,3 +1,4 @@
+import { pageRead, invalidatePages } from '@/lib/pageCache'
 import { shallowRef } from 'vue'
 import { supabase } from '@/lib/supabase'
 import type { AccountPricing, ExchangeRate, UsdExchangeRate } from '@/lib/accountPricing'
@@ -18,6 +19,7 @@ interface DirectorySnapshot {
 const pending = new Map<string, { snapshot: Promise<DirectorySnapshot>; accounts: Promise<Account[]> }>()
 
 export function resetCustomerDirectory() {
+  invalidatePages('directory')
   revision++
   pending.clear()
   customerDirectory.value = []
@@ -57,29 +59,39 @@ export async function invokeCustomerService<T>(body: Record<string, unknown>): P
   return data as T
 }
 
-/** Coalesce simultaneous requests only; each later read goes back to Ledger. */
-export function readCustomerDirectory(includeArchived = false, sync = false): Promise<Account[]> {
-  return requestCustomerDirectory(includeArchived, sync, false).accounts
+/** Auth and explicit refreshes always read Ledger. Navigation can reuse a recent snapshot. */
+export function readCustomerDirectory(includeArchived = false, sync = false, reuse = false): Promise<Account[]> {
+  return requestCustomerDirectory(includeArchived, sync, false, reuse).accounts
 }
 
-export function readCustomerDirectoryWithPricing(includeArchived: boolean, sync: boolean) {
-  return requestCustomerDirectory(includeArchived, sync, true).snapshot
+export function readCustomerDirectoryWithPricing(includeArchived: boolean, sync: boolean, reuse = false) {
+  return requestCustomerDirectory(includeArchived, sync, true, reuse).snapshot
 }
 
-function requestCustomerDirectory(includeArchived: boolean, sync: boolean, includePricing: boolean) {
+function requestCustomerDirectory(includeArchived: boolean, sync: boolean, includePricing: boolean, reuse: boolean) {
   const key = `${includeArchived}:${sync}:${includePricing}`
   const existing = pending.get(key)
   if (existing) return existing
   const version = revision
   const sequence = ++requestSequence
-  const request = invokeCustomerService<DirectorySnapshot>({
-    action: sync ? 'sync' : 'list',
-    includeArchived,
-    ...(includePricing ? { includePricing } : {}),
-  })
+  if (sync) invalidatePages('directory', 'prices', 'balances', 'children')
+  else if (!reuse) invalidatePages('directory')
+  const request = pageRead(
+    'directory:' + includeArchived + ':' + includePricing,
+    120000,
+    async () => {
+      const response = await invokeCustomerService<DirectorySnapshot>({
+        action: sync ? 'sync' : 'list',
+        includeArchived,
+        ...(includePricing ? { includePricing } : {}),
+      })
+      if (!Array.isArray(response?.accounts)) throw new Error('外部客户资料格式错误')
+      return response
+    },
+    sync || !reuse,
+  )
     .then((data) => {
       if (version !== revision) return { accounts: [], retrieved_at: '' }
-      if (!Array.isArray(data?.accounts)) throw new Error('外部客户资料格式错误')
       if (sequence >= appliedSequence) {
         appliedSequence = sequence
         customerDirectory.value = data.accounts

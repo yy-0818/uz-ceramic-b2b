@@ -28,7 +28,7 @@ const badgeText = computed(() => {
 })
 
 const load = async () => {
-  await Promise.all([notif.fetchList(50, false), notif.fetchUnreadCount()])
+  await Promise.all([notif.fetchList(50, false, true), notif.fetchUnreadCount()])
 }
 
 const onToggle = async () => {

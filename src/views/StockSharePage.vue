@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DataLoading from '@/components/ui/DataLoading.vue'
+
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ChevronRight, Info, PackagePlus, RefreshCw, Printer, Search } from 'lucide-vue-next'
@@ -6,6 +8,7 @@ import { parseDate, today as localToday } from '@internationalized/date'
 import ReceiptDatePicker from './ReceiptDatePicker.vue'
 import Input from '@/components/ui/Input.vue'
 import { useI18n } from '@/lib/i18n'
+import { pageRead } from '@/lib/pageCache'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -41,7 +44,7 @@ watch(
   ([value], previous) => {
     if (props.rules || route.name !== 'receipts') return
     const next = validDay(value)
-    if (previous && next === day.value) void load()
+    if (previous && next === day.value) void load(true)
     day.value = next
   },
   { immediate: true },
@@ -50,7 +53,7 @@ const sheets = ref<Sheet[]>([])
 const loading = ref(false)
 const error = ref('')
 let revision = 0
-async function load() {
+async function load(force = false) {
   const version = ++revision
   error.value = ''
   sheets.value = []
@@ -58,12 +61,21 @@ async function load() {
   if (!day.value || day.value > today()) return
   loading.value = true
   try {
-    const result = await invokeCustomerService<{ day: string; sheets: Sheet[] }>({
-      action: 'stock-share',
-      day: day.value,
-    })
+    const dayKey = day.value
+    const result = await pageRead(
+      'receipts:' + dayKey,
+      dayKey === today() ? 60000 : 600000,
+      async () => {
+        const value = await invokeCustomerService<{ day: string; sheets: Sheet[] }>({
+          action: 'stock-share',
+          day: dayKey,
+        })
+        if (!Array.isArray(value?.sheets) || value.day !== dayKey) throw Error(t('share.failed'))
+        return value
+      },
+      force,
+    )
     if (version !== revision) return
-    if (!Array.isArray(result?.sheets) || result.day !== day.value) throw Error(t('share.failed'))
     sheets.value = result.sheets
   } catch (e) {
     if (version === revision) error.value = e instanceof Error ? e.message : t('share.failed')
@@ -71,7 +83,7 @@ async function load() {
     if (version === revision) loading.value = false
   }
 }
-watch(day, load, { immediate: true })
+watch(day, () => load(), { immediate: true })
 const rows = computed(() =>
   sheets.value
     .filter((s) => props.rules || s.items.length)
@@ -125,12 +137,13 @@ function printSheet(el: HTMLElement) {
         <p class="text-xs text-muted-foreground mt-1">{{ t('share.auto') }}</p>
       </div>
       <RouterLink to="/receipts" class="text-primary text-sm font-medium">{{ t('share.daily') }} →</RouterLink>
-      <Button variant="outline" size="icon" :loading="loading" :aria-label="t('share.reload')" @click="load">
+      <Button variant="outline" size="icon" :loading="loading" :aria-label="t('share.reload')" @click="load(true)">
         <RefreshCw v-if="!loading" class="size-4" />
       </Button>
     </div>
     <p v-if="error" role="alert" class="p-4 text-destructive">{{ error }}</p>
-    <p v-else-if="!loading && !rows.length" class="p-8 text-center text-muted-foreground">{{ t('share.empty') }}</p>
+    <DataLoading v-else-if="loading" />
+    <p v-else-if="!rows.length" class="p-8 text-center text-muted-foreground">{{ t('share.empty') }}</p>
     <div v-else class="overflow-x-auto">
       <table class="w-full text-sm text-left">
         <thead class="sticky top-0 bg-muted">
@@ -175,7 +188,7 @@ function printSheet(el: HTMLElement) {
           <PackagePlus class="size-5 shrink-0 text-[#165B43]" />
           {{ t('share.daily') }}
         </h2>
-        <ReceiptDatePicker v-model="day" :loading="loading" @reload="load" />
+        <ReceiptDatePicker v-model="day" :loading="loading" @reload="load(true)" />
       </div>
       <p class="flex gap-2 rounded-[10px] bg-[#F6F8F7] p-2.5 text-xs leading-5 text-muted-foreground">
         <Info class="mt-0.5 size-4 shrink-0 text-[#165B43]" />
@@ -213,7 +226,7 @@ function printSheet(el: HTMLElement) {
       </div>
     </Card>
     <p v-if="error" role="alert" class="p-4 text-destructive">{{ error }}</p>
-    <div v-else-if="loading" class="h-16 animate-pulse rounded-xl bg-muted" />
+    <DataLoading v-else-if="loading" />
     <p v-else-if="!visible.length" role="status" class="p-8 text-center text-muted-foreground">
       {{ !day ? t('share.pick') : rows.length ? t('chat.noResults') : t('share.empty') }}
     </p>

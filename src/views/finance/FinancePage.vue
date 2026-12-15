@@ -31,11 +31,11 @@ const router = useRouter()
 const ordersApi = useOrders()
 const confirming = ref<string | null>(null)
 
-const refresh = async () => {
-  await ordersApi.fetchByStatus(['pending', 'audited'], undefined, true)
+const refresh = async (force = true) => {
+  await ordersApi.fetchByStatus(['pending', 'audited'], undefined, true, force)
 }
 
-onMounted(refresh)
+onMounted(() => refresh(false))
 
 const fmt = (n: number | null, currency = 'UZS') => orderMoney(n, currency)
 
@@ -83,7 +83,7 @@ const goBack = usePageBack()
           </p>
         </div>
         <Button size="sm" @click="router.push('/finance/balances')">{{ t('funds.all') }}</Button>
-        <Button size="sm" variant="outline" class="shrink-0" :disabled="ordersApi.loading.value" @click="refresh">
+        <Button size="sm" variant="outline" class="shrink-0" :disabled="ordersApi.loading.value" @click="refresh()">
           <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
           <Receipt v-else class="h-4 w-4" />
           <span class="hidden sm:inline ml-1">刷新</span>

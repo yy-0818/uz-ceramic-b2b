@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { pageRead } from '@/lib/pageCache'
+
 import { onMounted, ref } from 'vue'
 import { Check, Copy, KeyRound, RefreshCcw, Users } from 'lucide-vue-next'
 import { provisionAccount, useStaffManagement } from '@/composables/useStaffManagement'
@@ -38,17 +40,25 @@ interface TestCustomerAccount {
   created_at: string
 }
 
-async function fetchAccounts() {
+async function fetchAccounts(force = false) {
   accountsLoading.value = true
   accountsError.value = null
   try {
-    const { data, error: queryError } = await supabase
-      .from('users')
-      .select('id, full_name, phone, created_at')
-      .eq('role', 'test_customer')
-      .eq('staff_disabled', false)
-      .order('created_at', { ascending: false })
-    if (queryError) throw queryError
+    const data = await pageRead(
+      'staff:test',
+      120000,
+      async () => {
+        const { data, error: queryError } = await supabase
+          .from('users')
+          .select('id, full_name, phone, created_at')
+          .eq('role', 'test_customer')
+          .eq('staff_disabled', false)
+          .order('created_at', { ascending: false })
+        if (queryError) throw queryError
+        return data
+      },
+      force,
+    )
     accounts.value = (data ?? []) as TestCustomerAccount[]
   } catch (e: any) {
     accountsError.value = e?.message ?? t('testCustomer.loadFailed')
@@ -79,7 +89,7 @@ async function create() {
     credentials.value = { email: loginEmail, password }
     name.value = ''
     email.value = ''
-    await fetchAccounts()
+    await fetchAccounts(true)
   } catch {
     error.value = t('feedback.failed')
   } finally {
@@ -157,7 +167,7 @@ onMounted(fetchAccounts)
         <h2 class="text-xl font-semibold">{{ t('testCustomer.title') }}</h2>
         <p class="page-description">{{ t('testCustomer.description') }}</p>
       </div>
-      <Button variant="outline" :disabled="accountsLoading" @click="fetchAccounts">
+      <Button variant="outline" :disabled="accountsLoading" @click="fetchAccounts(true)">
         <RefreshCcw class="h-4 w-4" :class="{ 'animate-spin': accountsLoading }" />
         {{ t('common.refresh') }}
       </Button>

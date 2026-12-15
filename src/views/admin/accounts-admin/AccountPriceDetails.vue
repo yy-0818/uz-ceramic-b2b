@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
+
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from '@/lib/i18n'
 import type { AccountPricing, AccountPriceAssignment, UsdExchangeRate } from '@/lib/accountPricing'
@@ -80,13 +82,15 @@ function displayPrice(tableId: number, code: string) {
 <template>
   <div class="space-y-3">
     <div class="flex flex-wrap items-center gap-3">
-      <select v-model="kind" :aria-label="t('accountPricing.kind')" class="rounded-md border bg-background p-2 text-sm">
-        <option value="标准">{{ t('accountPricing.invoice') }}</option>
-        <option value="原价">{{ t('accountPricing.total') }}</option>
-        <option value="现金部分">{{ t('accountPricing.cash') }}</option>
-        <option value="处理">{{ t('accountPricing.processing') }}</option>
-        <option value="特价">{{ t('accountPricing.special') }}</option>
-      </select>
+      <Select
+        v-model="kind"
+        :aria-label="t('accountPricing.kind')"
+        :options="
+          Object.entries({ 标准: 'invoice', 原价: 'total', 现金部分: 'cash', 处理: 'processing', 特价: 'special' }).map(
+            ([value, key]) => ({ value, label: t('accountPricing.' + key) }),
+          )
+        "
+      />
       <span class="text-sm text-muted-foreground">{{ t('accountPricing.unit') }}</span>
     </div>
     <p v-if="customer?.check_mode && customer.check_mode !== '核价'" class="text-sm text-muted-foreground">

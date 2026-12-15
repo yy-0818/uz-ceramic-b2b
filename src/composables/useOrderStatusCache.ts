@@ -1,3 +1,4 @@
+import { invalidatePages } from '@/lib/pageCache'
 /**
  * useOrderStatusCache —— 订单状态单例缓存
  * Phase 7: 多个 ChatOrderCard 共享同一份订单实时状态, 避免重复订阅.
@@ -39,6 +40,7 @@ const ensureChannel = () => {
     .channel('orders-realtime-cache')
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, (payload) => {
       if (revision !== cacheRevision) return
+      invalidatePages('orders', 'inventory')
       const o = payload.new as any
       if (!o?.id) return
       const prev = cache.get(o.id)

@@ -8,6 +8,7 @@
   - 全部已读
 -->
 <script setup lang="ts">
+import DataLoading from '@/components/ui/DataLoading.vue'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -109,7 +110,7 @@ const onLoadMore = async () => {
 
 onMounted(async () => {
   await notif.ensureSubscribed()
-  await notif.fetchList(100, false)
+  await notif.fetchList(100, false, true)
   await notif.fetchUnreadCount()
 })
 </script>
@@ -169,12 +170,7 @@ onMounted(async () => {
     </div>
 
     <!-- 列表 -->
-    <div
-      v-if="notif.loading.value && notif.list.value.length === 0"
-      class="text-center text-sm text-muted-foreground py-12"
-    >
-      {{ t('notif.loading') }}
-    </div>
+    <DataLoading v-if="notif.loading.value && notif.list.value.length === 0" />
     <div v-else-if="filtered.length === 0" class="text-center text-sm text-muted-foreground py-12">
       {{ t('notif.empty') }}
     </div>

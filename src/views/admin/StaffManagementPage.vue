@@ -188,7 +188,7 @@ const copyTempPassword = async () => {
         <p class="page-description">{{ t('staff.pageDescription') }}</p>
       </div>
       <div class="flex items-center gap-2">
-        <Button variant="outline" :disabled="loading" @click="fetchMembers">
+        <Button variant="outline" :disabled="loading" @click="fetchMembers(true)">
           <RefreshCcw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
           {{ t('common.refresh') }}
         </Button>

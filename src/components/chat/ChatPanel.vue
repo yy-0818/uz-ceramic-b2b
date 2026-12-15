@@ -893,7 +893,7 @@ watch(
   async (id) => {
     if (!id) return
     try {
-      await readCustomerDirectory()
+      await readCustomerDirectory(false, false, true)
     } catch {
       /* The application layout surfaces directory failures. */
     }

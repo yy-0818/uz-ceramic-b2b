@@ -1,3 +1,5 @@
+import { resetTeamMembers } from './useTeamMembers'
+import { invalidatePages } from '@/lib/pageCache'
 /**
  * useAuth —— 全局身份与权限管理
  * 详细职责见 Phase 1，本文件为最终落地版
@@ -23,6 +25,8 @@ import { setUserContext, reportError } from '@/lib/sentry'
  * 所有身份变化（包括跨标签页登出）都通过同一个入口清理。
  */
 function clearAllCaches() {
+  invalidatePages()
+  resetTeamMembers()
   resetOrders()
   resetProducts()
   resetAccountProducts()
@@ -112,6 +116,17 @@ let profilePromise: Promise<void> | null = null
 watch(customerDirectory, (directory) => {
   if (!appUser.value || !['customer', 'fin_customer'].includes(appUser.value.role)) return
   const live = directory.find((row) => row.id === appUser.value?.account_id)
+  const previous = account.value
+  if (
+    previous &&
+    (!live ||
+      previous.status !== live.status ||
+      previous.parent_id !== live.parent_id ||
+      previous.can_view_prices !== live.can_view_prices ||
+      previous.can_view_balance !== live.can_view_balance)
+  ) {
+    invalidatePages('prices', 'balances', 'inventory', 'receipts', 'orders', 'children')
+  }
   account.value = live ? (live as unknown as Account) : null
 })
 
