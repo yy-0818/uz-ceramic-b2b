@@ -9,7 +9,12 @@ import PavingSettings from './PavingSettings.vue'
 import { useI18n } from '@/lib/i18n'
 import { productImageUrl } from '@/lib/productImages'
 import { createTilePreviewLayout, tileFaceIndex } from '@/lib/tilePreviewLayout'
-import { analyzeTilePreviewImage, createTilePreviewTexture } from '@/lib/tilePreviewTexture'
+import {
+  analyzeTilePreviewImage,
+  createTilePreviewTexture,
+  sharperPreview,
+  previewTextureEdge,
+} from '@/lib/tilePreviewTexture'
 import { tileFaces, type ShowroomLayout } from '@/lib/tilePreviewFaces'
 import type { createTilePreviewScene } from '@/lib/tilePreviewScene'
 
@@ -110,7 +115,7 @@ let generation = 0
 const lightTile = ref(false)
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 function staticTextures(canvases: HTMLCanvasElement[]) {
-  return canvases.map((canvas) => canvas.toDataURL('image/jpeg', 0.9))
+  return canvases.map((canvas) => canvas.toDataURL('image/jpeg', 0.97))
 }
 function fallback() {
   if (textureCanvases.value.length) staticSources.value = staticTextures(textureCanvases.value)
@@ -123,12 +128,16 @@ function updateTexture() {
   if (!imageAnalysis.value || disposed) return
   const image = imageAnalysis.value.source
   try {
-    const maxEdge = window.matchMedia('(pointer: coarse)').matches ? 1024 : 2048
+    const maxEdge = previewTextureEdge(
+      faces.value.length,
+      size.value.width / size.value.height,
+      window.matchMedia('(pointer: coarse)').matches,
+    )
     const canvases = faces.value.map((face) =>
       createTilePreviewTexture(image, {
         face,
         ratio: size.value.width / size.value.height,
-        maxEdge: Math.round(maxEdge / Math.sqrt(faces.value.length)),
+        maxEdge,
         zoom: cropZoom.value,
         x: cropX.value / 100,
         y: cropY.value / 100,
@@ -173,6 +182,10 @@ function loadImage() {
       const analysis = analyzeTilePreviewImage(image, !localTexture.value)
       imageAnalysis.value = analysis
       lightTile.value = analysis.lightTile
+      if (!localTexture.value)
+        void sharperPreview(props.url, analysis).then((hd) => {
+          if (hd && !disposed && current === generation && imageAnalysis.value === analysis) imageAnalysis.value = hd
+        })
     } catch {
       onError()
       return

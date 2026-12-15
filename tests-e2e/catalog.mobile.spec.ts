@@ -1409,3 +1409,34 @@ for (const size of [33, 70]) {
     if (size === 70) await expect(quantity).toBeDisabled()
   })
 }
+
+test('paving requests zoom on demand and keeps the board usable if unavailable', async ({ page }) => {
+  const base = 'https://images.example/assets/v1/' + 'b'.repeat(64)
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock.replace('https://images.example/tile.png', base + '/detail.webp'),
+    }),
+  )
+  await page.route(base + '/detail.webp', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="240"><rect width="480" height="240" fill="gray"/></svg>',
+    }),
+  )
+  let requests = 0
+  await page.route(base + '/zoom.webp', (route) => {
+    requests++
+    return route.fulfill({ status: 404, body: '' })
+  })
+  await page.goto('/catalog?product=tile-01')
+  const board = page.getByRole('button', { name: '铺贴预览', exact: true })
+  await expect(page.locator('.stage canvas')).toBeVisible({ timeout: 18000 })
+  expect(requests).toBe(0)
+  await board.click()
+  await expect.poll(() => requests).toBe(1)
+  await expect(board).toHaveAttribute('aria-pressed', 'true')
+  await board.click()
+  await expect(board).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.stage canvas')).toBeVisible()
+})

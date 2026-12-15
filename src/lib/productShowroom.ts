@@ -2,7 +2,12 @@ import { finishes, type Finish } from './tileFinish'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { type analyzeTilePreviewImage, createTilePreviewTexture } from './tilePreviewTexture'
+import {
+  type analyzeTilePreviewImage,
+  createTilePreviewTexture,
+  previewTextureEdge,
+  previewPixelRatio,
+} from './tilePreviewTexture'
 import { tileFaces, type ShowroomLayout } from './tilePreviewFaces'
 import { boardSurface, boardDistance, tileGeometry } from './tileGeometry'
 import { createTilePreviewLayout, tileFaceIndex, patternFace } from './tilePreviewLayout'
@@ -68,22 +73,24 @@ export function createShowroom(
   const size = settings?.size ?? faces[0]!
   const ratio = T.MathUtils.clamp(size.width / size.height, 1 / 6, 6)
   const mobile = matchMedia('(pointer: coarse)').matches
+  const maxEdge = previewTextureEdge(faces.length, ratio, mobile)
   const maps = faces.map((face) => {
     const tex = new T.CanvasTexture(
       createTilePreviewTexture(a.source, {
         face,
         ratio,
-        maxEdge: Math.round((mobile ? 1024 : 1792) / Math.sqrt(faces.length)),
+        maxEdge,
         zoom: settings?.cropZoom ?? 1,
         x: (settings?.cropX ?? 50) / 100,
         y: (settings?.cropY ?? 50) / 100,
       }),
     )
     tex.colorSpace = T.SRGBColorSpace
-    tex.anisotropy = 4
     return tex
   })
   const renderer = previous?.renderer ?? new T.WebGLRenderer({ antialias: true, alpha: true })
+  const anisotropy = Math.min(mobile ? 8 : 16, renderer.capabilities.getMaxAnisotropy())
+  for (const map of maps) map.anisotropy = anisotropy
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
 
@@ -629,11 +636,7 @@ export function createShowroom(
     if (disposed) return
     const { clientWidth: x, clientHeight: y } = host
     if (!x || !y) return
-    renderer.setDrawingBufferSize(
-      x,
-      y,
-      Math.min(window.devicePixelRatio, 1.75, Math.sqrt((mobile ? 1100000 : 2400000) / (x * y))),
-    )
+    renderer.setDrawingBufferSize(x, y, previewPixelRatio(x, y, mobile, window.devicePixelRatio))
     canvas.style.width = canvas.style.height = '100%'
     saveView()
     transition = undefined
@@ -698,7 +701,7 @@ export function createShowroom(
           {
             face: faces[i]!,
             ratio,
-            maxEdge: Math.round((mobile ? 1024 : 1792) / Math.sqrt(faces.length)),
+            maxEdge,
             zoom,
             x: x / 100,
             y: y / 100,

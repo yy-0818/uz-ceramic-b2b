@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { catalogStripColumns, catalogTextureRows, repeatsInThirds } from '@/lib/tilePreviewTexture'
+import {
+  catalogStripColumns,
+  catalogTextureRows,
+  repeatsInThirds,
+  previewPixelRatio,
+  previewTextureEdge,
+} from '@/lib/tilePreviewTexture'
 
 const width = 240
 const height = 400
@@ -135,4 +141,14 @@ it('removes a dense white alias on black even across wide letter strokes', () =>
     }
   }
   expect(catalogTextureRows(image)).toBe(height - 30)
+})
+
+it('allocates enough pixels for nine 2:1 faces while bounding mobile GPU usage', () => {
+  const edge = previewTextureEdge(9, 2, true)
+  expect(edge).toBeGreaterThanOrEqual(854)
+  expect(edge).toBe(previewTextureEdge(9, 0.5, true))
+  expect((edge * edge * 9) / 2).toBeLessThanOrEqual(2048 ** 2)
+  expect(previewTextureEdge(1, 1, false)).toBe(2560)
+  expect(previewPixelRatio(390, 844, true, 3)).toBe(2.5)
+  expect(previewPixelRatio(3840, 2160, false, 2) ** 2 * 3840 * 2160).toBeLessThanOrEqual(4200001)
 })

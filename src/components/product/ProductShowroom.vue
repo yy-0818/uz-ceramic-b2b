@@ -31,7 +31,7 @@ import type { Finish } from '@/lib/tileFinish'
 import type { Setting, createShowroom } from '@/lib/productShowroom'
 import PavingSettings from './PavingSettings.vue'
 import PavingControls from './PavingControls.vue'
-import { analyzeTilePreviewImage } from '@/lib/tilePreviewTexture'
+import { analyzeTilePreviewImage, sharperPreview } from '@/lib/tilePreviewTexture'
 import ProductImage from './ProductImage.vue'
 const props = defineProps<{
   finish?: Finish
@@ -83,6 +83,7 @@ function stop() {
   fileTicket++
   cancelAnimationFrame(cropFrame)
   clearTimeout(timer)
+  requested = undefined
   original = undefined
   imageAnalysis.value = undefined
   generation++
@@ -149,6 +150,16 @@ const imageAnalysis = shallowRef<Analysis>(),
   custom = shallowRef<Analysis>()
 const localTexture = computed(() => !!custom.value),
   fileError = ref('')
+// Keep browsing lightweight. Request the larger asset only when paving.
+let requested: Analysis | undefined
+watch([view, imageAnalysis], async ([mode, analysis]) => {
+  if (!analysis || analysis !== original || analysis === requested || !['board', 'floor', 'wall'].includes(mode)) return
+  requested = analysis
+  const hd = await sharperPreview(props.url, analysis)
+  if (!hd || original !== analysis) return
+  original = requested = hd
+  if (imageAnalysis.value === analysis) imageAnalysis.value = hd
+})
 let fileTicket = 0,
   timer = 0
 async function chooseTexture(event: Event) {

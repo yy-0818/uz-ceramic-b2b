@@ -1,3 +1,4 @@
+import { previewPixelRatio } from './tilePreviewTexture'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { tileFaceIndex, type TilePreviewLayout } from './tilePreviewLayout'
@@ -7,7 +8,6 @@ import { boardSurface, boardDistance, tileGeometry } from './tileGeometry'
 export function createTilePreviewScene(host: HTMLElement, onFailure: () => void, onView: (top: boolean) => void) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
   const coarse = window.matchMedia('(pointer: coarse)').matches
-  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.5 : 2))
   renderer.outputColorSpace = T.SRGBColorSpace
   renderer.toneMapping = T.NeutralToneMapping
   const scene = new T.Scene()
@@ -84,7 +84,8 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void,
     const height = host.clientHeight
     if (!width || !height) return
     camera.aspect = width / height
-    renderer.setSize(width, height)
+    renderer.setDrawingBufferSize(width, height, previewPixelRatio(width, height, coarse, devicePixelRatio))
+    renderer.domElement.style.width = renderer.domElement.style.height = '100%'
     fit()
   }
   const lost = (event: Event) => {
@@ -147,7 +148,7 @@ export function createTilePreviewScene(host: HTMLElement, onFailure: () => void,
       faces = canvases.map((canvas) => {
         const texture = new T.CanvasTexture(canvas)
         texture.colorSpace = T.SRGBColorSpace
-        texture.anisotropy = Math.min(coarse ? 4 : 8, renderer.capabilities.getMaxAnisotropy())
+        texture.anisotropy = Math.min(coarse ? 8 : 16, renderer.capabilities.getMaxAnisotropy())
         return boardSurface(texture, reflection, ceiling, pale)
       })
       const layout = activeLayout

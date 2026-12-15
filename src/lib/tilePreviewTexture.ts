@@ -1,3 +1,4 @@
+import { productImageUrl } from './productImages'
 import { tileTextureCrop } from './tilePreviewLayout'
 import { detectFaceGrid, type FaceAxis, type TileFace } from './tilePreviewFaces'
 
@@ -204,6 +205,59 @@ export function analyzeTilePreviewImage(image: HTMLImageElement, catalog: boolea
     columns,
     rows: tileRows,
     lightTile: count > 0 && brightness / count >= 145,
+  }
+}
+
+// Limit total texels, not just edge length: a 2:1 tile needs half the
+// memory of a square with the same long edge. Never upscale source pixels.
+export function previewTextureEdge(count: number, ratio: number, mobile: boolean) {
+  const budget = mobile ? 2048 : 2560
+  return Math.min(budget, Math.floor(budget / Math.sqrt(count * Math.min(ratio, 1 / ratio))))
+}
+
+export function previewPixelRatio(w: number, h: number, mobile: boolean, dpr: number) {
+  return Math.min(dpr, mobile ? 2.5 : 2, Math.sqrt((mobile ? 2200000 : 4200000) / (w * h)))
+}
+
+// Upgrade the source without redetecting joins. Their coordinates are
+// normalized against each axis, including the original caption crop.
+export async function sharperPreview(url: string, current: ReturnType<typeof analyzeTilePreviewImage>) {
+  const zoom = productImageUrl(url, 'zoom')
+  if (!zoom || zoom === productImageUrl(url, 'detail')) return
+  const image = new Image()
+  image.crossOrigin = 'anonymous'
+  image.src = zoom
+  try {
+    await image.decode()
+    const rotated = current.source instanceof HTMLCanvasElement
+    const width = rotated ? image.naturalHeight : image.naturalWidth
+    const height = rotated ? image.naturalWidth : image.naturalHeight
+    const oldHeight = current.source instanceof HTMLCanvasElement ? current.source.height : current.source.naturalHeight
+    if (
+      width <= current.sourceWidth ||
+      width * height > 2560 * 2560 ||
+      Math.abs((width * oldHeight) / (height * current.sourceWidth) - 1) > 0.005
+    )
+      return
+    let source: HTMLImageElement | HTMLCanvasElement = image
+    if (rotated) {
+      source = document.createElement('canvas')
+      source.width = width
+      source.height = height
+      const ctx = source.getContext('2d')
+      if (!ctx) return
+      ctx.setTransform(0, -1, 1, 0, 0, height)
+      ctx.drawImage(image, 0, 0)
+    }
+    return {
+      ...current,
+      source,
+      sourceWidth: width,
+      sourceHeight: Math.round((current.sourceHeight * height) / oldHeight),
+    }
+  } catch {
+    // A missing zoom variant must not interrupt an already usable preview.
+    return
   }
 }
 
