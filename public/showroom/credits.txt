@@ -9,3 +9,4 @@ print.webp     https://polyhaven.com/a/flower_road
 soft.webp      https://polyhaven.com/a/grey_plaster
 garden-small.webp https://polyhaven.com/a/garden_nook
 courtyard.webp, courtyard-small.webp   https://polyhaven.com/a/garden_nook (8192x4096 original, crop 4096x1536+0+896)
+window.webp, window-small.webp   https://polyhaven.com/a/garden_nook (8192x4096 original, roll +1024, crop 3072x2304+0+1280)

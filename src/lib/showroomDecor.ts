@@ -6,13 +6,14 @@ export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: (
   const textures = new Map<string, T.Texture>()
   function texture(name: string, repeat = 1) {
     if (!textures.has(name)) {
+      const detail = name === 'courtyard' || name === 'window'
       const map = new T.TextureLoader().load(
-        '/showroom/' + (mobile && (name === 'garden' || name === 'courtyard') ? name + '-small' : name) + '.webp',
+        '/showroom/' + (mobile && (name === 'garden' || detail) ? name + '-small' : name) + '.webp',
         refresh,
       )
       map.colorSpace = T.SRGBColorSpace
       if (name === 'garden') map.wrapS = T.RepeatWrapping
-      else if (name === 'courtyard') map.anisotropy = 2
+      else if (detail) map.anisotropy = 2
       else {
         map.wrapS = map.wrapT = T.RepeatWrapping
         map.repeat.setScalar(repeat)

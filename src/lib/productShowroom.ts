@@ -370,25 +370,29 @@ export function createShowroom(
   const detailMap = { value: null as T.Texture | null }
   const detailReady = { value: false }
   function updateGarden() {
-    const detail = outside.value ? furnishings.texture('courtyard') : null
-    detailReady.value = !!detail?.image
+    const detail = furnishings.texture(outside.value ? 'courtyard' : 'window')
+    detailReady.value = !!detail.image
     detailMap.value = detailReady.value ? detail : null
     const garden = furnishings.texture('garden')
     scene.background = new T.Color(0xe7edf0)
     if (garden.image && !skyDome) {
       // Share the panorama with the windows without allocating a second cube map.
       const material = new T.MeshBasicMaterial({ map: garden, side: T.FrontSide, depthWrite: false })
-      // The visible courtyard occupies the left half of the 8192x4096
-      // panorama, rows 896..2431. WebGL texture coordinates start at the bottom.
+      // The side window crosses the panorama seam. Roll by 1024/8192
+      // before mapping rows 1280..3583 from top-down pixels to bottom-up UVs.
+      // The exterior uses the left half of the panorama, rows 896..2431.
       material.onBeforeCompile = (shader) => {
         shader.uniforms.detailMap = detailMap
         shader.uniforms.detailReady = detailReady
+        shader.uniforms.exteriorView = outside
         shader.fragmentShader =
-          'uniform sampler2D detailMap; uniform bool detailReady;\n' +
+          'uniform sampler2D detailMap; uniform bool detailReady; uniform bool exteriorView;\n' +
           shader.fragmentShader.replace(
             '#include <map_fragment>',
             `
-          vec2 detailUV=(vMapUv-vec2(0.,.40625))*vec2(2.,8./3.);
+          vec2 detailUV=exteriorView
+            ? (vMapUv-vec2(0.,.40625))*vec2(2.,8./3.)
+            : vec2(fract(vMapUv.x+.125),vMapUv.y-.125)*vec2(8./3.,16./9.);
           vec2 border=min(detailUV,1.-detailUV);
           float blend=detailReady?smoothstep(0.,.045,min(border.x,border.y)):0.;
           vec4 backdrop=texture2D(map,vMapUv);
