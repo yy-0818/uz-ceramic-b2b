@@ -120,7 +120,8 @@ export function boardSurface(
               vec2 frame=abs(fract(uv*vec2(2.2,1.25))-.5);
               float pane=1.-smoothstep(.42,.5,max(frame.x,frame.y));
               float falloff=1.-smoothstep(.48,1.25,length((uv-vec2(-.45,-.88))*vec2(.8,1.)));
-              float fresnel=.075+.12*pow(1.-max(eye.y,0.),5.);
+              outgoingLight *= 1.-.15*uPale*uReflection;
+              float fresnel=.13+.20*uPale+.12*pow(1.-max(eye.y,0.),5.);
               outgoingLight=mix(outgoingLight,vec3(1.),uReflection*fresnel*(.12+pane*falloff));
             }
             #include <opaque_fragment>

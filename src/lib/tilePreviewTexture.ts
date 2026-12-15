@@ -32,6 +32,7 @@ export function catalogTextureRows({ data, width, height }: ImageData) {
     for (; y >= firstRow; y--) {
       let background = 0
       let ink = 0
+      let darkEdges = 0
       const margin = Math.floor(width * 0.02)
       for (let x = 0; x < width; x++) {
         const i = (y * width + x) * 4
@@ -40,14 +41,19 @@ export function catalogTextureRows({ data, width, height }: ImageData) {
 
         if (data[i + 3] < 250) continue
         if (darkBand ? brightest <= cutoff : darkest >= cutoff) background++
+        if (darkBand && brightest <= cutoff && (x < width * 0.08 || x >= width * 0.92)) darkEdges++
         // Channel contrast includes saturated lettering (e.g. green on black).
         if (x >= margin && x < width - margin && (darkBand ? brightest >= 80 : darkest <= 175)) ink++
       }
+      // Long aliases (A60P000=A60F000) can fill most of a scanline.
+      // Require black margins and a high-contrast, nearly binary row.
+      const dense =
+        darkBand && darkEdges >= width * 0.13 && background >= width * 0.32 && background + ink >= width * 0.85
       // Allow a thin export frame of any color before the caption.
-      if (!bandRows && height - 1 - y < borderLimit && background < width * 0.72) continue
-      if (background < width * 0.72) break
+      if (!bandRows && height - 1 - y < borderLimit && !dense && background < width * 0.72) continue
+      if (!dense && background < width * 0.72) break
       bandRows++
-      if (ink >= 2 && ink <= width * 0.28) {
+      if (ink >= 2 && (dense || ink <= width * 0.28)) {
         lettering += ink
         letterRows++
         topOfText = y

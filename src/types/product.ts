@@ -18,5 +18,5 @@ export interface ProductWithColors extends Omit<Product, 'id' | 'stock_group'> {
   conversion_rate_level2?: number | null
   total_boxes_level1: number
   total_boxes_level2: number
-  colors: Pick<ColorRow, 'color_code' | 'stock_level' | 'boxes'>[]
+  colors: (Pick<ColorRow, 'color_code' | 'stock_level' | 'boxes'> & { boxes_per_pallet?: number | null })[]
 }

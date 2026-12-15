@@ -32,7 +32,9 @@ function isRead(url: string, init?: RequestInit) {
   if (!url.endsWith('/functions/v1/uzi-erp-customers') || method !== 'POST' || typeof init?.body !== 'string')
     return false
   try {
-    return ['list', 'balances', 'quote', 'price-config', 'stock-share'].includes(JSON.parse(init.body)?.action)
+    return ['list', 'prices', 'balances', 'quote', 'price-config', 'stock-share'].includes(
+      JSON.parse(init.body)?.action,
+    )
   } catch {
     return false
   }
@@ -80,7 +82,21 @@ export function createSessionFetch(
     if (!/\/(functions|rest|storage)\/v1\//.test(url)) return send(input, init)
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
     const token = headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1]
-    const response = await send(input, init)
+    const retryRead =
+      !(input instanceof Request) && url.endsWith('/functions/v1/uzi-erp-customers') && isRead(url, init)
+    let response: Response | undefined
+    try {
+      response = await send(input, init)
+    } catch (error) {
+      if (!retryRead || !(error instanceof TypeError) || init?.signal?.aborted) throw error
+    }
+    // Retry one transient failure with the original credentials. Never replay
+    // an order or other write after an ambiguous network failure.
+    if (!response || (retryRead && [502, 503, 504].includes(response.status))) {
+      await new Promise((resolve) => setTimeout(resolve, 350))
+      init?.signal?.throwIfAborted()
+      response = await send(input, init)
+    }
     if (!token || token === anonKey || response.status !== 401) return response
     const id = sessionId(token)
     if (!id || !(await tokenRejected(response))) return response

@@ -219,6 +219,7 @@ export default {
     invalidArea: 'Enter a positive area with up to three decimal places.',
     add: 'Add to cart',
     added: 'Added {n} boxes',
+    pallet: 'Pallet',
     quantityRange: 'Enter 1–{n} boxes',
     stockChanged: 'Stock changed. Review the updated items.',
     stockLine: 'Ordered {requested} boxes; {available} in stock',

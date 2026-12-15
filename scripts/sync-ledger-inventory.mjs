@@ -2,7 +2,12 @@ import { readShare, shareGrants } from '../supabase/functions/_shared/stock-shar
 import { pathToFileURL } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 
-import { normalizeInventory, readStock } from '../supabase/functions/_shared/ledger-inventory.mjs'
+import {
+  applyPalletSizes,
+  normalizeInventory,
+  readPacking,
+  readStock,
+} from '../supabase/functions/_shared/ledger-inventory.mjs'
 
 export { normalizeInventory }
 
@@ -22,17 +27,20 @@ async function main() {
     db: { schema: 'ledger' },
   })
   const fetchedAt = new Date().toISOString()
-  let data, share
+  let data, share, packing
   try {
     data = await readStock(ledger, {
       email: required('B2B_LEDGER_INVENTORY_EMAIL'),
       password: required('B2B_LEDGER_INVENTORY_PASSWORD'),
     })
     share = await readShare(ledger, data.rows)
+    packing = await readPacking(ledger).catch(() => null)
   } finally {
     await ledger.auth.signOut({ scope: 'local' })
   }
   const products = normalizeInventory(data, share.fold)
+  applyPalletSizes(products, packing)
+  if (!packing) console.warn('Pallet sizes unavailable')
   console.log(
     JSON.stringify({
       cutoff: data.cutoff,

@@ -1,7 +1,7 @@
 import { MissingShareRules, notifyReceipts, readShare, shareGrants } from '../_shared/stock-share.ts'
 import { timingSafeEqual } from 'node:crypto'
 import { createClient } from 'npm:@supabase/supabase-js@2.110.8'
-import { normalizeInventory, readStock } from '../_shared/ledger-inventory.mjs'
+import { applyPalletSizes, normalizeInventory, readPacking, readStock } from '../_shared/ledger-inventory.mjs'
 
 const encoder = new TextEncoder()
 const options = { auth: { persistSession: false, autoRefreshToken: false } }
@@ -45,6 +45,10 @@ Deno.serve(async (request) => {
         return null
       })
       const products = normalizeInventory(snapshot, share?.fold)
+      // Packing is optional. A missing source RPC must not interrupt stock updates.
+      const packing = await readPacking(source).catch(() => null)
+      if (!packing) console.warn('Pallet sizes unavailable')
+      applyPalletSizes(products, packing)
       const { data, error: writeError } = await target.rpc(
         share ? 'sync_inventory_and_shares' : 'sync_ledger_inventory',
         {

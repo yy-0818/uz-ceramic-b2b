@@ -26,6 +26,13 @@ export function resetCustomerDirectory() {
 export async function invokeCustomerService<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke('uzi-erp-customers', { body })
   if (error) {
+    if (error.name === 'FunctionsFetchError') {
+      throw new Error(
+        body.action === 'create-order'
+          ? '未收到订单提交结果，请先在订单列表中核对，避免重复提交。'
+          : '未收到客户服务响应，请检查网络连接后重试。',
+      )
+    }
     const response = (error as { context?: Response }).context
     const detail =
       response instanceof Response

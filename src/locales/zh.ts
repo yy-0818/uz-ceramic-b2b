@@ -219,6 +219,7 @@ export default {
     invalidArea: '请输入正数，最多保留三位小数。',
     add: '加入购物车',
     added: '已加入 {n} 箱',
+    pallet: '托',
     quantityRange: '请输入 1 至 {n} 箱',
     stockChanged: '库存已变化，请确认商品明细中的调整。',
     stockLine: '原订 {requested} 箱，当前可订 {available} 箱',

@@ -227,9 +227,7 @@ watch(faces, ([face]) => {
 })
 watch([faces, size, cropX, cropY, cropZoom], updateTexture)
 watch(layout, (next) => scene?.setLayout(next))
-const reflectionStrength = computed(() =>
-  reflection.value ? finishes[props.finish ?? 'satin'].reflection * (lightTile.value ? 0.55 : 1) : 0,
-)
+const reflectionStrength = computed(() => (reflection.value ? finishes[props.finish ?? 'satin'].reflection : 0))
 watch(reflectionStrength, (value) => scene?.setReflection(value))
 watch(grout, (color) => scene?.setGrout(color))
 onMounted(async () => {

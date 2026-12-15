@@ -53,7 +53,26 @@ const conversionRate = computed(() => {
   const { conversion_rate, conversion_rate_level2 } = props.product
   return specification.value.stock_level === 2 ? (conversion_rate_level2 ?? conversion_rate) : conversion_rate
 })
-const enteredBoxes = computed(() => Number(quantity.value))
+const palletSize = computed(() => {
+  const n = specification.value?.boxes_per_pallet ?? 0
+  return Number.isInteger(n) && n > 0 ? n : 0
+})
+const pallets = ref(false)
+const unitSize = computed(() => (pallets.value ? palletSize.value : 1))
+const unit = computed(() => (pallets.value ? t('orderingUi.pallet') : t('customer.catalog.box')))
+const limit = computed(() => (unitSize.value ? Math.floor(remaining.value / unitSize.value) : 0))
+const enteredBoxes = computed(() => Number(quantity.value) * unitSize.value)
+function switchUnit(next: boolean) {
+  if (next === pallets.value) return
+  const boxes = enteredBoxes.value
+  pallets.value = next
+  quantity.value = Math.max(1, Math.ceil(boxes / unitSize.value) || 1)
+  addedBoxes.value = 0
+}
+watch([palletSize, () => props.product.product_id], () => {
+  pallets.value = false
+  quantity.value = 1
+})
 const calculatorOpen = ref(false)
 const targetArea = ref('')
 const requiredBoxes = computed(() => {
@@ -61,11 +80,11 @@ const requiredBoxes = computed(() => {
   if (!/^\d+(?:\.\d{1,3})?$/.test(area) || !(conversionRate.value > 0)) return 0
   const thousandths = Math.round(Number(area) * 1000)
   if (!Number.isSafeInteger(thousandths)) return 0
-  return Math.ceil(thousandths / Math.round(conversionRate.value * 1000))
+  return Math.ceil(thousandths / (Math.round(conversionRate.value * 1000) * unitSize.value)) * unitSize.value
 })
 function applyArea() {
   if (!requiredBoxes.value || requiredBoxes.value > remaining.value) return
-  quantity.value = requiredBoxes.value
+  quantity.value = requiredBoxes.value / unitSize.value
   calculatorOpen.value = false
 }
 function selectQuantity(event: FocusEvent) {
@@ -75,12 +94,12 @@ function selectQuantity(event: FocusEvent) {
   })
 }
 const canAdd = computed(
-  () => Number.isInteger(enteredBoxes.value) && enteredBoxes.value > 0 && enteredBoxes.value <= remaining.value,
+  () => Number.isSafeInteger(Number(quantity.value)) && enteredBoxes.value > 0 && enteredBoxes.value <= remaining.value,
 )
 
 function changeQuantity(delta: number) {
-  const current = Number.isFinite(enteredBoxes.value) ? Math.trunc(enteredBoxes.value) : 0
-  if (remaining.value) quantity.value = Math.min(remaining.value, Math.max(1, current + delta))
+  const current = Math.trunc(Number(quantity.value)) || 0
+  if (limit.value) quantity.value = Math.min(limit.value, Math.max(1, current + delta))
 }
 
 watch(
@@ -181,9 +200,26 @@ const addSpecification = () => {
     <div>
       <div class="mb-1.5 flex flex-wrap items-center justify-between gap-x-2">
         <label for="catalog-quantity" class="text-xs font-medium sm:text-sm">
-          {{ t('customer.cart.qty') }} ({{ t('customer.catalog.box') }})
+          {{ t('customer.cart.qty') }} ({{ unit }})
         </label>
-        <span class="text-xs text-muted-foreground">{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</span>
+        <div v-if="palletSize" class="inline-flex rounded-lg bg-primary/5 p-0.5 text-xs">
+          <button
+            v-for="mode in [false, true]"
+            :key="String(mode)"
+            type="button"
+            :aria-pressed="pallets === mode"
+            class="rounded-md px-3 py-2 font-medium aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            @click="switchUnit(mode)"
+          >
+            {{ mode ? t('orderingUi.pallet') : t('customer.catalog.box') }}
+          </button>
+        </div>
+        <span class="text-xs text-muted-foreground">
+          <template v-if="palletSize">
+            {{ palletSize }} {{ t('customer.catalog.box') }}/{{ t('orderingUi.pallet') }} ·
+          </template>
+          {{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}
+        </span>
       </div>
       <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2.5">
         <div
@@ -193,7 +229,7 @@ const addSpecification = () => {
             type="button"
             class="grid h-11 place-items-center text-primary hover:bg-primary/10 disabled:opacity-35"
             :aria-label="t('common.decrease')"
-            :disabled="enteredBoxes <= 1 || !remaining"
+            :disabled="Number(quantity) <= 1 || !limit"
             @click="changeQuantity(-1)"
           >
             <Minus class="h-4 w-4" aria-hidden="true" />
@@ -205,34 +241,38 @@ const addSpecification = () => {
             inputmode="numeric"
             @focus="selectQuantity"
             min="1"
-            :max="remaining"
+            :max="limit"
             step="1"
-            :disabled="!remaining"
+            :disabled="!limit"
             class="h-11 min-w-0 appearance-none rounded-none !border-0 !bg-transparent px-0 !shadow-none text-center text-base font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
           />
           <button
             type="button"
             class="grid h-11 place-items-center text-primary hover:bg-primary/10 disabled:opacity-35"
             :aria-label="t('common.increase')"
-            :disabled="enteredBoxes >= remaining || !remaining"
+            :disabled="Number(quantity) >= limit || !limit"
             @click="changeQuantity(1)"
           >
             <Plus class="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
         <button
-          v-for="increment in [10, 50]"
+          v-for="increment in pallets ? [2, 5] : [10, 50]"
           :key="increment"
           type="button"
           class="h-11 min-w-11 rounded-xl bg-primary/5 px-2 text-sm font-semibold text-primary hover:bg-primary/15 disabled:opacity-35 sm:min-w-14"
-          :aria-label="'+' + increment + ' ' + t('customer.catalog.box')"
-          :disabled="enteredBoxes >= remaining || !remaining"
+          :aria-label="'+' + increment + ' ' + unit"
+          :disabled="Number(quantity) >= limit || !limit"
           @click="changeQuantity(increment)"
         >
           +{{ increment }}
         </button>
       </div>
-      <p v-if="remaining > 0 && !canAdd" class="mt-2 text-xs text-destructive">
+      <p v-if="pallets" class="mt-2 text-xs" :class="canAdd ? 'text-muted-foreground' : 'text-destructive'">
+        {{ canAdd ? enteredBoxes + ' ' + t('customer.catalog.box') + ' · ' : '' }}{{ limit ? '1–' + limit : 0 }}
+        {{ unit }}
+      </p>
+      <p v-else-if="remaining > 0 && !canAdd" class="mt-2 text-xs text-destructive">
         {{ t('orderingUi.quantityRange', { n: remaining }) }}
       </p>
     </div>
@@ -245,7 +285,7 @@ const addSpecification = () => {
               size="sm"
               class="gap-1.5 px-1 text-xs text-[#165B43] dark:text-primary sm:text-sm"
               :aria-label="t('orderingUi.targetArea')"
-              :disabled="!remaining || !(conversionRate > 0)"
+              :disabled="!limit || !(conversionRate > 0)"
             >
               {{ t('orderingUi.subtotal') }}
               <Calculator class="size-4" />
@@ -272,6 +312,7 @@ const addSpecification = () => {
                 />
                 <div aria-live="polite" class="text-xs text-muted-foreground">
                   <p v-if="requiredBoxes" class="font-semibold text-primary">
+                    <template v-if="pallets">{{ requiredBoxes / unitSize }} {{ unit }} ·</template>
                     {{ requiredBoxes }} {{ t('customer.catalog.box') }} · {{ fmtM2(requiredBoxes * conversionRate) }}
                   </p>
                   <p v-else-if="targetArea" class="text-destructive">{{ t('orderingUi.invalidArea') }}</p>

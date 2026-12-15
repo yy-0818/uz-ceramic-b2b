@@ -124,3 +124,20 @@ it.each(['refresh_token_not_found', 'session_not_found'])(
     listener.data.subscription.unsubscribe()
   },
 )
+
+it('recovers a dropped quote request without replaying a dropped order', async () => {
+  const { send, invoke } = setup()
+  send.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(Response.json({ ok: true }))
+  expect((await invoke('quote')).ok).toBe(true)
+  expect(send).toHaveBeenCalledTimes(2)
+  send.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  await expect(invoke('create-order')).rejects.toThrow('Failed to fetch')
+  expect(send).toHaveBeenCalledTimes(3)
+})
+
+it('retries a transient customer directory gateway failure only once', async () => {
+  const { send, invoke } = setup()
+  send.mockResolvedValue(new Response(null, { status: 502 }))
+  expect((await invoke('list')).status).toBe(502)
+  expect(send).toHaveBeenCalledTimes(2)
+})

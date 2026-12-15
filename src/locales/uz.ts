@@ -220,6 +220,7 @@ export default {
     invalidArea: 'Musbat son kiriting, kasr qismi uch xonagacha.',
     add: 'Savatga qoʻshish',
     added: 'Qoʻshildi: {n} quti',
+    pallet: 'Pallet',
     quantityRange: '1 dan {n} gacha quti kiriting',
     stockChanged: 'Qoldiq oʻzgardi. Tovarlar roʻyxatidagi oʻzgarishlarni tekshiring.',
     stockLine: 'Avval: {requested} quti. Hozir mavjud: {available} quti.',

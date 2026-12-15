@@ -126,3 +126,13 @@ it('removes the white model strip even when most of the marble is near white', (
   }
   expect(catalogTextureRows(image)).toBe(height - 24)
 })
+
+it('removes a dense white alias on black even across wide letter strokes', () => {
+  const image = catalogSample(30, 0)
+  for (let y = height - 29; y < height - 1; y++) {
+    for (let x = 26; x < 214; x++) {
+      if (x % 10 < 6) image.data.set([235, 235, 235, 255], (y * width + x) * 4)
+    }
+  }
+  expect(catalogTextureRows(image)).toBe(height - 30)
+})

@@ -1361,3 +1361,27 @@ test('narrow showroom and layout controls fit translated labels', async ({ page 
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await page.screenshot({ path: test.info().outputPath('narrow-layout.png'), scale: 'css' })
 })
+
+for (const size of [33, 70]) {
+  test(`pallet ordering converts ${size} boxes per pallet`, async ({ page }) => {
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: catalogMock.replace('boxes: 20 }', `boxes: 150, boxes_per_pallet: ${size} }`),
+      }),
+    )
+    await page.goto('/catalog?product=tile-02')
+    const form = page.locator('#catalog-specification')
+    const quantity = form.getByRole('spinbutton')
+    await form.getByRole('button', { name: '托', exact: true }).click()
+    await expect(quantity).toHaveAttribute('max', String(Math.floor(150 / size)))
+    await quantity.fill('2')
+    await expect(form).toContainText((size * 2 * 1.44).toFixed(2))
+    await form.getByRole('button', { name: '箱', exact: true }).click()
+    await expect(quantity).toHaveValue(String(size * 2))
+    await form.getByRole('button', { name: '托', exact: true }).click()
+    await form.getByRole('button', { name: '加入购物车' }).click()
+    await expect(quantity).toHaveAttribute('max', String(Math.floor(150 / size) - 2))
+    if (size === 70) await expect(quantity).toBeDisabled()
+  })
+}

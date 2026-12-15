@@ -160,7 +160,7 @@ export function createShowroom(
   function updateFinish(value: Finish = 'satin') {
     finish = value
     const { reflection, ...params } = finishes[value]
-    windowLight.value = reflecting ? reflection * (a.lightTile ? 0.55 : 1) : 0
+    windowLight.value = reflecting ? reflection : 0
     for (const glaze of glazes) glaze.setValues(params)
   }
   updateFinish(finish)
@@ -208,13 +208,25 @@ export function createShowroom(
         // The left window stays fixed in world space as the camera orbits.
         vec3 eye = normalize(vViewPosition);
         vec3 ray = inverseTransformDirection(reflect(-eye,normal),viewMatrix);
-        if(windowLight>0. && ray.x < -.05){
+        if(windowLight>0. && !pavedRoom && ray.z>.05){
+          // Studio softbox on the camera side of a vertical tile. The
+          // reflected direction moves across the panel as the viewer orbits.
+          vec2 uv = ray.xy / ray.z + vec2(.22,.16);
+          uv = mat2(.96,.28,-.28,.96)*uv;
+          float pane = 1.-smoothstep(.085,.125,abs(uv.x));
+          float feather = 1.-smoothstep(.19,.38,abs(uv.y));
+          float mullion = smoothstep(.004,.016,abs(uv.x+.036));
+          float softbox = pane*feather*mullion;
+          outgoingLight *= 1.-.17*windowLight;
+          outgoingLight += vec3(.42)*softbox*windowLight;
+        }
+        if(windowLight>0. && pavedRoom && ray.x < -.05){
           vec3 world = cameraPosition + (vec4(-vViewPosition,0.) * viewMatrix).xyz;
           vec2 hit = world.zy + ray.zy * (4.1+world.x)/(-ray.x);
           vec2 pane = abs(hit-vec2(.3,2.)) / vec2(3.3,2.);
           float mask = 1.-smoothstep(.76,1.,max(pane.x,pane.y));
           float bars = smoothstep(.01,.095,abs(fract((hit.x+3.)/1.1+.5)-.5));
-          outgoingLight += vec3(.095)*(1.-jointCoverage)*windowLight*mask*(.28+.72*bars);
+          outgoingLight += vec3(.24)*(1.-jointCoverage)*windowLight*mask*(.28+.72*bars);
         }
         // Compress specular peaks without tinting the glaze.
         float peak=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
