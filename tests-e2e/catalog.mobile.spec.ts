@@ -549,7 +549,7 @@ async function waitForMaterialPreview(dialog: Locator) {
   await expect(stage).toBeVisible()
 }
 
-test('showroom applies paving and window light to one canvas across all three scenes', async ({ page }) => {
+test('showroom applies paving and window light to one canvas across all four scenes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({ contentType: 'application/javascript', body: catalogMock }),
@@ -573,10 +573,15 @@ test('showroom applies paving and window light to one canvas across all three sc
   await tools.getByRole('button', { name: '米色' }).click()
   await tools.getByRole('slider', { name: '缝隙间距' }).press('ArrowRight')
   await expect(page.getByRole('button', { name: '拼板预览' })).toHaveAttribute('aria-pressed', 'false')
-  for (const name of ['客厅地铺', '展墙', '悬浮单砖']) {
+  for (const name of ['客厅地铺', '室内墙面', '外墙铺贴', '悬浮单砖']) {
     await page.getByRole('button', { name, exact: true }).click()
     await expect(tools.getByRole('slider', { name: '缝隙间距' })).toHaveValue('5')
-    await expect(page.getByRole('button', { name: '模拟窗光' })).toBeVisible()
+    await expect(page.getByRole('button', { name: name === '外墙铺贴' ? '天空反射' : '模拟窗光' })).toBeVisible()
+    if (name === '外墙铺贴') {
+      await tools.getByRole('slider', { name: '缝隙间距' }).press('ArrowRight')
+      await expect(tools.getByRole('slider', { name: '缝隙间距' })).toHaveValue('6')
+      await tools.getByRole('slider', { name: '缝隙间距' }).press('ArrowLeft')
+    }
     await expect(tools.getByRole('button', { name: '米色' })).toHaveAttribute('aria-pressed', 'true')
     expect(await stage.evaluate((el, first) => el === first, node)).toBe(true)
   }
@@ -1164,11 +1169,16 @@ test('showroom keeps the order draft across room, immersive and photo views', as
   await page.getByRole('button', { name: '沉浸展厅' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.locator('canvas')).toBeVisible()
-  await dialog.getByRole('button', { name: '展墙' }).click()
+  await dialog.getByRole('button', { name: '室内墙面' }).click()
   await dialog.getByRole('button', { name: '自然光' }).click()
-  await expect(dialog.getByRole('button', { name: '展墙' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByRole('button', { name: '室内墙面' })).toHaveAttribute('aria-pressed', 'true')
   await expect(dialog.getByRole('button', { name: '暖光模式' })).toBeVisible()
   await capture('wall')
+  const exterior = dialog.getByRole('button', { name: '外墙铺贴' })
+  await exterior.click()
+  await expect(exterior).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByRole('button', { name: '暖光模式' })).toBeVisible()
+  await capture('exterior')
   await dialog.getByRole('button', { name: '退出展厅' }).click()
   await expect(dialog).toBeHidden()
   await expect(stage).toBeVisible()
@@ -1249,7 +1259,7 @@ test('catalog faces are selectable and manual corrections follow the current mod
   await snap('second')
   await page.getByRole('button', { name: '客厅地铺' }).click()
   await snap('lounge')
-  await page.getByRole('button', { name: '展墙' }).click()
+  await page.getByRole('button', { name: '室内墙面' }).click()
   await snap('gallery')
   await page.getByRole('button', { name: '悬浮单砖' }).click()
   await expect(face).toContainText('2 / 3')

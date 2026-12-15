@@ -2,6 +2,7 @@
 import { computed, shallowRef, ref, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch, nextTick } from 'vue'
 import {
   Sun,
+  CloudSun,
   Lamp,
   Maximize2,
   Minimize2,
@@ -19,6 +20,7 @@ import {
   Loader2,
   Image as Photo,
   Box,
+  House,
   Armchair,
   PanelsTopLeft,
 } from 'lucide-vue-next'
@@ -48,6 +50,7 @@ const modes = [
   ['tile', Box],
   ['floor', Armchair],
   ['wall', PanelsTopLeft],
+  ['exterior', House],
   ['photo', Photo],
 ] as const
 const mode = ref<Setting | 'photo'>('tile')
@@ -62,7 +65,10 @@ const lights = [
   ['materialPreview.reflection', Blinds],
 ] as const
 const lightIndex = ref(props.split.settings?.reflection ? 2 : 0)
-const currentLight = computed(() => lights[lightIndex.value]!)
+function sceneLight(index: number) {
+  return mode.value === 'exterior' && index === 2 ? (['studio.skyReflection', CloudSun] as const) : lights[index]!
+}
+const currentLight = computed(() => sceneLight(lightIndex.value))
 const warm = computed(() => lightIndex.value === 1)
 const reflection = computed(() => lightIndex.value === 2)
 const panel = ref(false)
@@ -153,7 +159,13 @@ const localTexture = computed(() => !!custom.value),
 // Keep browsing lightweight. Request the larger asset only when paving.
 let requested: Analysis | undefined
 watch([view, imageAnalysis], async ([mode, analysis]) => {
-  if (!analysis || analysis !== original || analysis === requested || !['board', 'floor', 'wall'].includes(mode)) return
+  if (
+    !analysis ||
+    analysis !== original ||
+    analysis === requested ||
+    !['board', 'floor', 'wall', 'exterior'].includes(mode)
+  )
+    return
   requested = analysis
   const hd = await sharperPreview(props.url, analysis)
   if (!hd || original !== analysis) return
@@ -378,7 +390,7 @@ const stageTools = computed(() =>
       visible: true,
       icon: currentLight.value[1],
       label: t(currentLight.value[0]),
-      hint: t('studio.lightHint', { light: t(lights[(lightIndex.value + 1) % lights.length]![0]) }),
+      hint: t('studio.lightHint', { light: t(sceneLight((lightIndex.value + 1) % lights.length)[0]) }),
       activate: () => (lightIndex.value = (lightIndex.value + 1) % lights.length),
     },
     {
@@ -496,7 +508,7 @@ const stageTools = computed(() =>
             <span v-else-if="!expanded" class="plate hidden rounded-full px-3 py-1.5 text-[11px] sm:inline-flex">
               {{ t('studio.note') }}
             </span>
-            <div class="plate zoom ml-auto flex rounded-full">
+            <div class="plate zoom flex rounded-full" :class="view === 'exterior' ? 'sm:ml-auto' : 'ml-auto'">
               <button
                 :aria-label="t('productMedia.zoomOut')"
                 :title="t('productMedia.zoomOut')"
@@ -521,7 +533,7 @@ const stageTools = computed(() =>
             class="plate absolute bottom-16 left-1/2 flex -translate-x-1/2 gap-1 rounded-full p-1 lg:bottom-20"
           >
             <button
-              v-for="[key, icon] in modes.slice(0, 3)"
+              v-for="[key, icon] in modes.slice(0, -1)"
               :key="key"
               :aria-label="t('studio.' + key)"
               :title="t('studio.' + key)"
@@ -556,7 +568,15 @@ const stageTools = computed(() =>
                 :aria-pressed="topView"
                 @click="toggleAngle"
               >
-                {{ t(topView ? 'materialPreview.perspective' : 'materialPreview.top') }}
+                {{
+                  t(
+                    topView
+                      ? 'materialPreview.perspective'
+                      : view === 'exterior' || view === 'wall'
+                        ? 'studio.frontView'
+                        : 'materialPreview.top',
+                  )
+                }}
               </button>
             </div>
             <PavingControls v-model:staggered="staggered" v-model:gap="gap" v-model:grout="grout" />
@@ -601,7 +621,7 @@ const stageTools = computed(() =>
     />
     <div
       class="modes grid items-stretch gap-0.5 bg-card p-1.5 sm:gap-1 sm:p-3"
-      :class="failed ? 'grid-cols-[1fr_auto]' : 'grid-cols-4'"
+      :class="failed ? 'grid-cols-[1fr_auto]' : 'grid-cols-5'"
     >
       <span v-if="failed" class="self-center px-2 text-xs text-muted-foreground">{{ t('studio.fallback') }}</span>
       <template v-else>

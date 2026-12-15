@@ -13,7 +13,7 @@ import { boardSurface, boardDistance, tileGeometry } from './tileGeometry'
 import { createTilePreviewLayout, tileFaceIndex, patternFace } from './tilePreviewLayout'
 
 type View = Setting | 'board'
-export type Setting = 'tile' | 'floor' | 'wall'
+export type Setting = 'tile' | 'floor' | 'wall' | 'exterior'
 
 // One repeatable pressed-clay cell. The height map responds to both lighting presets.
 function backing(w: number, h: number) {
@@ -107,8 +107,9 @@ export function createShowroom(
   const studio = new T.Group(),
     room = new T.Group(),
     floor = new T.Group(),
+    exterior = new T.Group(),
     wall = new T.Group()
-  scene.add(studio, room, floor, wall)
+  scene.add(studio, room, floor, wall, exterior)
   const sun = new T.DirectionalLight(0xffffff, 0.97)
   sun.position.set(-4, 6, 3)
   sun.castShadow = true
@@ -172,23 +173,30 @@ export function createShowroom(
   }
   updateFinish(finish)
   const grout = new T.MeshStandardMaterial({ color: settings?.grout ?? '#b4b0a8', roughness: 0.93 })
+  const outside = { value: false }
   const pavedRoom = { value: false }
   const jointWidth = { value: (settings?.gap ?? 4) / 1000 }
   const dimensions = { value: new T.Vector2() }
   for (const glaze of glazes) {
     glaze.onBeforeCompile = (shader) => {
+      shader.uniforms.outside = outside
       shader.uniforms.windowLight = windowLight
       shader.uniforms.tileSize = dimensions
       shader.uniforms.pavedRoom = pavedRoom
       shader.uniforms.jointWidth = jointWidth
       shader.uniforms.jointColor = { value: grout.color }
       shader.fragmentShader =
-        'uniform bool pavedRoom; uniform float windowLight; uniform vec2 tileSize; uniform float jointWidth; uniform vec3 jointColor;\n' +
+        'uniform bool outside; uniform bool pavedRoom; uniform float windowLight; uniform vec2 tileSize; uniform float jointWidth; uniform vec3 jointColor;\n' +
         shader.fragmentShader
           .replace(
             '#include <color_fragment>',
             `
           #include <color_fragment>
+          // Trim perimeter tiles at the facade edge without stretching their UVs.
+          if(outside){
+            vec3 facade = cameraPosition + (vec4(-vViewPosition,0.) * viewMatrix).xyz;
+            if(abs(facade.x)>3.6 || facade.y>5.95 || facade.y<.16) discard;
+          }
           float jointCoverage = 0.;
           if (pavedRoom) {
             // Integrate the recessed joint across a pixel, even when it is narrower than a pixel.
@@ -227,7 +235,12 @@ export function createShowroom(
           outgoingLight *= 1.-.17*windowLight;
           outgoingLight += vec3(.42)*softbox*windowLight;
         }
-        if(windowLight>0. && pavedRoom && ray.x < -.05){
+        if(windowLight>0. && outside){
+          float horizon = smoothstep(-.08,.16,ray.y);
+          outgoingLight = mix(outgoingLight,mix(vec3(.09,.13,.08),vec3(.68,.85,1.),horizon),
+            windowLight*(1.-jointCoverage)*(.09+.18*pow(1.-abs(ray.z),3.)));
+        }
+        if(windowLight>0. && pavedRoom && !outside && ray.x < -.05){
           vec3 world = cameraPosition + (vec4(-vViewPosition,0.) * viewMatrix).xyz;
           vec2 hit = world.zy + ray.zy * (4.1+world.x)/(-ray.x);
           vec2 pane = abs(hit-vec2(.3,2.)) / vec2(3.3,2.);
@@ -408,6 +421,115 @@ export function createShowroom(
       leaf.rotation.z = -angle
     }
   }
+  // A separate courtyard with a tiled two-storey volume and recessed wings.
+  function buildExterior() {
+    const metal = '#292e30',
+      stone = '#e8e4d9',
+      cedar = '#956342'
+    const block = (c: string | T.Material, w: number, h: number, d: number, x: number, y: number, z: number) =>
+      box(exterior, c, w, h, d, x, y, z)
+    block('#8b9690', 64, 0.2, 56, 0, -0.13, 0)
+    block(stone, 7.2, 6, 4.8, 0, 3, -5.4)
+    block(metal, 7.23, 0.18, 4.84, 0, 0.09, -5.4)
+    block(metal, 7.36, 0.105, 4.94, 0, 5.99, -5.4)
+    block(stone, 15, 5.5, 4.2, 0, 2.75, -6.1)
+    block('#d1cbbb', 15.4, 0.25, 5, 0, 5.55, -5.9)
+    block(metal, 15.42, 0.065, 5.02, 0, 5.705, -5.9)
+    // Recessed glazing, charcoal frames and projecting sills.
+    const glass = new T.MeshStandardMaterial({ color: 0x648393, metalness: 0.55, roughness: 0.17, envMap: environment })
+    // Reflect a distant ridge and the sky in the windows as the viewer moves.
+    glass.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+        vec3 reflected = inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+        float az = atan(reflected.x,reflected.z);
+        float ridge = .06+.032*sin(az*8.)+.013*sin(az*21.)+.006*sin(az*64.);
+        vec3 skyTint = mix(vec3(.62,.73,.78),vec3(.10,.28,.46),smoothstep(.03,.46,reflected.y));
+        vec3 distant = mix(vec3(.034,.063,.053),skyTint,smoothstep(ridge-.006,ridge+.006,reflected.y));
+        outgoingLight = .45*outgoingLight+.34*distant;
+        #include <opaque_fragment>
+      `,
+      )
+    }
+    materials.set('facadeGlass', glass)
+    function windowBay(x: number, y: number, z: number, width: number, height: number, panes: number) {
+      block(metal, width + 0.16, height + 0.16, 0.105, x, y, z)
+      block(glass, width, height, 0.04, x, y, z + 0.066)
+      for (let i = 0; i <= panes; i++)
+        block(metal, 0.052, height + 0.08, 0.12, x - width / 2 + (i * width) / panes, y, z + 0.1)
+      block('#363a39', width + 0.28, 0.08, 0.32, x, y - height / 2 - 0.065, z + 0.1)
+      block(metal, width + 0.2, 0.085, 0.24, x, y + height / 2 + 0.05, z + 0.1)
+    }
+    for (const side of [-1, 1]) {
+      for (const y of [1.5, 4.12]) windowBay(5.36 * side, y, -3.96, 3.24, 2.32, 3)
+      block(stone, 3.98, 0.21, 1.75, 5.56 * side, 2.87, -3.36)
+      for (let i = 0; i < 9; i++) block(cedar, 0.095, 5.36, 0.19, side * (6.18 + i * 0.14), 2.74, -3.58)
+    }
+    windowBay(-2.19, 3.79, -2.96, 1.56, 2.74, 2)
+    // Timber entrance with a slim brass pull, canopy and three stone steps.
+    block(metal, 1.94, 2.72, 0.18, 1.93, 1.71, -2.94)
+    block(cedar, 1.36, 2.54, 0.065, 1.72, 1.67, -2.813)
+    for (let i = 0; i < 12; i++) block('#70452b', 0.012, 2.53, 0.01, 1.1 + i * 0.111, 1.67, -2.775)
+    block(glass, 0.37, 2.54, 0.07, 2.65, 1.67, -2.81)
+    block('#cab48a', 0.037, 1.08, 0.085, 2.19, 1.54, -2.72)
+    block(metal, 3.16, 0.115, 1.36, 1.98, 3.065, -2.36)
+    block(cedar, 3.03, 0.035, 1.23, 1.98, 2.99, -2.36)
+    for (let i = 0; i < 3; i++)
+      block('#c3bcb0', 3.38 - i * 0.19, 0.14, 1.96 - i * 0.36, 1.94, 0.065 + 0.135 * i, -2.06 - 0.18 * i)
+    for (let i = 0; i < 10; i++) block('#d5d1c7', 3.42, 0.055, 0.965, 1.94, 0, -0.58 + i)
+    for (const side of [-1, 1]) {
+      const x = side < 0 ? -3.8 : 7.7
+      block('#718358', 8, 0.08, 13, x, 0.008, 4.6)
+      block('#b5ad9e', 7.8, 0.42, 1.22, x, 0.21, -2.18)
+      block('#504834', 7.7, 0.04, 1.1, x, 0.43, -2.18)
+    }
+    // Group foliage under its own node so changing grout rebuilds only tile batches.
+    const garden = new T.Group()
+    exterior.add(garden)
+    const blade = new T.ConeGeometry(0.046, 1, 4)
+    blade.translate(0, 0.5, 0)
+    const grass = new T.InstancedMesh(blade, paint('#79944a'), 1300)
+    const stem = new T.Object3D()
+    const random = (n: number) => {
+      const seed = Math.sin(37.17 * n + 3.24) * 43758.5453
+      return seed - Math.floor(seed)
+    }
+    // Tall cypresses at the edges keep the courtyard in view on wide screens.
+    const trees = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), paint('#385d3d'), 72)
+    for (let i = 0; i < trees.count; i++) {
+      const tree = Math.floor(i / 3)
+      const layer = i % 3
+      const height = 2.4 + 3.3 * random(tree + 214)
+      const radius = (0.54 + 0.37 * random(tree + 52)) * (1 - 0.21 * layer)
+      stem.position.set(
+        (tree % 2 ? -1 : 1) * (7.9 + Math.floor(tree / 2) * 1.13),
+        height * (0.28 + layer * 0.21),
+        -3.5 - 2.3 * random(tree),
+      )
+      stem.scale.set(radius, height * 0.32, radius)
+      stem.rotation.set(0, random(i) * 6.28, 0)
+      stem.updateMatrix()
+      trees.setMatrixAt(i, stem.matrix)
+      trees.setColorAt(i, new T.Color().setScalar(0.52 + 0.58 * random(i + 571)))
+    }
+    trees.castShadow = trees.receiveShadow = true
+    garden.add(trees)
+    for (let i = 0; i < grass.count; i++) {
+      const clump = Math.floor(i / 50)
+      stem.position.set((clump < 13 ? -5.3 : 3.95) + (clump % 13) * 0.415, 0.44, -2.23 + 0.46 * random(clump + 2100))
+      stem.rotation.set(random(i) * 1.65 - 0.825, random(i + 4000) * 6.28, random(i + 6000) * 1.8 - 0.9)
+      stem.scale.set(1, 0.27 + random(i + 8000) * 0.44, 1)
+      stem.updateMatrix()
+      grass.setMatrixAt(i, stem.matrix)
+      grass.setColorAt(i, new T.Color().setScalar(0.36 + random(i + 10000) * 0.9))
+    }
+    grass.castShadow = grass.receiveShadow = true
+    garden.add(grass)
+  }
+  function pavedGroup(view: View) {
+    return view === 'floor' ? floor : view === 'exterior' ? exterior : wall
+  }
   // A single instanced draw per face keeps the room inexpensive on phones.
   const paved = new Set<T.Group>()
   function pave(group: T.Group) {
@@ -419,7 +541,7 @@ export function createShowroom(
       th = h * scale + joint
     const poses = maps.map(() => [] as T.Matrix4[])
     for (let i = -Math.ceil(4 / tw) - 1; i < Math.ceil(4 / tw); i++) {
-      for (let j = 0; j < (flat ? 10 : 5) / th; j++) {
+      for (let j = 0; j < (flat ? 10 : group === exterior ? 6 : 5) / th; j++) {
         const m = new T.Matrix4().makeRotationX(flat ? -Math.PI / 2 : 0)
         // Half turns preserve the grain axis and physical dimensions.
         if ((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & 8) m.multiply(new T.Matrix4().makeRotationZ(Math.PI))
@@ -582,13 +704,28 @@ export function createShowroom(
   function frameView() {
     const single = mode === 'tile'
     const ground = mode === 'floor'
+    const outdoor = mode === 'exterior'
+    exterior.visible = outside.value = outdoor
+    sun.intensity = outdoor ? 2.25 : 0.97
+    sky.intensity = outdoor ? 1.82 : 2.24
+    const extent = outdoor ? 10 : 6
+    Object.assign(sun.shadow.camera, {
+      left: -extent,
+      right: extent,
+      top: extent,
+      bottom: -extent,
+      far: outdoor ? 26 : 18,
+    })
+    sun.shadow.camera.updateProjectionMatrix()
+    if (outdoor) sun.position.set(-5, 8, 6)
+    else sun.position.set(-4, 6, 3)
     studio.visible = single
     for (const glaze of glazes) {
       glaze.color.setScalar(a.lightTile ? 0.9 : 1)
     }
     board.visible = mode === 'board'
-    room.visible = !single && !board.visible
-    pavedRoom.value = room.visible
+    room.visible = !single && !board.visible && !outdoor
+    pavedRoom.value = room.visible || outdoor
     floor.visible = ground
     wall.visible = mode === 'wall'
     if (board.visible) {
@@ -600,30 +737,36 @@ export function createShowroom(
     }
     camera.fov = 40
     camera.far = 50
-    if (!single) {
+    if (outdoor) {
+      if (!exterior.children.length) buildExterior()
+      if (!paved.has(exterior)) pave(exterior)
+    } else if (!single) {
       if (!plainFloor) buildRoom()
-      const group = ground ? floor : wall
+      const group = pavedGroup(mode)
       if (!paved.has(group)) pave(group)
       plainFloor.visible = !ground
       plainWall.visible = ground
     }
     renderer.shadowMap.enabled = !single
-    scene.background = single ? null : new T.Color(0xf1ede4)
+    scene.background = single ? null : new T.Color(outdoor ? 0xbdd8e9 : 0xf1ede4)
     controls.minAzimuthAngle = single ? -Infinity : -0.54
     controls.maxAzimuthAngle = single ? Infinity : 0.54
     controls.minPolarAngle = single ? 0.4 : ground ? 0.72 : 1.05
-    controls.maxPolarAngle = single ? 1.63 : 1.55
+    controls.maxPolarAngle = outdoor ? 1.78 : single ? 1.63 : 1.55
     const portrait = T.MathUtils.clamp((1.25 - camera.aspect) / 0.7, 0, 1)
     controls.target.set(single ? 0 : -0.1, single ? 0 : ground ? 0.76 : 1.29, single ? 0 : ground ? -0.3 : -2.35)
-    const direction = single
-      ? new T.Vector3(0.36, 0.19, 1)
-      : ground
-        ? new T.Vector3(0.42, 2.06, 4.72)
-        : new T.Vector3(-0.85, 0.44, 5.05)
+    if (outdoor) controls.target.set(0, 2.87, -3)
+    const direction = outdoor
+      ? new T.Vector3(2.48, -0.92, 9.9)
+      : single
+        ? new T.Vector3(0.36, 0.19, 1)
+        : ground
+          ? new T.Vector3(0.42, 2.06, 4.72)
+          : new T.Vector3(-0.85, 0.44, 5.05)
     // At the default angle a standing tile fills about 80% of the canvas. Leave both toolbars clear on short screens.
     const verticalFit = T.MathUtils.clamp((1 - 112 / host.clientHeight) / 0.8, 0.55, 1)
     baseDistance = single ? Math.max(h / verticalFit, w / camera.aspect, 0.66) * 1.92 : direction.length()
-    camera.zoom = single ? 1 : (ground ? 0.82 : 0.87) - portrait * 0.33
+    camera.zoom = outdoor ? Math.min(0.92, camera.aspect * 0.82) : single ? 1 : (ground ? 0.82 : 0.87) - portrait * 0.33
     controls.minDistance = baseDistance * (single ? 0.38 : 0.54)
     controls.maxDistance = baseDistance * (single ? 1.6 : 1.12)
     const view = views.get(mode) ?? new T.Spherical().setFromVector3(direction.normalize())
@@ -691,7 +834,7 @@ export function createShowroom(
       paved.clear()
       clearBoard()
       if (mode === 'board') buildBoard()
-      else if (mode !== 'tile') pave(mode === 'floor' ? floor : wall)
+      else if (mode !== 'tile') pave(pavedGroup(mode))
       invalidate()
     },
     crop(x: number, y: number, zoom: number) {
@@ -727,9 +870,11 @@ export function createShowroom(
           frameView()
           return
         }
-        controls.minPolarAngle = 0.001
-        controls.minAzimuthAngle = -Infinity
-        controls.maxAzimuthAngle = Infinity
+        if (mode !== 'exterior') {
+          controls.minPolarAngle = 0.001
+          controls.minAzimuthAngle = -Infinity
+          controls.maxAzimuthAngle = Infinity
+        }
         camera.position
           .copy(controls.target)
           .add(mode === 'floor' ? new T.Vector3(0, baseDistance, 0.01) : new T.Vector3(0, 0, baseDistance))
