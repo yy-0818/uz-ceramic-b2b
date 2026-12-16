@@ -27,16 +27,17 @@ app.config.globalProperties.$i18n = i18n
 app.config.globalProperties.$setLocale = setLocale
 app.config.globalProperties.$useI18n = useI18n
 
-function mountApp() {
-  app.use(router)
-  registerPermissionDirective(app)
-  app.mount('#app')
-}
+// Monitoring must never hold up the first navigation.
+void initSentry({ app, router })
+app.use(router)
+registerPermissionDirective(app)
+app.mount('#app')
 
-// 仅配置了监控的环境需要在首次路由导航前等待 SDK。
-const sentryReady = initSentry({ app, router })
-if (sentryReady) void sentryReady.then(mountApp)
-else mountApp()
+// Keep the HTML shell through session restoration and lazy route imports.
+void router.isReady().then(
+  () => document.getElementById('startup')?.remove(),
+  (error) => console.error('[startup] Initial navigation failed', error),
+)
 
 // PWA: 注册 service worker（仅生产 + 浏览器支持）
 if (!import.meta.env.DEV && 'serviceWorker' in navigator) {

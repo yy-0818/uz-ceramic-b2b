@@ -4,6 +4,7 @@ interface InitOptions {
 }
 
 let client: Pick<typeof import('@sentry/vue'), 'captureException' | 'captureMessage' | 'setUser'> | undefined
+let latestUser: Parameters<typeof setUserContext>[0] = null
 let initialization: Promise<void> | undefined
 
 function isDebugEnabled(): boolean {
@@ -72,6 +73,7 @@ async function loadSentry({ app, router }: InitOptions, dsn: string) {
   })
 
   client = { captureException, captureMessage, setUser }
+  if (latestUser) setUserContext(latestUser)
 }
 
 /** 业务侧主动上报错误 */
@@ -86,6 +88,7 @@ export function reportMessage(msg: string, context?: Record<string, any>): void 
 
 /** 设置 user context (登录后调用) */
 export function setUserContext(user: { id: string; email?: string; role?: string } | null): void {
+  latestUser = user
   client?.setUser(user ? { id: user.id, email: user.email, role: user.role } : null)
 }
 

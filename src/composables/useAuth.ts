@@ -162,17 +162,16 @@ async function loadProfile(uid: string, revision: number) {
       }
     }
     if (!userRow) throw new Error('未找到用户档案。请联系管理员。')
-    if (!accountRow && !['guest', 'test_customer'].includes(userRow.role)) {
-      const { data, error: accountError } = await supabase
-        .from('accounts')
-        .select('*')
-        .eq('id', userRow.account_id)
-        .single()
-      if (accountError) throw accountError
-      accountRow = data as Account
-    }
-    if (['customer', 'fin_customer'].includes(userRow.role)) {
-      const directory = await readCustomerDirectory()
+    const customer = ['customer', 'fin_customer'].includes(userRow.role)
+    const [result, directory] = await Promise.all([
+      !accountRow && !['guest', 'test_customer'].includes(userRow.role)
+        ? supabase.from('accounts').select('*').eq('id', userRow.account_id).single()
+        : null,
+      customer ? readCustomerDirectory() : null,
+    ])
+    if (result?.error) throw result.error
+    if (result) accountRow = result.data as Account
+    if (directory) {
       const live = directory.find((row) => row.id === accountRow?.id)
       if (!live || live.status !== 'active') throw new Error('客户已停用或不在流水账客户库中，请联系管理员。')
       accountRow = live as unknown as Account

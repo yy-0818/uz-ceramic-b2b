@@ -36,6 +36,8 @@ const onSubmit = async () => {
   submitting.value = true
   errorMsg.value = null
   try {
+    // Fetch only the shared layout while credentials are being checked.
+    void import('@/views/layout/AppLayout.vue').catch(() => undefined)
     await signIn(form.email.trim(), form.password)
     const redirect = loginRedirect(route.query.redirect)
     await router.replace(redirect)

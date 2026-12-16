@@ -20,6 +20,34 @@
     <title>ZP B2B</title>
   </head>
   <body>
+    <style>
+      #startup {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 18px;
+        background: radial-gradient(ellipse at top left, #105540, #032b23 75%);
+        color: white;
+        font: 700 26px/1.2 system-ui, sans-serif;
+      }
+      #startup progress { width: 112px; height: 6px; accent-color: #9de7cb; }
+      #startup a {
+        color: white;
+        font-size: 24px;
+        padding: 10px;
+        visibility: hidden;
+        animation: startup-retry 0s 12s forwards;
+      }
+      @keyframes startup-retry { to { visibility: visible; } }
+    </style>
+    <div id="startup">
+      <strong>ZP B2B</strong>
+      <progress aria-label="Loading"></progress>
+      <a href="" aria-label="Reload">↻</a>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
