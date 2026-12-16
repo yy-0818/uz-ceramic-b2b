@@ -525,7 +525,7 @@ const onSubmit = async () => {
                   </p>
                 </div>
                 <p
-                  v-if="!isTestOrder"
+                  v-if="!isTestOrder && (isOnBehalf || selectedSub?.can_view_prices !== false)"
                   class="flex w-full flex-wrap justify-end gap-x-5 gap-y-1 text-xs text-right tabular-nums"
                 >
                   <template

@@ -36,9 +36,15 @@ it('isolates child orders, enforces parent review, and rebinds login without los
  insert into auth.users(id,email) values('${owner}','owner@company.com'),('${buyer}','a@company.com'),('${replacement}','b@company.com');
  set app.actor='${owner}';
  `)
-    for (const name of ['20261215000004_customer_access', '20261215000005_parent_review'])
+    for (const name of [
+      '20261215000004_customer_access',
+      '20261215000005_parent_review',
+      '20261216000000_child_order_routing',
+    ])
       await db.exec(await readFile(new URL('../supabase/migrations/' + name + '.sql', import.meta.url), 'utf8'))
-    expect(await value('customer_children()')).toMatchObject([{ id: child, prices: false, balance: false }])
+    expect(await value('customer_children()')).toMatchObject([
+      { id: child, prices: false, balance: false, review: true },
+    ])
     await expect(value(`manage_customer_access('${other}','invite')`)).rejects.toThrow()
     const invite = () => value(`manage_customer_access('${child}','invite')`)
     const old = await invite()
@@ -63,10 +69,36 @@ it('isolates child orders, enforces parent review, and rebinds login without los
     await expect(value(`review_child_order('${order}',true)`)).rejects.toThrow()
     await expect(db.exec("update orders set status='accounted'")).rejects.toThrow()
     await db.exec(`set app.actor='${owner}'`)
+    await value(`manage_customer_access('${child}','review',false)`)
+    expect(await value('customer_children()')).toMatchObject([{ review: false }])
+    await db.exec(`set app.actor='${buyer}'`)
+    await expect(value(`manage_customer_access('${child}','review',false)`)).rejects.toThrow()
+    const direct = crypto.randomUUID()
+    await db.exec(
+      `insert into orders(id,account_id,sub_account_id,created_by) values('${direct}','${parent}','${child}','${buyer}')`,
+    )
+    expect(await value(`(select parent_review from orders where id='${direct}')`)).toBe('not_required')
+    expect(await value(`(select count(*)::int from notifications where user_id='${owner}')`)).toBe(2)
+    await db.exec(`set app.actor='${owner}'`)
+    await value(`manage_customer_access('${child}','review',true)`)
+    await db.exec(`
+      alter table orders enable row level security;
+      create policy mock_staff on orders for select to authenticated using(true);
+      grant select on orders, users to authenticated;
+      grant usage on schema auth to authenticated;
+      insert into users(id,role) values('${other}','admin');
+      set app.actor='${other}'; set role authenticated;`)
+    expect(await value('(select count(*)::int from orders)')).toBe(1)
+    expect(await value(`(select count(*)::int from orders where id='${direct}')`)).toBe(1)
+    await db.exec(`reset role; set app.actor='${owner}'`)
     await value(`review_child_order('${order}',true)`)
     await expect(value(`review_child_order('${order}',false)`)).rejects.toThrow()
     await value(`review_child_order('${rejected}',false)`)
     expect(await value(`(select status from orders where id='${rejected}')`)).toBe('cancelled')
+    await db.exec(`set app.actor='${other}'; set role authenticated;`)
+    expect(await value('(select count(*)::int from orders)')).toBe(2)
+    expect(await value(`(select count(*)::int from orders where id='${rejected}')`)).toBe(0)
+    await db.exec(`reset role; set app.actor='${owner}'`)
     await value(`manage_customer_access('${child}','prices',true)`)
     await db.exec("update users set role='admin' where id=auth.uid()")
     await value(`manage_customer_access('${child}','reset')`)

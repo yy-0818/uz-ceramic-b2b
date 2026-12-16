@@ -12,7 +12,7 @@ export interface CustomerInvite {
 
 export async function manageAccess(
   target: string,
-  action: 'balance' | 'prices' | 'invite' | 'reset',
+  action: 'review' | 'balance' | 'prices' | 'invite' | 'reset',
   enabled?: boolean,
 ) {
   const { data, error } = await supabase.rpc(
@@ -70,23 +70,19 @@ export function useCustomerAuth() {
     }
   }
 
-  /**
-   * admin 重置密码：拿到一个新的临时密码返回
-   * 真实调用 Edge Function（service_role 修改密码）
-   * 前端必须带上 admin 的 session token（Edge Function 内部校验 admin 角色）
-   */
+  // The Edge Function checks administrator or direct parent access.
   const resetPassword = async (parentId: string): Promise<string> => {
     loading.value = true
     try {
-      const fnUrl = (import.meta.env.VITE_SUPABASE_FUNCTIONS_URL as string | undefined)?.trim()
-      if (!fnUrl) {
-        throw new Error('重置密码功能未启用（缺 VITE_SUPABASE_FUNCTIONS_URL）')
-      }
+      const fnUrl = (
+        import.meta.env.VITE_SUPABASE_FUNCTIONS_URL?.trim() ||
+        (import.meta.env.VITE_SUPABASE_URL?.trim() || '') + '/functions/v1'
+      ).replace(/\/$/, '')
       const {
         data: { session },
       } = await supabase.auth.getSession()
       if (!session?.access_token) {
-        throw new Error('需要登录管理员账号才能重置密码')
+        throw new Error('请登录后重置密码')
       }
       const res = await sessionFetch(`${fnUrl}/reset-customer-password`, {
         method: 'POST',

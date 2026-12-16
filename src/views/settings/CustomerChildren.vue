@@ -7,6 +7,7 @@ import { customerDirectory } from '@/lib/customerDirectory'
 import { supabase } from '@/lib/supabase'
 import { manageAccess, useCustomerAuth } from '@/composables/useCustomerAuth'
 import { useI18n } from '@/lib/i18n'
+import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import { RefreshCw, Search, UsersRound } from 'lucide-vue-next'
 import { confirmAction, notify } from '@/composables/useFeedback'
@@ -16,6 +17,7 @@ type Child = {
   inn?: string
   active: boolean
   bound: boolean
+  review: boolean
   prices: boolean
   balance: boolean
 }
@@ -41,6 +43,7 @@ const filtered = computed(() =>
 watch([query, mode], () => list.value?.scrollTo(0, 0))
 const sending = ref('')
 
+const secret = ref<{ name: string; password: string } | null>(null)
 const error = ref('')
 const link = ref({ id: '', url: '' })
 async function load(force = false) {
@@ -63,6 +66,7 @@ async function load(force = false) {
       const customer = live.get(row.id)
       return {
         ...row,
+        review: row.review !== false,
         inn: customer?.inn,
         name: customer?.account_name ?? row.name,
         active: row.active && customer?.status === 'active',
@@ -72,7 +76,7 @@ async function load(force = false) {
   busy.value = false
 }
 onMounted(load)
-async function change(row: Child, key: 'invite' | 'prices' | 'balance') {
+async function change(row: Child, key: 'review' | 'resetPassword' | 'invite' | 'prices' | 'balance') {
   if (busy.value) return
   if (
     key === 'invite' &&
@@ -80,10 +84,28 @@ async function change(row: Child, key: 'invite' | 'prices' | 'balance') {
     !(await confirmAction({ title: row.name, description: t('child.hint'), confirmText: t('child.renew') }))
   )
     return
+  if (
+    key === 'review' &&
+    row.review &&
+    !(await confirmAction({ title: row.name, description: t('child.bypass'), confirmText: t('child.disable') }))
+  )
+    return
+  if (
+    key === 'resetPassword' &&
+    !(await confirmAction({
+      title: row.name,
+      description: t('child.resetHint'),
+      confirmText: t('child.resetPassword'),
+    }))
+  )
+    return
   sending.value = row.id
   busy.value = true
   try {
-    if (key === 'invite') {
+    if (key === 'resetPassword') {
+      const password = await auth.resetPassword(row.id)
+      secret.value = { name: row.name, password }
+    } else if (key === 'invite') {
       link.value = { id: row.id, url: (await auth.createInvite(row.id)).url }
       invalidatePages('children')
     } else {
@@ -153,6 +175,7 @@ async function copy() {
         <span>{{ t('child.title') }} · {{ filtered.length }}</span>
         <span>{{ t('child.balance') }}</span>
         <span>{{ t('child.prices') }}</span>
+        <span>{{ t('child.review') }}</span>
         <span></span>
       </div>
       <button v-if="error" class="p-5 text-destructive" @click="load(true)">{{ error }} ↻</button>
@@ -174,7 +197,7 @@ async function copy() {
             </small>
           </div>
           <button
-            v-for="key in ['balance', 'prices'] as const"
+            v-for="key in ['balance', 'prices', 'review'] as const"
             :key="key"
             role="switch"
             :aria-label="t('child.' + key) + ' · ' + row.name"
@@ -192,12 +215,21 @@ async function copy() {
             <span class="mobile-label">{{ t('child.' + key) }}</span>
           </button>
           <div class="action justify-self-end">
+            <Button
+              v-if="row.bound && row.active"
+              size="sm"
+              variant="outline"
+              :disabled="busy"
+              @click="change(row, 'resetPassword')"
+            >
+              {{ t('child.resetPassword') }}
+            </Button>
             <span
-              v-if="row.bound || !row.active"
+              v-else-if="!row.active"
               class="text-xs font-medium"
               :class="row.active ? 'text-primary' : 'text-muted-foreground'"
             >
-              {{ row.active ? '✓ ' + t('child.bound') : t('admin.accounts.inactive') }}
+              {{ t('admin.accounts.inactive') }}
             </span>
             <Button
               v-else
@@ -223,6 +255,9 @@ async function copy() {
         </div>
       </div>
     </div>
+    <Dialog v-if="secret" open :title="secret.name" :description="t('child.temporary')" @update:open="secret = null">
+      <code class="block select-all break-all rounded-lg bg-muted p-3">{{ secret.password }}</code>
+    </Dialog>
   </section>
 </template>
 <style scoped>
@@ -231,7 +266,7 @@ async function copy() {
 }
 .line {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 7rem 7rem 11rem;
+  grid-template-columns: minmax(0, 1fr) 6rem 6rem 7rem 11rem;
   align-items: center;
   gap: 0.5rem;
   padding: 0.55rem 1.25rem;
@@ -247,7 +282,7 @@ async function copy() {
 .mobile-label {
   display: none;
 }
-@container (max-width: 44rem) {
+@container (max-width: 49rem) {
   .line {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding: 0.75rem 1rem;
@@ -267,6 +302,9 @@ async function copy() {
   }
   .mobile-label {
     display: inline;
+  }
+  .permission:last-of-type {
+    grid-column: 1 / -1;
   }
   .permission {
     justify-content: start;

@@ -131,7 +131,11 @@ const isTestCustomer = computed(() => appUser.value?.role === 'test_customer')
 const isGuest = computed(() => appUser.value?.role === 'guest')
 const roleLabel = computed(() =>
   ['customer', 'fin_customer'].includes(appUser.value?.role ?? '')
-    ? t('nav.customerRole')
+    ? t(
+        account.value && !account.value.parent_id && appUser.value?.role === 'customer'
+          ? 'child.primary'
+          : 'nav.customerRole',
+      )
     : appUser.value
       ? t(`staff.role.${appUser.value.is_super_admin ? 'super_admin' : appUser.value.role}`)
       : '',
@@ -354,7 +358,7 @@ watch(
             <Factory class="h-4 w-4" />
           </div>
           <span class="text-[15px] font-semibold tracking-tight truncate">{{ pageTitle }}</span>
-          <Badge variant="secondary" class="hidden sm:inline-flex text-[10px]">{{ roleLabel }}</Badge>
+          <Badge variant="secondary" class="inline-flex shrink-0 text-[10px]">{{ roleLabel }}</Badge>
         </div>
         <div class="flex shrink-0 items-center gap-1">
           <NotificationBell v-if="appUser && !isGuest && !isTestCustomer" />

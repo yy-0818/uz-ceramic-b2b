@@ -72,7 +72,10 @@ const submitLabel = computed(() =>
             <span class="text-muted-foreground">{{ t('customer.checkout.totalM2') }}</span>
             <span class="font-semibold tabular-nums text-sm">{{ fmtM2(totalM2) }}</span>
           </div>
-          <div class="border-t pt-2.5 mt-2 flex justify-between items-baseline">
+          <div
+            v-if="isOnBehalf || selectedSub?.can_view_prices !== false"
+            class="border-t pt-2.5 mt-2 flex justify-between items-baseline"
+          >
             <span class="text-muted-foreground text-[10px]">
               {{ t('customer.checkout.totalAmount') }}
             </span>
@@ -128,7 +131,11 @@ const submitLabel = computed(() =>
             :sub-id="selectedSub.id"
             :ledger-id="selectedSub.ledger_customer_id"
             :currency="priceCurrency"
-            :total="pricingFailed || pricingLoading ? null : priceTotal"
+            :total="
+              (!isOnBehalf && selectedSub.can_view_prices === false) || pricingFailed || pricingLoading
+                ? null
+                : priceTotal
+            "
           />
           <!-- 提示：父客户 / 子账号未选 -->
           <div
@@ -170,7 +177,12 @@ const submitLabel = computed(() =>
     class="checkout-actions glass fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-3xl border border-border/70 bg-card p-2 md:left-[15rem] md:right-4 lg:hidden"
   >
     <div class="min-w-0 flex-1 pl-2">
-      <p v-if="!isTestOrder" class="truncate text-sm font-semibold tabular-nums" aria-live="polite" :title="priceLabel">
+      <p
+        v-if="!isTestOrder && (isOnBehalf || selectedSub?.can_view_prices !== false)"
+        class="truncate text-sm font-semibold tabular-nums"
+        aria-live="polite"
+        :title="priceLabel"
+      >
         {{ priceLabel }}
       </p>
       <p
