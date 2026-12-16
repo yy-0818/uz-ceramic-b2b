@@ -4,6 +4,7 @@ export type ChatMessageType = 'text' | 'system'
 export type ChatPresenceStatus = 'online' | 'away' | 'offline'
 
 export interface ChatConversation {
+  peer_name?: string
   id: string
   account_id: string
   subject_order_id: string | null
@@ -16,7 +17,13 @@ export interface ChatConversation {
   account?: { account_name: string; company_name: string }
   subject_order?: { order_no: string; status: string } | null
   assigned?: { id: string; full_name: string | null; role: string } | null
-  last_message?: { body: string; sender_id: string; created_at: string; message_type: ChatMessageType } | null
+  last_message?: {
+    id?: string
+    body: string
+    sender_id: string
+    created_at: string
+    message_type: ChatMessageType
+  } | null
   unread_count?: number
 }
 

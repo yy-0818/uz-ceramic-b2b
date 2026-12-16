@@ -1,6 +1,7 @@
+import { INTERNAL_ACCOUNT_ID } from './peer'
 import { supabase } from '@/lib/supabase'
 import { getCurrentUser } from '../useSharedAuthUser'
-import type { ChatConversation, ChatConversationStatus, ChatMessageType } from '@/types/chat'
+import type { ChatConversation, ChatConversationStatus } from '@/types/chat'
 
 export const CONV_SELECT = `
   id, account_id, subject_order_id, assigned_to, status,
@@ -10,39 +11,43 @@ export const CONV_SELECT = `
   assigned:users!chat_conversations_assigned_to_fkey(id, full_name, role)
 `
 
+type PeerQuery = import('@/types/database').Database['public']['Functions']['rpc_chat_peer_names']
+export async function fetchPeerNames(ids: string[]) {
+  const args: PeerQuery['Args'] = { p_ids: ids }
+  const { data, error } = await supabase.rpc('rpc_chat_peer_names', args as never)
+  const peers: PeerQuery['Returns'] = error ? [] : (data ?? [])
+  return new Map(peers.map((r) => [r.conversation_id, r.peer_name]))
+}
+
+async function withPeers(rows: ChatConversation[], staff: boolean) {
+  const ids = rows
+    .filter((c) => c.account_id === INTERNAL_ACCOUNT_ID || (!staff && !c.assigned?.full_name))
+    .map((c) => c.id)
+  if (!ids.length) return rows
+  const names = await fetchPeerNames(ids)
+  for (const c of rows) c.peer_name = names.get(c.id)
+  return rows
+}
+
 export async function queryCustomerConversations(): Promise<ChatConversation[]> {
   // 1. 主表
   const { data, error } = await supabase
     .from('chat_conversations')
-    .select(CONV_SELECT)
+    .select(`${CONV_SELECT},preview:chat_messages(id,body,sender_id,created_at,message_type)`)
+    .is('preview.deleted_at', null)
+    .order('created_at', { referencedTable: 'preview', ascending: false })
+    .order('id', { referencedTable: 'preview', ascending: false })
+    .limit(1, { referencedTable: 'preview' })
     .order('last_message_at', { ascending: false, nullsFirst: false })
   if (error) throw error
-  const rows = (data ?? []) as ChatConversation[]
+  const rows = (data ?? []) as unknown as (ChatConversation & { preview?: ChatConversation['last_message'][] })[]
 
   // 2. 对每个会话, 拉最后一条消息 + 当前用户未读数
   if (rows.length === 0) return []
   const meId = (await getCurrentUser())?.id ?? null
 
   const ids = rows.map((r) => r.id)
-  const lastMsgMap = new Map<
-    string,
-    { body: string; sender_id: string; created_at: string; message_type: ChatMessageType }
-  >()
   const unreadMap = new Map<string, number>()
-
-  // 2.1 最后一条消息
-  const { data: lastMsgs } = await supabase
-    .from('chat_messages')
-    .select('conversation_id, body, sender_id, created_at, message_type')
-    .in('conversation_id', ids)
-    .is('deleted_at', null)
-    .order('created_at', { ascending: false })
-  for (const m of (lastMsgs ?? []) as any[]) {
-    if (!lastMsgMap.has(m.conversation_id)) {
-      lastMsgMap.set(m.conversation_id, m)
-    }
-  }
-
   // 2.2 当前用户未读数
   if (meId) {
     // 用 RPC 一次拿所有未读数 (精确, 走 SQL 端 last_read_at 比较)
@@ -126,10 +131,11 @@ export async function queryCustomerConversations(): Promise<ChatConversation[]> 
   }
 
   for (const r of rows) {
-    r.last_message = lastMsgMap.get(r.id) ?? null
+    r.last_message = r.preview?.[0] ?? null
+    delete r.preview
     r.unread_count = unreadMap.get(r.id) ?? 0
   }
-  return rows
+  return withPeers(rows, false)
 }
 
 export async function queryStaffConversations(status: ChatConversationStatus | 'all'): Promise<ChatConversation[]> {
@@ -143,28 +149,31 @@ export async function queryStaffConversations(status: ChatConversationStatus | '
     })
     if (error) throw error
     const rows = (data ?? []) as any[]
-    return rows.map((r) => ({
-      id: r.id,
-      account_id: r.account_id,
-      subject_order_id: r.subject_order_id,
-      assigned_to: r.assigned_to,
-      status: r.status,
-      last_message_at: r.last_message_at_actual ?? r.last_message_at,
-      created_at: r.created_at,
-      updated_at: r.updated_at,
-      account: { account_name: r.account_name ?? '—', company_name: r.company_name ?? '' },
-      subject_order: r.order_no ? { order_no: r.order_no, status: '' } : null,
-      assigned: r.assigned_to ? { id: r.assigned_to, full_name: r.assigned_name ?? null, role: '' } : null,
-      last_message: r.last_message_body
-        ? {
-            body: r.last_message_body,
-            sender_id: r.last_message_sender,
-            created_at: r.last_message_at_actual ?? r.last_message_at,
-            message_type: 'text' as const,
-          }
-        : null,
-      unread_count: Number(r.unread_for_me ?? 0),
-    }))
+    return withPeers(
+      rows.map((r) => ({
+        id: r.id,
+        account_id: r.account_id,
+        subject_order_id: r.subject_order_id,
+        assigned_to: r.assigned_to,
+        status: r.status,
+        last_message_at: r.last_message_at_actual ?? r.last_message_at,
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+        account: { account_name: r.account_name ?? '—', company_name: r.company_name ?? '' },
+        subject_order: r.order_no ? { order_no: r.order_no, status: '' } : null,
+        assigned: r.assigned_to ? { id: r.assigned_to, full_name: r.assigned_name ?? null, role: '' } : null,
+        last_message: r.last_message_body
+          ? {
+              body: r.last_message_body,
+              sender_id: r.last_message_sender,
+              created_at: r.last_message_at_actual ?? r.last_message_at,
+              message_type: 'text' as const,
+            }
+          : null,
+        unread_count: Number(r.unread_for_me ?? 0),
+      })),
+      true,
+    )
   } catch (rpcErr: any) {
     // -------- Fallback: 直接 from().select() 走 RLS --------
     //   触发条件: RPC 因为 PostgREST 12.x 已知问题 / 上游 schema cache
@@ -184,29 +193,32 @@ export async function queryStaffConversations(status: ChatConversationStatus | '
       if (status !== 'all') q = q.eq('status', status)
       const { data: rows, error: selectErr } = await q
       if (selectErr) throw selectErr
-      return (rows ?? []).map((r: any) => ({
-        id: r.id,
-        account_id: r.account_id,
-        subject_order_id: r.subject_order_id,
-        assigned_to: r.assigned_to,
-        status: r.status,
-        last_message_at: r.last_message_at,
-        created_at: r.created_at,
-        updated_at: r.updated_at,
-        account: {
-          account_name: r.account?.account_name ?? '—',
-          company_name: r.account?.company_name ?? '',
-        },
-        subject_order: r.subject_order
-          ? { order_no: r.subject_order.order_no, status: r.subject_order.status ?? '' }
-          : null,
-        assigned: r.assigned
-          ? { id: r.assigned.id, full_name: r.assigned.full_name, role: r.assigned.role ?? '' }
-          : null,
-        last_message: null,
-        unread_count: 0,
-        _usedFallback: true,
-      })) as any[]
+      return withPeers(
+        (rows ?? []).map((r: any) => ({
+          id: r.id,
+          account_id: r.account_id,
+          subject_order_id: r.subject_order_id,
+          assigned_to: r.assigned_to,
+          status: r.status,
+          last_message_at: r.last_message_at,
+          created_at: r.created_at,
+          updated_at: r.updated_at,
+          account: {
+            account_name: r.account?.account_name ?? '—',
+            company_name: r.account?.company_name ?? '',
+          },
+          subject_order: r.subject_order
+            ? { order_no: r.subject_order.order_no, status: r.subject_order.status ?? '' }
+            : null,
+          assigned: r.assigned
+            ? { id: r.assigned.id, full_name: r.assigned.full_name, role: r.assigned.role ?? '' }
+            : null,
+          last_message: null,
+          unread_count: 0,
+          _usedFallback: true,
+        })) as ChatConversation[],
+        true,
+      )
     } catch (fallbackErr: any) {
       throw new Error(`${rpcErr?.message ?? 'RPC failed'} → ${fallbackErr?.message ?? 'fallback failed'}`, {
         cause: fallbackErr,

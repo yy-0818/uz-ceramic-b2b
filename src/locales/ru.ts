@@ -282,6 +282,7 @@ export default {
     imageStatus: 'Фото',
   },
   common: {
+    copy: 'Копировать',
     m2: 'м²',
     mm: 'мм',
     dialogTitle: 'Диалог',

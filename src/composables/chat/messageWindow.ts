@@ -10,3 +10,24 @@ export function mergeWindow<T extends { id: string; created_at: string }>(histor
     )
     .concat(page)
 }
+
+// A push event is one change, never a snapshot of the latest page.
+export function applyMessage<
+  T extends { id: string; created_at: string; deleted_at?: string | null; edited_at?: string | null; sender?: unknown },
+>(rows: T[], change: T) {
+  const index = rows.findIndex((m) => m.id === change.id)
+  if (change.deleted_at) return index < 0 ? rows : rows.filter((m) => m.id !== change.id)
+  if (index >= 0) {
+    const old = rows[index]
+    if ((old.edited_at ?? '') > (change.edited_at ?? '')) return rows
+    const next = rows.slice()
+    next[index] = { ...old, ...change, sender: change.sender ?? old.sender }
+    return next
+  }
+  const at = rows.findIndex(
+    (m) => m.created_at > change.created_at || (m.created_at === change.created_at && m.id > change.id),
+  )
+  const next = rows.slice()
+  next.splice(at < 0 ? rows.length : at, 0, change)
+  return next
+}

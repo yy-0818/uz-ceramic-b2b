@@ -483,7 +483,8 @@ watch(
 
     <!-- 全局聊天浮窗 (OrderDetailPage / 其他页面右下角悬浮) -->
     <ChatWindow
-      v-if="appUser && !isGuest && !isTestCustomer"
+      v-if="appUser && !isGuest && !isTestCustomer && route.name !== 'chat'"
+      :key="appUser.id"
       fab-size="sm"
       :hide-mobile-trigger="
         productDetail ||

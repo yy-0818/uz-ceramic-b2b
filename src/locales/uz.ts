@@ -282,6 +282,7 @@ export default {
     imageStatus: 'Rasm holati',
   },
   common: {
+    copy: 'Nusxalash',
     m2: 'm²',
     mm: 'mm',
     refresh: 'Yangilash',

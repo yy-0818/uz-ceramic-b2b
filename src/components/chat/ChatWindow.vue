@@ -18,6 +18,9 @@ import { useChat, type ChatConversation } from '@/composables/useChat'
 import { useAuth } from '@/composables/useAuth'
 import { isCartPanelOpen } from '@/composables/useFabState'
 import { reportIfInteresting } from '@/lib/sentry'
+import { useRouter } from 'vue-router'
+import { useInbox } from '@/composables/chat/inbox'
+import ChatConversationList from './ChatConversationList.vue'
 import ChatPanel from './ChatPanel.vue'
 
 const props = defineProps<{
@@ -44,6 +47,7 @@ const { account, appUser } = useAuth()
 
 const open = ref(false)
 const minimized = ref(false)
+const openFailed = ref(false)
 const conversation = ref<ChatConversation | null>(null)
 const subjectOrderId = ref<string | null>(props.subjectOrderId ?? null)
 const accountId = ref<string | null>(props.accountId ?? null)
@@ -62,13 +66,29 @@ const hideFloat = computed(() => {
   )
 })
 
-const unreadForThis = computed(() => {
-  if (!conversation.value) return 0
-  const row = chat.conversations.value.find((c) => c.id === conversation.value!.id)
-  return row?.unread_count ?? 0
-})
+const router = useRouter()
+const customer = computed(() => ['customer', 'fin_customer'].includes(appUser.value?.role ?? ''))
+useInbox(
+  async () => {
+    if (customer.value || open.value) await chat.fetchConversations({ skipCache: true })
+  },
+  () => appUser.value?.id,
+  () => !!appUser.value && router.currentRoute.value.name !== 'chat',
+)
+const unreadForThis = computed(() => chat.conversations.value.reduce((n, c) => n + (c.unread_count ?? 0), 0))
 
 const onToggle = () => {
+  if (!open.value && !customer.value && !props.accountId) {
+    open.value = true
+    minimized.value = false
+    conversation.value = null
+    const request = ++generation
+    void chat.fetchConversations({ skipCache: true }).then((rows) => {
+      if (request !== generation || !open.value) return
+      if (rows.length === 1) pick(rows[0])
+    })
+    return
+  }
   if (!open.value) {
     open.value = true
     minimized.value = false
@@ -83,9 +103,16 @@ const onMinimize = () => {
   minimized.value = !minimized.value
 }
 
+function pick(c: ChatConversation) {
+  accountId.value = c.account_id
+  subjectOrderId.value = c.subject_order_id
+  conversation.value = c
+}
 let generation = 0
 const ensureConversation = async () => {
   const request = ++generation
+  openFailed.value = false
+  conversation.value = null
   // 1. 强制 context
   if (props.accountId) {
     accountId.value = props.accountId
@@ -93,7 +120,10 @@ const ensureConversation = async () => {
   if (props.subjectOrderId !== undefined) {
     subjectOrderId.value = props.subjectOrderId ?? null
   }
-  if (!accountId.value) return
+  if (!accountId.value) {
+    openFailed.value = true
+    return
+  }
   try {
     const conv = await chat.ensureConversation({
       account_id: accountId.value,
@@ -107,6 +137,7 @@ const ensureConversation = async () => {
   } catch (e) {
     // 不让 unhandled rejection 冒到 console；上报 Sentry 由 useChat 内部过滤噪音
     // （race 时 23505 已被 useChat 内 in-flight dedup + upsert 吃掉，这里通常不会触发）
+    if (request === generation) openFailed.value = true
     reportIfInteresting(e, { phase: 'chatWindow.ensureConversation' })
   }
 }
@@ -120,98 +151,35 @@ watch(
   },
 )
 
-let lastRoutePath = ''
-
-onMounted(async () => {
-  // 仅在 conversations 完全没拉过时拉一次 (chat.conversations.value.length === 0)
-  // ChatListPage 挂载时会主动拉 + 6s 轮询, 避免 ChatWindow 与之并发触发
-  // AppLayout 在用户登录后第一个进入的页面挂载时, ChatWindow 是唯一的数据源
-  if (chat.conversations.value.length === 0) {
-    await chat.fetchConversations().catch(() => {
-      /* ignore */
-    })
+watch(
+  () => [router.currentRoute.value.path, account.value?.id],
+  () => {
+    currentPath.value = router.currentRoute.value.path
+    if (
+      hideFloat.value ||
+      !customer.value ||
+      accountId.value !== (props.accountId ?? account.value?.parent_id ?? account.value?.id ?? null)
+    ) {
+      open.value = false
+      generation++
+    }
+    accountId.value = props.accountId ?? account.value?.parent_id ?? account.value?.id ?? null
+    subjectOrderId.value = props.subjectOrderId ?? null
+  },
+  { immediate: true },
+)
+onMounted(() => {
+  const heartbeat = () => {
+    if (!document.hidden) void chat.heartbeat().catch(() => {})
   }
-  // 启动心跳：30s 一次（统一节流，避免多个组件重复打心跳）
-  chat.heartbeat('web', 'online').catch(() => {
-    /* ignore */
-  })
-  if (poll) window.clearInterval(poll)
-  poll = window.setInterval(async () => {
-    // 仅在前台时心跳（document.hidden=true 时跳过）
-    if (document.hidden) return
-    try {
-      await chat.heartbeat('web', 'online')
-    } catch {
-      /* ignore */
-    }
-    // 监听当前 route（route 变化需要重新推断 context）
-    const path = window.location.pathname
-    if (path !== lastRoutePath) {
-      lastRoutePath = path
-      tryInferContextFromPath(path)
-    }
-  }, 30_000)
-  lastRoutePath = window.location.pathname
-  tryInferContextFromPath(lastRoutePath)
-
-  // 监听 popstate 也算
-  window.addEventListener('popstate', tryInferContextFromRoute)
-  window.addEventListener('pushstate' as any, tryInferContextFromRoute)
+  heartbeat()
+  poll = window.setInterval(heartbeat, 30000)
 })
-
 onBeforeUnmount(() => {
-  if (poll) window.clearInterval(poll)
-  chat.heartbeat('web', 'offline').catch(() => {
-    /* ignore */
-  })
-  window.removeEventListener('popstate', tryInferContextFromRoute)
-  window.removeEventListener('pushstate' as any, tryInferContextFromRoute)
+  generation++
+  clearInterval(poll)
 })
-
-const tryInferContextFromRoute = () => tryInferContextFromPath(window.location.pathname)
-
-const tryInferContextFromPath = async (path: string) => {
-  currentPath.value = path
-  // /orders/:id → 取该订单的 account_id + subject_order_id
-  const m = path.match(/^\/orders\/([0-9a-f-]{36})/i)
-  if (m) {
-    const orderId = m[1]
-    subjectOrderId.value = orderId
-    if (!accountId.value && account.value) {
-      accountId.value = account.value.parent_id ?? account.value.id ?? null
-    }
-    if (accountId.value) {
-      try {
-        const { supabase } = await import('@/lib/supabase')
-        await (supabase.from('orders') as any).select('account_id').eq('id', orderId).maybeSingle()
-        if (account.value) {
-          accountId.value = account.value.parent_id ?? account.value.id ?? null
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-    return
-  }
-  if (path === '/chat' || path.startsWith('/chat?')) {
-    open.value = false
-    return
-  }
-  if (path.startsWith('/admin/chat')) {
-    open.value = false
-    return
-  }
-  // 非订单页: 客户模式 — fallback general (subject_order_id = null, account = parent)
-  if (account.value) {
-    accountId.value = account.value.parent_id ?? account.value.id ?? null
-    subjectOrderId.value = null
-  }
-}
-
-const roleLabel = computed(() => {
-  if (appUser.value?.role === 'customer' || appUser.value?.role === 'fin_customer') return t('chat.subtitle')
-  return t('chat.staffBanner')
-})
+const roleLabel = computed(() => t(customer.value ? 'chat.title' : 'chat.workspace'))
 
 const sharing = ref(false)
 const onShare = async () => {
@@ -232,9 +200,10 @@ const onShare = async () => {
   <!-- 严格先离场再进场，避免 FAB 与面板在形变期间叠在一起。 -->
   <Transition name="chat-window" mode="out-in">
     <div
-      v-if="open"
+      v-if="open && !hideFloat"
       key="chat-panel"
       id="global-chat-panel"
+      :class="{ expanded: !minimized }"
       class="chat-panel fixed z-40 flex overflow-hidden rounded-l-2xl rounded-r-none border border-r-0 bg-background shadow-xl"
       :style="{
         bottom: fabBottom,
@@ -245,12 +214,20 @@ const onShare = async () => {
     >
       <div class="flex h-full min-h-0 w-full flex-col">
         <div class="flex h-12 shrink-0 items-center gap-2 border-b bg-muted/40 px-3">
-          <MessageCircle class="h-4 w-4 shrink-0 text-primary" />
+          <button
+            v-if="!customer && conversation"
+            @click="conversation = null"
+            :title="t('common.back')"
+            class="size-9"
+          >
+            ←
+          </button>
+          <MessageCircle v-else class="h-4 w-4 shrink-0 text-primary" />
           <span class="flex-1 truncate text-sm font-semibold">
             {{ roleLabel }}
           </span>
           <button
-            v-if="subjectOrderId && conversation"
+            v-if="subjectOrderId && conversation && conversation.status === 'open'"
             class="inline-flex h-7 w-7 items-center justify-center rounded-md hover:bg-muted disabled:opacity-50"
             :title="t('chat.shareOrderCard')"
             :aria-label="t('chat.shareOrderCard')"
@@ -279,12 +256,27 @@ const onShare = async () => {
         </div>
         <div v-if="!minimized" class="min-h-0 flex-1">
           <ChatPanel
-            :key="JSON.stringify([accountId, subjectOrderId])"
+            :key="conversation.id"
             v-if="conversation && accountId"
+            :thread="conversation"
             :account-id="accountId"
             :subject-order-id="subjectOrderId"
             embedded
           />
+          <ChatConversationList
+            v-else-if="!customer"
+            staff-mode
+            @select="pick"
+            @new-conversation="router.push('/chat')"
+          />
+          <button
+            v-else-if="openFailed"
+            class="block mx-auto mt-8 rounded-full border px-4 py-2"
+            @click="ensureConversation"
+          >
+            {{ t('chat.retry') }}
+          </button>
+          <Loader2 v-else class="mx-auto mt-8 size-5 animate-spin" />
         </div>
       </div>
     </div>
@@ -326,6 +318,16 @@ const onShare = async () => {
 </template>
 
 <style scoped>
+@media (max-width: 640px) {
+  .chat-panel.expanded {
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100dvh !important;
+    border-radius: 0;
+    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+    z-index: 60;
+  }
+}
 .chat-window-enter-active,
 .chat-window-leave-active {
   transform-origin: right center;

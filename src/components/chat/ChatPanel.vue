@@ -9,15 +9,15 @@
 -->
 <script setup lang="ts">
 import { confirmAction, promptAction, notify } from '@/composables/useFeedback'
-import { mergeWindow } from '@/composables/chat/messageWindow'
-import { ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
-import { Package, ArrowRightLeft, UserPlus, X } from 'lucide-vue-next'
+import { peerMember, peerName, INTERNAL_ACCOUNT_ID } from '@/composables/chat/peer'
+import { applyMessage, mergeWindow } from '@/composables/chat/messageWindow'
+import { reactive, ref, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
+import { ArrowLeft, ArrowDown, Package, ArrowRightLeft, UserPlus, X } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import {
   useChat,
   peekMessagesCache,
   peekMembersCache,
-  waitMessagesInFlight,
   type ChatMessage,
   type ChatMember,
   type ChatConversation,
@@ -41,6 +41,9 @@ import ChatMessageList, { type ChatRow } from './ChatMessageList.vue'
 import ChatEditBar from './ChatEditBar.vue'
 
 const props = defineProps<{
+  thread?: ChatConversation
+  mobileBack?: boolean
+  hidePeerHeader?: boolean
   accountId: string
   subjectOrderId?: string | null
   contextLabel?: string
@@ -64,6 +67,7 @@ const { t } = useI18n()
 const chat = useChat()
 const uploader = useChatUpload()
 const { appUser } = useAuth()
+const isStaff = computed(() => ['admin', 'checker', 'finance', 'warehouse'].includes(appUser.value?.role ?? ''))
 const statusCache = useOrderStatusCache()
 const reactionsComposable = useMessageReactions()
 
@@ -73,7 +77,6 @@ const messages = ref<ChatMessage[]>([])
 const loading = ref(true) // 默认 loading=true: 避免首次渲染显示"暂无消息"导致的闪烁
 const loadError = ref<string | null>(null)
 const connection = ref<'online' | 'reconnecting' | 'offline'>(navigator.onLine ? 'online' : 'offline')
-const lastMessageId = ref<string | null>(null)
 
 // 分页 (向上滚动加载更久远的消息)
 const loadingMore = ref(false)
@@ -202,7 +205,12 @@ const lastReadAt = computed(() => {
   let latest = -Infinity
   if (!user) return latest
   for (const member of members.value) {
-    if (member.user_id === user.id) continue
+    if (member.user_id === user.id || member.left_at) continue
+    if (
+      conversation.value?.account_id !== INTERNAL_ACCOUNT_ID &&
+      member.member_type === (isStaff.value ? 'staff' : 'customer')
+    )
+      continue
     const readAt =
       member.last_read_at ||
       (member.last_read_message_id && messageMap.value.get(member.last_read_message_id)?.created_at)
@@ -214,220 +222,161 @@ const lastReadAt = computed(() => {
 })
 
 let disposed = false
-let openInFlight: Promise<void> | null = null
-let openingConversationId: string | null = null
-
-const openConversation = async (opts?: { skipCache?: boolean; silent?: boolean }) => {
-  // mutex: 同一会话并发请求直接复用
-  const targetId = JSON.stringify([props.accountId, props.subjectOrderId])
-  if (openInFlight && openingConversationId === targetId) {
-    return openInFlight
-  }
-  const p = (async () => {
-    loadError.value = null
-    let loadingTimer: number | undefined
-    try {
-      const conv = await chat.ensureConversation({
-        account_id: props.accountId,
-        subject_order_id: props.subjectOrderId ?? null,
-      })
-      if (disposed) return
-      conversation.value = conv
-
-      // 等 in-flight 预热完成 (ChatListPage 切会话时会主动调用 fetchMessages 预热)
-      // 这样后续 peekMessagesCache 才能命中. 超时 2000ms 不再等待, 避免阻塞 UI
-      // - 2000ms 是因为 8 个会话并联预热时 RPC roundtrip 累积可能超过 1s
-      await waitMessagesInFlight(conv.id, 2000)
-
-      if (disposed) return
-      // Fast path: 缓存命中 → 直接渲染, 不显示 loading, 避免抖动
-      // 关键: 不预先 loading=true, 而是先尝试命中缓存.
-      // 不再订阅 realtime postgres_changes (auth 切换 + 同 topic channel 复用
-      // 会触发 'cannot add postgres_changes callbacks after subscribe()');
-      // 改用本地 4 秒轮询保持新消息 + typing.
-      if (!opts?.skipCache) {
-        const cachedMs = peekMessagesCache(conv.id)
-        const cachedMems = peekMembersCache(conv.id)
-        if (cachedMs && cachedMems) {
-          messages.value = cachedMs
-          members.value = cachedMems
-          lastMessageId.value = cachedMs.length > 0 ? cachedMs[cachedMs.length - 1].id : null
-          hasMore.value = cachedMs.length >= PAGE_SIZE
-          loading.value = false
-          loadingMore.value = false
-          await subscribeTyping(conv.id)
-          if (disposed) return
-          scrollToBottom()
-          startConversationPolling(conv.id)
-          // 标记已读 (fire-and-forget, 触发乐观更新让侧边栏未读归零)
-          if (lastMessageId.value) {
-            chat.markRead(conv.id, lastMessageId.value).catch(() => {
-              /* ignore */
-            })
-          }
-          // 后台静默刷新 (拉新未读 / reactions 等), 不重置 UI
-          void refreshInBackground(conv.id, lastMessageId.value)
-          return
-        }
-      }
-
-      // 缓存未命中, 延迟 120ms 才显示 loading, 避免网络快时 loading 一闪
-      // 期间如果 silent=false, 用户看到的是"旧内容保留 + loading 不出现 → 新内容到达"
-      if (!opts?.silent) {
-        loadingTimer = window.setTimeout(() => {
-          loading.value = true
-        }, 120)
-      }
-
-      // Staff 接管: admin/checker 直接点开任意会话就能看 / 参与。
-      //   - 原因: chat_messages / chat_conversation_members 的 SELECT RLS
-      //     是 is_chat_member_of(conv_id), 如果当前 staff 不是成员就读不到消息
-      //   - 修法: open 前先调 rpc_chat_join_conversation (upsert onConflict do nothing),
-      //     幂等; customer 端调会被 RPC reject 'staff only', 但已被 try/catch 吞掉
-      //     — 对 customer 端没有副作用 (customer auth.uid = 父账号 user_id,
-      //     ensureConversation 那一步已经把自己插进去了)
-      const role = appUser.value?.role
-      if (role && role !== 'customer' && role !== 'fin_customer') {
-        try {
-          await chat.joinConversation(conv.id)
-        } catch (e) {
-          // 兜底: join 失败也不阻塞后续 fetch (RPC 可能 rejected, 网络问题等)
-          // 让用户至少能看到基础信息, 接管失败时右上角管理员仍可在后续手动接管
-          if (typeof console !== 'undefined') console.warn('[chat] joinConversation failed', e)
-        }
-      }
-
-      const [ms, mems] = await Promise.all([
-        chat.fetchMessages(conv.id, { limit: PAGE_SIZE }, { skipCache: opts?.skipCache }),
-        chat.fetchMembers(conv.id, { skipCache: opts?.skipCache }),
-      ])
-      if (disposed) return
-      messages.value = ms
-      members.value = mems
-      lastMessageId.value = ms.length > 0 ? ms[ms.length - 1].id : null
-      // 判断是否还有更多历史消息
-      if (ms.length === 0) {
-        hasMore.value = false
-        loadingMore.value = false
-      } else {
-        // 用总数估值：ms.length < count → 还有更多
-        // 或：直接判断 ms.length >= PAGE_SIZE（拉满一页就认为可能还有）
-        chat
-          .fetchMessageCount(conv.id)
-          .then((total) => {
-            hasMore.value = messages.value.length < total
-          })
-          .catch(() => {
-            // 失败时假设拉满一页就还有更多（保守）
-            hasMore.value = ms.length >= PAGE_SIZE
-          })
-      }
-      await reloadExtras(
-        ms.map((m) => m.id),
-        { skipCache: opts?.skipCache },
-      )
-      if (lastMessageId.value) {
-        chat.markRead(conv.id, lastMessageId.value).catch(() => {
-          /* ignore */
-        })
-      }
-      if (disposed) return
-      // Phase 3: 订阅 chat_typing
-      await subscribeTyping(conv.id)
-      if (disposed) return
-      // 启动会话消息轮询 (替代 postgres_changes realtime, 避免 socket pool 复用冲突)
-      startConversationPolling(conv.id)
-      scrollToBottom()
-    } catch (e: any) {
-      loadError.value = e?.message ?? String(e)
-    } finally {
-      if (loadingTimer) window.clearTimeout(loadingTimer)
-      loading.value = false
-      openingConversationId = null
-      openInFlight = null
-    }
-  })()
-  openInFlight = p
-  openingConversationId = targetId
-  return p
-}
-
-/**
- * 后台静默刷新: 缓存命中时, 不闪 loading, 后台拉取最新数据
- * 更新 messages/members 但保留当前 UI 滚动位置
- */
-async function refreshInBackground(conversationId: string, currentLastId: string | null) {
-  try {
-    const [ms, mems] = await Promise.all([
-      chat.fetchMessages(conversationId, { limit: PAGE_SIZE }, { skipCache: true }),
-      chat.fetchMembers(conversationId, { skipCache: true }),
-    ])
-    if (disposed || conversation.value?.id !== conversationId || lastMessageId.value !== currentLastId) return
-    reconcile(ms)
-    members.value = mems
-  } catch {
-    /* ignore */
-  }
-}
-
-/**
- * 会话消息轮询: 每 4 秒拉一次最后一条消息时间之后的更新
- * 替代 postgres_changes realtime, 避免 supabase-js socket pool 复用导致
- * 'cannot add postgres_changes callbacks after subscribe()' 错误
- */
+let subscription: ReturnType<typeof chat.subscribeConversation> | undefined
 let messagePollTimer: number | undefined
-let polledConvId: string | null = null
-
-function reconcile(page: ChatMessage[]) {
+let connected = false
+let version = 0
+let syncing = false
+let queued = false
+const unseen = ref(0)
+let readId = ''
+function readLatest() {
+  const last = messages.value.at(-1)
+  if (!last || disposed || document.hidden || !conversation.value) return
+  unseen.value = 0
+  if (last.id === readId) return
+  readId = last.id
+  void chat.markRead(conversation.value.id, last.id).catch(() => {
+    if (readId === last.id) readId = ''
+  })
+}
+function jump() {
+  scrollToBottom()
+  readLatest()
+}
+function reconcile(page: ChatMessage[], delta = false) {
   const container = messageList.value?.messagesContainer
   const follow = !container || container.scrollHeight - container.scrollTop - container.clientHeight < 80
-  const old = new Set(messages.value.map((m) => m.id))
-  const added = page.filter((m) => !old.has(m.id))
-  messages.value = mergeWindow(messages.value, page, PAGE_SIZE)
-  lastMessageId.value = page.at(-1)?.id ?? null
-  const sent = new Set(page.map((m) => m.client_message_id).filter(Boolean))
-  pending.value = pending.value.filter((m) => !sent.has(m.client_message_id))
-  for (const upload of pendingUploads.value)
-    if (sent.has(upload.clientMessageId)) void onRemoveImage(upload.clientMessageId)
+  const old = new Map(messages.value.map((m) => [m.id, m]))
+  const added = page.filter((m) => !m.deleted_at && !old.has(m.id))
+  if (delta) messages.value = applyMessage(messages.value, page[0])
+  else {
+    const stable = page.map((m) => {
+      const prev = old.get(m.id)
+      return prev &&
+        prev.edited_at === m.edited_at &&
+        prev.body === m.body &&
+        prev.sender?.full_name === m.sender?.full_name
+        ? prev
+        : m
+    })
+    const next = mergeWindow(messages.value, stable, PAGE_SIZE)
+    if (next.length !== messages.value.length || next.some((m, i) => m !== messages.value[i])) messages.value = next
+  }
+  const sent = new Set(
+    page
+      .filter((m) => m.sender_id === appUser.value?.id)
+      .map((m) => m.client_message_id)
+      .filter(Boolean),
+  )
+  if (sent.size) {
+    pending.value = pending.value.filter((m) => !sent.has(m.client_message_id))
+    for (const u of [...pendingUploads.value]) if (sent.has(u.clientMessageId)) void onRemoveImage(u.clientMessageId)
+  }
   if (editingMessage.value && !messages.value.some((m) => m.id === editingMessage.value?.id)) {
     editingMessage.value = null
     editDraft.value = ''
   }
   if (added.length) {
-    void reloadExtras(added.map((m) => m.id)).catch((error) => console.warn('[chat] metadata', error))
+    void reloadExtras(added.map((m) => m.id)).catch((e) => console.warn('[chat] metadata', e))
     if (follow) scrollToBottom()
+    else unseen.value += added.filter((m) => m.sender_id !== appUser.value?.id).length
   }
+  if (follow) readLatest()
 }
-
-function startConversationPolling(conversationId: string) {
-  stopConversationPolling()
-  polledConvId = conversationId
-  let busy = false
-  messagePollTimer = window.setInterval(async () => {
-    if (busy || disposed || polledConvId !== conversationId || document.hidden) return
-    busy = true
-    try {
-      const page = await chat.fetchMessages(conversationId, { limit: PAGE_SIZE }, { skipCache: true })
-      if (disposed || polledConvId !== conversationId) return
-      reconcile(page)
-      const people = await chat.fetchMembers(conversationId, { skipCache: true })
-      if (!disposed && polledConvId === conversationId) members.value = people
-    } catch (error) {
-      console.warn('[chat] refresh failed', error)
-    } finally {
-      busy = false
+function receive(m: ChatMessage) {
+  if (disposed || m.conversation_id !== conversation.value?.id) return
+  version++
+  const sender = m.sender ?? members.value.find((p) => p.user_id === m.sender_id)?.user
+  reconcile([{ ...m, sender }], true)
+}
+async function sync() {
+  const id = conversation.value?.id
+  if (!id || disposed || document.hidden) return
+  if (syncing) {
+    queued = true
+    return
+  }
+  syncing = true
+  const start = version
+  try {
+    const [page, people] = await Promise.all([
+      chat.fetchMessages(id, { limit: PAGE_SIZE }, { skipCache: true }),
+      chat.fetchMembers(id, { skipCache: true }),
+    ])
+    if (disposed) return
+    if (start !== version) {
+      queued = true
+      return
     }
-  }, 4000)
-}
-
-function stopConversationPolling() {
-  if (messagePollTimer) {
-    window.clearInterval(messagePollTimer)
-    messagePollTimer = undefined
+    if (messages.value.length <= PAGE_SIZE) hasMore.value = page.length >= PAGE_SIZE
+    members.value = people
+    reconcile(page)
+    loadError.value = null
+  } catch (e) {
+    if (!messages.value.length) loadError.value = (e as Error).message
+  } finally {
+    syncing = false
+    loading.value = false
+    if (queued) {
+      queued = false
+      void sync()
+    }
   }
-  polledConvId = null
 }
-
+async function openConversation() {
+  try {
+    const conv =
+      props.thread ??
+      (await chat.ensureConversation({ account_id: props.accountId, subject_order_id: props.subjectOrderId ?? null }))
+    if (disposed) return
+    conversation.value = conv
+    if (isStaff.value && conv.status === 'open' && conv.account_id !== INTERNAL_ACCOUNT_ID)
+      await chat.joinConversation(conv.id).catch((e) => console.warn('[chat] join', e))
+    if (disposed) return
+    const cached = peekMessagesCache(conv.id)
+    if (cached?.length) {
+      members.value = peekMembersCache(conv.id) ?? []
+      hasMore.value = cached.length >= PAGE_SIZE
+      reconcile(cached)
+      loading.value = false
+    }
+    try {
+      subscription = chat.subscribeConversation(
+        conv.id,
+        receive,
+        (m) => {
+          if (disposed) return
+          const idx = members.value.findIndex((x) => x.user_id === m.user_id)
+          if (idx < 0) {
+            void sync()
+            return
+          }
+          if (m.left_at) members.value.splice(idx, 1)
+          else Object.assign(members.value[idx], m)
+        },
+        (m) => {
+          if (messages.value.some((x) => x.id === m.id)) receive(m)
+        },
+        (ready) => {
+          connected = ready
+          if (ready) void sync()
+        },
+      )
+    } catch (e) {
+      console.warn('[chat] realtime unavailable, using polling', e)
+    }
+    void subscribeTyping(conv.id).catch(() => {})
+    let ticks = 0
+    messagePollTimer = window.setInterval(() => {
+      if (!connected || ++ticks % 5 === 0) void sync()
+    }, 4000)
+    await sync()
+  } catch (e) {
+    loadError.value = (e as Error).message
+    loading.value = false
+  }
+}
 const subscribeTyping = async (conversationId: string) => {
   // 替代 postgres_changes realtime: 3 秒轮询 typing 状态
   // 避免 supabase-js socket pool 复用冲突
@@ -490,8 +439,9 @@ const reloadExtras = async (messageIds: string[], opts?: { skipCache?: boolean }
 }
 
 onMounted(() => {
+  document.addEventListener('visibilitychange', sync)
   openConversation()
-  loadTeam()
+  if (isStaff.value) void loadTeam()
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)
   document.addEventListener('click', onDocClick)
@@ -499,7 +449,9 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   disposed = true
-  stopConversationPolling()
+  void subscription?.unsubscribe()
+  clearInterval(messagePollTimer)
+  document.removeEventListener('visibilitychange', sync)
   stopTypingPolling()
   window.clearTimeout(typingTimer)
   window.removeEventListener('online', onOnline)
@@ -515,6 +467,7 @@ onBeforeUnmount(() => {
 })
 
 function onOnline() {
+  void sync()
   connection.value = 'online'
 }
 function onOffline() {
@@ -610,7 +563,7 @@ const onSend = async (body: string) => {
   })
   scrollToBottom()
   try {
-    await chat.sendMessage(conversation.value.id, body, clientMessageId, replyToId)
+    receive(await chat.sendMessage(conversation.value.id, body, clientMessageId, replyToId))
     replyTo.value = null
   } catch (e: any) {
     const idx = pending.value.findIndex((p) => p.client_message_id === clientMessageId)
@@ -632,7 +585,7 @@ const onRemove = async (msg: ChatMessage) => {
   if (!(await confirmAction({ title: t('chat.confirmDelete'), destructive: true }))) return
   try {
     await chat.deleteMessage(msg.id)
-    // realtime UPDATE 推回, 本地会被替换
+    receive({ ...msg, deleted_at: new Date().toISOString() })
   } catch (e: any) {
     notify.error(t('chat.deleteFailed', { error: e?.message ?? String(e) }))
   }
@@ -690,7 +643,9 @@ const submitEdit = async () => {
   if (!trimmed) return
   editSubmitting.value = true
   try {
-    await chat.editMessage(editingMessage.value.id, trimmed)
+    const target = editingMessage.value
+    await chat.editMessage(target.id, trimmed)
+    if (messages.value.some((m) => m.id === target.id)) void sync()
     editingMessage.value = null
     editDraft.value = ''
   } catch (e: any) {
@@ -756,9 +711,10 @@ const onRetry = async (clientMessageId: string) => {
     const item = pending.value[idx]
     pending.value[idx] = { ...item, status: 'pending', failure: undefined }
     try {
-      await chat.sendMessage(conversation.value.id, item.body, clientMessageId, item.reply_to_id)
+      receive(await chat.sendMessage(conversation.value.id, item.body, clientMessageId, item.reply_to_id))
     } catch (e: any) {
-      pending.value[idx] = { ...pending.value[idx], status: 'failed', failure: e?.message ?? String(e) }
+      const failed = pending.value.find((p) => p.client_message_id === clientMessageId)
+      if (failed) Object.assign(failed, { status: 'failed', failure: e?.message ?? String(e) })
     }
     return
   }
@@ -766,7 +722,7 @@ const onRetry = async (clientMessageId: string) => {
   const uidx = pendingUploads.value.findIndex((u) => u.clientMessageId === clientMessageId)
   if (uidx !== -1 && conversation.value) {
     const u = pendingUploads.value[uidx]
-    pendingUploads.value[uidx] = { ...u, status: 'uploading', failure: undefined }
+    Object.assign(u, { status: 'uploading', failure: undefined })
     try {
       await uploadOne(u)
     } catch {
@@ -777,12 +733,12 @@ const onRetry = async (clientMessageId: string) => {
 
 const onPickImage = async (file: File, clientMessageId: string) => {
   const localUrl = URL.createObjectURL(file)
-  const pending: PendingUpload = {
+  const pending = reactive<PendingUpload>({
     clientMessageId,
     localUrl,
     file,
     status: 'uploading',
-  }
+  })
   pendingUploads.value.push(pending)
   // 给 attachmentsByMessage 一个 placeholder 让 bubble 显示本地预览
   attachmentsByMessage.value = {
@@ -831,6 +787,7 @@ const uploadOne = async (pending: PendingUpload) => {
       clientMessageId: pending.clientMessageId,
     })
     pending.status = 'sent'
+    void sync()
     // Keep the preview until the server echoes its client message ID.
   } catch (e: any) {
     pending.status = 'failed'
@@ -845,53 +802,34 @@ const onSendOrderCard = async () => {
 
 // ---- 显示辅助 --------------------------------------------------------------
 
-const counterpart = computed<ChatMember | null>(() => {
-  if (!appUser.value) return null
-  const counterpartMember = members.value.find((m) => m.user_id !== appUser.value!.id)
-  if (counterpartMember) return counterpartMember
-  if (conversation.value?.assigned) {
-    return {
-      id: '',
-      conversation_id: conversation.value.id,
-      user_id: conversation.value.assigned.id,
-      member_type: 'staff',
-      last_read_message_id: null,
-      last_read_at: null,
-      joined_at: conversation.value.created_at,
-      left_at: null,
-      user: {
-        id: conversation.value.assigned.id,
-        full_name: conversation.value.assigned.full_name,
-        role: conversation.value.assigned.role,
-        account_id: '',
-      },
-    } as ChatMember
-  }
-  return null
-})
-
-const counterpartStatus = computed(() => {
-  if (!counterpart.value) return 'offline' as const
-  const lastSeen = counterpart.value.last_read_at
-  return presenceState(lastSeen ?? undefined)
-})
-
+const liveThread = computed(
+  () => chat.conversations.value.find((c) => c.id === conversation.value?.id) ?? conversation.value,
+)
+const counterpart = computed(() =>
+  liveThread.value
+    ? (peerMember(liveThread.value, members.value, appUser.value?.id ?? '', isStaff.value) ?? null)
+    : null,
+)
+const counterpartStatus = computed(() => presenceState(counterpart.value?.last_read_at))
 const counterpartName = computed(() => {
-  // 1) 优先用 account.account_name (admin 维护的"客户名"通常不含邮箱，
-  //    也不会因为 invite 时把 email 写进 users.full_name 而带脏数据)
-  if (accountInfo.value?.account_name) return accountInfo.value.account_name
-  // 2) fallback 到 user.full_name (清空旧邮箱后的干净名字)
-  if (counterpart.value?.user?.full_name) return counterpart.value.user.full_name
-  if (appUser.value?.role === 'customer') return t('chat.notAssigned')
-  return t('chat.staff')
+  const c = liveThread.value
+  if (!c) return t('chat.staff')
+  if (isStaff.value && c.account_id !== INTERNAL_ACCOUNT_ID && accountInfo.value?.account_name)
+    return accountInfo.value.account_name
+  return peerName(
+    c,
+    appUser.value?.id ?? '',
+    isStaff.value,
+    t(isStaff.value ? 'chat.internalIM' : 'chat.staff'),
+    members.value,
+  )
 })
-
 // 共享外部目录更新时，聊天中的客户名称随之更新。
 const accountInfo = computed(() => customerDirectory.value.find((account) => account.id === props.accountId) ?? null)
 watch(
   () => props.accountId,
   async (id) => {
-    if (!id) return
+    if (!id || !isStaff.value) return
     try {
       await readCustomerDirectory(false, false, true)
     } catch {
@@ -945,11 +883,6 @@ const orderCardInfoFor = (m: ChatMessage): OrderCardInfo | null => {
     currency: typeof payload.currency === 'string' ? payload.currency : undefined,
   }
 }
-
-const isStaff = computed(() => {
-  const r = appUser.value?.role
-  return r === 'admin' || r === 'checker' || r === 'finance' || r === 'warehouse'
-})
 
 /**
  * 表情反应（reactions）汇总
@@ -1065,7 +998,17 @@ const onCopyMessage = async (m: ChatMessage) => {
       </template>
     </ChatPanelHeader>
 
-    <div v-else class="px-3 py-2 border-b flex items-center gap-2 bg-muted/30">
+    <div v-else-if="!hidePeerHeader" class="px-3 py-2 border-b flex items-center gap-2 bg-muted/30">
+      <Button
+        v-if="mobileBack"
+        class="md:hidden"
+        variant="ghost"
+        size="icon"
+        :title="t('common.back')"
+        @click="emit('close')"
+      >
+        <ArrowLeft class="size-4" />
+      </Button>
       <ChatAvatar :name="counterpartName" :role="counterpart?.member_type ?? 'staff'" size="sm" />
       <div class="min-w-0 flex-1">
         <p class="text-sm font-semibold truncate flex items-center gap-1.5">
@@ -1076,7 +1019,7 @@ const onCopyMessage = async (m: ChatMessage) => {
           {{
             conversation?.subject_order
               ? `${t('chat.orderRef')}: ${conversation.subject_order.order_no}`
-              : (contextLabel ?? t('chat.subtitle'))
+              : (contextLabel ?? t('chat.generalConsult'))
           }}
         </p>
       </div>
@@ -1115,6 +1058,8 @@ const onCopyMessage = async (m: ChatMessage) => {
 
     <ChatMessageList
       ref="messageList"
+      :peer-label="counterpartName"
+      @bottom="readLatest"
       :rows="rows"
       :loading="loading"
       :load-error="loadError"
@@ -1172,9 +1117,18 @@ const onCopyMessage = async (m: ChatMessage) => {
       </button>
     </div>
 
+    <button
+      v-if="unseen"
+      class="self-center rounded-full bg-primary text-primary-foreground text-xs px-4 py-2 flex items-center gap-2"
+      @click="jump"
+    >
+      <ArrowDown class="size-4" />
+      {{ unseen }} {{ t('chat.unread') }}
+    </button>
     <ChatComposer
+      v-if="conversation && liveThread?.status === 'open'"
       :uploading="pendingUploads"
-      :draft-key="conversation?.id ?? props.accountId ?? undefined"
+      :draft-key="`${appUser?.id}:${conversation.id}`"
       @send="onSend"
       @pick-image="onPickImage"
       @remove-image="onRemoveImage"

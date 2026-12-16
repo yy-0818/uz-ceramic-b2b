@@ -466,6 +466,10 @@ export interface Database {
         Args: { p_user_id: string; p_role: string }
         Returns: void
       }
+      rpc_chat_peer_names: {
+        Args: { p_ids: string[] }
+        Returns: { conversation_id: string; peer_name: string }[]
+      }
       list_chat_team: {
         Args: Record<PropertyKey, never>
         Returns: { id: string; full_name: string | null; role: string }[]

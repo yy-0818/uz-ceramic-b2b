@@ -1,20 +1,8 @@
-<!--
-  StaffChatWorkspacePage —— 后台客服工作台
-  --------------------------------------------------------------
-  布局 (desktop ≥ md):
-    ┌────────┬───────────────┬──────────────────────┐
-    │ 客户   │ 会话列表       │ ChatPanel             │
-    │ 分组   │ (current grp)  │ (按 account 过滤)       │
-    └────────┴───────────────┴──────────────────────┘
-  布局 (mobile < md):
-    三步导航: 客户分组 → 会话列表 → ChatPanel
--->
 <script setup lang="ts">
 import Select from '@/components/ui/Select.vue'
 import { confirmAction } from '@/composables/useFeedback'
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import {
-  Headphones,
   Search,
   ChevronRight,
   Loader2,
@@ -47,17 +35,16 @@ import ChatAvatar from '@/components/chat/ChatAvatar.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 
+import { useInbox } from '@/composables/chat/inbox'
+import { INTERNAL_ACCOUNT_ID, peerName } from '@/composables/chat/peer'
+import { useRoute } from 'vue-router'
+const route = useRoute()
 const { t } = useI18n()
 const { appUser } = useAuth()
 const chat = useChat()
 
-// 内部员工 IM 公共账号 (account_id = 0000...0000)
-// 所有 staff 用户的 users.account_id 都指向这里, 用于 staff 互相发消息
-// 这些会话不应该出现在客服工作台 (会污染客服工单列表)
-const INTERNAL_ACCOUNT_ID = '00000000-0000-0000-0000-000000000000'
-
 type FilterValue = ChatConversationStatus | 'all'
-const filter = ref<FilterValue>('open')
+const filter = ref<FilterValue>(route.query.conversation ? 'all' : 'open')
 // 对话列表搜索
 const searchConv = ref('')
 
@@ -97,15 +84,56 @@ watch(searchMsgKw, (kw) => {
   }, 350)
 })
 const expandedGroupId = ref<string | null>(null)
-const selected = ref<ChatConversation | null>(null)
+const selectedId = ref<string | null>(null)
+const selected = computed({
+  get: () => chat.conversations.value.find((c) => c.id === selectedId.value) ?? null,
+  set: (row: ChatConversation | null) => {
+    selectedId.value = row?.id ?? null
+  },
+})
+const nameOf = (c: ChatConversation) => peerName(c, appUser.value?.id ?? '', true, t('chat.internalIM'))
+let handled = ''
+watch(
+  [() => route.query.conversation, chat.conversations],
+  ([id, rows]) => {
+    if (!id) {
+      handled = ''
+      return
+    }
+    if (id === handled) return
+    const c = rows.find((r) => r.id === id)
+    if (c) {
+      handled = c.id
+      selected.value = c
+      sidebarTab.value = c.account_id === INTERNAL_ACCOUNT_ID ? 'internal' : 'customer'
+    }
+  },
+  { flush: 'post' },
+)
+watch(filter, () => {
+  selected.value = null
+  expandedGroupId.value = null
+  clearSelection()
+})
 
 // 左侧 tab: 'customer' = 客户工单列表, 'internal' = 员工 IM 列表
 const sidebarTab = ref<'customer' | 'internal'>('customer')
 
+watch(sidebarTab, () => {
+  expandedGroupId.value = null
+})
 // 内部 IM 公共账号的分组 (从所有分组里筛出 _internal)
 const internalGroup = computed(() => {
-  const all = chat.groupByAccount()
-  return all.find((g) => g.account_id === INTERNAL_ACCOUNT_ID) ?? null
+  const internal = chat.groupByAccount().find((g) => g.account_id === INTERNAL_ACCOUNT_ID)
+  if (!internal) return null
+  const q = searchConv.value.trim().toLowerCase()
+  if (!q) return internal
+  return {
+    ...internal,
+    conversations: internal.conversations.filter((c) =>
+      [nameOf(c), c.last_message?.body].some((v) => v?.toLowerCase().includes(q)),
+    ),
+  }
 })
 
 // M1 batch
@@ -119,12 +147,14 @@ const onPickSearchHit = async (hit: ChatSearchHit) => {
   closeSearch()
   let conv: ChatConversation | null = chat.conversations.value.find((c) => c.id === hit.conversation_id) ?? null
   if (!conv) {
+    filter.value = 'all'
     await fetchList()
     conv = chat.conversations.value.find((c) => c.id === hit.conversation_id) ?? null
   }
   if (conv) {
     selected.value = conv
-    expandedGroupId.value = conv.account_id
+    sidebarTab.value = conv.account_id === INTERNAL_ACCOUNT_ID ? 'internal' : 'customer'
+    expandedGroupId.value = sidebarTab.value === 'internal' ? null : conv.account_id
   }
 }
 
@@ -151,11 +181,16 @@ const groups = computed(() => {
 })
 
 const fetchList = async () => {
-  await chat.listAdminConversations(filter.value)
+  await chat.listAdminConversations(filter.value, { skipCache: true })
 }
 
 const onToggleGroup = (accountId: string) => {
-  expandedGroupId.value = expandedGroupId.value === accountId ? null : accountId
+  const rows = groups.value.find((g) => g.account_id === accountId)?.conversations
+  if (rows?.length === 1 && !selectMode.value) {
+    onPickConversation(rows[0])
+    return
+  }
+  expandedGroupId.value = accountId
 }
 
 const onPickConversation = (c: ChatConversation) => {
@@ -241,54 +276,19 @@ const onUnassign = async () => {
 }
 
 let heartbeatTimer: number | undefined
-// 用 polling 替代 supabase realtime 的 postgres_changes,
-// 因为 auth session 切换 + 同名 channel 在 socket pool 复用时, 会
-// 触发 'cannot add postgres_changes callbacks after subscribe()' 错误
-let pollTimer: number | undefined
-
-function startListPolling() {
-  stopListPolling()
-  pollTimer = window.setInterval(() => {
-    if (chat.loadingList.value) return
-    chat.invalidateList()
-    fetchList().catch(() => {
-      /* ignore */
-    })
-  }, 8_000)
-}
-
-function stopListPolling() {
-  if (pollTimer) {
-    window.clearInterval(pollTimer)
-    pollTimer = undefined
+useInbox(fetchList, () => appUser.value?.id)
+onMounted(() => {
+  void loadStaffOptions()
+  const heartbeat = () => {
+    if (!document.hidden) void chat.heartbeat().catch(() => {})
   }
-}
-
-onMounted(async () => {
-  await fetchList()
-  await loadStaffOptions()
-  chat.heartbeat('web', 'online').catch(() => {
-    /* ignore */
-  })
-  heartbeatTimer = window.setInterval(() => {
-    if (document.hidden) return
-    chat.heartbeat('web', 'online').catch(() => {
-      /* ignore */
-    })
-  }, 30_000)
-  startListPolling()
+  heartbeat()
+  heartbeatTimer = window.setInterval(heartbeat, 30000)
 })
-
-onBeforeUnmount(async () => {
-  stopListPolling()
-  if (heartbeatTimer) window.clearInterval(heartbeatTimer)
-  chat.heartbeat('web', 'offline').catch(() => {
-    /* ignore */
-  })
+onBeforeUnmount(() => {
+  clearInterval(heartbeatTimer)
+  clearTimeout(searchTimer)
 })
-
-const totalUnread = computed(() => chat.conversations.value.reduce((s, c) => s + (c.unread_count ?? 0), 0))
-
 const titleOf = (c: ChatConversation) => {
   if (c.subject_order?.order_no) return `# ${c.subject_order.order_no}`
   return t('chat.generalConsult')
@@ -296,29 +296,7 @@ const titleOf = (c: ChatConversation) => {
 </script>
 
 <template>
-  <div class="space-y-3">
-    <header
-      class="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-primary/[0.04] via-background to-background px-4 sm:px-6 py-4"
-    >
-      <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
-      <div class="relative flex items-start gap-3">
-        <div class="h-9 w-9 rounded-xl bg-primary/10 flex items-center justify-center">
-          <Headphones class="h-5 w-5 text-primary" />
-        </div>
-        <div class="flex-1 min-w-0">
-          <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
-            {{ t('chat.workspace') }}
-          </h1>
-          <p class="text-xs text-muted-foreground mt-0.5 max-w-xl">
-            {{ t('chat.workspaceHint') }}
-          </p>
-        </div>
-        <Badge v-if="totalUnread > 0" variant="default" class="text-[10px]">
-          {{ totalUnread }} {{ t('chat.unread') }}
-        </Badge>
-      </div>
-    </header>
-
+  <div class="flex flex-col gap-2 h-[calc(100dvh-10rem)] md:h-[calc(100dvh-8rem)]">
     <!-- 列表加载错误: 把 supabase-js 400 详细信息暴露给用户 (后台排查) -->
     <div
       v-if="chat.listError.value"
@@ -329,7 +307,10 @@ const titleOf = (c: ChatConversation) => {
     </div>
 
     <!-- 工具栏: 会话搜索 + 筛选 -->
-    <div class="rounded-2xl border bg-card px-3 py-2 flex items-center gap-2 flex-wrap">
+    <div
+      :class="selected ? 'max-md:hidden' : ''"
+      class="rounded-2xl border bg-card px-3 py-2 flex items-center gap-2 flex-wrap"
+    >
       <div class="relative flex-1 min-w-[160px]">
         <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
         <input
@@ -351,7 +332,7 @@ const titleOf = (c: ChatConversation) => {
           <span class="hidden sm:inline ml-1">{{ t('chat.searchMessages') }}</span>
         </Button>
       </div>
-      <div class="flex items-center gap-1">
+      <div class="flex items-center gap-1 overflow-x-auto max-w-full">
         <Button
           size="sm"
           :variant="filter === 'all' ? 'default' : 'ghost'"
@@ -517,12 +498,13 @@ const titleOf = (c: ChatConversation) => {
 
     <!-- 三栏布局 -->
     <div
-      class="rounded-2xl border bg-card overflow-hidden h-[calc(100dvh-260px)] min-h-[520px] grid grid-cols-1 md:grid-cols-[260px_280px_1fr]"
+      class="rounded-2xl border bg-card overflow-hidden flex-1 min-h-0 grid grid-rows-[minmax(0,1fr)] grid-cols-1 md:grid-cols-[min(32%,20rem)_minmax(0,1fr)]"
     >
       <!-- 左: 客户分组 (tab: 客户工单 / 员工 IM) -->
       <aside
         class="h-full overflow-y-auto border-r bg-muted/20"
-        :class="[selected ? 'hidden md:block' : '', expandedGroupId ? 'hidden md:block' : '']"
+        v-show="!expandedGroupId"
+        :class="selected ? 'hidden md:block' : ''"
       >
         <!-- tab 切换 -->
         <div class="sticky top-0 z-10 bg-background/95 backdrop-blur border-b">
@@ -535,7 +517,12 @@ const titleOf = (c: ChatConversation) => {
                   ? 'border-primary text-primary'
                   : 'border-transparent text-muted-foreground hover:text-foreground'
               "
-              @click="sidebarTab = 'customer'"
+              @click="
+                () => {
+                  sidebarTab = 'customer'
+                  selected = null
+                }
+              "
             >
               <Inbox class="inline h-3.5 w-3.5 mr-1" />
               {{ t('chat.staffGroups') }}
@@ -549,7 +536,12 @@ const titleOf = (c: ChatConversation) => {
                   ? 'border-primary text-primary'
                   : 'border-transparent text-muted-foreground hover:text-foreground'
               "
-              @click="sidebarTab = 'internal'"
+              @click="
+                () => {
+                  sidebarTab = 'internal'
+                  selected = null
+                }
+              "
             >
               <MessageSquarePlus class="inline h-3.5 w-3.5 mr-1" />
               {{ t('chat.internalIM') }}
@@ -575,7 +567,9 @@ const titleOf = (c: ChatConversation) => {
               v-for="g in groups"
               :key="g.account_id"
               class="px-3 py-2.5 cursor-pointer hover:bg-muted/60 transition"
-              :class="expandedGroupId === g.account_id ? 'bg-primary/10' : ''"
+              :class="selected?.account_id === g.account_id ? 'bg-primary/10' : ''"
+              tabindex="0"
+              @keydown.enter.self="onToggleGroup(g.account_id)"
               @click="onToggleGroup(g.account_id)"
             >
               <div class="flex items-center gap-2">
@@ -590,7 +584,7 @@ const titleOf = (c: ChatConversation) => {
                     </span>
                   </div>
                   <p class="text-[11px] text-muted-foreground truncate">
-                    {{ g.company_name || `${g.conversations.length} 会话` }}
+                    {{ g.conversations[0]?.last_message?.body || titleOf(g.conversations[0]) }}
                   </p>
                 </div>
                 <Badge v-if="g.total_unread > 0" variant="default" class="text-[10px] tabular-nums">
@@ -632,14 +626,16 @@ const titleOf = (c: ChatConversation) => {
               :key="c.id"
               class="px-3 py-2.5 cursor-pointer hover:bg-muted/60 transition"
               :class="selected?.id === c.id ? 'bg-primary/10' : ''"
+              tabindex="0"
+              @keydown.enter="onPickConversation(c)"
               @click="onPickConversation(c)"
             >
               <div class="flex items-center gap-2">
-                <ChatAvatar :name="c.subject_order?.order_no ?? internalGroup.account_name" :role="'staff'" size="sm" />
+                <ChatAvatar :name="nameOf(c)" :role="'staff'" size="sm" />
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-1">
                     <span class="text-sm font-medium truncate flex-1">
-                      {{ c.subject_order?.order_no ? `# ${c.subject_order.order_no}` : t('chat.generalConsult') }}
+                      {{ nameOf(c) }}
                     </span>
                     <span class="text-[10px] text-muted-foreground tabular-nums">
                       {{ relativeTime(c.last_message_at) }}
@@ -661,14 +657,12 @@ const titleOf = (c: ChatConversation) => {
       <!-- 中: 当前分组的会话列表 -->
       <section
         class="h-full overflow-y-auto border-r"
-        :class="selected ? 'hidden md:block' : expandedGroupId ? 'block md:block' : 'hidden md:block'"
+        v-if="expandedGroupId"
+        :class="selected ? 'hidden md:block' : ''"
       >
-        <div v-if="!expandedGroupId" class="h-full flex items-center justify-center px-6 text-center">
-          <p class="text-xs text-muted-foreground">{{ t('chat.toggleGroup') }}</p>
-        </div>
-        <template v-else>
+        <template v-if="expandedGroupId">
           <div class="sticky top-0 z-10 bg-background/95 backdrop-blur px-3 py-2 border-b flex items-center gap-2">
-            <Button size="icon" variant="ghost" class="md:hidden" @click="expandedGroupId = null">
+            <Button size="icon" variant="ghost" :title="t('common.back')" @click="expandedGroupId = null">
               <ArrowLeft class="h-4 w-4" />
             </Button>
             <span class="text-sm font-semibold flex-1 truncate">
@@ -684,6 +678,8 @@ const titleOf = (c: ChatConversation) => {
                 selected?.id === c.id ? 'bg-primary/10' : '',
                 selectMode && selectedIds.has(c.id) ? 'ring-1 ring-primary/60 bg-primary/5' : '',
               ]"
+              tabindex="0"
+              @keydown.enter="onPickConversation(c)"
               @click="onPickConversation(c)"
             >
               <div class="flex items-start gap-2">
@@ -730,7 +726,7 @@ const titleOf = (c: ChatConversation) => {
       </section>
 
       <!-- 右: ChatPanel -->
-      <section class="h-full">
+      <section class="h-full min-w-0 overflow-hidden" :class="!selected ? 'hidden md:block' : ''">
         <div v-if="!selected" class="h-full flex items-center justify-center px-6 text-center">
           <div class="space-y-2">
             <p class="text-sm font-semibold">{{ t('chat.selectConv') }}</p>
@@ -742,25 +738,25 @@ const titleOf = (c: ChatConversation) => {
         <div v-else class="h-full flex flex-col">
           <!-- 顶部工具条: 接单/关闭/返回 -->
           <div class="px-3 py-2 border-b flex items-center gap-1 bg-muted/30">
-            <Button size="icon" variant="ghost" class="md:hidden" @click="onBack">
+            <Button size="icon" variant="ghost" class="md:hidden" :title="t('common.back')" @click="onBack">
               <ArrowLeft class="h-4 w-4" />
             </Button>
             <div class="flex-1 min-w-0">
               <p class="text-xs font-semibold truncate">
-                {{ selected.account?.account_name ?? '—' }}
+                {{ nameOf(selected) }}
                 <span class="text-muted-foreground">·</span>
                 {{ titleOf(selected) }}
               </p>
             </div>
             <Button
-              v-if="selected.status === 'open'"
+              v-if="selected.status === 'open' && selected.assigned_to !== appUser?.id"
               size="sm"
               variant="outline"
               :title="t('chat.assignSelf')"
               @click="onAssignSelf"
             >
               <UserCheck class="h-3.5 w-3.5" />
-              <span class="hidden lg:inline">{{ t('chat.assignSelf') }}</span>
+              <span class="hidden xl:inline">{{ t('chat.assignSelf') }}</span>
             </Button>
             <Button
               v-else-if="selected.assigned_to"
@@ -779,16 +775,18 @@ const titleOf = (c: ChatConversation) => {
               @click="onClose"
             >
               <Archive class="h-3.5 w-3.5" />
-              <span class="hidden lg:inline">{{ t('chat.closeConversation') }}</span>
+              <span class="hidden xl:inline">{{ t('chat.closeConversation') }}</span>
             </Button>
             <Button v-else size="sm" variant="outline" :title="t('chat.reopenConversation')" @click="onReopen">
               <CheckCircle2 class="h-3.5 w-3.5" />
-              <span class="hidden lg:inline">{{ t('chat.reopenConversation') }}</span>
+              <span class="hidden xl:inline">{{ t('chat.reopenConversation') }}</span>
             </Button>
           </div>
           <div class="flex-1 min-h-0">
             <ChatPanel
               :key="selected.id"
+              :thread="selected"
+              hide-peer-header
               :account-id="selected.account_id"
               :subject-order-id="selected.subject_order_id"
               embedded

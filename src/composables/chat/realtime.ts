@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase'
 import { getCurrentUser, throttledHeartbeat } from '../useSharedAuthUser'
 import type { ChatMember, ChatMessage, ChatPresence, ChatPresenceStatus } from '@/types/chat'
+import { applyMessage } from './messageWindow'
 import { getOrSetInFlight, isCacheValid, messagesCache, membersCache, typingCache } from './cache'
 
 /**
@@ -106,14 +107,16 @@ export const fetchPresence = async (userIds: string[]): Promise<ChatPresence[]> 
 }
 
 // Realtime 订阅（控制器）
+let subscriptionId = 0
 export const subscribeConversation = (
   conversationId: string,
   onMessage: (msg: ChatMessage) => void,
   onMember: (member: ChatMember) => void,
   onUpdated?: (msg: ChatMessage) => void,
+  onStatus?: (connected: boolean) => void,
 ): { unsubscribe: () => Promise<void> } => {
   const channel = supabase
-    .channel(`chat:${conversationId}`, {
+    .channel(`chat:${conversationId}:${++subscriptionId}`, {
       config: { broadcast: { self: false }, presence: { key: '' } },
     })
     .on(
@@ -122,16 +125,8 @@ export const subscribeConversation = (
       (payload: any) => {
         const m = payload?.new as ChatMessage
         if (m) {
-          // 把新消息 append 到缓存（而不是清空）
-          // - 避免下次打开会话时 cache miss 又查 DB
-          // - realtime 回调已经把消息推到 UI，缓存里也有，无需重拉
           const entry = messagesCache.get(conversationId)
-          if (entry && isCacheValid(entry)) {
-            // 仅在该消息还没在缓存里时 append（避免重复）
-            if (!entry.data.some((x) => x.id === m.id)) {
-              entry.data = [...entry.data, m]
-            }
-          }
+          if (entry && isCacheValid(entry)) entry.data = applyMessage(entry.data, m)
           onMessage(m)
         }
       },
@@ -142,14 +137,8 @@ export const subscribeConversation = (
       (payload: any) => {
         const m = payload?.new as ChatMessage
         if (!m) return
-        // UPDATE（编辑/撤回）: 就地替换缓存里的旧消息
         const entry = messagesCache.get(conversationId)
-        if (entry && isCacheValid(entry)) {
-          const idx = entry.data.findIndex((x) => x.id === m.id)
-          if (idx !== -1) {
-            entry.data = [...entry.data.slice(0, idx), m, ...entry.data.slice(idx + 1)]
-          }
-        }
+        if (entry && isCacheValid(entry)) entry.data = applyMessage(entry.data, m)
         if (onUpdated) onUpdated(m)
         else onMessage(m) // 兼容旧调用方
       },
@@ -164,13 +153,13 @@ export const subscribeConversation = (
       },
       (payload: any) => {
         const m = payload?.new as ChatMember | null
-        if (m) {
+        if (m?.id) {
           // 成员状态变更（如已读位置变更），就地更新缓存里的成员
           const entry = membersCache.get(conversationId)
           if (entry && isCacheValid(entry)) {
             const idx = entry.data.findIndex((x) => x.id === m.id)
             if (idx !== -1) {
-              entry.data = [...entry.data.slice(0, idx), m, ...entry.data.slice(idx + 1)]
+              entry.data = [...entry.data.slice(0, idx), { ...entry.data[idx], ...m }, ...entry.data.slice(idx + 1)]
             } else {
               entry.data = [...entry.data, m]
             }
@@ -179,13 +168,12 @@ export const subscribeConversation = (
         }
       },
     )
-    .subscribe()
+    .subscribe((status) => onStatus?.(status === 'SUBSCRIBED'))
   return {
     unsubscribe: async () => {
       try {
         // 真正等待 channel 断开（避免下次重新订阅时残留回调）
-        await channel.unsubscribe()
-        supabase.removeChannel(channel)
+        await supabase.removeChannel(channel)
       } catch {
         /* ignore */
       }

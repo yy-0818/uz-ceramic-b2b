@@ -16,6 +16,7 @@ import type { ReactionSummary } from '@/composables/useMessageReactions'
 import ChatOrderCard, { type OrderCardInfo } from './ChatOrderCard.vue'
 
 const props = defineProps<{
+  peerLabel?: string
   message: ChatMessage
   align?: 'start' | 'end'
   delivery?: 'pending' | 'sent' | 'failed' | 'read'
@@ -70,12 +71,12 @@ const emojiPopoverStyle = ref<Record<string, string>>({})
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🔥', '👏', '🎉']
 
 const canEdit = computed(() => {
-  if (!isMine.value || isDeleted.value || !isText.value) return false
+  if (isPending.value || isFailed.value || !isMine.value || isDeleted.value || !isText.value) return false
   const created = new Date(props.message.created_at).getTime()
   return Date.now() - created <= 5 * 60_000
 })
 const canDelete = computed(() => {
-  if (!isMine.value || isDeleted.value) return false
+  if (isPending.value || isFailed.value || !isMine.value || isDeleted.value) return false
   const created = new Date(props.message.created_at).getTime()
   return Date.now() - created <= 2 * 60_000
 })
@@ -140,7 +141,12 @@ watch(showEmojiPicker, (open, _, onCleanup) => {
     </span>
   </div>
 
-  <div v-else class="flex w-full group/row gap-2" :class="align === 'end' ? 'justify-end' : 'justify-start'">
+  <div
+    v-else
+    class="chat-row flex w-full group/row gap-2"
+    tabindex="0"
+    :class="align === 'end' ? 'justify-end' : 'justify-start'"
+  >
     <!-- 在 'start' 时显示头像（参考 shadcn-vue MessageAvatar） -->
     <div v-if="align === 'start'" class="shrink-0 self-end mb-5">
       <slot name="avatar" />
@@ -149,7 +155,7 @@ watch(showEmojiPicker, (open, _, onCleanup) => {
     <!-- hover 显示的左侧/右侧操作按钮（参考 MessageActions） -->
     <div
       v-if="!isDeleted"
-      class="self-center flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 transition shrink-0"
+      class="self-center flex items-center gap-0.5 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 transition shrink-0"
       :class="align === 'end' ? 'order-first' : 'order-last'"
     >
       <button
@@ -208,10 +214,13 @@ watch(showEmojiPicker, (open, _, onCleanup) => {
     </div>
 
     <!-- 主内容区 -->
-    <div class="flex flex-col gap-1 max-w-[78%] sm:max-w-[68%]" :class="align === 'end' ? 'items-end' : 'items-start'">
+    <div
+      class="min-w-0 flex flex-col gap-1 max-w-[78%] sm:max-w-[68%]"
+      :class="align === 'end' ? 'items-end' : 'items-start'"
+    >
       <!-- sender header（对方消息且连续消息需要显示发送者姓名） -->
       <div v-if="align === 'start'" class="text-[11px] text-muted-foreground px-1">
-        {{ message.sender?.full_name ?? t('chat.staff') }}
+        {{ message.sender?.full_name || peerLabel || t('chat.staff') }}
       </div>
 
       <!-- 已撤回 -->
@@ -224,7 +233,7 @@ watch(showEmojiPicker, (open, _, onCleanup) => {
       </div>
 
       <!-- TEXT -->
-      <div v-else-if="isText" class="relative">
+      <div v-else-if="isText" class="relative max-w-full [overflow-wrap:anywhere]">
         <!-- 引用预览 -->
         <div
           v-if="replyTo"
@@ -261,7 +270,7 @@ watch(showEmojiPicker, (open, _, onCleanup) => {
         <!-- hover 显示编辑/撤回（自己的消息） -->
         <div
           v-if="canEdit || canDelete"
-          class="absolute -top-3 right-0 flex items-center gap-1 opacity-0 group-hover/row:opacity-100 transition"
+          class="absolute -top-3 right-0 flex items-center gap-1 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 transition"
         >
           <button
             v-if="canEdit"
@@ -308,7 +317,7 @@ watch(showEmojiPicker, (open, _, onCleanup) => {
         </template>
         <div
           v-if="canDelete"
-          class="absolute -top-3 right-0 flex items-center gap-1 opacity-0 group-hover/row:opacity-100 transition"
+          class="absolute -top-3 right-0 flex items-center gap-1 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 transition"
         >
           <button
             class="h-6 w-6 rounded-full bg-background border inline-flex items-center justify-center hover:bg-destructive hover:text-destructive-foreground"
@@ -325,7 +334,7 @@ watch(showEmojiPicker, (open, _, onCleanup) => {
         <ChatOrderCard :key="orderCard.order_id" :order="orderCard" />
         <div
           v-if="canDelete"
-          class="absolute -top-3 right-0 flex items-center gap-1 opacity-0 group-hover/row:opacity-100 transition"
+          class="absolute -top-3 right-0 flex items-center gap-1 opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 transition"
         >
           <button
             class="h-6 w-6 rounded-full bg-background border inline-flex items-center justify-center hover:bg-destructive hover:text-destructive-foreground"
@@ -381,7 +390,15 @@ watch(showEmojiPicker, (open, _, onCleanup) => {
           <!-- pending: 灰色时钟 -->
           <Clock v-else-if="isPending" class="h-3 w-3 text-muted-foreground/60" aria-label="pending" />
           <!-- failed: 红色感叹号 -->
-          <AlertCircle v-else-if="isFailed" class="h-3 w-3 text-destructive" :title="failureText" aria-label="failed" />
+          <button
+            v-else-if="isFailed"
+            class="text-destructive flex items-center gap-1 p-2"
+            :title="failureText"
+            @click="emit('retry', message.client_message_id)"
+          >
+            <AlertCircle class="size-4" />
+            {{ t('chat.retry') }}
+          </button>
         </span>
       </div>
     </div>
@@ -392,3 +409,16 @@ watch(showEmojiPicker, (open, _, onCleanup) => {
     </div>
   </div>
 </template>
+
+<style scoped>
+@media (pointer: coarse) {
+  .chat-row > .self-center {
+    flex-direction: column;
+    opacity: 1;
+  }
+  .chat-row > .self-center button {
+    width: 2rem;
+    height: 2rem;
+  }
+}
+</style>

@@ -104,7 +104,8 @@ export const ensureConversation = async (params: {
     const { data: myRow } = (await supabase.from('users').select('role').eq('id', me.id).single()) as {
       data: { role: string } | null
     }
-    const memberType: ChatMemberType = myRow?.role === 'customer' ? 'customer' : 'staff'
+    const memberType: ChatMemberType =
+      myRow?.role === 'customer' || myRow?.role === 'fin_customer' ? 'customer' : 'staff'
 
     // 注: 当前架构中'客户'的 auth.uid() 对应父账号的 user_id, 一个客户登录态
     // 全程只有 1 个 auth user (多人共享一个父账号登录). 客户自己不必再插
@@ -120,10 +121,11 @@ export const ensureConversation = async (params: {
     const { error: mErr } = await supabase
       .from('chat_conversation_members')
       .upsert(memberRows as any, { onConflict: 'conversation_id,user_id', ignoreDuplicates: true })
-    if (mErr) {
-      // 兜底：忽略 partial unique (left_at is null) 冲突，因为 upsert 已处理
-      if (mErr.code !== '23505') throw mErr
-    }
+    // PostgREST cannot infer the partial unique index WHERE left_at IS NULL.
+    if (mErr?.code === '42P10') {
+      const { error } = await supabase.from('chat_conversation_members').insert(memberRows as any)
+      if (error && error.code !== '23505') throw error
+    } else if (mErr && mErr.code !== '23505') throw mErr
 
     invalidateList()
     return created as ChatConversation
@@ -194,7 +196,6 @@ export const joinConversation = async (conversationId: string): Promise<void> =>
     p_conversation: conversationId,
   })
   if (error) throw error
-  invalidateList()
 }
 
 export const transferConversation = async (conversationId: string, toStaffId: string | null): Promise<void> => {

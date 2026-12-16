@@ -6,7 +6,7 @@
 -->
 <script setup lang="ts">
 import { ref, nextTick, computed, watch, onBeforeUnmount } from 'vue'
-import { Send, Loader2, ImagePlus, Smile, X } from 'lucide-vue-next'
+import { Send, ImagePlus, Smile, X } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import ChatEmojiPanel from './ChatEmojiPanel.vue'
 import { useI18n } from '@/lib/i18n'
@@ -23,7 +23,7 @@ export interface PendingImage {
 }
 
 const text = ref('')
-const sending = ref(false)
+
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const emojiOpen = ref(false)
@@ -89,6 +89,12 @@ watch(text, () => {
 
 const onBeforeUnmountClearDraft = () => {
   if (draftTimer) window.clearTimeout(draftTimer)
+  try {
+    if (text.value) localStorage.setItem(draftStorageKey.value, text.value)
+    else localStorage.removeItem(draftStorageKey.value)
+  } catch {
+    /* storage disabled */
+  }
 }
 onBeforeUnmount(onBeforeUnmountClearDraft)
 
@@ -109,33 +115,22 @@ const onFileChange = (e: Event) => {
   if (fileInputRef.value) fileInputRef.value.value = ''
 }
 
-const submit = async () => {
-  const v = text.value.trim()
-  if (!v || sending.value) return
-  sending.value = true
-  try {
-    emit('send', v)
-    text.value = ''
-    if (typeof window !== 'undefined' && props.draftKey) {
-      try {
-        localStorage.removeItem(draftStorageKey.value)
-      } catch {
-        /* ignore */
-      }
-    }
-    await nextTick()
-    if (textareaRef.value) {
-      textareaRef.value.style.height = 'auto'
-    }
-  } finally {
-    setTimeout(() => {
-      sending.value = false
-    }, 250)
-  }
+const submit = () => {
+  const body = text.value.trim()
+  if (!body) return
+  emit('send', body)
+  text.value = ''
+  void nextTick(autoResize)
 }
 
 const onKeyDown = (e: KeyboardEvent) => {
-  if (e.key === 'Enter' && !e.shiftKey) {
+  if (
+    !e.isComposing &&
+    e.keyCode !== 229 &&
+    e.key === 'Enter' &&
+    !e.shiftKey &&
+    !window.matchMedia('(pointer: coarse)').matches
+  ) {
     e.preventDefault()
     submit()
   }
@@ -245,17 +240,15 @@ const hasPendingImage = computed(() => (props.uploading?.length ?? 0) > 0)
         data-chat-composer
         :value="text"
         :placeholder="t('chat.inputPh')"
-        :disabled="sending"
         rows="1"
-        class="flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
+        class="min-w-0 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
         :title="t('chat.enterToSend')"
         @input="onInput"
         @keydown="onKeyDown"
         @paste="onPaste"
       />
-      <Button size="icon" :disabled="!text.trim() || sending" :title="t('chat.send')" @click="submit">
-        <Loader2 v-if="sending" class="h-4 w-4 animate-spin" />
-        <Send v-else class="h-4 w-4" />
+      <Button size="icon" :disabled="!text.trim()" @mousedown.prevent :title="t('chat.send')" @click="submit">
+        <Send class="h-4 w-4" />
       </Button>
     </div>
   </div>

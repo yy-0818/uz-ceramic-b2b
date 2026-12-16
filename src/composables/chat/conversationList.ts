@@ -48,7 +48,7 @@ async function loadList(key: string, query: () => Promise<ChatConversation[]>, o
   activeKey = key
   if (changedFilter) conversations.value = []
   if (options?.skipCache) conversationsCache.delete(key)
-  loadingList.value = !isCacheValid(conversationsCache.get(key), LIST_CACHE_TTL_MS)
+  loadingList.value = !conversations.value.length && !isCacheValid(conversationsCache.get(key), LIST_CACHE_TTL_MS)
   listError.value = null
   try {
     const rows = await getOrSetInFlight(conversationsCache, key, query, LIST_CACHE_TTL_MS)
@@ -90,11 +90,13 @@ function mergeConversationsDiff(rows: ChatConversation[]) {
       !existing ||
       existing.last_message_at !== row.last_message_at ||
       existing.status !== row.status ||
+      existing.peer_name !== row.peer_name ||
+      existing.assigned?.full_name !== row.assigned?.full_name ||
       existing.assigned_to !== row.assigned_to ||
       existing.last_message?.body !== row.last_message?.body
     )
       return row
-    if (existing.unread_count === 0 && (row.unread_count ?? 0) > 0) return existing
+
     return existing.unread_count === row.unread_count &&
       existing.last_message?.created_at === row.last_message?.created_at
       ? existing

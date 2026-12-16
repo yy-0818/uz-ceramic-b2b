@@ -281,6 +281,7 @@ export default {
     imageStatus: '图片状态',
   },
   common: {
+    copy: '复制',
     m2: '㎡',
     mm: '毫米',
     dialogTitle: '操作窗口',

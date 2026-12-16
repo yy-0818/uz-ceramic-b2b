@@ -281,6 +281,7 @@ export default {
     imageStatus: 'Image status',
   },
   common: {
+    copy: 'Copy',
     m2: 'm²',
     mm: 'mm',
     dialogTitle: 'Action',

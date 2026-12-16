@@ -24,6 +24,7 @@ export type ChatRow =
   | { kind: 'typing' }
 
 const props = defineProps<{
+  peerLabel?: string
   rows: ChatRow[]
   loading: boolean
   loadError: string | null
@@ -51,6 +52,7 @@ const emit = defineEmits<{
   copy: [m: ChatMessage]
   toggleReaction: [m: ChatMessage, emoji: string]
   /** 向上滚动到顶部附近时触发 */
+  bottom: []
   loadMore: []
 }>()
 
@@ -77,6 +79,7 @@ const onScroll = () => {
     rafId = null
     const el = messagesContainer.value
     if (!el) return
+    if (el.scrollHeight - el.clientHeight - el.scrollTop < 80) emit('bottom')
     if (el.scrollTop <= SCROLL_THRESHOLD && props.hasMore && !props.loadingMore) {
       emit('loadMore')
     }
@@ -105,7 +108,7 @@ defineExpose({ messagesContainer, scrollToBottom })
 
 <template>
   <div class="relative flex-1 min-h-0 flex flex-col">
-    <div ref="messagesContainer" class="flex-1 overflow-y-auto px-2 sm:px-3 py-3 space-y-1">
+    <div ref="messagesContainer" class="flex-1 overscroll-contain overflow-y-auto px-2 sm:px-3 py-3 space-y-1">
       <!-- 顶部加载更多指示器 -->
       <div v-if="loadingMore" class="flex items-center justify-center gap-2 py-2 text-xs text-muted-foreground">
         <Loader2 class="h-3.5 w-3.5 animate-spin" />
@@ -132,6 +135,9 @@ defineExpose({ messagesContainer, scrollToBottom })
       <div v-else-if="loadError" class="text-xs text-destructive text-center py-10">
         {{ loadError }}
       </div>
+      <p v-else-if="!rows.length" class="text-center text-xs text-muted-foreground pt-10">
+        {{ t('chat.emptyMessages') }}
+      </p>
       <template v-else>
         <template
           v-for="(row, i) in rows"
@@ -141,6 +147,7 @@ defineExpose({ messagesContainer, scrollToBottom })
           <ChatBubble
             v-else-if="row.kind === 'msg'"
             :message="row.message"
+            :peer-label="peerLabel"
             :align="isMyMessage(row.message) ? 'end' : 'start'"
             :delivery="row.delivery"
             :failure-text="row.failure"

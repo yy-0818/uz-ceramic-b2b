@@ -13,10 +13,13 @@ import ChatAvatar from './ChatAvatar.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 
+import { peerName } from '@/composables/chat/peer'
+import { useAuth } from '@/composables/useAuth'
+const { appUser } = useAuth()
 const { t } = useI18n()
 const chat = useChat()
 
-defineProps<{
+const props = defineProps<{
   selectedConversationId?: string | null
   /** 显示 staff 工作台标签 */
   staffMode?: boolean
@@ -48,17 +51,15 @@ const filtered = computed(() => {
   const q = searchQ.value.toLowerCase()
   if (!q) return chat.conversations.value
   return chat.conversations.value.filter((c) => {
-    if ((c.account?.account_name ?? '').toLowerCase().includes(q)) return true
+    if (title(c).toLowerCase().includes(q)) return true
     if ((c.subject_order?.order_no ?? '').toLowerCase().includes(q)) return true
     if ((c.last_message?.body ?? '').toLowerCase().includes(q)) return true
     return false
   })
 })
 
-const title = (c: ChatConversation) =>
-  c.subject_order?.order_no
-    ? `${c.account?.account_name ?? '—'} · ${c.subject_order.order_no}`
-    : (c.account?.account_name ?? '—')
+const name = (c: ChatConversation) => peerName(c, appUser.value?.id ?? '', !!props.staffMode, t('chat.staff'))
+const title = (c: ChatConversation) => [name(c), c.subject_order?.order_no].filter(Boolean).join(' · ')
 </script>
 
 <template>
@@ -95,6 +96,13 @@ const title = (c: ChatConversation) =>
         <Loader2 class="h-4 w-4 animate-spin" />
         {{ t('chat.loading') }}
       </div>
+      <p
+        v-else-if="chat.listError.value && !chat.conversations.value.length"
+        role="alert"
+        class="p-4 text-sm text-destructive"
+      >
+        {{ t('chat.listLoadError') }}
+      </p>
       <div
         v-else-if="chat.conversations.value.length === 0"
         class="text-center px-4 py-10 text-xs text-muted-foreground space-y-2"
@@ -111,14 +119,12 @@ const title = (c: ChatConversation) =>
           :key="c.id"
           class="px-3 py-2.5 hover:bg-muted/60 cursor-pointer transition"
           :class="c.id === selectedConversationId ? 'bg-primary/10' : ''"
+          tabindex="0"
+          @keydown.enter="emit('select', c)"
           @click="emit('select', c)"
         >
           <div class="flex items-start gap-2">
-            <ChatAvatar
-              :name="c.account?.account_name ?? '?'"
-              :role="c.subject_order ? 'customer' : 'staff'"
-              size="sm"
-            />
+            <ChatAvatar :name="name(c)" :role="staffMode ? 'customer' : 'staff'" size="sm" />
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1">
                 <span class="text-sm font-medium truncate flex-1">
