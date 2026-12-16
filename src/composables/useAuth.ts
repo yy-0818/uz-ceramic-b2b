@@ -163,18 +163,16 @@ async function loadProfile(uid: string, revision: number) {
     }
     if (!userRow) throw new Error('未找到用户档案。请联系管理员。')
     const customer = ['customer', 'fin_customer'].includes(userRow.role)
-    const [result, directory] = await Promise.all([
-      !accountRow && !['guest', 'test_customer'].includes(userRow.role)
-        ? supabase.from('accounts').select('*').eq('id', userRow.account_id).single()
-        : null,
-      customer ? readCustomerDirectory() : null,
-    ])
-    if (result?.error) throw result.error
-    if (result) accountRow = result.data as Account
-    if (directory) {
-      const live = directory.find((row) => row.id === accountRow?.id)
+    if (customer) {
+      // The directory endpoint checks the caller's local account and Ledger status.
+      const directory = await readCustomerDirectory()
+      const live = directory.find((row) => row.id === userRow.account_id)
       if (!live || live.status !== 'active') throw new Error('客户已停用或不在流水账客户库中，请联系管理员。')
       accountRow = live as unknown as Account
+    } else if (!accountRow && !['guest', 'test_customer'].includes(userRow.role)) {
+      const result = await supabase.from('accounts').select('*').eq('id', userRow.account_id).single()
+      if (result.error) throw result.error
+      accountRow = result.data as Account
     }
     // A request from the previous login must never restore that user's profile.
     if (revision !== authRevision) return
@@ -279,9 +277,13 @@ export let signingOut = false
 
 export function useAuth() {
   const signIn = async (email: string, password: string) => {
+    const start = performance.now()
     const { error: e } = await supabase.auth.signInWithPassword({ email, password })
+    const authenticated = performance.now()
+    performance.measure?.('login:password', { start, end: authenticated })
     if (e) throw e
     await ensureAuth()
+    performance.measure?.('login:profile-ready', { start: authenticated })
     if (!appUser.value) throw new Error(error.value ?? '未找到用户档案。请联系管理员。')
   }
 

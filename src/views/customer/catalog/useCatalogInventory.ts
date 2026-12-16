@@ -58,11 +58,24 @@ export function useCatalogInventory() {
   // 一次刷新替换整个快照，路由和购物车共享可见型号索引，不受搜索和库存筛选影响。
   const products = shallowRef<ProductWithColors[]>([])
   const productsById = computed(() => new Map(products.value.map((product) => [product.product_id, product])))
+  const partial = ref(false)
   async function loadProducts() {
     if (role.value === 'test_customer') {
       products.value = testProducts
     } else if (isAdmin.value || role.value === 'customer' || role.value === 'fin_customer') {
-      products.value = await fetchAllWithColors()
+      // Only preview the first visit. Retain complete snapshots on refresh.
+      const preview = (rows: ProductWithColors[]) => {
+        partial.value = true
+        products.value = rows
+      }
+      try {
+        products.value = await fetchAllWithColors(false, products.value.length ? undefined : preview)
+      } catch (error) {
+        if (partial.value) products.value = []
+        throw error
+      } finally {
+        partial.value = false
+      }
     } else {
       const allowed = await allowedProductIds()
       products.value = allowed.size ? (await fetchAllWithColors()).filter((p) => allowed.has(p.product_id)) : []
@@ -132,6 +145,7 @@ export function useCatalogInventory() {
     isAdmin,
     role,
     loadProducts,
+    partial,
     products,
     productsById,
     selectedProductId,

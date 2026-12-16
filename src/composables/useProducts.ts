@@ -54,13 +54,17 @@ export function useProducts() {
   }
 
   /** 按商品 ID 游标分页读取商品及其色号库存。 */
-  const fetchAllWithColors = (force = false): Promise<ProductWithColors[]> =>
+  const fetchAllWithColors = (
+    force = false,
+    preview?: (rows: ProductWithColors[]) => void,
+  ): Promise<ProductWithColors[]> =>
     pageRead(
       'inventory:colors',
       60000,
       async () => {
         const products: ProductWithColors[] = []
-        const pageSize = 500
+        const revision = requestRevision
+        let pageSize = preview ? 48 : 500
         let cursor = '00000000-0000-0000-0000-000000000000'
         while (true) {
           const { data, error: e } = await supabase
@@ -70,10 +74,13 @@ export function useProducts() {
             .order('product_id')
             .limit(pageSize)
           if (e) throw e
+          if (revision !== requestRevision) throw new Error('Inventory session changed')
           const page = (data ?? []) as unknown as ProductWithColors[]
           if (!page.length) return products
           products.push(...page)
           if (page.length < pageSize) return products
+          if (products.length === page.length) preview?.(page)
+          pageSize = 500
           cursor = page[page.length - 1].product_id
         }
       },

@@ -3,17 +3,43 @@ import vue from '@vitejs/plugin-vue'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 
+let authUrl: string | undefined
 const appVersion = randomUUID()
 
 export default defineConfig({
   plugins: [
     vue(),
     {
+      name: 'auth-preconnect',
+      transformIndexHtml() {
+        const url = authUrl
+        if (!url || !/^https?:/.test(url)) return []
+        return [
+          {
+            tag: 'link',
+            attrs: { rel: 'preconnect', href: new URL(url).origin, crossorigin: 'anonymous' },
+            injectTo: 'head-prepend',
+          },
+        ]
+      },
+      configResolved(config) {
+        authUrl = config.env.VITE_SUPABASE_URL
+      },
+    },
+    {
       name: 'paint-startup-before-styles',
       apply: 'build',
       transformIndexHtml: {
         order: 'post',
-        handler(html) {
+        handler(html, { bundle }) {
+          // Start the selected dictionary alongside the entry script.
+          const dictionaries: Record<string, string> = {}
+          for (const chunk of Object.values(bundle ?? {})) {
+            if (chunk.type !== 'chunk') continue
+            const lang = chunk.facadeModuleId?.match(/\/src\/locales\/(ru|uz|zh|en)\.ts$/)?.[1]
+            if (lang) dictionaries[lang] = '/' + chunk.fileName
+          }
+          html = html.replace('/* locale-assets */ {}', JSON.stringify(dictionaries))
           // Vite places entry CSS in the head, blocking even the inline startup screen.
           const styles = html.match(/<link rel="stylesheet"[^>]*>/g)
           const mount = '<div id="app">'
@@ -41,7 +67,6 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('/node_modules/@supabase/')) return 'supabase'
-          if (id.includes('/src/locales/')) return 'translations'
         },
       },
     },

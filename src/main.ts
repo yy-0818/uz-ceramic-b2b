@@ -1,7 +1,7 @@
 import { createApp } from 'vue'
 import App from './App.vue'
 import { router } from './router'
-import { i18n, useI18n, setLocale } from './lib/i18n'
+import { initializeLocale, i18n, useI18n, setLocale } from './lib/i18n'
 import { initSentry } from './lib/sentry'
 import { initTheme } from './composables/useTheme'
 import { registerPermissionDirective } from './directives/permission'
@@ -29,15 +29,20 @@ app.config.globalProperties.$useI18n = useI18n
 
 // Monitoring must never hold up the first navigation.
 void initSentry({ app, router })
+const languageReady = initializeLocale()
 app.use(router)
 registerPermissionDirective(app)
-app.mount('#app')
 
 // Keep the HTML shell through session restoration and lazy route imports.
-void router.isReady().then(
-  () => document.getElementById('startup')?.remove(),
-  (error) => console.error('[startup] Initial navigation failed', error),
-)
+void Promise.all([languageReady, router.isReady()])
+  .then(() => {
+    app.mount('#app')
+    document.getElementById('startup')?.remove()
+  })
+  .catch((error) => {
+    document.getElementById('startup')?.classList.add('failed')
+    console.error('[startup] Initial navigation failed', error)
+  })
 
 // PWA: 注册 service worker（仅生产 + 浏览器支持）
 if (!import.meta.env.DEV && 'serviceWorker' in navigator) {

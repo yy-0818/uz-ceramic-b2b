@@ -18,7 +18,7 @@ import Dialog from '@/components/ui/Dialog.vue'
 import AccountRowSkeleton from '@/components/ui/AccountRowSkeleton.vue'
 
 import { useI18n } from '@/lib/i18n'
-import { localeOptions, type Locale } from '@/lib/i18n'
+import { loadLocale, localeOptions, type Locale } from '@/lib/i18n'
 import type { Account } from '@/composables/useAccounts'
 
 type InviteResult = {
@@ -66,6 +66,12 @@ const switchTab = async (key: TabKey) => {
 
 // 多语言模板（dialog 内做拼装，不污染父级）
 const inviteTplLang = ref<Locale>(locale.value)
+let previewRequest = 0
+async function selectPreview(lang: Locale) {
+  const request = ++previewRequest
+  await loadLocale(lang)
+  if (request === previewRequest) inviteTplLang.value = lang
+}
 const tplLangs = localeOptions.map(({ code, native }) => ({ code, label: native }))
 
 /** 模板问候 / 品牌字面量（zh.ts / ru.ts / uz.ts 对应 key）。 */
@@ -213,7 +219,7 @@ watch(
                     ? 'bg-primary text-primary-foreground border-primary'
                     : 'bg-muted text-muted-foreground border-transparent hover:text-foreground'
                 "
-                @click="inviteTplLang = lang.code"
+                @click="selectPreview(lang.code)"
               >
                 {{ lang.label }}
               </button>

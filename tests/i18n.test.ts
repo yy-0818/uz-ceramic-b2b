@@ -1,9 +1,13 @@
-import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { beforeAll, afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import en from '@/locales/en'
 import ru from '@/locales/ru'
 import uz from '@/locales/uz'
 import zh from '@/locales/zh'
-import { useI18n, setLocale, tForLocale, reportMissingTranslations } from '@/lib/i18n'
+import { loadLocale, useI18n, setLocale, tForLocale, reportMissingTranslations } from '@/lib/i18n'
+
+beforeAll(async () => {
+  await Promise.all([loadLocale('ru'), loadLocale('zh'), loadLocale('en'), loadLocale('uz')])
+})
 
 describe('i18n runtime', () => {
   afterEach(() => setLocale('ru'))
@@ -59,8 +63,8 @@ describe('i18n runtime', () => {
     expect(zh).toContain('ZP · B2B')
   })
 
-  it('reportMissingTranslations returns array of locale + missing paths', () => {
-    const r = reportMissingTranslations()
+  it('reportMissingTranslations returns array of locale + missing paths', async () => {
+    const r = await reportMissingTranslations()
     expect(Array.isArray(r)).toBe(true)
     expect(r.length).toBe(3)
     // All user-facing locales must be complete.

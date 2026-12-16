@@ -44,8 +44,8 @@ const config = () => ({
 const exchangeRate = { uzsPerUsd: 12000, effectiveDate: '2026-01-01', fetchedAt: '2026-01-01T00:00:00Z' }
 
 describe('账号管理内的子账号价格表', () => {
-  beforeEach(() => {
-    setLocale('zh')
+  beforeEach(async () => {
+    await setLocale('zh')
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-09T18:59:59.500Z'))
   })

@@ -8,7 +8,7 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0f172a" />
+    <meta name="theme-color" content="#032b23" />
     <!-- iOS PWA: 启动画面 + 状态栏 + apple-touch-icon -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -28,26 +28,82 @@
         display: grid;
         place-content: center;
         justify-items: center;
-        gap: 18px;
-        background: radial-gradient(ellipse at top left, #105540, #032b23 75%);
+        gap: 22px;
+        background: radial-gradient(ellipse at 50% 38%, #14634c, transparent 62%), #032b23;
         color: white;
-        font: 700 26px/1.2 system-ui, sans-serif;
+        font: 700 clamp(26px, 3vw, 38px)/1.2 system-ui, sans-serif;
       }
-      #startup progress { width: 112px; height: 6px; accent-color: #9de7cb; }
+      #startup::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: linear-gradient(#fff1 1px, transparent 1px), linear-gradient(90deg, #fff1 1px, transparent 1px);
+        background-size: 48px 48px;
+        mask-image: radial-gradient(ellipse, #0008, transparent 75%);
+        pointer-events: none;
+      }
+      #startup .tiles {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 4px;
+        padding: 12px;
+        background: #ffffff12;
+        border-radius: 24px;
+        box-shadow: inset 1px 1px 1px #ffffff88, inset -1px -1px 1px #ffffff44, 0 16px 32px #001c1833;
+      }
+      #startup i { width: 26px; height: 26px; border-radius: 4px; background: linear-gradient(135deg, #fff, #a1d3c1); }
+      #startup i:first-child { border-top-left-radius: 13px; }
+      #startup i:last-child { border-bottom-right-radius: 13px; background: linear-gradient(135deg, #eadcc1, #b6a27b); }
+      #startup .track { width: 160px; height: 4px; border-radius: 8px; background: #ffffff30; overflow: hidden; }
+      #startup .track::after {
+        content: '';
+        display: block;
+        width: 50%;
+        height: 100%;
+        background: #dcfff0;
+        border-radius: inherit;
+        animation: startup-slide 1.25s ease-in-out infinite alternate;
+      }
       #startup a {
+        position: absolute;
+        top: calc(50% + 104px);
         color: white;
-        font-size: 24px;
-        padding: 10px;
+        font: 500 15px/1.5 system-ui, sans-serif;
+        padding: 12px 20px;
+        border-radius: 24px;
+        background: #ffffff24;
         visibility: hidden;
         animation: startup-retry 0s 12s forwards;
       }
+      #startup.failed a { visibility: visible; animation: none; }
+      @keyframes startup-slide { to { transform: translateX(100%); } }
       @keyframes startup-retry { to { visibility: visible; } }
+      @media (prefers-reduced-motion: reduce) {
+        #startup .track::after { animation: none; width: 100%; }
+      }
     </style>
     <div id="startup">
+      <div class="tiles" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
       <strong>ZP B2B</strong>
-      <progress aria-label="Loading"></progress>
-      <a href="" aria-label="Reload">↻</a>
+      <div class="track" role="progressbar" aria-label="Loading"></div>
+      <a href="">↻ Обновить</a>
     </div>
+    <script>
+      try {
+        const lang = localStorage.getItem('app:locale') || 'ru'
+        const retry = { ru: 'Обновить', en: 'Reload', zh: '重新加载', uz: 'Qayta yuklash' }
+        const assets = /* locale-assets */ {}
+        if (Object.hasOwn(retry, lang)) {
+          document.querySelector('#startup a').textContent = '↻ ' + retry[lang]
+          if (assets[lang]) {
+            const link = document.createElement('link')
+            link.rel = 'modulepreload'
+            link.href = assets[lang]
+            document.head.appendChild(link)
+          }
+        }
+      } catch {}
+    </script>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

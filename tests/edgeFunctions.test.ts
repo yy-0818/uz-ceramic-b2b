@@ -31,6 +31,7 @@ const invite = { id: 'invite', account_id: root, status: 'pending', expires_at: 
 async function endpoint(name: string) {
   const state = {
     profile: { ...profile },
+    familyFilters: [] as string[],
     pricingUnavailable: false,
     cache: [] as { source: string; payload: unknown; observed_at: string }[],
     invite: { ...invite } as any,
@@ -60,6 +61,10 @@ async function endpoint(name: string) {
         select: () =>
           table === 'account_directory_cache' ? Promise.resolve({ data: state.cache, error: null }) : chain,
         in: () => chain,
+        or: (filter: string) => {
+          if (table === 'accounts') state.familyFilters.push(filter)
+          return chain
+        },
         is: () => chain,
         order: () => chain,
         neq: () => chain,
@@ -348,6 +353,11 @@ describe('price quote endpoint', () => {
     const scoped = await e.call({ action: 'list', includePricing: true })
     expect(scoped.status).toBe(200)
     expect((await scoped.json()).pricing).toBeUndefined()
+    expect(e.state.familyFilters).toEqual([`id.eq.${root},parent_id.eq.${root}`])
+    e.state.profile.account_id = sub
+    const branch = await e.call({ action: 'list' })
+    expect(branch.status).toBe(200)
+    expect(e.state.familyFilters[1]).toBe(`id.eq.${root},parent_id.eq.${root}`)
   })
   it('serves cached sources without calling ERP or Ledger', async () => {
     const e = await endpoint('uzi-erp-customers')

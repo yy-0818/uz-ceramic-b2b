@@ -17,12 +17,7 @@
  *   t('auth.login')           => 'Войти'
  *   t('hello', { name })      => 'Hello, John'  (简单 {key} 替换)
  */
-import { ref, computed, readonly } from 'vue'
-import ru from '@/locales/ru'
-import uz from '@/locales/uz'
-import zh from '@/locales/zh'
-import en from '@/locales/en'
-
+import { ref, computed, readonly, shallowReactive } from 'vue'
 export type Locale = 'ru' | 'uz' | 'en' | 'zh'
 
 export const localeOptions: ReadonlyArray<{ code: Locale; label: string; native: string }> = [
@@ -41,7 +36,27 @@ export type Messages = Record<Locale, MessageDict>
 const STORAGE_KEY = 'app:locale'
 const DEFAULT_LOCALE: Locale = 'ru'
 
-const MESSAGES: Messages = { ru, uz, en, zh }
+const MESSAGES = shallowReactive<Partial<Messages>>({})
+const loaders = {
+  ru: () => import('@/locales/ru'),
+  uz: () => import('@/locales/uz'),
+  en: () => import('@/locales/en'),
+  zh: () => import('@/locales/zh'),
+}
+
+export async function loadLocale(lang: Locale) {
+  if (!MESSAGES[lang]) MESSAGES[lang] = (await loaders[lang]()).default
+}
+
+export async function initializeLocale() {
+  try {
+    await loadLocale(currentLocale.value)
+  } catch {
+    await loadLocale(DEFAULT_LOCALE)
+    currentLocale.value = DEFAULT_LOCALE
+    syncDocumentLanguage(DEFAULT_LOCALE)
+  }
+}
 
 function storedLocale(): Locale {
   try {
@@ -61,7 +76,7 @@ function syncDocumentLanguage(lang: Locale) {
 }
 syncDocumentLanguage(currentLocale.value)
 
-function lookup(dict: MessageDict, key: string): any {
+function lookup(dict: MessageDict | undefined, key: string): any {
   if (!dict) return undefined
   const parts = key.split('.')
   let cur: any = dict
@@ -149,11 +164,12 @@ export function useI18n() {
 /**
  * 报告所有在 zh 存在但 ru/uz/en 缺失的 key（dev 工具）。
  */
-export function reportMissingTranslations(): { locale: Locale; missing: string[] }[] {
+export async function reportMissingTranslations() {
+  await Promise.all(FALLBACK_LOCALES.map(loadLocale))
   const result: { locale: Locale; missing: string[] }[] = []
   for (const loc of ['ru', 'uz', 'en'] as Locale[]) {
     const missing: string[] = []
-    walkKeys(MESSAGES.zh, MESSAGES[loc], '', missing)
+    walkKeys(MESSAGES.zh!, MESSAGES[loc]!, '', missing)
     result.push({ locale: loc, missing })
   }
   return result
@@ -173,8 +189,19 @@ function walkKeys(src: MessageDict, ref: MessageDict, prefix: string, missing: s
   }
 }
 
-export function setLocale(lang: Locale) {
+let selection = 0
+export async function setLocale(lang: Locale) {
   if (!isLocale(lang)) return
+  const version = ++selection
+  if (!MESSAGES[lang]) {
+    try {
+      await loadLocale(lang)
+    } catch (error) {
+      console.warn('[locale] Language download failed', error)
+      return
+    }
+  }
+  if (version !== selection) return
   currentLocale.value = lang
   try {
     localStorage.setItem(STORAGE_KEY, lang)

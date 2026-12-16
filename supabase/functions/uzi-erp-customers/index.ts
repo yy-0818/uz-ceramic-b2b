@@ -175,6 +175,7 @@ Deno.serve(async (req) => {
     }
     profile = data
   }
+  let familyId: string | undefined
   let child: { id: string; can_view_balance: boolean; can_view_prices: boolean } | null = null
   if (profile.role !== 'admin') {
     const { data: own, error } = await admin
@@ -184,6 +185,9 @@ Deno.serve(async (req) => {
       .single()
     if (error || !own || own.status !== 'active' || own.uzi_erp_archived || own.legacy_retired_at)
       return json({ error: '账户不可用' }, 403)
+    // Keep all siblings for parent status aggregation. scopeCustomers still
+    // restricts the final response to the authenticated user's permissions.
+    if (request.action === 'list') familyId = own.parent_id ?? own.id
     if (own.parent_id) {
       child = own
       if (
@@ -390,24 +394,29 @@ Deno.serve(async (req) => {
         ? saved
         : undefined
     const syncing = request.action === 'sync'
-    const customers =
-      request.action !== 'prices' && !syncing && cachedErp
-        ? (cachedErp.payload as ErpCustomer[])
-        : await readDirectory()
-    const currentIdentities: LocalAccount[] = []
-    for (let offset = 0; ; offset += PAGE_SIZE) {
-      const { data, error: accountsError } = await admin
-        .from('accounts')
-        .select('*')
-        .is('legacy_retired_at', null)
-        .neq('id', '00000000-0000-0000-0000-000000000000')
-        .order('id')
-        .range(offset, offset + PAGE_SIZE - 1)
-      if (accountsError) throw new Error(accountsError.message)
-      currentIdentities.push(...((data ?? []) as LocalAccount[]))
-      if (currentIdentities.length > MAX_IDENTITIES) throw new Error('B2B 客户身份数量超过同步上限')
-      if ((data ?? []).length < PAGE_SIZE) break
+    const loadIdentities = async () => {
+      const rows: LocalAccount[] = []
+      for (let offset = 0; ; offset += PAGE_SIZE) {
+        const identitiesQuery = admin
+          .from('accounts')
+          .select('*')
+          .is('legacy_retired_at', null)
+          .neq('id', '00000000-0000-0000-0000-000000000000')
+        if (familyId) identitiesQuery.or(`id.eq.${familyId},parent_id.eq.${familyId}`)
+        const { data, error: accountsError } = await identitiesQuery.order('id').range(offset, offset + PAGE_SIZE - 1)
+        if (accountsError) throw new Error(accountsError.message)
+        rows.push(...((data ?? []) as LocalAccount[]))
+        if (rows.length > MAX_IDENTITIES) throw new Error('B2B 客户身份数量超过同步上限')
+        if ((data ?? []).length < PAGE_SIZE) break
+      }
+      return rows
     }
+    const loadCustomers = async () =>
+      request.action !== 'prices' && !syncing && cachedErp ? (cachedErp.payload as ErpCustomer[]) : readDirectory()
+    // Overlap a Ledger cache miss with the bounded family query only.
+    const [customers, currentIdentities]: [ErpCustomer[], LocalAccount[]] = familyId
+      ? await Promise.all([loadCustomers(), loadIdentities()])
+      : [await loadCustomers(), await loadIdentities()]
 
     if (request.action === 'prices') {
       // Never accept an account/category from the request as the authority for this page.

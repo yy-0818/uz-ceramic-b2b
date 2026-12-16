@@ -52,6 +52,7 @@ const {
   isAdmin,
   role,
   loadProducts,
+  partial,
   products,
   productsById,
   selectedProductId,
@@ -88,8 +89,9 @@ const refresh = () => {
   refreshError.value = null
   refreshInFlight = (async () => {
     try {
+      const inventory = loadProducts()
       void refreshGroups().catch(() => undefined)
-      await loadProducts()
+      await inventory
       if (selectedCategory.value !== undefined && !products.value.some((p) => p.category === selectedCategory.value)) {
         selectedCategory.value = undefined
       }
@@ -97,7 +99,7 @@ const refresh = () => {
     } catch (e) {
       refreshError.value = e instanceof Error ? e.message : String(e)
     } finally {
-      fetched.value = true
+      fetched.value = fetched.value || !refreshError.value
       refreshInFlight = null
     }
   })()
@@ -258,6 +260,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             >
               {{ selectedModel?.category }} {{ surfaceLabel(selectedModel?.category) }}
             </span>
+            <span v-else-if="partial" role="status">{{ t('common.loading') }}</span>
             <span v-else-if="showModels">{{ matchingModels.length }} {{ t('customer.catalog.modelsUnit') }}</span>
             <span v-else>{{ t('customer.catalog.subtitle') }}</span>
           </p>
@@ -330,8 +333,17 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     </div>
 
     <!-- First visit loads a skeleton; later visits retain UI state while refreshing. -->
-    <div v-if="!fetched" class="space-y-4">
-      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    <div
+      v-if="
+        (!fetched && !partial) ||
+        (partial &&
+          ((!selectedModel && route.query.product) ||
+            route.query.model ||
+            (showModels ? !matchingModels.length : !categoriesWithCount.length)))
+      "
+      class="space-y-4"
+    >
+      <div v-if="!refreshError" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <CategoryCardSkeleton v-for="i in 6" :key="i" />
       </div>
     </div>
@@ -377,10 +389,13 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
               <span class="mr-1">{{ cat }}</span>
               <span class="text-xs font-medium text-muted-foreground">{{ surfaceLabel(cat) }}</span>
             </p>
-            <p class="text-xs text-muted-foreground">
+            <p v-if="!partial" class="text-xs text-muted-foreground">
               {{ models }} {{ t('customer.catalog.modelsUnit') }} · {{ colors }} {{ t('customer.catalog.colorsUnit') }}
             </p>
-            <p class="flex flex-wrap items-center gap-1.5 text-sm font-semibold tabular-nums text-primary">
+            <p
+              v-if="!partial"
+              class="flex flex-wrap items-center gap-1.5 text-sm font-semibold tabular-nums text-primary"
+            >
               <Box class="h-3.5 w-3.5 shrink-0" />
               {{ boxes.toLocaleString() }} {{ t('customer.catalog.box') }}
             </p>
@@ -419,7 +434,12 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           @open="openModel(p)"
         />
       </div>
-      <ProductPagination v-model:page="modelPage" :total="matchingModels.length" :page-size="modelPageSize" />
+      <ProductPagination
+        v-if="!partial"
+        v-model:page="modelPage"
+        :total="matchingModels.length"
+        :page-size="modelPageSize"
+      />
     </div>
 
     <!-- 第 3 级：展厅与下单 -->
