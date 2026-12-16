@@ -339,68 +339,98 @@ html.theme-transition::view-transition-new(root) {
   }
   .showroom header {
     width: 100%;
-    justify-content: center;
   }
 }
 .showroom .auth-lens {
   position: relative;
   isolation: isolate;
+  overflow: hidden;
   color: white;
-  border: 1px solid #ffffff45;
-  background: linear-gradient(135deg, #ffffff21, #00271f24 50%, #ffffff12);
+  border: 0;
+  background: transparent;
   box-shadow:
-    inset 0 1px 1px #ffffff70,
-    inset -1px -1px 2px #ffffff52,
-    inset 0 0 14px #ffffff12,
-    0 20px 48px -16px #00181188;
+    0 6px 6px #0003,
+    0 0 20px #0000001a;
 }
-.auth-lens::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(ellipse at calc(28% + var(--dx, 0px) * 3) 0%, #ffffff1f, transparent 60%);
-  -webkit-backdrop-filter: saturate(115%);
-  backdrop-filter: saturate(115%);
-}
+/* Keep displacement behind the tint, highlights and interactive content. */
+.auth-lens::before,
 .auth-lens::after {
   content: '';
   position: absolute;
-  inset: -1px;
+  inset: 0;
   border-radius: inherit;
-  padding: 1.5px;
   pointer-events: none;
-  background: linear-gradient(145deg, #fff, transparent 22%, #ffffff30 43%, transparent 72%, #ffffffde);
-  mask:
-    linear-gradient(black 0 0) content-box,
-    linear-gradient(black 0 0);
-  mask-composite: exclude;
+}
+.auth-lens::before {
+  z-index: -2;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  filter: url(#auth-glass-distortion);
+}
+.auth-lens::after {
+  z-index: -1;
+  background: linear-gradient(#00282052, #00282073), rgb(255 255 255 / 25%);
+  box-shadow:
+    inset 2px 2px 1px #ffffff80,
+    inset -1px -1px 1px 1px #ffffff80;
 }
 .languages {
+  border-radius: 1.45rem;
+  padding: 6px;
+}
+.language-buttons {
   display: flex;
-  border-radius: 99px;
-  padding: 4px;
+  gap: 3px;
+}
+.language-picker {
+  display: none;
 }
 .languages button {
   min-height: 40px;
-  border-radius: inherit;
-  padding-inline: clamp(7px, 2.3vw, 16px);
+  border-radius: 1rem;
+  padding-inline: 15px;
   transition:
-    background 0.25s,
-    box-shadow 0.25s;
+    background-color 180ms,
+    box-shadow 180ms;
 }
 .languages button:hover {
-  background: #ffffff14;
+  background-color: #103f36;
 }
 .languages button[aria-pressed='true'] {
-  background: linear-gradient(155deg, #ffffff52, #ffffff1c);
+  background: #e1f6ed;
+  color: #073c30;
   box-shadow:
-    inset 0 1px 2px #ffffffad,
-    inset 0 -1px 1px #ffffff61,
-    0 3px 9px #00271c44;
+    inset 0 1px 2px #ffffff70,
+    inset 0 -2px 4px #00312630,
+    0 2px 5px #00271c30;
   font-weight: 600;
+}
+@media (max-width: 900px) {
+  .language-buttons {
+    display: none;
+  }
+  .languages {
+    padding: 0;
+  }
+  .language-picker {
+    background: #073c3099;
+    border-radius: inherit;
+    margin: 3px;
+    display: flex;
+    align-items: center;
+  }
+  .language-picker select {
+    appearance: none;
+    background: transparent;
+    border-radius: 2rem;
+    height: 44px;
+    padding-inline: 2.125rem;
+    cursor: pointer;
+  }
+  .language-picker option {
+    color: #073c30;
+    background: white;
+  }
 }
 .login-glass {
   --foreground: 0 0% 100%;
@@ -413,15 +443,52 @@ html.theme-transition::view-transition-new(root) {
   padding: clamp(0px, 1vw, 1rem);
 }
 .login-glass input {
-  background: #00271f59;
+  height: 3rem;
+  border-radius: 1rem;
+  font-size: 1rem;
+  background: linear-gradient(115deg, #ffffff0d, transparent), #00271f69;
   border-color: #ffffff42;
   box-shadow: inset 0 2px 5px #00181030;
 }
 .login-glass input:focus {
   border-color: #fff6d5;
 }
+.login-glass .pressable.liquid-action {
+  min-height: 3rem;
+  border-radius: 1rem;
+  color: #103c30;
+  background:
+    radial-gradient(ellipse 7rem 3rem at var(--spot-x, 30%) var(--spot-y, 0%), #ffffff80, transparent),
+    linear-gradient(165deg, #fff6db, #f6dfa6) #ffedbf;
+  box-shadow:
+    inset 0 2px 3px white,
+    inset 0 -2px 4px #07443236,
+    0 5px 12px #00271f38;
+}
 .login-glass .liquid-action:disabled {
-  opacity: 0.68;
+  opacity: 1;
+  color: #365349;
+  background: #c2d5cd;
+  box-shadow: inset 0 1px 1px #ffffff80;
+}
+.login-glass .pressable:not(.liquid-action) {
+  background: #094237;
+  border-color: #b4ddce;
+  color: white;
+}
+.languages :focus-visible {
+  outline: 2px solid #ffedbf;
+  outline-offset: -3px;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .languages button {
+    transition:
+      transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 2.2),
+      background-color 180ms;
+  }
+  .languages button:hover {
+    transform: scale(1.035);
+  }
 }
 .login-glass .text-emerald-600 {
   color: #afffdf;
@@ -429,8 +496,11 @@ html.theme-transition::view-transition-new(root) {
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .showroom .auth-lens {
     background: #104537;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
-  .auth-lens::before {
+  .auth-lens::before,
+  .auth-lens::after {
     display: none;
   }
 }
@@ -468,9 +538,6 @@ html.theme-transition::view-transition-new(root) {
 @media (max-width: 767px) {
   .showroom {
     padding-inline: 0.875rem;
-  }
-  .showroom header {
-    justify-content: center;
   }
   table.order-lines,
   .order-lines > tbody,

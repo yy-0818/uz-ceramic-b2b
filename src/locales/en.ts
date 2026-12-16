@@ -875,6 +875,7 @@ export default {
     saveBtn: 'Save',
   },
   invite: {
+    title: 'Activate your account',
     verifying: 'Checking link…',
     invalidLink: 'Invalid link',
     invalidLinkHint: 'Ask your admin for a new invite.',

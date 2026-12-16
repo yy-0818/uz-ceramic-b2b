@@ -1158,6 +1158,7 @@ export default {
     },
   },
   invite: {
+    title: 'Hisobni faollashtirish',
     verifying: 'Havola tekshirilmoqda…',
     invalidLink: 'Havola yaroqsiz',
     invalidLinkHint: 'Admindan yangi havola so‘rang.',

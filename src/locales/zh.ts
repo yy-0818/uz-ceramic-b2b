@@ -889,6 +889,7 @@ export default {
     saveBtn: '保存',
   },
   invite: {
+    title: '客户账号激活',
     verifying: '验证邀请链接...',
     invalidLink: '链接无效',
     invalidLinkHint: '请联系你的业务对接人（管理员）重新发送邀请',
