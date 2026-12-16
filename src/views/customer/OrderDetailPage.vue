@@ -38,7 +38,7 @@ import {
   fetchOrderAttachments,
   type OrderAttachmentRow,
 } from '@/composables/useOrderAttachments'
-import { useChat } from '@/composables/useChat'
+import { sendMessage } from '@/composables/chat/messaging'
 import { useOrderStatusCache } from '@/composables/useOrderStatusCache'
 
 const { t, locale } = useI18n()
@@ -64,7 +64,7 @@ async function review(approve: boolean) {
 }
 const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
 const finance = useFinance()
-const chat = useChat()
+
 const statusCache = useOrderStatusCache()
 
 const orderId = computed(() => route.params.id as string)
@@ -155,40 +155,23 @@ const attUrl = (att: OrderAttachmentRow) => urlMap.value[att.id] ?? attachmentPu
 
 const isBroken = (att: OrderAttachmentRow) => brokenAttachments.has(att.id)
 
-const sendOrderCard = async (): Promise<string | void> => {
-  if (!order.value) return
-  const conv = await chat.ensureConversation({
-    account_id: order.value.account_id,
-    subject_order_id: order.value.id,
-  })
-  const r = await chat.sendOrderCard(conv.id, order.value.id)
-  // 分享完跳到聊天中心, 用户能在那里看到刚发的卡片
-  router.push(`/chat?conversation=${conv.id}`)
-  return r.messageId
-}
-
-const openChat = async (): Promise<void> => {
-  if (!order.value) return
-  const conv = await chat.ensureConversation({
-    account_id: order.value.account_id,
-    subject_order_id: order.value.id,
-  })
-  router.push(`/chat?conversation=${conv.id}`)
-}
-
 const sharing = ref(false)
-const onShare = async () => {
-  if (sharing.value) return
+const openChat = async (family = false, share = false) => {
+  const o = order.value
+  if (!o || sharing.value) return
+  const target = family
+    ? 'f:' + o.account_id + ':' + o.sub_account_id
+    : 's:' + (isAdmin.value ? (o.sub_account_id ?? o.account_id) : login.account.value?.id)
   sharing.value = true
   try {
-    await sendOrderCard()
+    if (share) await sendMessage({ target, nonce: crypto.randomUUID(), content: '', card: o.id }, appUser.value!.id)
+    await router.push({ path: '/chat', query: { room: target, ...(family ? { order: o.id, no: o.order_no } : {}) } })
   } catch {
-    /* ignore */
+    notify.error(t('chat.sendFailed'))
   } finally {
     sharing.value = false
   }
 }
-
 const canAccount = computed(
   () =>
     (appUser.value?.role === 'finance' || isAdmin.value) &&
@@ -299,6 +282,15 @@ const progress = computed(() => {
         class="bg-primary/5 p-4 flex flex-wrap gap-3 items-center"
       >
         <strong class="mr-auto">{{ t('child.' + order.parent_review) }}</strong>
+        <Button
+          v-if="order.sub_account_id && appUser?.role === 'customer'"
+          variant="outline"
+          :disabled="sharing"
+          @click="openChat(true)"
+        >
+          {{ t('chat.discussApproval') }}
+        </Button>
+
         <template
           v-if="
             order.parent_review === 'pending' && appUser?.role === 'customer' && appUser.account_id === order.account_id
@@ -558,11 +550,16 @@ const progress = computed(() => {
             {{ t('orders.action.cancel') }}
           </Button>
           <div class="flex-1" />
-          <Button variant="outline" :disabled="sharing" @click="openChat">
+          <Button variant="outline" :disabled="sharing" @click="openChat()">
             <MessageSquare class="h-4 w-4 mr-1" />
             {{ t('chat.openChat') }}
           </Button>
-          <Button variant="outline" :disabled="sharing" @click="onShare">
+          <Button
+            v-if="!order.parent_review || ['not_required', 'approved'].includes(order.parent_review)"
+            variant="outline"
+            :disabled="sharing"
+            @click="openChat(false, true)"
+          >
             <Send v-if="!sharing" class="h-4 w-4 mr-1" />
             <Loader2 v-else class="h-4 w-4 mr-1 animate-spin" />
             {{ t('chat.shareOrderCard') }}

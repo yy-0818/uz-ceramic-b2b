@@ -208,7 +208,10 @@ test('touch inputs use a focus-safe font size and page zoom gestures are disable
   await page.route(supabaseModule, (route) =>
     route.fulfill({
       contentType: 'application/javascript',
-      body: uiSupabaseModule + `records.chat_conversations = [{ id: 'chat-1', account_id: parent.id, status: 'open' }]`,
+      body: uiSupabaseModule.replace(
+        "if (name === 'set_staff_role')",
+        "if(name==='im_inbox')return {data:[{room:'s:parent-1',category:'support',title:'Client',aliases:[],latest:0,unread:0}],error:null};if (name === 'set_staff_role')",
+      ),
     }),
   )
   await page.goto('/settings')

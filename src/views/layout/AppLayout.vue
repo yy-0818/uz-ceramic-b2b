@@ -35,6 +35,7 @@ import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import ThemeToggle from '@/components/ui/ThemeToggle.vue'
 import LocaleMenu from '@/components/ui/LocaleMenu.vue'
+import { provideMessaging } from '@/composables/chat/messaging'
 import ChatWindow from '@/components/chat/ChatWindow.vue'
 import NotificationBell from '@/components/chat/NotificationBell.vue'
 
@@ -44,6 +45,9 @@ const router = useRouter()
 const route = useRoute()
 const productDetail = computed(() => route.path === '/catalog' && !!(route.query.product || route.query.model))
 const { account, appUser, authUser, isAdmin, signOut } = useAuth()
+const { badge: chatUnread } = provideMessaging(() =>
+  ['admin', 'customer', 'fin_customer'].includes(appUser.value?.role ?? '') ? appUser.value!.id : '',
+)
 
 const sidebarName = computed(() => {
   const name = account.value?.account_name?.trim()
@@ -75,7 +79,11 @@ const navItems = computed<NavItem[]>(() => {
     items.push({ name: t('nav.fulfillment'), to: '/warehouse', icon: Truck })
   }
   if (appUser.value) {
-    items.push({ name: t('chat.workspace'), to: '/chat', icon: Headphones })
+    items.push({
+      name: t('chat.workspace'),
+      to: '/chat',
+      icon: Headphones,
+    })
   }
   items.push({ name: t('notif.title'), to: '/notifications', icon: Bell })
   items.push({ name: t('nav.settings'), to: '/settings', icon: Settings })
@@ -307,7 +315,13 @@ watch(
           >
             <component :is="item.icon" class="h-[18px] w-[18px] shrink-0" :stroke-width="isActive(item.to) ? 2 : 1.7" />
             <span class="rail-label">{{ item.name }}</span>
-            <span v-if="isActive(item.to)" class="rail-label ml-auto h-1.5 w-1.5 rounded-full bg-current" />
+            <span
+              v-if="item.to === '/chat' && chatUnread"
+              class="ml-auto rounded-full bg-red-600 px-1.5 text-xs text-white"
+            >
+              {{ chatUnread }}
+            </span>
+            <span v-else-if="isActive(item.to)" class="rail-label ml-auto h-1.5 w-1.5 rounded-full bg-current" />
           </RouterLink>
         </div>
       </nav>
@@ -431,6 +445,12 @@ watch(
             :class="isActive(it.to) ? 'mobile-nav-item--active text-primary' : 'text-muted-foreground'"
           >
             <component :is="it.icon" class="h-5 w-5" />
+            <span
+              v-if="it.to === '/chat' && chatUnread"
+              class="absolute top-0 left-1/2 rounded-full bg-red-600 px-1.5 text-[10px] text-white"
+            >
+              {{ chatUnread }}
+            </span>
             <span class="max-w-full truncate px-1">{{ it.name }}</span>
           </RouterLink>
           <!-- "更多" 按钮 -->

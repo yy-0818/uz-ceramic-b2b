@@ -10,14 +10,14 @@ for (const staff of [false, true]) {
         .replace(
           "if (topic === 'account-directory-revision')",
           `
- if (_filter.table==='chat_messages' && _filter.event==='INSERT') window.addEventListener('mock-message', e=>callback({new:e.detail}))
+ if (_filter.table==='im_events') window.addEventListener('mock-message', e=>callback({new:{room:'s:parent-1'}}))
  if (topic === 'account-directory-revision')`,
         )
         .replace(
           "if (name === 'set_staff_role')",
           `
- if(name==='rpc_chat_peer_names')return {data:[{conversation_id:'thread-1',peer_name:'Operator A'}],error:null}
- if(name==='rpc_chat_admin_list_conversations')return {data:records.chat_conversations,error:null}
+ if(name==='im_inbox')return {data:[{room:'s:parent-1',category:'support',title:admin.role==='admin'?parent.account_name:'',aliases:['thread-1'],preview:records.chat_messages[0].body,latest:records.chat_messages.length,unread:0}],error:null}
+ if(name==='im_page')return {data:records.chat_messages.map((m,i)=>({...m,seq:records.chat_messages.length-i,images:[],reactions:{},sender:m.sender_id,author:'Operator A'})),error:null}
  if(name==='set_staff_role')`,
         ) +
       `
@@ -31,8 +31,8 @@ for (const staff of [false, true]) {
       r.fulfill({ contentType: 'application/javascript', body }),
     )
     await page.goto('/chat')
-    const name = staff ? 'Tashkent Ceramics' : 'Operator A'
-    const peer = page.getByText(name, { exact: true }).first()
+    const name = staff ? 'Tashkent Ceramics' : 'ZP 客服团队'
+    const peer = page.getByText(name, { exact: true }).filter({ visible: true }).first()
     await expect(peer).toBeVisible()
     await peer.click()
     await expect(page.getByText('First message', { exact: true }).last()).toBeVisible()
