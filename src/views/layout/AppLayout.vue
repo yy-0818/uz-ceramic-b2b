@@ -360,15 +360,41 @@ watch(
           <button
             v-if="showBack && !isGuest"
             type="button"
-            class="-ml-1 mr-1 h-10 w-10 rounded-xl flex items-center justify-center hover:bg-muted transition shrink-0"
+            class="-ml-1 sm:mr-1 h-10 w-10 max-sm:-mr-2 rounded-xl flex items-center justify-center hover:bg-muted transition shrink-0"
             :aria-label="t('common.back')"
             @click="onBack"
           >
             <ArrowLeft class="h-4 w-4" />
           </button>
-          <img src="/icon-192.png" alt="TilePort" class="size-7 shrink-0 md:hidden" />
-          <span class="text-[15px] font-semibold tracking-tight truncate">{{ pageTitle }}</span>
-          <Badge variant="secondary" class="inline-flex shrink-0 text-[10px]">{{ roleLabel }}</Badge>
+          <nav
+            v-if="parentNavTo"
+            :aria-label="t('nav.breadcrumb')"
+            class="flex min-w-0 flex-col sm:flex-row sm:items-center sm:gap-2"
+          >
+            <RouterLink
+              :to="parentNavTo"
+              class="truncate text-xs text-muted-foreground hover:text-foreground hover:underline sm:max-w-[45%] sm:text-sm"
+            >
+              {{ parentTitle }}
+            </RouterLink>
+            <span aria-hidden="true" class="hidden text-muted-foreground/60 sm:inline">/</span>
+            <span
+              aria-current="page"
+              class="line-clamp-2 text-sm font-semibold leading-4 tracking-tight sm:block sm:truncate sm:text-[15px] sm:leading-normal"
+            >
+              {{ pageTitle }}
+            </span>
+          </nav>
+          <template v-else>
+            <img src="/icon-192.png" alt="TilePort" class="size-7 shrink-0 md:hidden" />
+            <span class="text-[15px] font-semibold tracking-tight truncate">{{ pageTitle }}</span>
+          </template>
+          <Badge
+            variant="secondary"
+            :class="parentNavTo ? 'hidden sm:inline-flex shrink-0 text-[10px]' : 'inline-flex shrink-0 text-[10px]'"
+          >
+            {{ roleLabel }}
+          </Badge>
         </div>
         <div class="flex shrink-0 items-center gap-1">
           <NotificationBell v-if="appUser && !isGuest && !isTestCustomer" />
@@ -401,15 +427,6 @@ watch(
         "
       >
         <div ref="pageContent" class="flow-root">
-          <nav
-            v-if="parentNavTo"
-            :aria-label="t('nav.breadcrumb')"
-            class="mb-3 flex items-center gap-2 text-sm text-muted-foreground"
-          >
-            <RouterLink :to="parentNavTo" class="hover:text-foreground hover:underline">{{ parentTitle }}</RouterLink>
-            <span aria-hidden="true">/</span>
-            <span aria-current="page" class="text-foreground">{{ pageTitle }}</span>
-          </nav>
           <RouteContent />
           <p v-if="customerReadError && route.path !== '/admin/accounts'" role="alert" class="form-error mt-4">
             {{ customerReadError }}
