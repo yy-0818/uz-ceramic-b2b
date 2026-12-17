@@ -1,4 +1,16 @@
 export default {
+  bridge: {
+    title: 'Buyurtma uzatish',
+    hint: 'Mijozlar har 5 daqiqada yangilanadi. Istisnolar ustun. Oʻchirilganda navbat toʻxtaydi, yangi buyurtmalar qoʻshilmaydi.',
+    checked: 'Tekshiruv',
+    issues: 'Bogʻlash xatolari',
+    off: 'Oʻchirilgan',
+    selected: 'Tanlangan mijozlar',
+    all: 'Barcha mijozlar, jumladan yangilar',
+    include: 'Tanlash',
+    exclude: 'Istisno',
+    failed: 'Soʻrov bajarilmadi',
+  },
   child: {
     password: 'Parolni o‘zgartirish',
     search: 'Hisob, kompaniya yoki STIR orqali qidirish',

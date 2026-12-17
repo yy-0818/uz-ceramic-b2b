@@ -445,6 +445,17 @@ export interface Database {
       }
     }
     Functions: {
+      ledger_settings: {
+        Args: { p_mode?: string; p_selected?: string[]; p_excluded?: string[]; p_revision?: number }
+        Returns: {
+          mode: 'off' | 'selected' | 'all'
+          selected: string[]
+          excluded: string[]
+          issues: Record<string, string>
+          checked_at: string | null
+          revision: number
+        }
+      }
       managed_accounts: {
         Args: { p_tests: boolean }
         Returns: {

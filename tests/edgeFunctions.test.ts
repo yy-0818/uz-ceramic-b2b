@@ -252,6 +252,12 @@ describe('live directory and order endpoints', () => {
     expect((await e.call({ action: 'sync' })).status).toBe(409)
     expect(e.rpc).not.toHaveBeenCalled()
   })
+  it('blocks manual reassignment of an unbound Ledger identity', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    e.request.mockResolvedValue(new Response(JSON.stringify([{ ...source, category: 'Other' }])))
+    expect((await e.call({ action: 'sync' })).status).toBe(409)
+    expect(e.rpc).not.toHaveBeenCalled()
+  })
   it('allows server maintenance sync without impersonating a logged-in user', async () => {
     const e = await endpoint('uzi-erp-customers')
     expect((await e.call({ action: 'sync' }, 'server-key')).status).toBe(200)

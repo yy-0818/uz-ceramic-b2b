@@ -138,6 +138,13 @@ Deno.serve(async (req) => {
         console.error('[account-directory] refresh failed', source, String(result.reason))
       }
     })
+    if (failures.includes('erp')) {
+      const { error: alertError } = await admin.rpc('record_ledger_issues', {
+        problems: { sync: '流水账客户目录读取失败或编号重复，请检查数据源' },
+        observed,
+      })
+      if (alertError) console.error('[account-directory] alert failed', alertError.code)
+    }
     if (failures.length === sources.length) return json({ failures }, 502)
     const { data, error } = await admin.rpc('store_account_directory_cache', {
       p_snapshots: snapshots,
@@ -517,8 +524,19 @@ Deno.serve(async (req) => {
     let identities = currentIdentities
     if (request.action === 'sync') {
       validateIdentityTransitions(customers, identities)
-      // The explicit admin sync is the only directory operation that mutates
-      // identity links. Ordinary reads and order validation stay read-only.
+      // The legacy resolver may silently rename or reparent an unbound customer.
+      const groups = new Map(identities.map((a) => [a.id, a.uzi_erp_category_key]))
+      const current = new Map(customers.map((c) => [c.id, c.category]))
+      for (const a of identities) {
+        if (!a.parent_id || !a.uzi_erp_customer_id) continue
+        const incoming = current.get(a.uzi_erp_customer_id)
+        if (incoming && (a.uzi_erp_archived || incoming !== groups.get(a.parent_id))) {
+          return json(
+            { error: '存在客户分类变更或已归档关联，请在订单推送中核对异常。其他新增客户仍将自动同步。' },
+            409,
+          )
+        }
+      }
       const { data, error: identityError } = await admin.rpc('sync_uzi_erp_customer_identities', {
         p_customers: customers,
         p_started_at: snapshotStartedAt,

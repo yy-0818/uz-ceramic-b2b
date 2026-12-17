@@ -1,5 +1,17 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
+  bridge: {
+    title: 'Order sync',
+    hint: 'Customers sync every 5 minutes. Exclusions override selection. Off pauses queued orders and skips new ones.',
+    checked: 'Last check',
+    issues: 'Link issues',
+    off: 'Off',
+    selected: 'Selected customers',
+    all: 'All customers including new ones',
+    include: 'Include',
+    exclude: 'Exclude',
+    failed: 'Request failed',
+  },
   child: {
     password: 'Change password',
     search: 'Search account, company or tax ID',

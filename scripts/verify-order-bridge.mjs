@@ -11,7 +11,8 @@ const migration = (name) => readFileSync('supabase/migrations/' + name + '.sql',
 const db = new PGlite()
 const run = (sql) => db.exec(sql)
 const scalar = async (sql, params = []) => (await db.query('select ' + sql + ' as result', params)).rows[0].result
-const [parent, child, buyer, owner, sender, product, erp] = Array.from({ length: 7 }, () => crypto.randomUUID())
+const [parent, child, buyer, owner, sender, product] = Array.from({ length: 7 }, () => crypto.randomUUID())
+const erp = 'b2b00000-0000-8000-8000-000000000001'
 const review = migration('20261215000005_parent_review')
 const route = migration('20261216000000_child_order_routing')
 const save = ledger('20261213_0100_开单按合同附件带价')
@@ -26,7 +27,7 @@ try {
  create table users(id uuid primary key,account_id uuid,role text default 'customer',staff_disabled boolean default false,full_name text);
  create function current_user_role() returns text language sql as $$select role from public.users where id=auth.uid()$$;
  create function current_account_id() returns uuid language sql as $$select account_id from public.users where id=auth.uid()$$;
- create function is_admin() returns boolean language sql as $$select true$$;
+ create function is_admin() returns boolean language sql as $$select auth.uid()<>'${buyer}'::uuid$$;
  create function is_catalog_guest() returns boolean language sql as $$select false$$;
  create function customer_can_view_grade(uuid,smallint) returns boolean language sql as $$select true$$;
  create function stock_access_mask(uuid,uuid) returns int language sql as $$select 3$$;
@@ -114,18 +115,84 @@ insert into ledger.app_users values('${owner}','Staff');
   )
   await run(ledger('20261217_2140_平台订单接收与转单'))
   await run(`insert into ledger.b2b_senders values('${sender}');insert into ledger_order_parents values('${parent}')`)
-  const order = async (actor, n, total = 5) => {
+  await run(`alter table accounts alter column id set default gen_random_uuid(),add column company_name text,add column account_type text,add column address text,add column bank text,add column bank_account text,add column mfo text,add column inn text,add column director text,add column balance numeric,add column is_main boolean;
+ create function is_super_admin() returns boolean language sql as $$select auth.uid()='${owner}'$$;
+ create publication supabase_realtime;create table customer_identity_sync_state(singleton boolean,snapshot_started_at timestamptz);
+ insert into customer_identity_sync_state values(true,'-infinity');
+ insert into users(id,role) values('${sender}','admin');`)
+  await run(
+    migration('20261209000000_account_directory_cache').split(
+      'grant execute on function public.store_account_directory_cache',
+    )[0],
+  )
+  await run(migration('20261218000002_ledger_automation'))
+  const row = (n, category) => ({
+    id: erp.slice(0, -1) + n,
+    ledger_customer_id: n,
+    category,
+    customer_name: 'Shop ' + n,
+    is_active: true,
+    account_level: 2,
+  })
+  const rows = [row(1, 'A'), row(2, 'A'), row(3, 'B')]
+  const refresh = async (list) => scalar('store_account_directory_cache($1,clock_timestamp())', [{ erp: list }])
+  await refresh(rows)
+  const settings = () => scalar('ledger_settings()')
+  assert.deepEqual((await settings()).issues, {})
+  assert.equal(await scalar('(select count(*)::int from accounts where parent_id=$1)', [parent]), 2)
+  assert.equal(await scalar("(select count(*)::int from accounts where uzi_erp_category_key='B')"), 1)
+  await refresh([row(1, 'B'), ...rows.slice(1)])
+  await refresh([row(1, 'B'), ...rows.slice(1)])
+  assert.equal(await scalar("(select count(*)::int from notifications where title='流水账客户关联异常')"), 1)
+  assert.equal(await scalar('(select parent_id from accounts where id=$1)', [child]), parent)
+  assert.ok((await settings()).issues[erp])
+  await refresh(rows)
+  assert.deepEqual((await settings()).issues, {})
+  const policy = async (mode, excluded = []) =>
+    scalar('ledger_settings($1,$2,$3,$4)', [mode, [parent], excluded, (await settings()).revision])
+  await run(`set app.actor='${buyer}'`)
+  await assert.rejects(settings(), /ADMIN_ONLY/)
+  await run(`set app.actor='${sender}'`)
+  await assert.rejects(policy('all'), /SUPER_ADMIN_ONLY/)
+  await run(`set app.actor='${owner}'`)
+  await policy('off')
+  assert.equal(await scalar('ledger_enabled($1)', [parent]), false)
+  await policy('all', [parent])
+  assert.equal(await scalar('ledger_enabled($1)', [parent]), false)
+  await policy('all')
+  assert.equal(await scalar("ledger_enabled((select id from accounts where uzi_erp_category_key='B'))"), true)
+  await policy('selected')
+  assert.equal(await scalar("ledger_enabled((select id from accounts where uzi_erp_category_key='B'))"), false)
+  const order = async (actor, n, total = 5, group = parent, sub = child, source = rows[0]) => {
     const id = crypto.randomUUID()
     await run(`insert into orders(id,account_id,sub_account_id,created_by,order_no,customer_snapshot)
- values('${id}','${parent}','${child}','${actor}','${id}','{"ledger_customer_id":1,"account":{"account_name":"A"},"sub_account":{"account_type":"2_cash","account_name":"Shop","uzi_erp_customer_id":"${erp}"}}');
- insert into order_items(order_id,product_id,stock_level,color_code,boxes,m2_per_box,unit_price,price_snapshot) values('${id}','${product}',1,'D1',${n},1.44,5,'{"grade":"1级","kind":"标准","table_id":3,"ledger_customer_id":1,"price_basis":"m2","currency":"USD","total_price":${total},"product_code":"12F"}')`)
+ values('${id}','${group}','${sub}','${actor}','${id}','{"ledger_customer_id":${source.ledger_customer_id},"account":{"account_name":"${source.category}"},"sub_account":{"account_type":"2_cash","account_name":"Shop","uzi_erp_customer_id":"${source.id}"}}');
+ insert into order_items(order_id,product_id,stock_level,color_code,boxes,m2_per_box,unit_price,price_snapshot) values('${id}','${product}',1,'D1',${n},1.44,5,'{"grade":"1级","kind":"标准","table_id":3,"ledger_customer_id":${source.ledger_customer_id},"price_basis":"m2","currency":"USD","total_price":${total},"product_code":"12F"}')`)
     return id
   }
+  await assert.rejects(scalar("ledger_settings('all','{}','{}',0)"), /设置已变化/)
+  await policy('all', [parent])
+  const excludedOrder = await order(owner, 1)
+  assert.equal(await scalar('(select count(*)::int from order_sync_outbox)'), 0)
+  await run(`update orders set status='cancelled' where id='${excludedOrder}'`)
+  await policy('selected')
   const id = await order(buyer, 70)
   assert.equal(await scalar('claim_ledger_order()'), null)
   assert.equal(await scalar('(select count(*)::int from wakes)'), 0)
   await scalar('review_child_order($1,true)', [id])
   assert.equal(await scalar('(select count(*)::int from wakes)'), 1)
+  await policy('off')
+  assert.equal(await scalar('claim_ledger_order()'), null)
+  await policy('all')
+  await refresh([row(1, 'B'), ...rows.slice(1)])
+  assert.equal(await scalar('claim_ledger_order()'), null)
+  await refresh(rows)
+  await refresh([{ ...row(1, 'A'), is_active: false }, ...rows.slice(1)])
+  assert.equal(await scalar('claim_ledger_order()'), null)
+  await refresh([...rows, rows[0]])
+  assert.ok((await settings()).issues.sync)
+  assert.equal(await scalar('claim_ledger_order()'), null)
+  await refresh(rows)
   const job = await scalar('claim_ledger_order()')
   assert.equal(job.payload.review, 'approved')
   assert.equal(await scalar('claim_ledger_order()'), null)
@@ -214,7 +281,7 @@ insert into ledger.app_users values('${owner}','Staff');
   await install(stock)
   await assert.rejects(install(before), /STALE_ORDER_RECEIPTS/)
   assert.equal(await available(), 30)
-  assert.equal(await scalar('(select backend_reference from order_stock_holds)'), no)
+  assert.equal(await scalar('(select backend_reference from order_stock_holds where cancelled_at is null)'), no)
   const rejected = await order(buyer, 1)
   await scalar('review_child_order($1,false)', [rejected])
   assert.equal(await scalar('claim_ledger_order()'), null)
@@ -251,13 +318,33 @@ insert into ledger.app_users values('${owner}','Staff');
   assert.equal(await available(), 28)
   await install(await scalar('ledger.b2b_stock_snapshot()'))
   assert.equal(await available(), 28)
+  // A new Ledger category appears AFTER global routing has been enabled.
+  const incoming = row(4, 'C')
+  await refresh([...rows, incoming])
+  const group = await scalar("(select id from accounts where uzi_erp_category_key='C')")
+  const sub = await scalar("(select id from accounts where parent_id=$1 and account_type='2_cash')", [group])
+  const newOwner = crypto.randomUUID()
+  await run(`insert into users(id,account_id) values('${newOwner}','${group}');
+  update accounts set user_id='${newOwner}' where id='${group}';
+  insert into ledger.customers values(4,'Shop','C','现金美金','核价',null);
+  insert into ledger.customer_ptables values(4,'1级','',3,'2026-01-01',null);`)
+  const created = await order(newOwner, 1, 6, group, sub, incoming)
+  const auto = await scalar('claim_ledger_order()')
+  assert.equal(auto.payload.id, created)
+  await run(`set app.actor='${sender}'`)
+  await scalar('ledger.b2b_receive($1)', [auto.payload])
+  await scalar('finish_ledger_order($1,$2,null)', [created, auto.ticket])
+  await run(`set app.actor='${owner}'`)
+  const fresh = await scalar('ledger.b2b_plan($1)', [created])
+  await scalar('ledger.b2b_confirm($1,$2,4)', [created, fresh])
+  assert.equal(await available(), 27)
+  await install(await scalar('ledger.b2b_stock_snapshot()'))
+  assert.equal(await available(), 27)
   await run(`insert into direct_child_orders(child_id,owner_id,granted_by) values('${child}','${parent}','${owner}')`)
   const exempt = await order(buyer, 1)
   const last = await scalar('claim_ledger_order()')
   assert.equal(last.payload.id, exempt)
-  await run(
-    `insert into users(id,role) values('${sender}','admin');update order_sync_outbox set attempts=10 where order_id='${exempt}'`,
-  )
+  await run(`update order_sync_outbox set attempts=10 where order_id='${exempt}'`)
   await scalar('finish_ledger_order($1,$2,$3)', [exempt, last.ticket, 'NETWORK'])
   assert.equal(await scalar("(select count(*)::int from notifications where title='订单推送失败')"), 1)
   await scalar('retry_ledger_order($1)', [exempt])

@@ -1,4 +1,16 @@
 export default {
+  bridge: {
+    title: '订单推送',
+    hint: '每 5 分钟同步客户。排除优先，关闭后新订单不入队，已排队订单暂停派发。',
+    checked: '最近检查',
+    issues: '关联异常',
+    off: '关闭推送',
+    selected: '指定主客户',
+    all: '全部正式客户（含新增）',
+    include: '选入',
+    exclude: '排除',
+    failed: '请求失败',
+  },
   child: {
     password: '修改密码',
     search: '搜索子账号名、公司名称或税号',

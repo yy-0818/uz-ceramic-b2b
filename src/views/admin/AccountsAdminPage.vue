@@ -34,6 +34,7 @@ import { confirmAction, notify } from '@/composables/useFeedback'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
+import LedgerSettings from './accounts-admin/LedgerSettings.vue'
 import ParentEditDialog from './accounts-admin/ParentEditDialog.vue'
 import AssignStockDialog from './accounts-admin/AssignStockDialog.vue'
 import InviteDialog from './accounts-admin/InviteDialog.vue'
@@ -385,6 +386,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="flex shrink-0 items-center gap-2">
+        <LedgerSettings :parents="parents" />
         <Button
           size="icon"
           variant="outline"
