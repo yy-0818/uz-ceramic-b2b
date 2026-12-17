@@ -247,15 +247,21 @@ insert into ledger.app_users values('${owner}','Staff');
         }
         return { data: await scalar(...ops[name]) }
       })
-      await page.setContent('<div id="modal"></div><output></output>')
+      await page.setContent(
+        '<input id="search"><section id="drafts" hidden></section><div id="modal"></div><output></output>',
+      )
       await page.addScriptTag({
         content:
-          `const $=(s,e=document)=>e.querySelector(s),sb={rpc:window.rpc},esc=String,fmt=String,uzTime=String,modal=html=>{const e=$('#modal');e.innerHTML=html;return e},closeModal=()=>{},toast=s=>$('output').textContent=s,ordNLoad=()=>{};let SO_PRE,BIN_CACHE,STK_CACHE;` +
+          `const workClientMatch=()=>true,$=(s,e=document)=>e.querySelector(s),sb={rpc:window.rpc},esc=String,fmt=String,uzTime=String,modal=html=>{const e=$('#modal');e.innerHTML=html;return e},closeModal=()=>{},toast=s=>$('output').textContent=s,ordNLoad=()=>{};let SO_PRE,BIN_CACHE,STK_CACHE;` +
           readFileSync(resolve(base, '../web/src/282_平台订单.js'), 'utf8'),
       })
-      await page.evaluate('tpInbox(()=>{})')
-      await page.getByText('核价分仓').click()
-      const submit = page.getByText('审核通过并生成销售订单')
+      await page.evaluate("tpDrafts(document.querySelector('#drafts'),document.querySelector('#search'),null,()=>{})")
+      await page.getByText('审核开单').waitFor()
+      await page.locator('#search').fill('unmatched-model')
+      assert.equal(await page.locator('#drafts').isVisible(), false)
+      await page.locator('#search').fill('D1')
+      await page.getByText('审核开单').click()
+      const submit = page.getByText('审核通过并开单')
       const review = page.locator('#tp-review')
       assert.equal(await submit.isDisabled(), true)
       if (manualPrice) {
