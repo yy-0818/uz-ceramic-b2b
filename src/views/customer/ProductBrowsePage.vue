@@ -28,10 +28,10 @@ import ProductPagination from '@/components/product/ProductPagination.vue'
 import CatalogProductCard from '@/components/product/CatalogProductCard.vue'
 import CatalogStockFilter from '@/components/product/CatalogStockFilter.vue'
 import { defaultStockFilter } from '@/lib/catalogStockFilter'
-import ProductShowroom from '@/components/product/ProductShowroom.vue'
+const ProductShowroom = defineAsyncComponent(() => import('@/components/product/ProductShowroom.vue'))
 import ProductImage from '@/components/product/ProductImage.vue'
 
-import type { ProductWithColors } from '@/composables/useProducts'
+import { takePreview, type ProductWithColors } from '@/composables/useProducts'
 import { useCart } from '@/composables/useCart'
 import { isCartPanelOpen } from '@/composables/useFabState'
 import { availableBoxes, useCatalogInventory } from './catalog/useCatalogInventory'
@@ -65,7 +65,7 @@ const {
   search,
   query,
   stockFilter,
-  categoriesWithCount,
+  categoriesWithCount: fullCategories,
   matchingModels,
   relatedModels,
   modelPage,
@@ -73,6 +73,19 @@ const {
   pagedModels,
 } = useCatalogInventory()
 
+const initialCategories = takePreview()
+const previewVisible = computed(
+  () =>
+    !fetched.value &&
+    !refreshError.value &&
+    initialCategories.length > 0 &&
+    !route.query.product &&
+    !route.query.model &&
+    !query.value &&
+    selectedCategory.value === undefined &&
+    stockFilter.value.preset === 'inStock',
+)
+const categoriesWithCount = computed(() => (previewVisible.value ? initialCategories : fullCategories.value))
 const groups = ref(new Map<string, string>())
 const selectedSurface = computed(() => surface(selectedModel.value?.category ?? '', groups.value))
 function surfaceLabel(category = '') {
@@ -116,6 +129,7 @@ const refresh = () => {
 
 // Reuse the latest inventory snapshot on short navigation round trips.
 onActivated(() => {
+  if (previewVisible.value) catalogPainted()
   if (fetched.value) syncModel('return')
   void refresh()
 })
@@ -342,6 +356,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           {{ t('catalogUi.resetFilters') }}
         </button>
       </div>
+      <span v-if="previewVisible" role="status" class="text-xs text-muted-foreground">{{ t('common.loading') }}</span>
     </header>
     <CatalogStockFilter v-model="stockFilter" v-model:open="filtersOpen" />
 
@@ -354,7 +369,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     </div>
 
     <!-- First visit loads a skeleton; later visits retain UI state while refreshing. -->
-    <div v-if="!fetched" class="space-y-4">
+    <div v-if="!fetched && !previewVisible" class="space-y-4">
       <div v-if="!refreshError" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <CategoryCardSkeleton v-for="i in 6" :key="i" />
       </div>

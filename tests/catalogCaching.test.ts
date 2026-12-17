@@ -4,8 +4,9 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import RouteContent from '@/components/ui/RouteContent.vue'
 import ProductBrowsePage from '@/views/customer/ProductBrowsePage.vue'
 
-const products = vi.hoisted(() => ({ fetch: vi.fn(), details: vi.fn() }))
+const products = vi.hoisted(() => ({ fetch: vi.fn(), preview: vi.fn<() => unknown[]>(() => []), details: vi.fn() }))
 vi.mock('@/composables/useProducts', () => ({
+  takePreview: products.preview,
   useProducts: () => ({
     fetchAllWithColors: products.fetch,
     fetchCatalogSummary: products.fetch,
@@ -50,6 +51,23 @@ async function mountCatalog(path: string) {
 }
 
 describe('cached catalog inventory', () => {
+  it('opens a preview category while the complete catalog is pending', async () => {
+    products.preview.mockReturnValueOnce([{ cat: '12P', models: 1, colors: 1, boxes: 10, cover: null }])
+    let finish!: (rows: unknown[]) => void
+    products.fetch.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const { wrapper } = await mountCatalog('/catalog')
+    await wrapper.get('button.group').trigger('click')
+    finish([product(10)])
+    await flushPromises()
+    expect(wrapper.text()).toContain('A12P001')
+    wrapper.unmount()
+    products.fetch.mockClear()
+  })
+
   it('searches by color code without stock details and fetches only the opened model', async () => {
     const row = { ...product(10), colors: [], color_codes: ['D1'] }
     products.fetch.mockResolvedValueOnce([row])

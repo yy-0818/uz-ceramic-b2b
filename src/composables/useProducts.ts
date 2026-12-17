@@ -21,9 +21,21 @@ const error = ref<string | null>(null)
 const fetched = ref(false)
 let requestRevision = 0
 
+export type CategoryPreview = { cat: string; models: number; boxes: number; colors: number; cover: string | null }
+let preview: { rows: CategoryPreview[]; until: number } | undefined
+export function seedPreview(rows: CategoryPreview[]) {
+  preview = { rows, until: Date.now() + 15000 }
+}
+export function takePreview() {
+  const current = preview
+  preview = undefined
+  return current && current.until > Date.now() ? current.rows.sort((a, b) => a.cat.localeCompare(b.cat)) : []
+}
+
 /** 清除所有缓存（切换账号时调用） */
 export function resetProducts() {
   invalidatePages('inventory', 'surfaces')
+  preview = undefined
   requestRevision++
   items.value = []
   loading.value = false

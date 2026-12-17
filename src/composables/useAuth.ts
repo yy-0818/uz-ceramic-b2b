@@ -11,7 +11,7 @@ import { supabase } from '@/lib/supabase'
 import { customerDirectory, readCustomerDirectory, invokeCustomerService } from '@/lib/customerDirectory'
 import type { AccountType, UserRole } from '@/types/database'
 import { resetOrders } from './useOrders'
-import { resetProducts, seedCatalog, useProducts } from './useProducts'
+import { resetProducts, seedCatalog, seedPreview, type CategoryPreview, useProducts } from './useProducts'
 import { resetAccountProducts } from './useAccountProducts'
 import { resetAccounts } from './useAccounts'
 import { resetFinance } from './useFinance'
@@ -200,13 +200,20 @@ async function loadProfile(uid: string, revision: number) {
         if (live && waiting && revision === authRevision) pending = startRead()
       })
     const { data } = await (supabase as any)
-      .rpc('catalog_startup', { p_require_live: due })
-      .then((result: { data: unknown }) => result)
+      .rpc('catalog_startup_preview', { p_require_live: due })
+      .then((result: { data: unknown; error?: { code: string } }) =>
+        result.error?.code === 'PGRST202' ? (supabase as any).rpc('catalog_startup', { p_require_live: due }) : result,
+      )
       .finally(() => {
         waiting = false
       })
     if (revision !== authRevision) return
-    const boot = data as { profile?: AppUser; account?: Account; rows?: unknown[][] } | null
+    const boot = data as {
+      profile?: AppUser
+      account?: Account
+      categories?: CategoryPreview[]
+      rows?: unknown[][]
+    } | null
     const matched = boot?.profile?.id === uid
     let userRow = matched
       ? boot.profile!
@@ -268,6 +275,7 @@ async function loadProfile(uid: string, revision: number) {
           Account | undefined
       }
       if (!live || live.status !== 'active') throw new Error('客户已停用或不在流水账客户库中，请联系管理员。')
+      if (matched && Array.isArray(boot.categories)) seedPreview(boot.categories)
       accountRow = live as unknown as Account
     } else if (!accountRow && !['guest', 'test_customer'].includes(userRow.role)) {
       const result = await supabase.from('accounts').select('*').eq('id', userRow.account_id).single()

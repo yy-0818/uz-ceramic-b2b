@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { defineAsyncComponent, ref, watch } from 'vue'
 import Textarea from './Textarea.vue'
 import Label from './Label.vue'
 import { CheckCircle2, AlertCircle, Info, X, ShieldAlert } from 'lucide-vue-next'
-import Dialog from './Dialog.vue'
+const Dialog = defineAsyncComponent(() => import('./Dialog.vue'))
 import Button from './Button.vue'
 import { useFeedback } from '@/composables/useFeedback'
 import { useI18n } from '@/lib/i18n'
@@ -56,6 +56,7 @@ const icons = { success: CheckCircle2, error: AlertCircle, info: Info }
     </div>
   </Teleport>
   <Dialog
+    v-if="confirmation"
     :open="Boolean(confirmation)"
     :title="confirmation?.title"
     :description="confirmation?.description"

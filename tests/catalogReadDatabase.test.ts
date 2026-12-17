@@ -64,6 +64,10 @@ it('keeps restricted grades, holds, account scope and Ledger freshness in the ca
     await db.exec('set role authenticated')
     await db.exec('reset role')
     await db.exec(await readFile('supabase/migrations/20261217064000_login_metrics.sql', 'utf8'))
+    await db.exec(await readFile('supabase/migrations/20261217070000_catalog_preview.sql', 'utf8'))
+    await db.exec('set role anon')
+    await expect(db.query('select catalog_startup_preview(false)')).rejects.toThrow()
+    await db.exec('reset role')
     const record = (source: string) =>
       db.exec(
         `select record_catalog_sample('{"mobile":true,"cached":false,"auth":100,"profile":201,"total":302,"outcome":"paint","source":"${source}"}')`,
@@ -81,6 +85,12 @@ it('keeps restricted grades, holds, account scope and Ledger freshness in the ca
     )
     await db.exec('set role authenticated')
     const live = (await db.query<any>('select catalog_startup(true) boot,catalog_login_identity() ident')).rows[0]
+    for (const force of [true, false]) {
+      const preview = (await db.query<any>('select catalog_startup_preview($1) boot', [force])).rows[0].boot
+      expect(preview.categories).toEqual([{ cat: 'A', models: 1, boxes: 10, colors: 1, cover: null }])
+      expect(preview.account).toEqual(force ? null : boot.hit.account)
+      expect(preview.rows).toBeUndefined()
+    }
     expect(live.boot.rows).toEqual(boot.hit.rows)
     expect(live.boot.account).toBeNull()
     expect(live.ident.family).toHaveLength(2)
