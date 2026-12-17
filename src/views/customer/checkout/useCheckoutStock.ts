@@ -1,7 +1,7 @@
 import { computed, onMounted, ref, type Ref } from 'vue'
 import type { CartItem, useCart } from '@/composables/useCart'
 import { useProducts } from '@/composables/useProducts'
-import { testProducts } from '@/lib/testCatalog'
+import { loadTestProducts } from '@/lib/testCatalog'
 
 export function useCheckoutStock(cart: ReturnType<typeof useCart>, isTestOrder: Readonly<Ref<boolean>>) {
   const products = useProducts()
@@ -25,7 +25,7 @@ export function useCheckoutStock(cart: ReturnType<typeof useCart>, isTestOrder: 
     stockCheckFailed.value = false
     try {
       const rows = isTestOrder.value
-        ? testProducts
+        ? await loadTestProducts()
         : await products.fetchCheckoutProducts(cart.items.value.map((item) => item.product_id))
       const latest = new Map<string, number>()
       for (const row of rows) {

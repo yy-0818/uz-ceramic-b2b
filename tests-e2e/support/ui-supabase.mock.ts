@@ -77,6 +77,13 @@ export const supabase = {
   } },
   rpc: async (name, args) => {
     if (name === 'catalog_compact') return { data: null, error: {code:'PGRST202'} }
+    if (name === 'managed_accounts') return { data: {
+      members: records.users.filter(u => !u.staff_disabled && (u.role==='test_customer')===args.p_tests)
+        .map(u=>({...u,email:u.id+'@example.com'})), categories:['Retail']
+    },error:null }
+    if (name === 'test_stock_catalog') return {data:{demo:true},error:null}
+    if (name === 'set_test_scope') testCustomer.category=args.p_category
+    if (name === 'remove_managed_account') records.users.find(u=>u.id===args.p_user_id).staff_disabled=true
     if (name === 'set_staff_role') {
       const member = records.users.find(user => user.id === args.p_user_id)
       if (member) member.role = args.p_role

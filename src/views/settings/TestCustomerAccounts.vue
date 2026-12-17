@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { pageRead } from '@/lib/pageCache'
+import AccountActions from './AccountActions.vue'
 
 import { onMounted, ref } from 'vue'
 import { Check, Copy, KeyRound, RefreshCcw, Users } from 'lucide-vue-next'
 import { provisionAccount, useStaffManagement } from '@/composables/useStaffManagement'
 import { useI18n } from '@/lib/i18n'
-import { supabase } from '@/lib/supabase'
+import { accountRpc } from '@/lib/accountRpc'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Dialog from '@/components/ui/Dialog.vue'
@@ -33,33 +33,23 @@ const resetTempPassword = ref<string | null>(null)
 const resetEmail = ref<string | null>(null)
 const resetCopied = ref(false)
 
+const categories = ref<string[]>([])
 interface TestCustomerAccount {
+  email: string | null
+  category: string | null
   id: string
   full_name: string | null
   phone: string | null
   created_at: string
 }
 
-async function fetchAccounts(force = false) {
+async function fetchAccounts() {
   accountsLoading.value = true
   accountsError.value = null
   try {
-    const data = await pageRead(
-      'staff:test',
-      120000,
-      async () => {
-        const { data, error: queryError } = await supabase
-          .from('users')
-          .select('id, full_name, phone, created_at')
-          .eq('role', 'test_customer')
-          .eq('staff_disabled', false)
-          .order('created_at', { ascending: false })
-        if (queryError) throw queryError
-        return data
-      },
-      force,
-    )
-    accounts.value = (data ?? []) as TestCustomerAccount[]
+    const data = await accountRpc('managed_accounts', { p_tests: true })
+    accounts.value = data.members
+    categories.value = data.categories ?? []
   } catch (e: any) {
     accountsError.value = e?.message ?? t('testCustomer.loadFailed')
   } finally {
@@ -89,7 +79,7 @@ async function create() {
     credentials.value = { email: loginEmail, password }
     name.value = ''
     email.value = ''
-    await fetchAccounts(true)
+    await fetchAccounts()
   } catch {
     error.value = t('feedback.failed')
   } finally {
@@ -167,7 +157,7 @@ onMounted(fetchAccounts)
         <h2 class="text-xl font-semibold">{{ t('testCustomer.title') }}</h2>
         <p class="page-description">{{ t('testCustomer.description') }}</p>
       </div>
-      <Button variant="outline" :disabled="accountsLoading" @click="fetchAccounts(true)">
+      <Button variant="outline" :disabled="accountsLoading" @click="fetchAccounts()">
         <RefreshCcw class="h-4 w-4" :class="{ 'animate-spin': accountsLoading }" />
         {{ t('common.refresh') }}
       </Button>
@@ -207,7 +197,7 @@ onMounted(fetchAccounts)
           <p class="text-sm text-muted-foreground">{{ t('testCustomer.empty') }}</p>
         </div>
         <ul v-else class="divide-y divide-border/60">
-          <li v-for="account in accounts" :key="account.id" class="flex items-center gap-3 py-4">
+          <li v-for="account in accounts" :key="account.id" class="flex flex-wrap items-center gap-3 py-4">
             <div
               class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
             >
@@ -215,22 +205,21 @@ onMounted(fetchAccounts)
             </div>
             <div class="min-w-0 flex-1">
               <p class="truncate text-sm font-medium">{{ account.full_name || '—' }}</p>
-              <p class="mt-1 truncate text-xs text-muted-foreground">{{ account.phone || account.id.slice(0, 8) }}</p>
+              <p class="mt-1 break-all text-sm text-muted-foreground">{{ account.email || '—' }}</p>
             </div>
-            <span class="inline-flex shrink-0 items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
-              <span class="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-              {{ t('staff.active') }}
-            </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              class="h-9 w-9 shrink-0"
-              :title="t('testCustomer.resetTitle')"
-              :aria-label="`${t('testCustomer.resetTitle')} ${account.full_name || account.id}`"
-              @click="openReset(account)"
-            >
-              <KeyRound class="h-4 w-4" />
-            </Button>
+            <div class="flex w-full items-center justify-end gap-2 sm:w-auto">
+              <AccountActions :account="account" :categories="categories" @changed="fetchAccounts()" />
+              <Button
+                variant="ghost"
+                size="icon"
+                class="h-9 w-9 shrink-0"
+                :title="t('testCustomer.resetTitle')"
+                :aria-label="`${t('testCustomer.resetTitle')} ${account.full_name || account.id}`"
+                @click="openReset(account)"
+              >
+                <KeyRound class="h-4 w-4" />
+              </Button>
+            </div>
           </li>
         </ul>
       </div>

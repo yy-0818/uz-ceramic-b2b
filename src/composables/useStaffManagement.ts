@@ -1,4 +1,4 @@
-import { pageRead, invalidatePages } from '@/lib/pageCache'
+import { accountRpc } from '@/lib/accountRpc'
 import { ref, type Ref } from 'vue'
 import { sessionFetch, supabase } from '@/lib/supabase'
 import { reportIfInteresting } from '@/lib/sentry'
@@ -23,7 +23,7 @@ interface UseStaffManagement {
   loading: Ref<boolean>
   error: Ref<string | null>
   setRole(userId: string, role: CreateMemberInput['role']): Promise<{ error: string | null }>
-  fetchMembers(force?: boolean): Promise<void>
+  fetchMembers(): Promise<void>
   createMember(input: CreateMemberInput): Promise<{ ok: boolean; userId?: string; error?: string }>
   resetPassword(userId: string): Promise<{ ok: boolean; tempPassword?: string; email?: string; error?: string }>
   roles: typeof STAFF_ROLES
@@ -75,36 +75,15 @@ export function useStaffManagement(): UseStaffManagement {
   const loading = ref(false)
   const error = ref<string | null>(null)
 
-  const fetchMembers = async (force = false): Promise<void> => {
+  const fetchMembers = async (): Promise<void> => {
     loading.value = true
     error.value = null
     try {
-      const list = await pageRead(
-        'staff:list',
-        120000,
-        async () => {
-          const { data, error: e } = await supabase
-            .from('users')
-            .select('id, full_name, phone, role, is_super_admin, created_at')
-            .in('role', ['admin', 'guest', 'checker', 'warehouse', 'finance'])
-            .eq('staff_disabled', false)
-            .order('created_at', { ascending: false })
-          if (e) throw e
-          return data
-        },
-        force,
-      )
-      const rows = (list ?? []) as Array<{
-        id: string
-        full_name: string | null
-        phone: string | null
-        role: string
-        is_super_admin: boolean
-        created_at: string
-      }>
+      const data = await accountRpc('managed_accounts', { p_tests: false })
+      const rows = data.members
       members.value = rows.map((u) => ({
         id: u.id,
-        email: null, // 创建后由 function 回填；MVP 不展示给管理员（避免泄漏）
+        email: u.email,
         full_name: u.full_name,
         phone: u.phone,
         role: u.is_super_admin ? 'super_admin' : u.role === 'admin' || u.role === 'guest' ? u.role : 'pending',
@@ -124,8 +103,7 @@ export function useStaffManagement(): UseStaffManagement {
     error.value = null
     const result = await provisionAccount(input)
     if (result.ok) {
-      invalidatePages('staff')
-      await fetchMembers(true)
+      await fetchMembers()
     }
     return result
   }
@@ -165,8 +143,7 @@ export function useStaffManagement(): UseStaffManagement {
   const setRole = async (userId: string, role: CreateMemberInput['role']) => {
     const { error } = await supabase.rpc('set_staff_role', { p_user_id: userId, p_role: role } as never)
     if (!error) {
-      invalidatePages('staff')
-      await fetchMembers(true)
+      await fetchMembers()
     }
     return { error: error?.message ?? null }
   }

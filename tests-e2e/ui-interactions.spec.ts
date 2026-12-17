@@ -366,3 +366,20 @@ test('test customers complete checkout without contacting order or customer endp
   await page.goto('/orders')
   await expect(page).toHaveURL(/\/catalog$/)
 })
+
+test('managed accounts show login, change scope and confirm removal', async ({ page }) => {
+  await page.goto('/settings/test-customers')
+  const login = 'test-customer-1@example.com'
+  await expect(page.getByText(login, { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: /库存范围/ }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('combobox').selectOption('Retail')
+  await dialog.getByRole('button', { name: '保存' }).click()
+  await expect(page.getByRole('button', { name: /库存范围.*Retail/ })).toBeVisible()
+  await page.getByRole('button', { name: '移除账号 ' + login }).click()
+  await dialog.getByRole('button', { name: '移除账号' }).click()
+  await expect(page.getByText(login, { exact: true })).toHaveCount(0)
+  await page.goto('/settings/staff')
+  await expect(page.getByText('checker-1@example.com', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: /移除账号/ })).toHaveCount(1)
+})

@@ -1,7 +1,20 @@
 <script setup lang="ts">
 import Select from '@/components/ui/Select.vue'
 import { ref, onMounted, computed } from 'vue'
-import { Plus, RefreshCcw, ShieldCheck, Eye, KeyRound, Copy, Users, Search, Check, Mail } from 'lucide-vue-next'
+import AccountActions from '../settings/AccountActions.vue'
+import {
+  UserCog,
+  Plus,
+  RefreshCcw,
+  ShieldCheck,
+  Eye,
+  KeyRound,
+  Copy,
+  Users,
+  Search,
+  Check,
+  Mail,
+} from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { useStaffManagement, type StaffRole, type StaffMember } from '@/composables/useStaffManagement'
 import Button from '@/components/ui/Button.vue'
@@ -188,7 +201,7 @@ const copyTempPassword = async () => {
         <p class="page-description">{{ t('staff.pageDescription') }}</p>
       </div>
       <div class="flex items-center gap-2">
-        <Button variant="outline" :disabled="loading" @click="fetchMembers(true)">
+        <Button variant="outline" :disabled="loading" @click="fetchMembers()">
           <RefreshCcw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
           {{ t('common.refresh') }}
         </Button>
@@ -223,7 +236,7 @@ const copyTempPassword = async () => {
       </div>
     </Card>
 
-    <div class="grid items-start gap-4 xl:grid-cols-2">
+    <div class="grid items-start gap-4">
       <Card
         v-for="role in roles.filter((role) => role !== 'pending' || grouped.pending.length)"
         :key="role"
@@ -253,7 +266,7 @@ const copyTempPassword = async () => {
             <p class="text-sm text-muted-foreground">{{ search ? t('staff.noSearchResults') : t('staff.empty') }}</p>
           </div>
           <ul v-else class="divide-y divide-border/60">
-            <li v-for="member in grouped[role]" :key="member.id" class="group flex items-center gap-3 py-4">
+            <li v-for="member in grouped[role]" :key="member.id" class="flex flex-wrap items-center gap-3 py-4">
               <div
                 class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground"
               >
@@ -261,42 +274,46 @@ const copyTempPassword = async () => {
               </div>
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-medium">{{ member.full_name || '—' }}</p>
-                <p class="mt-1 truncate text-xs text-muted-foreground">
-                  {{ member.email || member.phone || member.id.slice(0, 8) }}
+                <p class="mt-1 break-all text-sm text-muted-foreground">
+                  {{ member.email || '—' }}
                 </p>
               </div>
-              <span
-                class="inline-flex shrink-0 items-center gap-1.5 text-xs"
-                :class="member.is_active ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'"
-              >
+              <div class="flex w-full items-center justify-end gap-2 sm:w-auto">
                 <span
-                  class="h-1.5 w-1.5 rounded-full"
-                  :class="member.is_active ? 'bg-emerald-500' : 'bg-muted-foreground/50'"
-                />
-                {{ member.is_active ? t('staff.active') : t('staff.inactive') }}
-              </span>
-              <Button
-                v-if="member.role !== 'super_admin'"
-                variant="ghost"
-                size="icon"
-                class="h-9 w-9 shrink-0"
-                :aria-label="`${t('staff.changeRole')} ${member.full_name ?? member.id}`"
-                :title="t('staff.changeRole')"
-                @click="openRoleDialog(member)"
-              >
-                <UserCog class="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                class="h-9 w-9"
-                v-if="member.role !== 'pending'"
-                :title="t('staff.resetTitle')"
-                :aria-label="`${t('staff.resetTitle')} ${member.full_name || member.email}`"
-                @click="openResetDialog(member)"
-              >
-                <KeyRound class="h-4 w-4" />
-              </Button>
+                  class="mr-auto inline-flex shrink-0 items-center gap-1.5 text-xs"
+                  :class="member.is_active ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'"
+                >
+                  <span
+                    class="h-1.5 w-1.5 rounded-full"
+                    :class="member.is_active ? 'bg-emerald-500' : 'bg-muted-foreground/50'"
+                  />
+                  {{ member.is_active ? t('staff.active') : t('staff.inactive') }}
+                </span>
+                <Button
+                  v-if="member.role !== 'super_admin'"
+                  variant="ghost"
+                  size="sm"
+                  class="shrink-0"
+                  :aria-label="`${t('staff.changeRole')} ${member.full_name ?? member.id}`"
+                  :title="t('staff.changeRole')"
+                  @click="openRoleDialog(member)"
+                >
+                  <UserCog class="h-4 w-4" />
+                  {{ t('staff.changeRole') }}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  class="h-9 w-9"
+                  v-if="member.role !== 'pending'"
+                  :title="t('staff.resetTitle')"
+                  :aria-label="`${t('staff.resetTitle')} ${member.full_name || member.email}`"
+                  @click="openResetDialog(member)"
+                >
+                  <KeyRound class="h-4 w-4" />
+                </Button>
+                <AccountActions v-if="member.role !== 'super_admin'" :account="member" @changed="fetchMembers()" />
+              </div>
             </li>
           </ul>
         </div>

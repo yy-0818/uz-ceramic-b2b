@@ -1,3 +1,4 @@
+import { accountRpc } from '@/lib/accountRpc'
 import type { ProductWithColors } from '@/types/product'
 
 export const TEST_PARENT_ID = 'test-customer'
@@ -33,3 +34,8 @@ export const testProducts: ProductWithColors[] = [
     colors: [{ color_code: 'A1', stock_level: 1, boxes: 32 }],
   },
 ]
+
+export async function loadTestProducts() {
+  const data = await accountRpc('test_stock_catalog', {})
+  return data.demo ? testProducts : data.models
+}

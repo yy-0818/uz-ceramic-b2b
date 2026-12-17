@@ -3,7 +3,7 @@ import { useAuth } from '@/composables/useAuth'
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
 import { defaultStockFilter, matchesCatalogStock } from '@/lib/catalogStockFilter'
 import { supabase } from '@/lib/supabase'
-import { testProducts } from '@/lib/testCatalog'
+import { loadTestProducts } from '@/lib/testCatalog'
 
 // 旧角色还需按关联库存组筛选。正常客户与管理员由数据库视图控制可见范围。
 async function allowedProductIds() {
@@ -100,7 +100,7 @@ export function useCatalogInventory() {
   async function loadProducts() {
     let rows: CatalogRow[]
     if (role.value === 'test_customer') {
-      rows = testProducts
+      rows = await loadTestProducts()
     } else if (isAdmin.value || role.value === 'customer' || role.value === 'fin_customer') {
       rows = await fetchCatalogSummary()
     } else {

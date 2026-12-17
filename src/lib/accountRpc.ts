@@ -1,0 +1,11 @@
+import type { Database } from '@/types/database'
+import { supabase } from './supabase'
+
+type Procedures = Database['public']['Functions']
+export async function accountRpc<
+  K extends 'managed_accounts' | 'test_stock_catalog' | 'remove_managed_account' | 'set_test_scope',
+>(name: K, args: Procedures[K]['Args']): Promise<Procedures[K]['Returns']> {
+  const { data, error } = await supabase.rpc(name, args as never)
+  if (error) throw error
+  return data as unknown as Procedures[K]['Returns']
+}

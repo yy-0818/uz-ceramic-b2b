@@ -141,6 +141,59 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
     await actAs(testAccount)
     expect((await db.query('select id from products')).rows).toHaveLength(0)
     expect((await db.query('select id from users')).rows).toHaveLength(0)
+    await db.exec(`
+      reset role;
+      alter table auth.users add phone text;
+      create table auth.sessions(user_id uuid);
+      insert into auth.sessions values ('${testCustomer}');
+      alter table users add created_at timestamptz default now();
+      alter table products add model text, add category text,add conversion_rate numeric,add conversion_rate_level2 numeric,
+        add image_url text, add image_urls text[], add display_order int;
+      alter table stock_colors add stock_level smallint, add boxes int, add color_code text, add boxes_per_pallet int;
+      create table ledger_stock_access(product_id uuid,category text,levels int);
+      create table order_stock_holds(product_id uuid,stock_level smallint,color_code text,boxes int,cancelled_at timestamptz,backend_reference text);
+      insert into ledger_stock_access values ('${admin}','Retail',1);
+      insert into stock_colors values ('${admin}',1,12,'A',5),('${admin}',2,20,'B',5);
+      insert into order_stock_holds values ('${admin}',1,'A',2,null,null);
+    `)
+    await db.exec(
+      await readFile(new URL('../supabase/migrations/20261217190000_managed_accounts.sql', import.meta.url), 'utf8'),
+    )
+    await actAs(admin)
+    for (const sql of [
+      'select managed_accounts(false)',
+      "select set_test_scope($1,'Retail')",
+      'select remove_managed_account($1)',
+    ]) {
+      await expect(db.query(sql, sql.includes('$1') ? [testCustomer] : [])).rejects.toThrow()
+    }
+    await actAs(testCustomer)
+    expect((await db.query('select test_stock_catalog() demo')).rows).toEqual([{ demo: { demo: true } }])
+    await actAs(superAdmin)
+    expect((await db.query("select managed_accounts(true)->'members'->0->>'email' login")).rows).toEqual([
+      { login: 'simulation@example.com' },
+    ])
+    await expect(db.query('select remove_managed_account($1)', [superAdmin])).rejects.toThrow()
+    await expect(db.query("select set_test_scope($1,'Unknown')", [testCustomer])).rejects.toThrow()
+    await db.query("select set_test_scope($1,'Retail')", [testCustomer])
+    await actAs(testCustomer)
+    expect((await db.query('select test_stock_catalog() catalog')).rows).toMatchObject([
+      {
+        catalog: {
+          models: [{ total_boxes_level1: 10, total_boxes_level2: 0, colors: [{ color_code: 'A', boxes: 10 }] }],
+        },
+      },
+    ])
+    await actAs(superAdmin)
+    await db.query('select remove_managed_account($1)', [testCustomer])
+    await db.query('select remove_managed_account($1)', [legacy])
+    await actAs(testCustomer)
+    await expect(db.query('select test_stock_catalog()')).rejects.toThrow()
+    await db.exec('reset role')
+    expect((await db.query('select * from auth.sessions')).rows).toHaveLength(0)
+    expect(
+      (await db.query('select id from auth.users where id=$1 and banned_until>now()', [testCustomer])).rows,
+    ).toHaveLength(1)
   } finally {
     await db.close()
   }
