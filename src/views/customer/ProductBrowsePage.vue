@@ -104,6 +104,7 @@ const refresh = () => {
         catalogPainted()
       }
     } catch (e) {
+      if (route.path === '/catalog') catalogPainted(true)
       refreshError.value = e instanceof Error ? e.message : String(e)
     } finally {
       fetched.value = fetched.value || !refreshError.value

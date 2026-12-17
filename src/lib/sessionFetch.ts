@@ -1,3 +1,4 @@
+import { observeLoginRead } from './loginMetrics'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Auth = Pick<SupabaseClient['auth'], 'getSession' | 'refreshSession' | 'signOut'>
@@ -84,9 +85,15 @@ export function createSessionFetch(
     const token = headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1]
     const retryRead =
       !(input instanceof Request) && url.endsWith('/functions/v1/uzi-erp-customers') && isRead(url, init)
+    const attempt = async (opts?: RequestInit) => {
+      const observe = retryRead ? observeLoginRead(opts?.body) : undefined
+      const result = await send(input, opts)
+      observe?.(result)
+      return result
+    }
     let response: Response | undefined
     try {
-      response = await send(input, init)
+      response = await attempt(init)
     } catch (error) {
       if (!retryRead || !(error instanceof TypeError) || init?.signal?.aborted) throw error
     }
@@ -95,7 +102,7 @@ export function createSessionFetch(
     if (!response || (retryRead && [502, 503, 504].includes(response.status))) {
       await new Promise((resolve) => setTimeout(resolve, 350))
       init?.signal?.throwIfAborted()
-      response = await send(input, init)
+      response = await attempt(init)
     }
     if (!token || token === anonKey || response.status !== 401) return response
     const id = sessionId(token)
@@ -109,6 +116,6 @@ export function createSessionFetch(
     // Never replay orders, password changes or consumed streams.
     if (!next || init?.signal?.aborted || input instanceof Request || !isRead(url, init)) return response
     headers.set('Authorization', 'Bearer ' + next)
-    return send(input, { ...init, headers })
+    return attempt({ ...init, headers })
   }
 }

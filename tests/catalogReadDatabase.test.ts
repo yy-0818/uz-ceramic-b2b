@@ -62,6 +62,24 @@ it('keeps restricted grades, holds, account scope and Ledger freshness in the ca
     await db.exec('reset role;alter table accounts add column account_name text')
     await db.exec(await readFile('supabase/migrations/20261217061003_live_catalog_bundle.sql', 'utf8'))
     await db.exec('set role authenticated')
+    await db.exec('reset role')
+    await db.exec(await readFile('supabase/migrations/20261217064000_login_metrics.sql', 'utf8'))
+    const record = (source: string) =>
+      db.exec(
+        `select record_catalog_sample('{"mobile":true,"cached":false,"auth":100,"profile":201,"total":302,"outcome":"paint","source":"${source}"}')`,
+      )
+    await db.exec('set role authenticated')
+    await record('browser')
+    await record('automation')
+    await expect(db.query('select * from catalog_login_samples')).rejects.toThrow()
+    await db.exec('reset role;insert into catalog_test_users values(auth.uid());set role authenticated')
+    await record('weak_network')
+    await record('browser')
+    await db.exec('reset role')
+    expect((await db.query('select cohort from catalog_login_samples order by cohort')).rows).toEqual(
+      ['automation', 'browser', 'test_account', 'weak_network'].map((cohort) => ({ cohort })),
+    )
+    await db.exec('set role authenticated')
     const live = (await db.query<any>('select catalog_startup(true) boot,catalog_login_identity() ident')).rows[0]
     expect(live.boot.rows).toEqual(boot.hit.rows)
     expect(live.boot.account).toBeNull()

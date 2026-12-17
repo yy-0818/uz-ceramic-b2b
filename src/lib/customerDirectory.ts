@@ -29,7 +29,9 @@ export function resetCustomerDirectory() {
 export async function invokeCustomerService<T>(body: Record<string, unknown>): Promise<T> {
   const { data, error } = await supabase.functions.invoke('uzi-erp-customers', {
     body,
-    ...(body.action === 'list' && body.loginOnly === true ? { region: FunctionRegion.EuCentral1 } : {}),
+    ...(body.action === 'login-hint' || (body.action === 'list' && body.loginOnly === true)
+      ? { region: FunctionRegion.EuCentral1 }
+      : {}),
   })
   if (error) {
     if (error.name === 'FunctionsFetchError') {

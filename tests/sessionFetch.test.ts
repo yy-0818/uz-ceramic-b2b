@@ -141,3 +141,23 @@ it('retries a transient customer directory gateway failure only once', async () 
   expect((await invoke('list')).status).toBe(502)
   expect(send).toHaveBeenCalledTimes(2)
 })
+
+it('records live lookup attempts and handler duration separately from preflight and other reads', async () => {
+  const { beginLoginTrace } = await import('@/lib/loginMetrics')
+  const trace = beginLoginTrace()
+  const send = vi
+    .fn()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(
+      new Response(null, { headers: { 'server-timing': 'ledger_total;dur=239, handler;dur=622, first;dur=0' } }),
+    )
+  const read = createSessionFetch(
+    () => {
+      throw new Error()
+    },
+    'anon',
+    send,
+  )
+  await read(endpoint, { method: 'POST', body: JSON.stringify({ action: 'list', loginOnly: true }) })
+  expect(trace).toMatchObject({ handler: 622, ledger: 239, attempts: 2, first_request: false })
+})

@@ -1,3 +1,4 @@
+import { beginLoginTrace, loginMetrics } from '@/lib/loginMetrics'
 import { resetTeamMembers } from './useTeamMembers'
 import { invalidatePages } from '@/lib/pageCache'
 /**
@@ -131,11 +132,23 @@ watch(customerDirectory, (directory) => {
 })
 
 let snapshotHit = false
-let sample: { start: number; auth: number; profile: number; cached: boolean } | undefined
-export function catalogPainted() {
+type Sample = Parameters<typeof loginMetrics>[0]
+let sample: Sample | undefined
+async function reportSample(current: Sample, outcome: Parameters<typeof loginMetrics>[1]) {
+  try {
+    await (supabase as any).rpc('record_catalog_sample', { p: loginMetrics(current, outcome) })
+  } catch {
+    /* Monitoring is best effort. */
+  }
+}
+export function catalogPainted(failed = false) {
   const current = sample
   if (!current) return
   sample = undefined
+  if (failed) {
+    void reportSample(current, 'catalog_error')
+    return
+  }
   const revision = authRevision
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {
@@ -145,46 +158,53 @@ export function catalogPainted() {
         !document.querySelector('main .tile-card,main button.group p[title]')
       )
         return
-      const total = Math.round(performance.now() - current.start)
-      if (total > 300000) return
-      void Promise.resolve(
-        (supabase as any).rpc('record_catalog_latency', {
-          p_mobile: window.innerWidth < 768,
-          p_cached: current.cached,
-          p_auth: current.auth,
-          p_profile: current.profile,
-          p_total: total,
-        }),
-      ).catch(() => undefined)
+      void reportSample(current, 'paint')
     }),
   )
 }
 
 // Never block authentication on this public, data-free scheduling hint.
 let hintUntil = 0
-export async function prepareDirectory() {
-  hintUntil = 0
-  try {
-    const { data } = await (supabase as any).rpc('catalog_refresh_due', { p_max_age: 600 })
-    if (data === true) hintUntil = performance.now() + 60000
-  } catch {
-    /* the authenticated response is authoritative */
-  }
+let hint: Promise<boolean> | undefined
+export function prepareDirectory() {
+  hintUntil = performance.now() + 60000
+  hint = invokeCustomerService<{ due: boolean }>({ action: 'login-hint', maxAge: 600 }).then(
+    (reply) => reply?.due === true,
+    () => false,
+  )
+  const active = hint
+  void active.then((due) => {
+    if (hint === active) ready = due
+  })
+  ready = false
 }
+let ready = false
 async function readLoginAccount() {
   return invokeCustomerService<{ accounts: Account[] }>({ action: 'list', loginOnly: true })
 }
 async function loadProfile(uid: string, revision: number) {
   try {
-    const due = performance.now() < hintUntil
-    hintUntil = 0
-    const pending = due
-      ? readLoginAccount().then(
-          (result) => ({ result }),
-          (error) => ({ error }),
-        )
-      : null
-    const { data } = await (supabase as any).rpc('catalog_startup', { p_require_live: due })
+    const active = performance.now() < hintUntil ? hint : undefined
+    const due = !!active && ready
+    hint = undefined
+    const startRead = () =>
+      readLoginAccount().then(
+        (result) => ({ result }),
+        (error) => ({ error }),
+      )
+    let pending = due ? startRead() : null
+    // A hint can arrive between the token and startup responses on a slow connection.
+    let waiting = true
+    if (!due)
+      void active?.then((live) => {
+        if (live && waiting && revision === authRevision) pending = startRead()
+      })
+    const { data } = await (supabase as any)
+      .rpc('catalog_startup', { p_require_live: due })
+      .then((result: { data: unknown }) => result)
+      .finally(() => {
+        waiting = false
+      })
     if (revision !== authRevision) return
     const boot = data as { profile?: AppUser; account?: Account; rows?: unknown[][] } | null
     const matched = boot?.profile?.id === uid
@@ -360,20 +380,25 @@ export let signingOut = false
 export function useAuth() {
   const signIn = async (email: string, password: string) => {
     const start = performance.now()
+    const trace = beginLoginTrace()
     const { error: e } = await supabase.auth.signInWithPassword({ email, password })
     const authenticated = performance.now()
     performance.measure?.('login:password', { start, end: authenticated })
     if (e) throw e
     await ensureAuth()
     performance.measure?.('login:profile-ready', { start: authenticated })
-    if (!appUser.value) throw new Error(error.value ?? '未找到用户档案。请联系管理员。')
-    if (['customer', 'fin_customer'].includes(appUser.value.role))
-      sample = {
-        start,
-        auth: Math.round(authenticated - start),
-        profile: Math.round(performance.now() - authenticated),
-        cached: snapshotHit,
-      }
+    const current = {
+      start,
+      trace,
+      auth: Math.round(authenticated - start),
+      profile: Math.round(performance.now() - authenticated),
+      cached: snapshotHit,
+    }
+    if (!appUser.value) {
+      if (authUser.value) void reportSample(current, 'profile_error')
+      throw new Error(error.value ?? '未找到用户档案。请联系管理员。')
+    }
+    if (['customer', 'fin_customer'].includes(appUser.value.role)) sample = current
   }
 
   const signOut = async () => {
