@@ -52,7 +52,10 @@ const {
   isAdmin,
   role,
   loadProducts,
-  partial,
+  loadDetails,
+  needsDetail,
+  detailError,
+  loadSelection,
   products,
   productsById,
   selectedProductId,
@@ -144,6 +147,19 @@ const showModels = computed(
 const productPanel = ref<HTMLElement>()
 const cartPulse = ref(0)
 const cartDetailOpen = ref(false)
+const openingCart = ref(false)
+async function openCart() {
+  if (openingCart.value) return
+  openingCart.value = true
+  try {
+    await loadDetails(cart.items.value.map((item) => item.product_id))
+    cartDetailOpen.value = true
+  } catch {
+    refreshError.value = t('feedback.failed')
+  } finally {
+    openingCart.value = false
+  }
+}
 watch(cartDetailOpen, (open) => {
   isCartPanelOpen.value = open
 })
@@ -260,7 +276,6 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             >
               {{ selectedModel?.category }} {{ surfaceLabel(selectedModel?.category) }}
             </span>
-            <span v-else-if="partial" role="status">{{ t('common.loading') }}</span>
             <span v-else-if="showModels">{{ matchingModels.length }} {{ t('customer.catalog.modelsUnit') }}</span>
             <span v-else>{{ t('customer.catalog.subtitle') }}</span>
           </p>
@@ -270,7 +285,8 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           class="h-auto min-h-11 max-w-[65%] shrink-0 gap-1.5 rounded-full px-3 py-1 shadow-sm sm:gap-2 md:px-4"
           :aria-label="t('common.cart')"
           :aria-expanded="cartDetailOpen"
-          @click="cartDetailOpen = true"
+          :disabled="openingCart"
+          @click="openCart"
         >
           <ShoppingCart :key="cartPulse" class="h-4 w-4 shrink-0" :class="{ 'cart-feedback-icon': cartPulse }" />
           <span class="truncate font-semibold" :class="{ 'max-[359px]:sr-only': view === 'colors' }">
@@ -333,16 +349,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     </div>
 
     <!-- First visit loads a skeleton; later visits retain UI state while refreshing. -->
-    <div
-      v-if="
-        (!fetched && !partial) ||
-        (partial &&
-          ((!selectedModel && route.query.product) ||
-            route.query.model ||
-            (showModels ? !matchingModels.length : !categoriesWithCount.length)))
-      "
-      class="space-y-4"
-    >
+    <div v-if="!fetched" class="space-y-4">
       <div v-if="!refreshError" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         <CategoryCardSkeleton v-for="i in 6" :key="i" />
       </div>
@@ -389,13 +396,10 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
               <span class="mr-1">{{ cat }}</span>
               <span class="text-xs font-medium text-muted-foreground">{{ surfaceLabel(cat) }}</span>
             </p>
-            <p v-if="!partial" class="text-xs text-muted-foreground">
+            <p class="text-xs text-muted-foreground">
               {{ models }} {{ t('customer.catalog.modelsUnit') }} · {{ colors }} {{ t('customer.catalog.colorsUnit') }}
             </p>
-            <p
-              v-if="!partial"
-              class="flex flex-wrap items-center gap-1.5 text-sm font-semibold tabular-nums text-primary"
-            >
+            <p class="flex flex-wrap items-center gap-1.5 text-sm font-semibold tabular-nums text-primary">
               <Box class="h-3.5 w-3.5 shrink-0" />
               {{ boxes.toLocaleString() }} {{ t('customer.catalog.box') }}
             </p>
@@ -434,12 +438,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           @open="openModel(p)"
         />
       </div>
-      <ProductPagination
-        v-if="!partial"
-        v-model:page="modelPage"
-        :total="matchingModels.length"
-        :page-size="modelPageSize"
-      />
+      <ProductPagination v-model:page="modelPage" :total="matchingModels.length" :page-size="modelPageSize" />
     </div>
 
     <!-- 第 3 级：展厅与下单 -->
@@ -464,7 +463,12 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           />
           <ProductImage v-else :url="null" :model="selectedModel.model" media-class="!h-24 sm:!h-36 lg:!h-64" />
         </div>
+        <div v-if="needsDetail" class="grid min-h-40 place-content-center">
+          <Button v-if="detailError" @click="loadSelection">{{ t('common.refresh') }}</Button>
+          <span v-else role="status">{{ t('common.loading') }}</span>
+        </div>
         <CatalogSpecification
+          v-else
           :key="selectedModel.product_id"
           :product="selectedModel"
           :initial-level="Number(route.query.level) || undefined"
@@ -510,7 +514,8 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
       <button
         type="button"
         class="flex flex-wrap items-center gap-x-3 px-2 text-sm font-semibold min-h-11"
-        @click="cartDetailOpen = true"
+        :disabled="openingCart"
+        @click="openCart"
       >
         <ShoppingCart class="hidden sm:block w-5 h-5" />
         <span>{{ cartTotalBoxes }} {{ t('customer.catalog.box') }}</span>

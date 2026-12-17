@@ -458,6 +458,8 @@ export interface Database {
         }
         Returns: string
       }
+      catalog_login_account: { Args: Record<never, never>; Returns: Record<string, unknown> | null }
+      catalog_summary: { Args: Record<never, never>; Returns: { models: unknown[] } }
       catalog_surface_groups: {
         Args: Record<PropertyKey, never>
         Returns: { code: string; grp: string }[]

@@ -87,6 +87,36 @@ export function useProducts() {
       force,
     )
 
+  const fetchCatalogSummary = () =>
+    pageRead('inventory:summary', 60000, async () => {
+      const revision = requestRevision
+      const { data: result, error } = await supabase.rpc('catalog_summary')
+      const data = result as { models: unknown[] } | null
+      if (revision !== requestRevision) throw new Error('Inventory session changed')
+      if (error && error.code !== 'PGRST202') throw error
+      // Support a rolling release against installations without the new RPC.
+      if (!Array.isArray(data?.models)) return fetchAllWithColors()
+      return (data.models as (Omit<ProductWithColors, 'colors'> & { color_codes: string[] | null })[]).map(
+        (row) =>
+          ({ ...row, color_codes: row.color_codes ?? [], colors: [] }) as ProductWithColors & { color_codes: string[] },
+      )
+    })
+
+  const fetchCatalogDetails = async (ids: string[]) => {
+    const revision = requestRevision
+    const rows: ProductWithColors[] = []
+    for (let offset = 0; offset < ids.length; offset += 80) {
+      const { data, error } = await supabase
+        .from('v_products_with_colors')
+        .select('*')
+        .in('product_id', ids.slice(offset, offset + 80))
+      if (revision !== requestRevision) throw new Error('Inventory session changed')
+      if (error) throw error
+      rows.push(...((data ?? []) as unknown as ProductWithColors[]))
+    }
+    return rows
+  }
+
   const fetchCheckoutProducts = async (productIds: string[]) => {
     const ids = [...new Set(productIds)]
     const products: Pick<ProductWithColors, 'product_id' | 'colors' | 'image_url'>[] = []
@@ -108,6 +138,8 @@ export function useProducts() {
     fetched,
     fetchAll,
     fetchAllWithColors,
+    fetchCatalogSummary,
+    fetchCatalogDetails,
     fetchCheckoutProducts,
     $reset: resetProducts,
   }

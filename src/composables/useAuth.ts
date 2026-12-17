@@ -122,8 +122,8 @@ watch(customerDirectory, (directory) => {
     (!live ||
       previous.status !== live.status ||
       previous.parent_id !== live.parent_id ||
-      previous.can_view_prices !== live.can_view_prices ||
-      previous.can_view_balance !== live.can_view_balance)
+      (previous.parent_id &&
+        (previous.can_view_prices !== live.can_view_prices || previous.can_view_balance !== live.can_view_balance)))
   ) {
     invalidatePages('prices', 'balances', 'inventory', 'receipts', 'orders', 'children')
   }
@@ -164,9 +164,15 @@ async function loadProfile(uid: string, revision: number) {
     if (!userRow) throw new Error('未找到用户档案。请联系管理员。')
     const customer = ['customer', 'fin_customer'].includes(userRow.role)
     if (customer) {
-      // The directory endpoint checks the caller's local account and Ledger status.
-      const directory = await readCustomerDirectory()
-      const live = directory.find((row) => row.id === userRow.account_id)
+      // Only a fresh, caller-bound Ledger snapshot may unblock navigation.
+      // AppLayout refreshes the full directory (including finance) in the background.
+      const { data, error: snapshotError } = await supabase.rpc('catalog_login_account')
+      const cached = data as Account | null
+      if (revision !== authRevision) return
+      const live =
+        !snapshotError && cached?.id === userRow.account_id
+          ? cached
+          : (await readCustomerDirectory()).find((row) => row.id === userRow.account_id)
       if (!live || live.status !== 'active') throw new Error('客户已停用或不在流水账客户库中，请联系管理员。')
       accountRow = live as unknown as Account
     } else if (!accountRow && !['guest', 'test_customer'].includes(userRow.role)) {

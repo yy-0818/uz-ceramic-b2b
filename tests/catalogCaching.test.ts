@@ -4,8 +4,14 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import RouteContent from '@/components/ui/RouteContent.vue'
 import ProductBrowsePage from '@/views/customer/ProductBrowsePage.vue'
 
-const products = vi.hoisted(() => ({ fetch: vi.fn() }))
-vi.mock('@/composables/useProducts', () => ({ useProducts: () => ({ fetchAllWithColors: products.fetch }) }))
+const products = vi.hoisted(() => ({ fetch: vi.fn(), details: vi.fn() }))
+vi.mock('@/composables/useProducts', () => ({
+  useProducts: () => ({
+    fetchAllWithColors: products.fetch,
+    fetchCatalogSummary: products.fetch,
+    fetchCatalogDetails: products.details,
+  }),
+}))
 vi.mock('@/composables/useAuth', async () => {
   const { ref } = await import('vue')
   return { useAuth: () => ({ isAdmin: ref(true), role: ref('admin') }) }
@@ -44,6 +50,21 @@ async function mountCatalog(path: string) {
 }
 
 describe('cached catalog inventory', () => {
+  it('searches by color code without stock details and fetches only the opened model', async () => {
+    const row = { ...product(10), colors: [], color_codes: ['D1'] }
+    products.fetch.mockResolvedValueOnce([row])
+    products.details.mockResolvedValueOnce([product(10)])
+    const { wrapper } = await mountCatalog('/catalog')
+    await wrapper.get('input[type=search]').setValue('D1')
+    expect(wrapper.text()).toContain('A12P001')
+    expect(products.details).not.toHaveBeenCalled()
+    await wrapper.get('.tile-card').trigger('click')
+    await flushPromises()
+    expect(products.details).toHaveBeenCalledWith(['product'])
+    expect(wrapper.get('#catalog-quantity').attributes('max')).toBe('10')
+    wrapper.unmount()
+  })
+
   it('retains the last inventory and draft after a failed refresh and applies new limits on retry', async () => {
     products.fetch
       .mockReset()

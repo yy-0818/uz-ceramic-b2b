@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 }))
 vi.mock('@/lib/supabase', () => ({
   supabase: {
+    rpc: async () => ({ data: null, error: null }),
     functions: {
       invoke: async () => ({
         data: {

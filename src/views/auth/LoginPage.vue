@@ -36,10 +36,13 @@ const onSubmit = async () => {
   submitting.value = true
   errorMsg.value = null
   try {
-    // Fetch only the shared layout while credentials are being checked.
+    // Warm code only. Protected data still waits for the route guard.
+    const redirect = loginRedirect(route.query.redirect)
+    if (redirect === '/' || redirect.startsWith('/catalog')) {
+      void import('@/views/customer/ProductBrowsePage.vue').catch(() => undefined)
+    }
     void import('@/views/layout/AppLayout.vue').catch(() => undefined)
     await signIn(form.email.trim(), form.password)
-    const redirect = loginRedirect(route.query.redirect)
     await router.replace(redirect)
   } catch (e: unknown) {
     errorMsg.value = e instanceof Error ? e.message : String(t('auth.login'))

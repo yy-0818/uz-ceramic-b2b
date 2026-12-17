@@ -1,0 +1,62 @@
+// @vitest-environment node
+import { PGlite } from '@electric-sql/pglite'
+import { readFile } from 'node:fs/promises'
+import { it, expect } from 'vitest'
+
+it('keeps restricted grades, holds, account scope and Ledger freshness in the catalog read path', async () => {
+  const db = new PGlite()
+  try {
+    await db.exec(`
+ create role authenticated;create role anon; create role service_role;
+ create schema auth;
+ create function auth.uid() returns uuid language sql as $$select '00000000-0000-0000-0000-000000000001'::uuid$$;
+ create function is_admin() returns boolean language sql as $$select false$$;
+ create function is_catalog_guest() returns boolean language sql as $$select false$$;
+ create table users(id uuid,account_id uuid,role text,staff_disabled boolean default false);
+ create table accounts(id uuid,parent_id uuid,status text,uzi_erp_archived boolean default false, legacy_retired_at timestamptz, uzi_erp_category_key text,uzi_erp_customer_id uuid,is_main boolean,can_view_balance boolean,can_view_prices boolean);
+ create table account_directory_cache(source text,observed_at timestamptz,payload jsonb);
+ create table products(id uuid primary key,model text,category text,stock_group text,conversion_rate numeric,conversion_rate_level2 numeric,remark text,image_url text,display_order int,image_urls text[]);
+ create table stock_colors(product_id uuid,color_code text,stock_level smallint,boxes int,boxes_per_pallet int);
+ create table account_products(account_id uuid,product_id uuid,is_visible boolean);
+ create table customer_group_mappings(account_id uuid,customer_group text,is_active boolean);
+ create table ledger_stock_access(category text,product_id uuid,levels int);
+ create function catalog_customer_account() returns uuid language sql as $$select auth.uid()$$;
+ create function b2b_held_stock() returns table(product_id uuid,stock_level smallint,color_code text,held bigint)
+ language sql security definer as $$select auth.uid(),1::smallint,'D1',2::bigint$$;
+ alter table products enable row level security;
+ alter table stock_colors enable row level security;
+ create policy products_read on products for select to authenticated using(false);
+ create policy stock_colors_read on stock_colors for select to authenticated using(false);
+ create policy products_admin_write on products using(false);
+ create policy stock_colors_admin_write on stock_colors using(false);
+ grant select on products,stock_colors to authenticated;
+ insert into users values(auth.uid(),auth.uid(),'customer');
+ insert into accounts(id,status,uzi_erp_category_key) values(auth.uid(),'active','A');
+ insert into accounts(id,parent_id,status,uzi_erp_customer_id) values(gen_random_uuid(),auth.uid(),'active',auth.uid());
+ insert into account_directory_cache values('erp',now(),jsonb_build_array(jsonb_build_object('id',auth.uid(),'category','A','ledger_customer_id',1,'is_active',true)));
+ insert into products(id,model,category) values(auth.uid(),'A1','A'),(gen_random_uuid(),'Hidden','B');
+ insert into account_products values(auth.uid(),auth.uid(),true);
+ insert into ledger_stock_access values('A',auth.uid(),1);
+ insert into stock_colors values(auth.uid(),'D1',1,12,40),(auth.uid(),'D2',2,7,30);
+ `)
+    await db.exec(await readFile('supabase/migrations/20261216230000_catalog_read_path.sql', 'utf8'))
+    await db.exec('grant select on v_products_with_colors to authenticated;set role authenticated')
+    const { rows } = await db.query<any>('select catalog_summary() summary,catalog_login_account() profile')
+    expect(rows[0].profile.status).toBe('active')
+    expect(rows[0].summary.models).toEqual([
+      expect.objectContaining({ model: 'A1', color_codes: ['D1'], total_boxes_level1: 10, total_boxes_level2: 0 }),
+    ])
+    expect(rows[0].summary.models[0]).not.toHaveProperty('colors')
+    expect((await db.query('select colors from v_products_with_colors')).rows).toEqual([
+      { colors: [{ color_code: 'D1', stock_level: 1, boxes: 10, boxes_per_pallet: 40 }] },
+    ])
+    await db.exec(
+      "reset role;update account_directory_cache set observed_at=now()-interval '11 minutes';set role authenticated",
+    )
+    expect((await db.query('select catalog_login_account() a')).rows).toEqual([{ a: null }])
+    await db.exec("reset role;update accounts set status='inactive';set role authenticated")
+    expect((await db.query('select * from v_products_with_colors')).rows).toHaveLength(0)
+  } finally {
+    await db.close()
+  }
+}, 30000)

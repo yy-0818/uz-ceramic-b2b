@@ -34,7 +34,9 @@ export function availableBoxes(product: ProductWithColors) {
   return product.total_boxes_level1 + product.total_boxes_level2
 }
 
-function summarizeCategories(products: ProductWithColors[]) {
+type CatalogRow = ProductWithColors & { color_codes?: string[] }
+
+function summarizeCategories(products: CatalogRow[]) {
   type Category = { cat: string; models: number; boxes: number; colors: number; cover: string | null }
   const categories = new Map<string, Category>()
   for (const product of products) {
@@ -47,46 +49,70 @@ function summarizeCategories(products: ProductWithColors[]) {
     if (!summary.cover && product.image_url) summary.cover = product.image_url
     summary.models++
     summary.boxes += availableBoxes(product)
-    summary.colors += product.colors?.length ?? 0
+    summary.colors += product.color_codes?.length ?? product.colors?.length ?? 0
   }
   return [...categories.values()].sort((a, b) => a.cat.localeCompare(b.cat))
 }
 
 export function useCatalogInventory() {
   const { isAdmin, role } = useAuth()
-  const { fetchAllWithColors } = useProducts()
-  // 一次刷新替换整个快照，路由和购物车共享可见型号索引，不受搜索和库存筛选影响。
-  const products = shallowRef<ProductWithColors[]>([])
-  const productsById = computed(() => new Map(products.value.map((product) => [product.product_id, product])))
-  const partial = ref(false)
-  async function loadProducts() {
-    if (role.value === 'test_customer') {
-      products.value = testProducts
-    } else if (isAdmin.value || role.value === 'customer' || role.value === 'fin_customer') {
-      // Only preview the first visit. Retain complete snapshots on refresh.
-      const preview = (rows: ProductWithColors[]) => {
-        partial.value = true
-        products.value = rows
-      }
-      try {
-        products.value = await fetchAllWithColors(false, products.value.length ? undefined : preview)
-      } catch (error) {
-        if (partial.value) products.value = []
-        throw error
-      } finally {
-        partial.value = false
-      }
-    } else {
-      const allowed = await allowedProductIds()
-      products.value = allowed.size ? (await fetchAllWithColors()).filter((p) => allowed.has(p.product_id)) : []
-    }
-  }
-
+  const { fetchAllWithColors, fetchCatalogSummary, fetchCatalogDetails } = useProducts()
+  const products = shallowRef<CatalogRow[]>([])
+  const details = shallowRef(new Map<string, ProductWithColors>())
+  const productsById = computed(
+    () => new Map(products.value.map((p) => [p.product_id, details.value.get(p.product_id) ?? p])),
+  )
   const selectedCategory = ref<string>()
   const selectedProductId = ref<string>()
   const selectedModel = computed(() =>
     selectedProductId.value ? productsById.value.get(selectedProductId.value) : undefined,
   )
+  const detailError = ref(false)
+  const needsDetail = computed(() => !!selectedModel.value && 'color_codes' in selectedModel.value)
+  let generation = 0
+  async function loadDetails(ids: string[]) {
+    const version = generation
+    const missing = [...new Set(ids)].filter((id) => {
+      const row = productsById.value.get(id)
+      return row && 'color_codes' in row
+    })
+    if (!missing.length) return
+    const rows = await fetchCatalogDetails(missing)
+    if (version !== generation) return
+    const next = new Map(details.value)
+    for (const row of rows) next.set(row.product_id, row)
+    details.value = next
+    if (missing.some((id) => !next.has(id))) throw new Error('Product no longer available')
+  }
+  async function loadSelection() {
+    detailError.value = false
+    const id = selectedProductId.value
+    const version = generation
+    if (!id) return
+    try {
+      await loadDetails([id])
+    } catch {
+      if (version === generation && id === selectedProductId.value) detailError.value = true
+    }
+  }
+  watch([selectedProductId, products], loadSelection)
+
+  async function loadProducts() {
+    let rows: CatalogRow[]
+    if (role.value === 'test_customer') {
+      rows = testProducts
+    } else if (isAdmin.value || role.value === 'customer' || role.value === 'fin_customer') {
+      rows = await fetchCatalogSummary()
+    } else {
+      const allowed = await allowedProductIds()
+      rows = allowed.size ? (await fetchAllWithColors()).filter((p) => allowed.has(p.product_id)) : []
+    }
+    if (products.value === rows) return
+    generation++
+    details.value = new Map()
+    products.value = rows
+  }
+
   const search = ref('')
   const query = computed(() => search.value.trim().toLowerCase())
   const stockFilter = ref(defaultStockFilter())
@@ -101,6 +127,7 @@ export function useCatalogInventory() {
         q
           ? p.model.toLowerCase().includes(q) ||
             (p.remark ?? '').toLowerCase().includes(q) ||
+            p.color_codes?.some((code) => code.toLowerCase().includes(q)) ||
             p.colors?.some((color) => color.color_code.toLowerCase().includes(q))
           : p.category === selectedCategory.value,
       )
@@ -145,7 +172,10 @@ export function useCatalogInventory() {
     isAdmin,
     role,
     loadProducts,
-    partial,
+    loadDetails,
+    needsDetail,
+    detailError,
+    loadSelection,
     products,
     productsById,
     selectedProductId,
