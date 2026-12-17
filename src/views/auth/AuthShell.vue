@@ -38,7 +38,12 @@ function leave() {
     </svg>
     <WaterGrid ref="grid" />
     <header class="flex items-center justify-between gap-2 flex-wrap">
-      <h1 class="font-serif text-2xl sm:text-3xl md:text-5xl tracking-tight text-white">{{ t('auth.brand') }}</h1>
+      <h1
+        class="inline-flex items-center gap-2 font-semibold text-2xl sm:text-3xl md:text-5xl tracking-tight text-white"
+      >
+        <img src="/icon-192.png" alt="" class="size-8 md:size-12" />
+        {{ t('auth.brand') }}
+      </h1>
       <div class="auth-lens languages text-sm">
         <label class="language-picker">
           <Globe2 aria-hidden="true" class="absolute left-3 size-4 pointer-events-none" />

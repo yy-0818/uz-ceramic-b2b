@@ -11,11 +11,11 @@
  *   - 部署新版本时 SW 检测到 hash 改变，会自动更新
  *   - 用户刷新页面后拿到新 assets
  */
-const SW_VERSION = 'v2'
+const SW_VERSION = 'v3'
 const STATIC_CACHE = `static-${SW_VERSION}`
 const HTML_CACHE = `html-${SW_VERSION}`
 
-const ALLOW_STATIC = /\/icon-.*\.svg$|^\/manifest\.webmanifest$|^\/favicon/
+const ALLOW_STATIC = /\/icon-.*\.png$|^\/manifest\.webmanifest$|^\/favicon/
 
 // 静态资源 → cache-first
 self.addEventListener('fetch', (event) => {
@@ -66,7 +66,7 @@ async function networkFirst(cacheName, req) {
     const hit = await cache.match('/')
     if (hit) return hit
     return new Response(
-      `<!doctype html><html><body><h1>ZP B2B</h1>
+      `<!doctype html><html><body><h1>TilePort</h1>
        <p>当前离线，且未缓存。可尝试刷新或检查网络。</p>
        </body></html>`,
       { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
@@ -99,10 +99,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('push', (event) => {
   const { body, link, tag } = event.data?.json() ?? {}
   event.waitUntil(
-    self.registration.showNotification('ZP B2B', {
+    self.registration.showNotification('TilePort', {
       body,
       tag,
-      icon: '/icon-192.svg',
+      icon: '/icon-192.png',
       data: { link },
     }),
   )

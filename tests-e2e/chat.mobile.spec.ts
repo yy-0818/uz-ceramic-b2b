@@ -31,7 +31,7 @@ for (const staff of [false, true]) {
       r.fulfill({ contentType: 'application/javascript', body }),
     )
     await page.goto('/chat')
-    const name = staff ? 'Tashkent Ceramics' : 'ZP 客服团队'
+    const name = staff ? 'Tashkent Ceramics' : 'TilePort 客服团队'
     const peer = page.getByText(name, { exact: true }).filter({ visible: true }).first()
     await expect(peer).toBeVisible()
     await peer.click()

@@ -4,7 +4,7 @@ defineProps<{ title: string }>()
 <template>
   <section class="collection-cover">
     <div>
-      <span class="collection-mark" aria-hidden="true">ZP / CERAMIC</span>
+      <span class="collection-mark" aria-hidden="true">TilePort / CERAMIC</span>
       <h1>{{ title }}</h1>
     </div>
     <div class="sample-stack" aria-hidden="true">

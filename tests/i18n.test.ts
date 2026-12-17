@@ -39,14 +39,14 @@ describe('i18n runtime', () => {
       expiresAt: '2026-12-24 15:30 (UTC+5)',
       url: 'https://x',
       loginEmail: 'a@b.com',
-      brand: 'ZP · B2B',
+      brand: 'TilePort',
     })
     expect(ru).toContain('Здравствуйте')
     expect(ru).toContain('Acme')
     expect(ru).toContain('2026-12-24 15:30 (UTC+5)')
     expect(ru).toContain('https://x')
     expect(ru).not.toContain('a@b.com')
-    expect(ru).toContain('ZP · B2B')
+    expect(ru).toContain('TilePort')
   })
 
   it('uses tForLocale to render zh templateBody correctly', () => {
@@ -56,12 +56,12 @@ describe('i18n runtime', () => {
       expiresAt: '2026-12-24 15:30 (UTC+5)',
       url: 'https://x',
       loginEmail: 'k@h.com',
-      brand: 'ZP · B2B',
+      brand: 'TilePort',
     })
     expect(zh).toContain('您好')
     expect(zh).toContain('客户甲')
     expect(zh).toContain('2026-12-24 15:30 (UTC+5)')
-    expect(zh).toContain('ZP · B2B')
+    expect(zh).toContain('TilePort')
   })
 
   it('reportMissingTranslations returns array of locale + missing paths', async () => {
@@ -109,7 +109,7 @@ describe('English locale', () => {
       expiresAt: '2026-12-24 15:30 (UTC+5)',
       url: 'https://example.com/invite',
 
-      brand: 'ZP',
+      brand: 'TilePort',
     }
     const body = tForLocale('en', 'admin.invites.templateBody', values)
     for (const value of Object.values(values)) expect(body).toContain(String(value))

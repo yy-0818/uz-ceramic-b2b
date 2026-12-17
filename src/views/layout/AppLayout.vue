@@ -10,7 +10,6 @@ import { useI18n } from '@/lib/i18n'
 import {
   LogOut,
   PanelLeft,
-  Factory,
   Package,
   PackagePlus,
   Tags,
@@ -53,7 +52,7 @@ const sidebarName = computed(() => {
   const name = account.value?.account_name?.trim()
   const profile = appUser.value?.full_name?.trim()
   const customer = ['customer', 'fin_customer'].includes(appUser.value?.role ?? '')
-  return (customer ? name || profile : profile || name) || 'ZP B2B'
+  return (customer ? name || profile : profile || name) || 'TilePort'
 })
 
 type NavItem = { name: string; to: string; icon: any }
@@ -251,7 +250,7 @@ const goAndClose = (to: string) => {
 // Route metadata defines the parent even for pages absent from the main nav.
 const parentNavTo = computed(() => route.meta.parent)
 const showBack = computed(() => Boolean(parentNavTo.value))
-const pageTitle = computed(() => (route.meta.title ? t(route.meta.title) : 'ZP B2B'))
+const pageTitle = computed(() => (route.meta.title ? t(route.meta.title) : 'TilePort'))
 const parentTitle = computed(() => {
   if (!parentNavTo.value) return ''
   const title = router.resolve(parentNavTo.value).meta.title
@@ -277,9 +276,9 @@ watch(
       class="app-sidebar glass hidden md:sticky top-0 md:flex w-64 shrink-0 border-r border-border/60 flex-col h-dvh self-start"
     >
       <div class="flex h-20 shrink-0 items-center justify-between px-4">
-        <span class="rail-label text-2xl font-bold tracking-tight">
-          <span class="text-primary">ZP</span>
-          B2B
+        <span class="rail-label inline-flex items-center gap-2 text-2xl font-bold tracking-tight">
+          <img src="/icon-192.png" width="36" height="36" alt="" />
+          TilePort
         </span>
         <Button
           variant="ghost"
@@ -366,11 +365,7 @@ watch(
           >
             <ArrowLeft class="h-4 w-4" />
           </button>
-          <div
-            class="hidden sm:flex md:hidden h-8 w-8 shrink-0 rounded-md bg-primary/10 text-primary items-center justify-center"
-          >
-            <Factory class="h-4 w-4" />
-          </div>
+          <img src="/icon-192.png" alt="TilePort" class="size-7 shrink-0 md:hidden" />
           <span class="text-[15px] font-semibold tracking-tight truncate">{{ pageTitle }}</span>
           <Badge variant="secondary" class="inline-flex shrink-0 text-[10px]">{{ roleLabel }}</Badge>
         </div>

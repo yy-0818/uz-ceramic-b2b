@@ -121,7 +121,7 @@ test('automatic tile stage stays still and keeps the form intact with reduced mo
   await page.goto('/login')
   const email = page.locator('input[type="email"]')
   await email.fill('sample@example.com')
-  const samples = page.getByRole('region', { name: 'ZP Ceramic' })
+  const samples = page.getByRole('region', { name: 'TilePort Ceramic' })
   await expect(samples.getByRole('button')).toHaveCount(0)
   const stage = samples.locator('.scene')
   await expect(stage).toBeVisible()

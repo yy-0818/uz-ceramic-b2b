@@ -54,7 +54,7 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <section class="atelier" aria-label="ZP Ceramic">
+  <section class="atelier" aria-label="TilePort Ceramic">
     <span class="ceramic-title" aria-hidden="true">CERAMIC</span>
     <div ref="host" class="scene" aria-hidden="true">
       <div v-show="!ready" class="fallback">

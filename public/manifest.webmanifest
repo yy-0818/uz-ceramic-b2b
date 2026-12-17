@@ -1,27 +1,27 @@
 {
-  "name": "ZP B2B",
-  "short_name": "ZP B2B",
-  "description": "ZP（乌兹别克斯坦）工厂 B2B 下单平台",
+  "name": "TilePort",
+  "short_name": "TilePort",
+  "description": "TilePort（乌兹别克斯坦）工厂 B2B 下单平台",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
+  "background_color": "#032b23",
+  "theme_color": "#032b23",
   "lang": "ru",
   "categories": ["business", "productivity"],
   "icons": [
     {
-      "src": "/icon-192.svg",
+      "src": "/icon-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "/icon-512.svg",
+      "src": "/icon-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/png",
+      "purpose": "any"
     }
   ],
   "shortcuts": [

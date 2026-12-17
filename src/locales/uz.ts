@@ -327,7 +327,7 @@ export default {
   },
   auth: {
     showPassword: 'Parolni ko‘rsatish',
-    brand: 'ZP · B2B',
+    brand: 'TilePort',
     welcome: 'Xush kelibsiz',
     loginTitle: 'Kirish',
     loginDesc: 'Ishchi emailingiz orqali kiring',
@@ -515,7 +515,7 @@ export default {
       copied: 'Havola nusxalandi',
       copyPrompt: 'Bu satrni nusxalang:',
       tplGreeting: 'Assalomu alaykum',
-      tplBrand: 'ZP · B2B',
+      tplBrand: 'TilePort',
     },
     assign: {
       step1: "1-qadam · Mijoz guruhlarini bog'lash",
@@ -901,7 +901,7 @@ export default {
     shipFail: 'Jo‘natishda xato',
   },
   chat: {
-    team: 'ZP yordam xizmati',
+    team: 'TilePort yordam xizmati',
     family: 'Kompaniya',
     audit: 'Quyi hisoblar yozishmalari',
     supervised: 'Asosiy hisob bu yozishmani ko‘radi',

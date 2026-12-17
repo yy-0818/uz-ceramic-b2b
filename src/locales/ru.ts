@@ -327,7 +327,7 @@ export default {
   },
   auth: {
     showPassword: 'Показать пароль',
-    brand: 'ZP · B2B',
+    brand: 'TilePort',
     welcome: 'Добро пожаловать',
     loginTitle: 'Вход в систему',
     loginDesc: 'Используйте рабочий email для входа',
@@ -515,7 +515,7 @@ export default {
       copied: 'Ссылка скопирована',
       copyPrompt: 'Скопировать эту строку:',
       tplGreeting: 'Здравствуйте',
-      tplBrand: 'ZP · B2B',
+      tplBrand: 'TilePort',
     },
     assign: {
       step1: 'Шаг 1 · Привязка групп клиентов',
@@ -901,7 +901,7 @@ export default {
     shipFail: 'Ошибка отгрузки',
   },
   chat: {
-    team: 'Поддержка ZP',
+    team: 'Поддержка TilePort',
     family: 'В компании',
     audit: 'Чаты субаккаунтов',
     supervised: 'Этот чат виден главному аккаунту',

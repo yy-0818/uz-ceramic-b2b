@@ -325,7 +325,7 @@ export default {
   },
   auth: {
     showPassword: '显示密码',
-    brand: 'ZP · B2B',
+    brand: 'TilePort',
     welcome: '欢迎',
     loginTitle: '登录',
     loginDesc: '请使用企业邮箱登录',
@@ -464,7 +464,7 @@ export default {
       copied: '已复制',
       copyPrompt: '复制这一行：',
       tplGreeting: '您好',
-      tplBrand: 'ZP · B2B',
+      tplBrand: 'TilePort',
     },
     assign: {
       step1: '步骤 1 · 客户组映射',
@@ -929,7 +929,7 @@ export default {
     shipFail: '发货失败',
   },
   chat: {
-    team: 'ZP 客服团队',
+    team: 'TilePort 客服团队',
     family: '企业内部',
     audit: '子账户客服记录',
     supervised: '主账户可查看该客服记录',

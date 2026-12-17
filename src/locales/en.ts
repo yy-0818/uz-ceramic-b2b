@@ -325,7 +325,7 @@ export default {
   },
   auth: {
     showPassword: 'Show password',
-    brand: 'ZP · B2B',
+    brand: 'TilePort',
     welcome: 'Welcome',
     loginTitle: 'Log in',
     loginDesc: 'Use your work email',
@@ -459,7 +459,7 @@ export default {
       copied: 'Copied',
       copyPrompt: 'Copy this line:',
       tplGreeting: 'Hello',
-      tplBrand: 'ZP · B2B',
+      tplBrand: 'TilePort',
     },
     assign: {
       step1: '1 · Link groups',
@@ -914,7 +914,7 @@ export default {
     shipFail: 'Shipping failed',
   },
   chat: {
-    team: 'ZP Support',
+    team: 'TilePort Support',
     family: 'Company',
     audit: 'Child support history',
     supervised: 'The main account can view this chat',
