@@ -142,7 +142,18 @@ Deno.serve(async (req) => {
     return json({ changed: data, failures })
   }
   let authUserId: string | null = null
-  let profile: { role: string; account_id: string }
+  const loginRequest = request.action === 'list' && request.loginOnly === true
+  const ownFields = 'id,parent_id,status,uzi_erp_archived,legacy_retired_at,can_view_balance,can_view_prices'
+  type Own = {
+    id: string
+    parent_id: string | null
+    status: string
+    uzi_erp_archived: boolean
+    legacy_retired_at: string | null
+    can_view_balance: boolean
+    can_view_prices: boolean
+  }
+  let profile: { role: string; account_id: string; own?: Own | null }
   // Trusted server maintenance may read prices without impersonating
   // a customer. Order creation and customer-scoped quotes still need a user.
   const maintenanceAction =
@@ -168,9 +179,13 @@ Deno.serve(async (req) => {
     authUserId = auth.user.id
     const { data, error: profileError } = await admin
       .from('users')
-      .select('role,account_id,staff_disabled')
+      .select(
+        loginRequest
+          ? `role,account_id,staff_disabled,own:accounts!users_account_id_fkey(${ownFields})`
+          : 'role,account_id,staff_disabled',
+      )
       .eq('id', auth.user.id)
-      .single()
+      .single<typeof profile & { staff_disabled: boolean }>()
     if (profileError || !data || data.staff_disabled || !['admin', 'customer', 'fin_customer'].includes(data.role)) {
       return json({ error: '无客户资料访问权限' }, 403)
     }
@@ -179,12 +194,16 @@ Deno.serve(async (req) => {
   let familyId: string | undefined
   let child: { id: string; can_view_balance: boolean; can_view_prices: boolean } | null = null
   if (profile.role !== 'admin') {
-    const { data: own, error } = await admin
-      .from('accounts')
-      .select('id,parent_id,status,uzi_erp_archived,legacy_retired_at,can_view_balance,can_view_prices')
-      .eq('id', profile.account_id)
-      .single()
-    if (error || !own || own.status !== 'active' || own.uzi_erp_archived || own.legacy_retired_at)
+    const own = loginRequest
+      ? profile.own
+      : (await admin.from('accounts').select(ownFields).eq('id', profile.account_id).single<Own>()).data
+    if (
+      !own ||
+      own.id !== profile.account_id ||
+      own.status !== 'active' ||
+      own.uzi_erp_archived ||
+      own.legacy_retired_at
+    )
       return json({ error: '账户不可用' }, 403)
     // Keep all siblings for parent status aggregation. scopeCustomers still
     // restricts the final response to the authenticated user's permissions.
@@ -372,7 +391,7 @@ Deno.serve(async (req) => {
     }
   }
   try {
-    const liveLogin = request.action === 'list' && request.loginOnly === true && !!familyId
+    const liveLogin = loginRequest && !!familyId
     const cache = new Map<string, { payload: unknown; changed_at: string; observed_at: string }>()
     if (!liveLogin) {
       const { data, error } = await admin
