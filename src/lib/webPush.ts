@@ -7,6 +7,17 @@ function pushRpc<K extends 'push_register' | 'push_unregister' | 'push_test'>(na
   return supabase.rpc(name, args as never)
 }
 
+// Only an explicit login starts onboarding. Session refreshes must stay silent.
+let loginOwner: string | undefined
+export function markPushLogin(owner: string) {
+  loginOwner = owner
+}
+export function consumePushLogin(owner: string) {
+  const matches = loginOwner === owner
+  loginOwner = undefined
+  return matches
+}
+
 const storageKey = 'zp.push.owner'
 export const pushEnabled = ref(false)
 export const pushBusy = ref(false)
@@ -14,9 +25,9 @@ export const pushError = ref(false)
 export const pushSupported =
   typeof window !== 'undefined' && 'Notification' in window && 'PushManager' in window && 'serviceWorker' in navigator
 
-export async function disablePush() {
+export async function disablePush(keepPreference = false) {
   pushEnabled.value = false
-  localStorage.removeItem(storageKey)
+  if (!keepPreference) localStorage.removeItem(storageKey)
   if (!pushSupported) return
   const reg = await navigator.serviceWorker.getRegistration('/')
   const sub = await reg?.pushManager.getSubscription()

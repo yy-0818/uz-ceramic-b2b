@@ -1,3 +1,4 @@
+import { markPushLogin } from '@/lib/webPush'
 import { ref } from 'vue'
 import { sessionFetch, supabase } from '@/lib/supabase'
 
@@ -141,6 +142,7 @@ export function useCustomerAuth() {
   const signIn = async (email: string, password: string) => {
     const { data, error: e } = await supabase.auth.signInWithPassword({ email, password })
     if (e) throw e
+    if (data.user) markPushLogin(data.user.id)
     return data
   }
 

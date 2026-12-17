@@ -1074,6 +1074,13 @@ export default {
     loading: 'Loading…',
     unread: 'Unread',
     markAllRead: 'Read all',
+    installTitle: 'Add TilePort to your Home Screen',
+    installStep1: 'Open this site in Safari and tap Share.',
+    installStep2: 'Choose Add to Home Screen, then tap Add.',
+    installStep3: 'Open TilePort from your Home Screen, sign in and enable notifications.',
+    pushConsent: 'Tap the button below and choose Allow. You can also enable notifications later in Settings.',
+    gotIt: 'Got it',
+    notNow: 'Not now',
     pushTitle: 'Lock screen notifications',
     pushHint:
       'Receive chats, order updates and stock alerts with the page closed. Allow lock screen alerts in system settings.',

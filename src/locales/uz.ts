@@ -1066,6 +1066,13 @@ export default {
     loading: 'Yuklanmoqda…',
     unread: 'O‘qilmagan',
     markAllRead: 'Hammasini o‘qildi deb belgilash',
+    installTitle: 'TilePort ilovasini bosh ekranga qoʻshing',
+    installStep1: 'Saytni Safari’da ochib, «Ulashish» tugmasini bosing.',
+    installStep2: '«Bosh ekranga qoʻshish»ni, keyin «Qoʻshish»ni tanlang.',
+    installStep3: 'Bosh ekrandan TilePort’ni oching, tizimga kiring va bildirishnomalarni yoqing.',
+    pushConsent: 'Quyidagi tugmani bosib, «Ruxsat berish»ni tanlang. Keyinroq sozlamalardan ham yoqishingiz mumkin.',
+    gotIt: 'Tushunarli',
+    notNow: 'Hozir emas',
     pushTitle: 'Qulflangan ekrandagi xabarlar',
     pushHint:
       'Sahifa yopilganda ham chat, buyurtma va yangi mahsulot xabarlarini oling. Sozlamalarda qulflangan ekranda xabarlarni koʻrsatishga ruxsat bering.',

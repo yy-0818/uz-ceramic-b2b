@@ -1,4 +1,4 @@
-import { disablePush } from '@/lib/webPush'
+import { disablePush, markPushLogin } from '@/lib/webPush'
 import { beginLoginTrace, loginMetrics } from '@/lib/loginMetrics'
 import { resetTeamMembers } from './useTeamMembers'
 import { invalidatePages } from '@/lib/pageCache'
@@ -407,13 +407,14 @@ export function useAuth() {
       if (authUser.value) void reportSample(current, 'profile_error')
       throw new Error(error.value ?? '未找到用户档案。请联系管理员。')
     }
+    markPushLogin(appUser.value.id)
     if (['customer', 'fin_customer'].includes(appUser.value.role)) sample = current
   }
 
   const signOut = async () => {
     signingOut = true
     try {
-      await Promise.race([disablePush().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2000))])
+      await Promise.race([disablePush(true).catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2000))])
       const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
       if (signOutError && authUser.value) throw signOutError
       await syncSession(null)

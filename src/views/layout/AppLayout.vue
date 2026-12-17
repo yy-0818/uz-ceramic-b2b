@@ -36,6 +36,7 @@ import ThemeToggle from '@/components/ui/ThemeToggle.vue'
 import LocaleMenu from '@/components/ui/LocaleMenu.vue'
 import { provideMessaging } from '@/composables/chat/messaging'
 import ChatWindow from '@/components/chat/ChatWindow.vue'
+import PushWelcome from '@/components/chat/PushWelcome.vue'
 import NotificationBell from '@/components/chat/NotificationBell.vue'
 
 const { t } = useI18n()
@@ -497,6 +498,11 @@ watch(
     </Dialog>
 
     <!-- 全局聊天浮窗 (OrderDetailPage / 其他页面右下角悬浮) -->
+    <PushWelcome
+      v-if="appUser && ['customer', 'fin_customer', 'admin'].includes(appUser.role)"
+      :key="'push-' + appUser.id"
+      :owner="appUser.id"
+    />
     <ChatWindow
       v-if="appUser && !isGuest && !isTestCustomer && route.name !== 'chat'"
       :key="appUser.id"
