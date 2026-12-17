@@ -21,17 +21,17 @@ watch(
 )
 </script>
 <template>
-  <template v-if="owner && !isCartPanelOpen">
+  <Transition v-if="owner && !isCartPanelOpen" name="chat-window" mode="out-in">
     <button
       v-if="!open"
-      class="chat-fab fixed z-40 right-4 bottom-24 rounded-full bg-primary text-primary-foreground shadow-lg w-12 h-12 place-items-center"
+      class="chat-fab fixed z-40 right-0 bottom-24 rounded-l-full rounded-r-none bg-primary text-primary-foreground shadow-lg w-12 h-12 place-items-center"
       :class="hideMobileTrigger ? 'hidden md:grid' : 'grid'"
       :style="position"
       :aria-label="t('chat.title')"
       @click="open = true"
     >
       <MessageCircle />
-      <span v-if="badge" class="absolute -top-1 -right-1 rounded-full bg-red-600 px-1.5 text-xs text-white">
+      <span v-if="badge" class="absolute -top-1 right-0 rounded-full bg-red-600 px-1.5 text-xs text-white">
         {{ badge }}
       </span>
     </button>
@@ -55,5 +55,28 @@ watch(
       </header>
       <ChatDesk compact class="flex-1 min-h-0" @selected="selected = $event" />
     </section>
-  </template>
+  </Transition>
 </template>
+
+<style scoped>
+.chat-window-enter-active,
+.chat-window-leave-active {
+  transform-origin: right center;
+  transition:
+    opacity 220ms ease,
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.chat-window-enter-from,
+.chat-window-leave-to {
+  opacity: 0;
+  transform: translateX(30px) scaleX(0.18) scaleY(0.82);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-window-enter-active,
+  .chat-window-leave-active {
+    transition-duration: 1ms;
+  }
+}
+</style>
