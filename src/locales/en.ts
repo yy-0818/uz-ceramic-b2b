@@ -2,7 +2,7 @@
 export default {
   child: {
     password: 'Change password',
-    search: 'Search name or INN',
+    search: 'Search account, company or tax ID',
     all: 'All',
     unbound: 'Unactivated',
     empty: 'No matching subaccounts',
@@ -30,6 +30,9 @@ export default {
     release: 'Reject and release reserved stock?',
   },
   pricing: {
+    notAssigned: 'Not assigned',
+    scopeDenied:
+      'Some products or grades are unavailable to this customer. Change customers, remove those items or check access with an administrator.',
     site: 'Construction site price',
     submitPending: 'Price unavailable. You can submit the order for pricing.',
     noRate: 'Sales rate unavailable. Refresh to try again.',
@@ -736,7 +739,7 @@ export default {
       required: 'Required',
       pickParentFirst: 'Pick a client first.',
       subCount: '{n} subaccounts',
-      subSearchPh: 'Name / tax ID',
+      subSearchPh: 'Search account, company or tax ID',
       noSearchMatch: 'No matches. Try another search.',
       mainBadge: 'Main',
       loadingSubs: 'Loading accounts…',

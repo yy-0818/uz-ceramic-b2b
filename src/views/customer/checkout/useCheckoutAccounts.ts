@@ -7,7 +7,7 @@ import { useI18n } from '@/lib/i18n'
 import { TEST_PARENT_ID, TEST_SUB_ACCOUNT_IDS } from '@/lib/testCatalog'
 
 export type PickupAccount = Pick<Account, 'id' | 'account_name' | 'is_main' | 'status' | 'inn' | 'ledger_customer_id'> &
-  Partial<Pick<Account, 'account_type' | 'can_view_balance' | 'can_view_prices'>>
+  Partial<Pick<Account, 'contract_company' | 'account_type' | 'can_view_balance' | 'can_view_prices'>>
 
 export function useCheckoutAccounts({ account, role }: Pick<ReturnType<typeof useAuth>, 'account' | 'role'>) {
   const accs = useAccounts()

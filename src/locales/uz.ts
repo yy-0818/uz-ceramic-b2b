@@ -1,7 +1,7 @@
 export default {
   child: {
     password: 'Parolni o‘zgartirish',
-    search: 'Nom yoki STIR bo‘yicha qidirish',
+    search: 'Hisob, kompaniya yoki STIR orqali qidirish',
     all: 'Barchasi',
     unbound: 'Faollashtirilmagan',
     empty: 'Quyi hisob topilmadi',
@@ -29,6 +29,9 @@ export default {
     release: 'Rad etib zaxirani bo‘shatasizmi?',
   },
   pricing: {
+    notAssigned: 'Ruxsat yo‘q',
+    scopeDenied:
+      'Ayrim mahsulotlar yoki navlar bu mijozga biriktirilmagan. Mijozni almashtiring, mahsulotlarni olib tashlang yoki administratorga murojaat qiling.',
     site: 'Qurilish narxi',
     submitPending: 'Narx mavjud emas. Buyurtmani narxsiz yuborish mumkin.',
     noRate: 'Sotuv kursi mavjud emas. Qayta yangilang.',
@@ -702,7 +705,7 @@ export default {
       required: 'majburiy',
       pickParentFirst: 'Avval mijozni tanlang.',
       subCount: 'Jami sub-akkauntlar: {n}',
-      subSearchPh: "Ism / INN bo'yicha qidiruv",
+      subSearchPh: 'Hisob, kompaniya yoki STIR orqali qidirish',
       noSearchMatch: "Hech narsa topilmadi. Boshqa so'z bilan urinib ko'ring.",
       mainBadge: 'Asosiy',
       loadingSubs: 'Sub-akkauntlar yuklanmoqda…',

@@ -6,6 +6,7 @@ export function useCheckoutPricing(input: Ref<Record<string, unknown> | null>) {
   const quote = ref<PricingQuote | null>(null)
   const loading = ref(false)
   const error = ref(false)
+  const scopeDenied = ref(false)
   const rateFailed = ref(false)
   let revision = 0
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -13,6 +14,7 @@ export function useCheckoutPricing(input: Ref<Record<string, unknown> | null>) {
     const version = ++revision
     quote.value = null
     error.value = false
+    scopeDenied.value = false
     rateFailed.value = false
     if (!input.value) {
       loading.value = false
@@ -24,7 +26,8 @@ export function useCheckoutPricing(input: Ref<Record<string, unknown> | null>) {
       if (version === revision) quote.value = result.quote
     } catch (cause) {
       if (version === revision) {
-        error.value = true
+        scopeDenied.value = cause instanceof Error && cause.message === 'STOCK_SCOPE_DENIED'
+        error.value = !scopeDenied.value
         rateFailed.value = cause instanceof Error && cause.message === 'SALES_RATE_UNAVAILABLE'
       }
     } finally {
@@ -37,6 +40,7 @@ export function useCheckoutPricing(input: Ref<Record<string, unknown> | null>) {
       revision++
       quote.value = null
       error.value = false
+      scopeDenied.value = false
       rateFailed.value = false
       loading.value = !!input.value
       clearTimeout(timer)
@@ -48,5 +52,5 @@ export function useCheckoutPricing(input: Ref<Record<string, unknown> | null>) {
     revision++
     clearTimeout(timer)
   })
-  return { quote, loading, error, rateFailed, refresh }
+  return { quote, scopeDenied, loading, error, rateFailed, refresh }
 }

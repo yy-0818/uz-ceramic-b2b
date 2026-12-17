@@ -312,6 +312,21 @@ describe('live directory and order endpoints', () => {
 })
 
 describe('price quote endpoint', () => {
+  it('distinguishes inventory authorization failures from price outages', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    e.quoteOrder.mockRejectedValue(new Error('商品未分配给当前客户'))
+    for (const action of ['quote', 'create-order']) {
+      const response = await e.call({
+        action,
+        accountId: root,
+        subAccountId: sub,
+        items: [{ product_id: 'product', boxes: 210, stock_level: 1 }],
+      })
+      expect(response.status).toBe(409)
+      expect(await response.json()).toEqual({ error: 'STOCK_SCOPE_DENIED' })
+    }
+    expect(e.rpc).not.toHaveBeenCalled()
+  })
   it('uses server pricing for preview and re-quotes on submission; ignores client price payloads', async () => {
     const e = await endpoint('uzi-erp-customers')
     const input = {

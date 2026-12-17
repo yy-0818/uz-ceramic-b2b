@@ -8,6 +8,7 @@ const catalogMock = uiSupabaseModule
     'window.__directoryCalls =',
     `
           if(body.action==='balances')return {data:{rows:[{id:18,currency:'UZS',balance:888},{id:19,currency:'USD',balance:-12.34,as_of:'2026-12-15'}]},error:null}
+          if(body.action==='quote' && body.subAccountId==='branch-58')return {data:null,error:{context:new Response(JSON.stringify({error:'STOCK_SCOPE_DENIED'}),{status:409})}}
           if (body.action === 'quote' && window.__quoteUnavailable) return {data:null,error:{message:'offline'}}
           if (body.action === 'quote') return {data:{quote:{site_available:body.subAccountId==='sub-1',currency:'USD',price_basis:'m2',items:body.items.map(i=>({...i,m2_per_box:1.44,price_snapshot:body.subAccountId==='sub-1'?{sales_rate:{per_usd:12000,eff_date:'2026-12-01'}}:{},unit_price:body.subAccountId==='sub-1'?(body.sitePrice && i.stock_level===1?6.5:5.5):4.65,line_total:i.boxes*(body.subAccountId==='sub-1'?(body.sitePrice && i.stock_level===1?9.36:7.92):6.696)}))}},error:null}
   window.__directoryCalls =`,
@@ -25,7 +26,7 @@ const soldOut = { ...other, product_id: 'tile-03', model: 'B60F002清仓', total
 const branch = { ...sub, ledger_customer_id:19, account_type:'2_cash', id: 'sub-2', account_name: 'Tashkent · Second showroom', is_main: false }
 const outside = { ...sub, id: 'sub-other', parent_id: 'other-parent', account_name: 'Other customer showroom' }
 records.accounts = [parent, {...sub,ledger_customer_id:18}, branch, outside,
-  ...Array.from({length:60},(_,n)=>({...branch,id:'branch-'+n,account_name:'Warehouse '+n,inn:String(800000000+n)}))]
+  ...Array.from({length:60},(_,n)=>({...branch,id:'branch-'+n,account_name:'Warehouse '+n,contract_company:n===58?'LOTUS GAZ INVEST':null,inn:String(800000000+n)}))]
 records.v_products_with_colors = [product, other, soldOut]
 function from(table) {
 `,
@@ -278,6 +279,12 @@ test('customer searches across categories, reveals sold-out models and adds a co
   if (page.viewportSize()!.width >= 1024)
     expect((await page.locator('main aside').boundingBox())!.width).toBeGreaterThan(320)
   const findAccount = page.locator('main input[type=search]')
+  await findAccount.fill('lotus gaz')
+  await expect(accountList.getByRole('button')).toHaveCount(1)
+  await accountList.getByRole('button', { name: /LOTUS GAZ INVEST/ }).click()
+  await expect(page.locator('main aside')).toContainText('LOTUS GAZ INVEST')
+  await expect(page.getByRole('alert').filter({ hasText: '该客户无权订购' })).toBeVisible()
+  await expect(submit).toBeDisabled()
   await findAccount.fill('800000059')
   await expect(accountList.getByRole('button')).toHaveCount(1)
   await accountList.getByRole('button').click()

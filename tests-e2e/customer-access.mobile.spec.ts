@@ -4,6 +4,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
   await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
   const mock = uiSupabaseModule
+    .replace("id: 'sub-1',", "id: 'sub-1',contract_company:'LOTUS GAZ INVEST',")
     .replace("role: 'admin'", "role: 'customer'")
     .replace(
       'rpc: async (name, args) => {',
@@ -44,6 +45,9 @@ test('主账户通过设置管理子账户，无需预填邮箱', async ({ page 
     await page.getByRole('button', { name: '子账户管理', exact: true }).click()
   }
   const search = panel.getByRole('searchbox')
+  await search.fill('lotus gaz')
+  await expect(panel).toContainText('LOTUS GAZ INVEST')
+  await expect(panel).not.toContainText('Offline')
   await search.fill('unknown')
   await expect(panel.getByText('未找到匹配的子账户')).toBeVisible()
   await search.fill('123456789')

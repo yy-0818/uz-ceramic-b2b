@@ -187,6 +187,7 @@ const finishUpload = async (onlyId?: string) => {
 
 const onSubmit = async () => {
   if (
+    pricing.scopeDenied.value ||
     unfinished.value ||
     itemsCount.value === 0 ||
     submitting.value ||
@@ -274,7 +275,13 @@ const onSubmit = async () => {
       .catch(async (error) => {
         if (
           error instanceof Error &&
-          ['QUOTE_CHANGED', 'STOCK_SHORTAGE', 'STOCK_UNKNOWN', 'SHIPPING_SCOPE_REQUIRED'].includes(error.message)
+          [
+            'STOCK_SCOPE_DENIED',
+            'QUOTE_CHANGED',
+            'STOCK_SHORTAGE',
+            'STOCK_UNKNOWN',
+            'SHIPPING_SCOPE_REQUIRED',
+          ].includes(error.message)
         ) {
           localStorage.removeItem(key)
           throw error
@@ -290,7 +297,12 @@ const onSubmit = async () => {
     resetOrders()
     await finishUpload()
   } catch (e: unknown) {
-    if (e instanceof Error && ['STOCK_SHORTAGE', 'STOCK_UNKNOWN', 'SHIPPING_SCOPE_REQUIRED'].includes(e.message)) {
+    if (e instanceof Error && e.message === 'STOCK_SCOPE_DENIED') {
+      if (unchanged()) await pricing.refresh()
+    } else if (
+      e instanceof Error &&
+      ['STOCK_SHORTAGE', 'STOCK_UNKNOWN', 'SHIPPING_SCOPE_REQUIRED'].includes(e.message)
+    ) {
       errMsg.value = t(
         e.message === 'STOCK_UNKNOWN'
           ? 'warehouse.unknown'
@@ -571,6 +583,7 @@ const onSubmit = async () => {
                   <template v-else-if="quote?.price_snapshot?.reason === 'customer_manual'">
                     {{ t('pricing.manual') }}
                   </template>
+                  <template v-else-if="pricing.scopeDenied.value">—</template>
                   <template v-else>{{ t(pricing.loading.value ? 'pricing.loading' : 'pricing.pending') }}</template>
                 </p>
                 <div
@@ -605,8 +618,12 @@ const onSubmit = async () => {
             :subs-loaded="subsLoaded"
           />
 
+          <section v-if="pricing.scopeDenied.value" class="space-y-2 border-b px-5 py-4">
+            <p class="text-sm text-destructive" role="alert">{{ t('pricing.scopeDenied') }}</p>
+            <Button variant="outline" @click="pricing.refresh">{{ t('common.refresh') }}</Button>
+          </section>
           <section
-            v-if="!isTestOrder && (isOnBehalf || selectedSub?.can_view_prices !== false)"
+            v-else-if="!isTestOrder && (isOnBehalf || selectedSub?.can_view_prices !== false)"
             class="px-5 py-4 border-b space-y-2"
           >
             <template
@@ -677,6 +694,7 @@ const onSubmit = async () => {
         :total-m2="totalM2"
         :price-total="priceTotal"
         :pricing-loading="pricing.loading.value"
+        :scope-denied="pricing.scopeDenied.value"
         :pricing-failed="pricing.error.value"
         :price-currency="salesRate ? 'UZS' : 'USD'"
         :is-test-order="isTestOrder"

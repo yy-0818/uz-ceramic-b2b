@@ -19,6 +19,7 @@ const props = defineProps<{
   priceTotal: number | null
   pricingLoading: boolean
   pricingFailed: boolean
+  scopeDenied: boolean
   priceCurrency: 'USD' | 'UZS'
   isTestOrder: boolean
   isOnBehalf: boolean
@@ -31,6 +32,7 @@ const emit = defineEmits<{ submit: [] }>()
 const { t } = useI18n()
 const priceLabel = computed(() => {
   if (!props.selectedSub || (!props.isOnBehalf && props.selectedSub.can_view_prices === false)) return '—'
+  if (props.scopeDenied) return t('pricing.notAssigned')
   if (props.pricingFailed) return t('pricing.pending')
   if (props.pricingLoading) return t('pricing.loading')
   return props.priceTotal === null ? t('pricing.pending') : orderMoney(props.priceTotal, props.priceCurrency)
@@ -56,7 +58,7 @@ const submitLabel = computed(() =>
                 {{ t('customer.checkout.summaryTitle') }}
               </p>
               <p class="mt-1 text-xs text-muted-foreground leading-relaxed">
-                {{ t('customer.checkout.summarySubtitle') }}
+                {{ t(scopeDenied ? 'pricing.scopeDenied' : 'customer.checkout.summarySubtitle') }}
               </p>
             </div>
           </div>
@@ -104,6 +106,9 @@ const submitLabel = computed(() =>
               </span>
               <Star v-if="selectedSub.is_main" class="h-3 w-3 text-amber-500 fill-current shrink-0" />
             </div>
+            <p v-if="selectedSub.contract_company" class="mt-1 break-words text-xs">
+              {{ t('funds.company') }} · {{ selectedSub.contract_company }}
+            </p>
           </div>
 
           <button

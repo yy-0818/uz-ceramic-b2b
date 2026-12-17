@@ -15,7 +15,7 @@ const selectedId = defineModel<string>({ required: true })
 const { t } = useI18n()
 const isParent = computed(() => props.kind === 'parent')
 const customer = computed(() => props.kind === 'customer')
-const searchable = computed(() => !customer.value || props.accounts.length > 8)
+const searchable = computed(() => !customer.value || props.accounts.length > 1)
 const search = ref('')
 const viewport = ref<HTMLElement>()
 watch(
@@ -33,8 +33,9 @@ const filtered = computed(() => {
   const term = search.value.trim().toLowerCase()
   const rows = term
     ? props.accounts.filter((row) => {
-        const field = isParent.value ? row.company_name : row.inn
-        return row.account_name.toLowerCase().includes(term) || field?.toLowerCase().includes(term)
+        return [row.account_name, ...(isParent.value ? [row.company_name] : [row.inn, row.contract_company])].some(
+          (field) => field?.toLowerCase().includes(term),
+        )
       })
     : props.accounts
   // 代客下单时优先显示主联系账号，保留其他账号的目录顺序。
@@ -183,6 +184,10 @@ watch(filtered, (rows) => {
                   :class="{ truncate: searchable }"
                 >
                   INN {{ row.inn }}
+                </p>
+                <p v-if="row.contract_company" class="mt-1 text-xs leading-relaxed break-words">
+                  <span class="text-muted-foreground">{{ t('funds.company') }} ·</span>
+                  {{ row.contract_company }}
                 </p>
               </div>
             </div>

@@ -12,6 +12,7 @@ import CardHeader from '@/components/ui/CardHeader.vue'
 import CardTitle from '@/components/ui/CardTitle.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 
+import { customerDirectory } from '@/lib/customerDirectory'
 import { useAuth } from '@/composables/useAuth'
 import { sessionFetch, supabase } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
@@ -24,6 +25,11 @@ const CustomerChildren = defineAsyncComponent(() => import('./settings/CustomerC
 const { account, appUser, authUser, isAdmin, canManageStaff } = useAuth()
 const StaffManagementPage = defineAsyncComponent(() => import('@/views/admin/StaffManagementPage.vue'))
 const TestCustomerAccounts = defineAsyncComponent(() => import('./settings/TestCustomerAccounts.vue'))
+const ownCompany = computed(() =>
+  account.value?.parent_id
+    ? customerDirectory.value.find((row) => row.id === account.value?.id)?.contract_company
+    : null,
+)
 const panel = computed(() => {
   if (canManageStaff.value && route.name === 'settings.staff') return 'staff'
   if (canManageStaff.value && route.name === 'settings.testCustomers') return 'testCustomers'
@@ -214,6 +220,10 @@ const onSubmit = async () => {
               </CardTitle>
             </CardHeader>
             <CardContent>
+              <p v-if="ownCompany" class="mb-4 break-words text-sm">
+                <span class="text-muted-foreground">{{ t('funds.company') }} ·</span>
+                {{ ownCompany }}
+              </p>
               <form class="space-y-3" @submit.prevent="onSubmit">
                 <div>
                   <Label for="current-pwd">当前密码 *</Label>

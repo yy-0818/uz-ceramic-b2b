@@ -1,7 +1,7 @@
 export default {
   child: {
     password: '修改密码',
-    search: '搜索账户名称或税号',
+    search: '搜索子账号名、公司名称或税号',
     all: '全部',
     unbound: '未激活',
     empty: '未找到匹配的子账户',
@@ -29,6 +29,8 @@ export default {
     release: '确认拒绝并释放预占库存？',
   },
   pricing: {
+    notAssigned: '未授权',
+    scopeDenied: '该客户无权订购部分商品或等级。请更换客户、移除相关商品或联系管理员核对库存授权。',
     site: '工地价',
     submitPending: '暂时无法获取价格，可直接提交待报价订单。',
     noRate: '暂时无法获取流水账销售汇率，请刷新后重试。',
@@ -746,7 +748,7 @@ export default {
       required: '必选',
       pickParentFirst: '请先在左侧选择一个父客户，再选择子账号。',
       subCount: '共 {n} 个子账号',
-      subSearchPh: '搜索子账号名 / INN',
+      subSearchPh: '搜索子账号名、公司名称或税号',
       noSearchMatch: '无匹配项。换关键词试试。',
       mainBadge: '主联系',
       loadingSubs: '加载子账号…',

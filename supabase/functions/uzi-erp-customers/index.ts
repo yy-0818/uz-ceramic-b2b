@@ -406,6 +406,8 @@ Deno.serve(async (req) => {
       if (error) return json({ error: error.message }, 400)
       return json({ order: hidePrices ? { id: order.id, order_no: order.order_no, status: order.status } : order })
     } catch (error) {
+      if (error instanceof Error && error.message === '商品未分配给当前客户')
+        return json({ error: 'STOCK_SCOPE_DENIED' }, 409)
       if (error instanceof Error && error.message === 'SALES_RATE_UNAVAILABLE')
         return json({ error: error.message }, 503)
       console.error('[uzi-erp-customers] live order validation failed:', error)

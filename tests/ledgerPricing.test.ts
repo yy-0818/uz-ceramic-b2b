@@ -39,7 +39,10 @@ async function reference() {
   try {
     const check = await readFile(new URL('../../ledger/-/web/src/330_核价.js', import.meta.url), 'utf8')
     const table = await readFile(new URL('../../ledger/-/web/src/350_价格表.js', import.meta.url), 'utf8')
+    const overrides = await readFile(new URL('../../ledger/-/web/src/355_单独定价.js', import.meta.url), 'utf8')
     source =
+      overrides.slice(overrides.indexOf('const cgKey ='), overrides.indexOf('const cgWhat =')) +
+      '\n' +
       check.slice(check.indexOf('function checkCat('), check.indexOf('// 现金部分的单')) +
       '\n' +
       table.slice(table.indexOf('function ptAt('), table.indexOf('// 客户某天用的表：'))

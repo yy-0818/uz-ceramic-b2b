@@ -15,6 +15,7 @@ type Child = {
   id: string
   name: string
   inn?: string
+  company?: string | null
   active: boolean
   bound: boolean
   review: boolean
@@ -23,7 +24,23 @@ type Child = {
 }
 const { t } = useI18n()
 const auth = useCustomerAuth()
-const rows = ref<Child[]>([])
+const permissions = ref<Child[]>([])
+const rows = computed(() => {
+  const live = new Map(customerDirectory.value.map((a) => [a.id, a]))
+  return permissions.value
+    .map((row) => {
+      const customer = live.get(row.id)
+      return {
+        ...row,
+        review: row.review !== false,
+        inn: customer?.inn,
+        company: customer?.contract_company,
+        name: customer?.account_name ?? row.name,
+        active: row.active && customer?.status === 'active',
+      }
+    })
+    .sort((a, b) => a.name.localeCompare(b.name))
+})
 const busy = ref(false)
 const query = ref('')
 const mode = ref('all')
@@ -37,7 +54,7 @@ const filtered = computed(() =>
   rows.value.filter(
     (r) =>
       (mode.value === 'all' || r.bound === (mode.value === 'bound')) &&
-      [r.name, r.inn].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()),
+      [r.name, r.inn, r.company].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()),
   ),
 )
 watch([query, mode], () => list.value?.scrollTo(0, 0))
@@ -60,19 +77,7 @@ async function load(force = false) {
     force,
   ).catch((error: Error) => ({ data: null, error }))
   error.value = result.error?.message ?? ''
-  const live = new Map(customerDirectory.value.map((a) => [a.id, a]))
-  rows.value = ((result.data ?? []) as Child[])
-    .map((row) => {
-      const customer = live.get(row.id)
-      return {
-        ...row,
-        review: row.review !== false,
-        inn: customer?.inn,
-        name: customer?.account_name ?? row.name,
-        active: row.active && customer?.status === 'active',
-      }
-    })
-    .sort((a, b) => a.name.localeCompare(b.name))
+  permissions.value = (result.data ?? []) as Child[]
   busy.value = false
 }
 onMounted(load)
@@ -111,7 +116,8 @@ async function change(row: Child, key: 'review' | 'resetPassword' | 'invite' | '
     } else {
       await manageAccess(row.id, key, !row[key])
       invalidatePages('children', 'prices', 'balances', 'directory')
-      row[key] = !row[key]
+      const current = permissions.value.find((child) => child.id === row.id)
+      if (current) current[key] = !row[key]
     }
   } catch (e) {
     notify.error(e instanceof Error ? e.message : t('feedback.failed'))
@@ -195,6 +201,10 @@ async function copy() {
             <small v-if="row.inn && row.inn !== '-'" class="text-muted-foreground tabular-nums">
               INN {{ row.inn }}
             </small>
+            <p v-if="row.company" class="mt-1 break-words text-xs leading-relaxed">
+              <span class="text-muted-foreground">{{ t('funds.company') }} ·</span>
+              {{ row.company }}
+            </p>
           </div>
           <button
             v-for="key in ['balance', 'prices', 'review'] as const"
