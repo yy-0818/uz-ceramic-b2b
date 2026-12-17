@@ -82,7 +82,7 @@ test('主客户确认后重置已激活子账户密码', async ({ page }) => {
   )
   await page.goto('/settings')
   await page.getByRole('button', { name: '重置密码', exact: true }).click()
-  await page.getByRole('button', { name: '重置密码', exact: true }).last().click()
+  await page.getByRole('dialog').getByRole('button', { name: '重置密码', exact: true }).click()
   await expect(page.getByText('sample-temporary-password')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByText('sample-temporary-password')).toHaveCount(0)
