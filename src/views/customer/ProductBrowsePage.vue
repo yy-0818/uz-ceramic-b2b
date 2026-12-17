@@ -304,15 +304,23 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           class="h-auto min-h-11 max-w-[65%] shrink-0 gap-1.5 rounded-full px-3 py-1 shadow-sm sm:gap-2 md:px-4"
           :aria-label="t('common.cart')"
           :aria-expanded="cartDetailOpen"
+          :class="cartHasItems ? 'cart-filled' : ''"
           :disabled="openingCart"
           @click="openCart"
         >
-          <ShoppingCart :key="cartPulse" class="h-4 w-4 shrink-0" :class="{ 'cart-feedback-icon': cartPulse }" />
+          <span class="relative shrink-0" aria-hidden="true">
+            <ShoppingCart
+              :key="cartPulse"
+              class="size-[18px]"
+              :class="{ 'cart-feedback-icon': cartHasItems && !cartDetailOpen }"
+            />
+            <span v-if="cartHasItems" class="cart-dot" />
+          </span>
           <span class="truncate font-semibold" :class="{ 'max-[359px]:sr-only': view === 'colors' }">
             {{ t('common.cart') }}
           </span>
           <span
-            class="flex shrink-0 flex-col items-center gap-0.5 rounded-lg bg-primary-foreground/15 px-2 py-1 text-xs leading-[14px] tabular-nums"
+            class="cart-count flex shrink-0 flex-col items-center gap-0.5 rounded-lg bg-primary-foreground/15 px-2 py-1 text-xs leading-[14px] tabular-nums"
           >
             <span>{{ cartTotalBoxes }} {{ t('customer.catalog.box') }}</span>
             <span v-if="view === 'colors'" class="text-[10px] font-medium leading-3">
@@ -489,7 +497,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
         </div>
         <CatalogSpecification
           v-else
-          :key="selectedModel.product_id"
+          :key="JSON.stringify([selectedModel.product_id, route.query.level, route.query.color])"
           :product="selectedModel"
           :initial-level="Number(route.query.level) || undefined"
           :initial-color="typeof route.query.color === 'string' ? route.query.color : undefined"
@@ -529,7 +537,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 
     <div
       v-if="cartHasItems && view !== 'colors'"
-      class="cart-dock glass sticky z-20 flex items-center justify-between gap-2 p-2"
+      class="cart-dock sticky z-20 flex items-center justify-between gap-2 p-2"
     >
       <button
         type="button"
@@ -539,7 +547,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
       >
         <ShoppingCart class="hidden sm:block w-5 h-5" />
         <span>{{ cartTotalBoxes }} {{ t('customer.catalog.box') }}</span>
-        <span class="text-primary">{{ fmtM2(cartTotalM2) }}</span>
+        <span class="text-emerald-100">{{ fmtM2(cartTotalM2) }}</span>
       </button>
       <Button class="min-h-11 h-auto whitespace-normal max-w-[55%]" @click="goCheckout">
         {{ t('customer.cart.checkoutBtn') }}
@@ -559,14 +567,68 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 </template>
 
 <style scoped>
+.pressable.cart-filled,
+.cart-dock {
+  background: linear-gradient(160deg, #17674f, #094838);
+  color: white;
+  box-shadow:
+    inset 0 1px 0 #ffffff38,
+    0 4px 12px #073e322b;
+}
+.cart-dot {
+  position: absolute;
+  right: -2px;
+  top: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffd28a;
+  box-shadow: 0 0 0 2px #155f49;
+}
+.cart-filled .cart-count {
+  background: transparent;
+  border-radius: 0;
+  border-left: 1px solid #ffffff42;
+  margin-left: 2px;
+  padding: 0 2px 0 10px;
+}
+.cart-filled .cart-count > :first-child {
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1rem;
+}
+.cart-filled .cart-count > :nth-child(2) {
+  color: #c8e6da;
+  font-size: 11px;
+}
+.cart-dock .pressable {
+  background: #f1faf6;
+  color: #104d3e;
+}
+/* A short, damped wiggle followed by 5.52 seconds at rest. */
 @keyframes cart-feedback {
-  45% {
-    transform: translateY(-3px) scale(1.15);
+  0%,
+  8%,
+  100% {
+    transform: rotate(0);
+  }
+  1.6% {
+    transform: rotate(-9deg);
+  }
+  3.2% {
+    transform: rotate(7deg);
+  }
+  4.8% {
+    transform: rotate(-5deg);
+  }
+  6.4% {
+    transform: rotate(3deg);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   .cart-feedback-icon {
-    animation: cart-feedback 320ms ease-out;
+    transform-origin: 50% 65%;
+    animation: cart-feedback 6s ease-in-out infinite;
   }
 }
 </style>

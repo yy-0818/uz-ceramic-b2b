@@ -17,15 +17,14 @@ const cart = useCart()
 
 const colorsInModel = computed(() => (props.product.colors ?? []).filter((color) => color.boxes > 0))
 const grades = computed(() => [...new Set(colorsInModel.value.map((color) => color.stock_level))].sort())
-const grade = ref(props.initialLevel)
-const colorCode = ref(props.initialColor)
-const missingOption = computed(
-  () =>
-    props.initialLevel &&
-    !colorsInModel.value.some(
-      (option) => option.stock_level === props.initialLevel && option.color_code === props.initialColor,
-    ),
-)
+// Preserve the requested variant even when it disappears during a stock refresh.
+const grade = ref(props.initialLevel ?? grades.value[0])
+const gradeOptions = computed(() => {
+  const options = grades.value.map((value) => ({ value, label: `L${value}`, disabled: false }))
+  if (grade.value && !grades.value.includes(grade.value))
+    options.unshift({ value: grade.value, label: `L${grade.value}`, disabled: true })
+  return options
+})
 const quantity = ref<number | string>(1)
 const addedBoxes = ref(0)
 let addFeedbackTimer: ReturnType<typeof setTimeout> | undefined
@@ -38,13 +37,19 @@ const gradeColors = computed(() => colorsInModel.value.filter((color) => color.s
 function quantityInCart(option: ProductWithColors['colors'][number]) {
   return cart.qtyOfColor(props.product.product_id, option.color_code, option.stock_level)
 }
-const colorOptions = computed(() =>
-  gradeColors.value.map((option) => ({
+const colorCode = ref(props.initialColor ?? gradeColors.value[0]?.color_code)
+const colorOptions = computed(() => {
+  const options = gradeColors.value.map((option) => ({
     value: option.color_code,
     label: option.color_code || t('orderingUi.noColor'),
     available: Math.max(0, option.boxes - quantityInCart(option)),
-  })),
-)
+    disabled: false,
+  }))
+  const code = colorCode.value
+  if (code !== undefined && !options.some((option) => option.value === code))
+    options.unshift({ value: code, label: code || t('orderingUi.noColor'), available: 0, disabled: true })
+  return options
+})
 const specification = computed(() => gradeColors.value.find((color) => color.color_code === colorCode.value))
 const inCart = computed(() => (specification.value ? quantityInCart(specification.value) : 0))
 const remaining = computed(() => Math.max(0, (specification.value?.boxes ?? 0) - inCart.value))
@@ -64,7 +69,7 @@ const limit = computed(() => (unitSize.value ? Math.floor(remaining.value / unit
 const enteredBoxes = computed(() => Number(quantity.value) * unitSize.value)
 let boxDraft: number | undefined
 function switchUnit(next: boolean) {
-  if (next === pallets.value) return
+  if (!remaining.value || next === pallets.value) return
   const boxes = enteredBoxes.value
   pallets.value = next
   if (next) {
@@ -79,7 +84,7 @@ function switchUnit(next: boolean) {
 }
 watch([palletSize, () => props.product.product_id], () => {
   pallets.value = false
-  quantity.value = 1
+  quantity.value = limit.value ? 1 : 0
 })
 const calculatorOpen = ref(false)
 const targetArea = ref('')
@@ -110,24 +115,29 @@ function changeQuantity(delta: number) {
   if (limit.value) quantity.value = Math.min(limit.value, Math.max(1, current + delta))
 }
 
+watch(grades, (available) => {
+  if (grade.value === undefined) grade.value = available[0]
+})
+watch(gradeColors, (available) => {
+  if (colorCode.value === undefined) colorCode.value = available[0]?.color_code
+})
+watch(grade, () => {
+  colorCode.value = gradeColors.value[0]?.color_code
+})
 watch(
-  grades,
-  (options) => {
-    if (grade.value === undefined || !options.includes(grade.value)) grade.value = options[0]
-  },
-  { immediate: true },
-)
-watch(
-  gradeColors,
-  (options) => {
-    if (!options.some((option) => option.color_code === colorCode.value)) colorCode.value = options[0]?.color_code
+  limit,
+  (max, previous) => {
+    if (!max) {
+      calculatorOpen.value = false
+      quantity.value = 0
+    } else if (!previous && !quantity.value) quantity.value = 1
   },
   { immediate: true },
 )
 watch([grade, colorCode], () => {
   calculatorOpen.value = false
   boxDraft = undefined
-  quantity.value = 1
+  quantity.value = limit.value ? 1 : 0
   addedBoxes.value = 0
 })
 
@@ -151,16 +161,12 @@ const addSpecification = () => {
   addFeedbackTimer = setTimeout(() => {
     addedBoxes.value = 0
   }, 1600)
-  quantity.value = 1
+  quantity.value = limit.value ? 1 : 0
 }
 </script>
 
 <template>
-  <p v-if="colorsInModel.length === 0" class="self-center p-5 text-center text-sm text-muted-foreground">
-    {{ t('customer.catalog.noColors') }}
-  </p>
   <form
-    v-else
     id="catalog-specification"
     class="flex min-w-0 flex-col justify-center gap-2 border-t border-border/70 p-3 min-[360px]:gap-3 sm:gap-4 sm:p-5 lg:border-l lg:border-t-0 xl:p-6"
     @submit.prevent="addSpecification"
@@ -168,7 +174,6 @@ const addSpecification = () => {
     <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
       <h2 class="text-xs font-semibold min-[360px]:text-sm sm:text-lg">{{ t('orderingUi.choose') }}</h2>
       <span
-        v-if="specification"
         class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold max-[359px]:px-2"
         :class="remaining ? 'text-primary' : 'text-muted-foreground'"
       >
@@ -176,20 +181,28 @@ const addSpecification = () => {
         {{ t('orderingUi.available', { n: remaining }) }}
       </span>
     </div>
-    <p v-if="missingOption" role="status" class="text-xs text-amber-700">{{ t('share.unavailable') }}</p>
-    <div class="space-y-2">
+    <p v-if="!remaining" role="status" class="text-xs text-amber-700">
+      {{ t(colorsInModel.length ? 'share.unavailable' : 'customer.catalog.noColors') }}
+    </p>
+    <div v-if="gradeOptions.length" class="space-y-2">
       <div class="grid grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] gap-2 sm:gap-3">
         <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
           {{ t('orderingUi.grade') }}
           <Select
             v-model="grade"
             :aria-label="t('orderingUi.grade')"
-            :options="grades.map((level) => ({ value: level, label: `L${level}` }))"
+            :options="gradeOptions"
+            :disabled="!grades.length"
           />
         </label>
         <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
           {{ t('orderingUi.color') }}
-          <Select v-model="colorCode" :aria-label="t('orderingUi.color')" :options="colorOptions">
+          <Select
+            v-model="colorCode"
+            :aria-label="t('orderingUi.color')"
+            :options="colorOptions"
+            :disabled="!gradeColors.length"
+          >
             <template #option-extra="{ option }">
               <span
                 class="shrink-0 rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums"
@@ -225,6 +238,7 @@ const addSpecification = () => {
           type="button"
           :aria-label="mode ? t('orderingUi.pallet') : t('customer.catalog.box')"
           :aria-pressed="pallets === mode"
+          :disabled="!remaining"
           class="relative flex min-h-11 items-center justify-center gap-2 rounded-lg px-1 text-muted-foreground transition-colors aria-pressed:text-primary focus-visible:ring-2 focus-visible:ring-primary"
           @click="switchUnit(mode)"
         >
@@ -278,7 +292,7 @@ const addSpecification = () => {
             type="number"
             inputmode="numeric"
             @focus="selectQuantity"
-            min="1"
+            :min="limit ? 1 : 0"
             :max="limit"
             step="1"
             :disabled="!limit"
@@ -369,7 +383,7 @@ const addSpecification = () => {
       <Button
         type="submit"
         :disabled="!canAdd"
-        class="h-11 w-full gap-2 rounded-xl bg-[#165B43] text-sm font-semibold text-white sm:h-12 max-md:scroll-mb-[calc(1rem+env(safe-area-inset-bottom))]"
+        class="h-11 w-full gap-2 rounded-xl disabled:!bg-none disabled:!bg-muted disabled:!text-muted-foreground disabled:!opacity-100 disabled:shadow-none bg-[#165B43] text-sm font-semibold text-white sm:h-12 max-md:scroll-mb-[calc(1rem+env(safe-area-inset-bottom))]"
       >
         <Check v-if="addedBoxes" class="h-4 w-4" aria-hidden="true" />
         <ShoppingCart v-else class="h-4 w-4" aria-hidden="true" />

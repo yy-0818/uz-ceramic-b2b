@@ -71,6 +71,13 @@ it('subtracts holds and orders once and refuses incomplete stock snapshots', () 
   expect(() => normalizeInventory({ ...snapshot, rows: [{ ...item, pend_boxes: null }] })).toThrow()
 })
 
+it('keeps a fully reserved grade unavailable when the other grade has stock', () => {
+  const item = { model: 'A', grade: '1级', now_boxes: 100, resv_boxes: 80, pend_boxes: 20 }
+  const rows = [item, { ...item, grade: '2级', now_boxes: 462, resv_boxes: 0, pend_boxes: 0 }]
+  const [product] = normalizeInventory({ rows, cutoff: '2026-12-10', colors: [{ model: 'A', color: 'D1', b: 0 }] })
+  expect(product.colors).toEqual([{ color_code: '无色号', stock_level: 2, boxes: 462 }])
+})
+
 it('merges downgrade stock once, retaining the original second-grade conversion', () => {
   const item = { model: 'A', grade: '2级', spec: '600*600*3', now_boxes: 10, resv_boxes: 2, pend_boxes: 1 }
   const rows = [item, { ...item, model: 'A降级', grade: '1级', spec: '600*600*4' }]
