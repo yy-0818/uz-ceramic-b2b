@@ -27,3 +27,15 @@ export async function dispatchOrders(local, ledger, start = Date.now()) {
   }
   return Response.json({ sent, failed }, { status: failed ? 502 : 200 })
 }
+
+// Prices are retrieved separately after the matching stock snapshot has taken over.
+export async function reconcileOrderPrices(local, ledger) {
+  const { data: args, error } = await local.rpc('claim_order_price_receipt')
+  if (error) throw Error(error.code)
+  if (!args) return
+  const receipt = await ledger.rpc('b2b_price_receipt', args)
+  if (receipt.error) throw Error(receipt.error.code)
+  if (receipt.data?.id !== args.p_id || receipt.data?.number !== args.p_no) throw Error('RECEIPT_MISMATCH')
+  const result = await local.rpc('apply_order_price_receipt', { p_receipt: receipt.data })
+  if (result.error) throw Error(result.error.code)
+}

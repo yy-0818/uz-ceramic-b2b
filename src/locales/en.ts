@@ -1,6 +1,7 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
   dispatch: {
+    syncing: 'Syncing confirmed prices',
     unqueued: 'Not sent',
     waiting: 'Awaiting approval',
     ready: 'Queued',

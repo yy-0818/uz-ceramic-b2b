@@ -76,6 +76,17 @@ const attachments = ref<OrderAttachmentRow[]>([])
 
 // 不再依赖 useOrders 模块级单例的 items 数组 — 详情页有自己的订单 ref，
 // 由 fetchById 直接按 ID 拉取（避免「items 单例还没装好 → 订单不存在」）。
+const dispatchCancel = ref(false)
+function updateDispatch(phase: string | null, cancel: boolean) {
+  dispatchPhase.value = phase
+  dispatchCancel.value = cancel
+}
+function refreshPrices() {
+  if (order.value?.items?.some((i) => i.unit_price == null)) {
+    invalidatePages('orders', 'inventory')
+    void refresh()
+  }
+}
 const dispatchPhase = ref<string | null>(null)
 const order = ref<OrderRow | null>(null)
 
@@ -101,6 +112,7 @@ const refresh = async () => {
 watch(
   orderId,
   () => {
+    dispatchCancel.value = false
     dispatchPhase.value = null
     order.value = null
     void refresh()
@@ -188,6 +200,7 @@ const canShip = computed(
 const canCancel = computed(
   () =>
     (appUser.value?.role === 'customer' || isAdmin.value) &&
+    dispatchCancel.value &&
     !login.account.value?.parent_id &&
     order.value?.status === 'pending' &&
     order.value.parent_review !== 'pending',
@@ -306,7 +319,8 @@ const progress = computed(() => {
       </div>
       <CardContent class="p-0">
         <LedgerOrderStatus
-          @phase="dispatchPhase = $event"
+          @phase="updateDispatch"
+          @prices="refreshPrices"
           v-if="order.status !== 'cancelled'"
           :key="order.id + order.parent_review"
           :id="order.id"

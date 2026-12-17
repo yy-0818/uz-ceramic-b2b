@@ -1,4 +1,4 @@
-import { dispatchOrders } from '../supabase/functions/_shared/dispatch-orders.mjs'
+import { dispatchOrders, reconcileOrderPrices } from '../supabase/functions/_shared/dispatch-orders.mjs'
 // Two isolated schemas. No network, accounts or live database credentials required.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
@@ -115,6 +115,7 @@ insert into ledger.app_users values('${owner}','Staff');
   )
   await run(ledger('20261217_2140_平台订单接收与转单'))
   await run(ledger('20261217_2257_平台订单免核定价'))
+  await run(ledger('20261217_2335_平台订单成交价回执'))
   await run(`insert into ledger.b2b_senders values('${sender}');insert into ledger_order_parents values('${parent}')`)
   await run(`alter table accounts alter column id set default gen_random_uuid(),add column company_name text,add column account_type text,add column address text,add column bank text,add column bank_account text,add column mfo text,add column inn text,add column director text,add column balance numeric,add column is_main boolean;
  create function is_super_admin() returns boolean language sql as $$select auth.uid()='${owner}'$$;
@@ -129,6 +130,7 @@ insert into ledger.app_users values('${owner}','Staff');
   await run(migration('20261218000002_ledger_automation'))
   await run(migration('20261218000003_ledger_policy_safe_update'))
   await run(migration('20261218000004_ledger_order_actions'))
+  await run(migration('20261218000005_order_price_receipts'))
   const row = (n, category) => ({
     id: erp.slice(0, -1) + n,
     ledger_customer_id: n,
@@ -312,6 +314,7 @@ insert into ledger.app_users values('${owner}','Staff');
   await run(`update orders set status='cancelled' where id='${cancelled}'`)
   assert.equal(await scalar('claim_ledger_order()'), null)
   await run("insert into ledger.ptable_prices values(3,'12F','原价',6)")
+  assert.equal(await available(), 30)
   const direct = await order(owner, 2, 6)
   const response = await dispatchOrders(
     {
@@ -373,8 +376,11 @@ insert into ledger.app_users values('${owner}','Staff');
   await scalar('retry_ledger_order($1)', [exempt])
   assert.deepEqual((await scalar('claim_ledger_order()')).payload, last.payload)
   await policy('off')
-  const manual = await order(owner, 2)
-  await run(`update ledger.customers set check_mode='免核' where id=1;
+  await run("update ledger.bins set n=case bin when 'A' then 300 else 274 end")
+  await install(await scalar('ledger.b2b_stock_snapshot()'))
+  const manual = await order(owner, 350)
+  await run(`update ledger.customers set check_mode='免核',account='开票公账' where id=1;
+    update orders set customer_snapshot=jsonb_set(customer_snapshot,'{sub_account,account_type}','"1_public"') where id='${manual}';
     update order_items set unit_price=null,price_snapshot=price_snapshot||'{"reason":"customer_manual","total_price":null}'::jsonb where order_id='${manual}'`)
   await policy('selected')
   for (let i = 0; i < 2; i++) await scalar('ledger_order_status($1,true)', [manual])
@@ -384,8 +390,16 @@ insert into ledger.app_users values('${owner}','Staff');
   await scalar('ledger.b2b_receive($1)', [m.payload])
   await scalar('finish_ledger_order($1,$2,null)', [manual, m.ticket])
   await run(`set app.actor='${owner}'`)
+  assert.equal((await scalar('ledger_order_status($1)', [manual])).can_cancel, false)
+  await assert.rejects(run(`update orders set status='cancelled' where id='${manual}'`), /流水账/)
   const planM = await scalar('ledger.b2b_plan($1)', [manual])
   assert.equal(planM.manual, true)
+  assert.equal(planM.lines.length, 2)
+  assert.equal(
+    planM.lines.reduce((a, b) => a + b.boxes, 0),
+    350,
+  )
+  assert.equal(await available(), 140)
   await assert.rejects(scalar('ledger.b2b_confirm($1,$2)', [manual, planM]), /填写/)
   const priced = { ...planM, manual_prices: { [planM.lines[0].item_id]: '5.25' } }
   const prior = await available()
@@ -395,6 +409,29 @@ insert into ledger.app_users values('${owner}','Staff');
   await install(await scalar('ledger.b2b_stock_snapshot()'))
   assert.equal(await available(), prior)
   assert.equal((await scalar('ledger_order_status($1)', [manual])).phase, 'converted')
+  const ref = await confirmM()
+  await assert.rejects(scalar('ledger.b2b_price_receipt($1,$2)', [manual, ref]), /无回执权限/)
+  await run(`set app.actor='${sender}';update order_sync_outbox set retry_at=now() where order_id='${manual}'`)
+  const receipt = await scalar('ledger.b2b_price_receipt($1,$2)', [manual, ref])
+  const apply = (r) => scalar('apply_order_price_receipt($1)', [r])
+  await assert.rejects(apply({ ...receipt, prices: {} }), /MISMATCH/)
+  await reconcileOrderPrices(
+    {
+      rpc: async (name, args) => ({
+        data: await (args ? scalar('apply_order_price_receipt($1)', [args.p_receipt]) : scalar(name + '()')),
+      }),
+    },
+    { rpc: async (name, args) => ({ data: await scalar('ledger.' + name + '($1,$2)', [args.p_id, args.p_no]) }) },
+  )
+  assert.equal(await scalar('(select unit_price::float from order_items where order_id=$1)', [manual]), 5.25)
+  await apply(receipt)
+  await apply(receipt)
+  assert.equal(await scalar('(select unit_price::float from order_items where order_id=$1)', [manual]), 5.25)
+  assert.equal(await scalar('ledger.b2b_receive($1)', [m.payload]), manual)
+  await run(`set app.actor='${owner}'`)
+  assert.equal((await scalar('ledger_order_status($1)', [manual])).price_pending, false)
+  assert.equal(await available(), 140)
+  console.log('PASS: 350 manual boxes, two bins, price feedback, replay, 140 available')
   console.log(
     'PASS: parent, review, rejection, exception, duplicate delivery, price and bin guards, sales order, atomic stock handoff',
   )

@@ -1,5 +1,6 @@
 export default {
   dispatch: {
+    syncing: '成交价同步中',
     unqueued: '未推送',
     waiting: '待主客户审批',
     ready: '等待推送',

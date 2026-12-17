@@ -1,5 +1,6 @@
 export default {
   dispatch: {
+    syncing: 'Narxlar yangilanmoqda',
     unqueued: 'Yuborilmagan',
     waiting: 'Tasdiq kutilmoqda',
     ready: 'Navbatda',

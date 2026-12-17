@@ -450,6 +450,8 @@ export interface Database {
         Returns: {
           phase: string
           number: string | null
+          price_pending: boolean
+          can_cancel: boolean
           manual: boolean
           allowed: boolean
           error: string | null

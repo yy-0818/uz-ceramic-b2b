@@ -1,5 +1,6 @@
 export default {
   dispatch: {
+    syncing: 'Синхронизация цен',
     unqueued: 'Не отправлено',
     waiting: 'На согласовании',
     ready: 'В очереди',
