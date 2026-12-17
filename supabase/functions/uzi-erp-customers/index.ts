@@ -20,14 +20,21 @@ import { accountPricing, scopedPriceList } from './directory-pricing.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-region',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Cache-Control': 'no-store',
 }
 const PAGE_SIZE = 500
 const MAX_IDENTITIES = 100_000
 
+let firstRequest = true
 Deno.serve(async (req) => {
+  const started = Date.now()
+  const first = firstRequest
+  firstRequest = false
+  const timing: string[] = []
+  const elapsed = (name: string, from = started) => timing.push(name + ';dur=' + Math.round(Date.now() - from))
+
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
   let request: {
@@ -173,17 +180,29 @@ Deno.serve(async (req) => {
   }
   if (serviceSync) {
     profile = { role: 'admin', account_id: '00000000-0000-0000-0000-000000000000' }
+  } else if (loginRequest) {
+    const caller = createClient(b2bUrl, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      global: { headers: { Authorization: 'Bearer ' + jwt } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    const [verified, identity] = await Promise.all([admin.auth.getUser(jwt), caller.rpc('catalog_login_identity')])
+    if (verified.error || !verified.data?.user) return json({ error: 'invalid authorization token' }, 401)
+    if (
+      identity.error ||
+      identity.data?.id !== verified.data.user.id ||
+      !identity.data.own ||
+      !['customer', 'fin_customer'].includes(identity.data.role)
+    )
+      return json({ error: '账户不可用' }, 403)
+    authUserId = verified.data.user.id
+    profile = identity.data
   } else {
     const { data: auth, error: authError } = await admin.auth.getUser(jwt)
     if (authError || !auth?.user) return json({ error: 'invalid authorization token' }, 401)
     authUserId = auth.user.id
     const { data, error: profileError } = await admin
       .from('users')
-      .select(
-        loginRequest
-          ? `role,account_id,staff_disabled,own:accounts!users_account_id_fkey(${ownFields})`
-          : 'role,account_id,staff_disabled',
-      )
+      .select('role,account_id,staff_disabled')
       .eq('id', auth.user.id)
       .single<typeof profile & { staff_disabled: boolean }>()
     if (profileError || !data || data.staff_disabled || !['admin', 'customer', 'fin_customer'].includes(data.role)) {
@@ -218,6 +237,8 @@ Deno.serve(async (req) => {
         return json({ error: '未获主账户授权' }, 403)
     }
   }
+  if (loginRequest && !familyId) return json({ error: 'Customer login required' }, 403)
+  elapsed('identity')
   const hidePrices = !!child && !child.can_view_prices
   if (request.action === 'stock-share') {
     const day = request.day
@@ -432,8 +453,23 @@ Deno.serve(async (req) => {
       }
       return rows
     }
-    const loadCustomers = async () =>
-      request.action !== 'prices' && !syncing && cachedErp ? (cachedErp.payload as ErpCustomer[]) : readDirectory()
+    const loadCustomers = async () => {
+      if (liveLogin) {
+        const t = Date.now()
+        const rows = await fromLedger(async (source) => {
+          elapsed('ledger_auth', t)
+          const queryAt = Date.now()
+          const data = await directorySource.read(source)
+          elapsed('ledger_query', queryAt)
+          return data
+        })
+        elapsed('ledger_total', t)
+        return rows
+      }
+      return request.action !== 'prices' && !syncing && cachedErp
+        ? (cachedErp.payload as ErpCustomer[])
+        : readDirectory()
+    }
     // Overlap a Ledger cache miss with the bounded family query only.
     const [customers, currentIdentities]: [ErpCustomer[], LocalAccount[]] = familyId
       ? await Promise.all([loadCustomers(), loadIdentities()])
@@ -502,8 +538,8 @@ Deno.serve(async (req) => {
       identities ?? [],
     )
     const accounts = scopeCustomers(live, profile.role, profile.account_id, request.includeArchived === true)
-    if (liveLogin)
-      return json({
+    if (liveLogin) {
+      const response = json({
         accounts: accounts
           .filter((a) => a.id === profile.account_id)
           .map(({ id, parent_id, status, is_main, account_name, company_name, account_type }) => ({
@@ -518,6 +554,10 @@ Deno.serve(async (req) => {
             can_view_balance: child?.can_view_balance ?? true,
           })),
       })
+      elapsed('handler')
+      response.headers.set('Server-Timing', timing.join(', ') + ', first;dur=' + Number(first))
+      return response
+    }
     if (syncing) {
       const { error } = await admin.rpc('store_account_directory_cache', {
         p_snapshots: { erp: customers },

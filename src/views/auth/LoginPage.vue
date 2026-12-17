@@ -18,12 +18,13 @@ import CardDescription from '@/components/ui/CardDescription.vue'
 import CardHeader from '@/components/ui/CardHeader.vue'
 import CardTitle from '@/components/ui/CardTitle.vue'
 import { loginRedirect } from '@/router/navigation'
-import { useAuth } from '@/composables/useAuth'
+import { prepareDirectory, useAuth } from '@/composables/useAuth'
 
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const { signIn } = useAuth()
+void prepareDirectory()
 
 const form = reactive({ email: '', password: '' })
 const submitting = ref(false)

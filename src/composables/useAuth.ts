@@ -160,9 +160,31 @@ export function catalogPainted() {
   )
 }
 
+// Never block authentication on this public, data-free scheduling hint.
+let hintUntil = 0
+export async function prepareDirectory() {
+  hintUntil = 0
+  try {
+    const { data } = await (supabase as any).rpc('catalog_refresh_due', { p_max_age: 600 })
+    if (data === true) hintUntil = performance.now() + 60000
+  } catch {
+    /* the authenticated response is authoritative */
+  }
+}
+async function readLoginAccount() {
+  return invokeCustomerService<{ accounts: Account[] }>({ action: 'list', loginOnly: true })
+}
 async function loadProfile(uid: string, revision: number) {
   try {
-    const { data } = await (supabase as any).rpc('catalog_startup', { p_require_live: false })
+    const due = performance.now() < hintUntil
+    hintUntil = 0
+    const pending = due
+      ? readLoginAccount().then(
+          (result) => ({ result }),
+          (error) => ({ error }),
+        )
+      : null
+    const { data } = await (supabase as any).rpc('catalog_startup', { p_require_live: due })
     if (revision !== authRevision) return
     const boot = data as { profile?: AppUser; account?: Account; rows?: unknown[][] } | null
     const matched = boot?.profile?.id === uid
@@ -214,7 +236,9 @@ async function loadProfile(uid: string, revision: number) {
         void useProducts()
           .fetchCatalogSummary()
           .catch(() => undefined)
-        const result = await invokeCustomerService<{ accounts: Account[] }>({ action: 'list', loginOnly: true })
+        const response = await pending
+        if (response && 'error' in response) throw response.error
+        const result = response?.result ?? (await readLoginAccount())
         live = result.accounts.find((row) => row.id === userRow.account_id)
       } else {
         live = (await readCustomerDirectory()).find((row) => row.id === userRow.account_id) as unknown as

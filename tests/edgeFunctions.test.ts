@@ -213,6 +213,19 @@ describe('live directory and order endpoints', () => {
     expect((await e.call(body, 'server-key')).status).toBe(200)
     expect(e.readShareReport).toHaveBeenLastCalledWith(expect.anything(), e.admin, body.day, null)
   })
+  it('matches the verified subject before reading a live login directory', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    const body = { action: 'list', loginOnly: true }
+    const identity = { account_id: root, role: 'customer', own: identities[0] }
+    e.maintenance.rpc.mockResolvedValueOnce({ data: { ...identity, id: 'other' } })
+    expect((await e.call(body)).status).toBe(403)
+    expect(e.request).not.toHaveBeenCalled()
+    e.maintenance.rpc.mockResolvedValueOnce({ data: { ...identity, id: 'actor' } })
+    const result = await e.call(body)
+    expect(result.status).toBe(200)
+    expect(result.headers.get('server-timing')).toContain('ledger_query')
+    expect((await result.json()).accounts.map((a: { id: string }) => a.id)).toEqual([root])
+  })
   it('reads current attributes without writing identities', async () => {
     const e = await endpoint('uzi-erp-customers')
     const response = await e.call({ action: 'list' })

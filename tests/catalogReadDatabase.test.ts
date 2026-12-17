@@ -41,10 +41,21 @@ it('keeps restricted grades, holds, account scope and Ledger freshness in the ca
  `)
     await db.exec(await readFile('supabase/migrations/20261216230000_catalog_read_path.sql', 'utf8'))
     await db.exec(await readFile('supabase/migrations/20261217061000_catalog_startup.sql', 'utf8'))
+    await db.exec(await readFile('supabase/migrations/20261217061001_catalog_freshness.sql', 'utf8'))
+    await db.exec(await readFile('supabase/migrations/20261217061002_login_identity.sql', 'utf8'))
+    await db.exec('set role anon')
+    await expect(db.query('select catalog_login_identity()')).rejects.toThrow()
+    expect((await db.query('select catalog_refresh_due() due,catalog_refresh_due(0) force_live')).rows).toEqual([
+      { due: false, force_live: true },
+    ])
+    await db.exec('reset role')
     await db.exec('grant usage on schema auth to authenticated; grant select on users to authenticated')
     await db.exec('grant select on v_products_with_colors to authenticated;set role authenticated')
     const { rows } = await db.query<any>('select catalog_summary() summary,catalog_login_account() profile')
     const boot = (await db.query<any>('select catalog_startup() hit,catalog_startup(true) miss')).rows[0]
+    expect((await db.query<any>('select catalog_login_identity() identity')).rows[0].identity.own.id).toBe(
+      boot.hit.profile.account_id,
+    )
     expect(boot.hit.rows).toEqual([[boot.hit.profile.id, 'A1', 'A', null, null, null, null, null, 10, 0, ['D1']]])
     expect(boot.miss.account).toBeNull()
     expect(boot.miss.rows).toBeNull()
@@ -69,8 +80,10 @@ it('keeps restricted grades, holds, account scope and Ledger freshness in the ca
       { upper_ms: 500, samples: 2 },
     ])
     await db.exec('set role authenticated')
+    expect((await db.query('select catalog_refresh_due(3600) due')).rows).toEqual([{ due: true }])
     expect((await db.query('select catalog_login_account() a')).rows).toEqual([{ a: null }])
     await db.exec("reset role;update accounts set status='inactive';set role authenticated")
+    expect((await db.query('select catalog_login_identity() a')).rows).toEqual([{ a: null }])
     expect((await db.query('select * from v_products_with_colors')).rows).toHaveLength(0)
   } finally {
     await db.close()

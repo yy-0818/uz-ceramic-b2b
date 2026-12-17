@@ -1,3 +1,4 @@
+import { FunctionRegion } from '@supabase/supabase-js'
 import { pageRead, invalidatePages } from '@/lib/pageCache'
 import { shallowRef } from 'vue'
 import { supabase } from '@/lib/supabase'
@@ -26,7 +27,10 @@ export function resetCustomerDirectory() {
   customerDirectoryUpdatedAt.value = null
 }
 export async function invokeCustomerService<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke('uzi-erp-customers', { body })
+  const { data, error } = await supabase.functions.invoke('uzi-erp-customers', {
+    body,
+    ...(body.action === 'list' && body.loginOnly === true ? { region: FunctionRegion.EuCentral1 } : {}),
+  })
   if (error) {
     if (error.name === 'FunctionsFetchError') {
       throw new Error(
