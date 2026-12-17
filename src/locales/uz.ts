@@ -1,7 +1,7 @@
 export default {
   bridge: {
     title: 'Buyurtma uzatish',
-    hint: 'Mijozlar har 5 daqiqada yangilanadi. Istisnolar ustun. Oʻchirilganda navbat toʻxtaydi, yangi buyurtmalar qoʻshilmaydi.',
+    hint: 'Mijozlar har 3 daqiqada yangilanadi. Istisnolar ustun. Oʻchirilganda navbat toʻxtaydi, yangi buyurtmalar qoʻshilmaydi.',
     checked: 'Tekshiruv',
     issues: 'Bogʻlash xatolari',
     off: 'Oʻchirilgan',

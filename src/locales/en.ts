@@ -2,7 +2,7 @@
 export default {
   bridge: {
     title: 'Order sync',
-    hint: 'Customers sync every 5 minutes. Exclusions override selection. Off pauses queued orders and skips new ones.',
+    hint: 'Customers sync every 3 minutes. Exclusions override selection. Off pauses queued orders and skips new ones.',
     checked: 'Last check',
     issues: 'Link issues',
     off: 'Off',

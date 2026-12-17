@@ -126,6 +126,7 @@ insert into ledger.app_users values('${owner}','Staff');
     )[0],
   )
   await run(migration('20261218000002_ledger_automation'))
+  await run(migration('20261218000003_ledger_policy_safe_update'))
   const row = (n, category) => ({
     id: erp.slice(0, -1) + n,
     ledger_customer_id: n,
