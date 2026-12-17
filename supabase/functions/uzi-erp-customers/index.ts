@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
       | 'price-config'
       | 'refresh-cache'
     source?: 'erp' | 'ledger'
+    loginOnly?: boolean
     includeArchived?: boolean
     includePricing?: boolean
     accountId?: string
@@ -371,8 +372,9 @@ Deno.serve(async (req) => {
     }
   }
   try {
+    const liveLogin = request.action === 'list' && request.loginOnly === true && !!familyId
     const cache = new Map<string, { payload: unknown; changed_at: string; observed_at: string }>()
-    {
+    if (!liveLogin) {
       const { data, error } = await admin
         .from('account_directory_cache')
         .select('source,payload,changed_at,observed_at')
@@ -481,6 +483,22 @@ Deno.serve(async (req) => {
       identities ?? [],
     )
     const accounts = scopeCustomers(live, profile.role, profile.account_id, request.includeArchived === true)
+    if (liveLogin)
+      return json({
+        accounts: accounts
+          .filter((a) => a.id === profile.account_id)
+          .map(({ id, parent_id, status, is_main, account_name, company_name, account_type }) => ({
+            id,
+            parent_id,
+            status,
+            is_main,
+            account_name,
+            company_name,
+            account_type,
+            can_view_prices: child?.can_view_prices ?? true,
+            can_view_balance: child?.can_view_balance ?? true,
+          })),
+      })
     if (syncing) {
       const { error } = await admin.rpc('store_account_directory_cache', {
         p_snapshots: { erp: customers },

@@ -458,6 +458,12 @@ export interface Database {
         }
         Returns: string
       }
+      catalog_startup: { Args: { p_require_live: boolean }; Returns: Record<string, unknown> | null }
+      catalog_compact: { Args: Record<never, never>; Returns: unknown[][] }
+      record_catalog_latency: {
+        Args: { p_mobile: boolean; p_cached: boolean; p_auth: number; p_profile: number; p_total: number }
+        Returns: undefined
+      }
       catalog_login_account: { Args: Record<never, never>; Returns: Record<string, unknown> | null }
       catalog_summary: { Args: Record<never, never>; Returns: { models: unknown[] } }
       catalog_surface_groups: {

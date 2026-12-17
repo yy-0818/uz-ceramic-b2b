@@ -40,8 +40,18 @@ it('keeps restricted grades, holds, account scope and Ledger freshness in the ca
  insert into stock_colors values(auth.uid(),'D1',1,12,40),(auth.uid(),'D2',2,7,30);
  `)
     await db.exec(await readFile('supabase/migrations/20261216230000_catalog_read_path.sql', 'utf8'))
+    await db.exec(await readFile('supabase/migrations/20261217061000_catalog_startup.sql', 'utf8'))
+    await db.exec('grant usage on schema auth to authenticated; grant select on users to authenticated')
     await db.exec('grant select on v_products_with_colors to authenticated;set role authenticated')
     const { rows } = await db.query<any>('select catalog_summary() summary,catalog_login_account() profile')
+    const boot = (await db.query<any>('select catalog_startup() hit,catalog_startup(true) miss')).rows[0]
+    expect(boot.hit.rows).toEqual([[boot.hit.profile.id, 'A1', 'A', null, null, null, null, null, 10, 0, ['D1']]])
+    expect(boot.miss.account).toBeNull()
+    expect(boot.miss.rows).toBeNull()
+    await db.exec(
+      'select record_catalog_latency(true,true,100,250,451);select record_catalog_latency(true,true,100,250,451)',
+    )
+    await expect(db.query('select * from catalog_latency')).rejects.toThrow()
     expect(rows[0].profile.status).toBe('active')
     expect(rows[0].summary.models).toEqual([
       expect.objectContaining({ model: 'A1', color_codes: ['D1'], total_boxes_level1: 10, total_boxes_level2: 0 }),
@@ -53,6 +63,12 @@ it('keeps restricted grades, holds, account scope and Ledger freshness in the ca
     await db.exec(
       "reset role;update account_directory_cache set observed_at=now()-interval '11 minutes';set role authenticated",
     )
+    expect((await db.query<any>('select catalog_startup() boot')).rows[0].boot.account).toBeNull()
+    await db.exec('reset role')
+    expect((await db.query('select upper_ms,samples::int from catalog_latency where stage=3')).rows).toEqual([
+      { upper_ms: 500, samples: 2 },
+    ])
+    await db.exec('set role authenticated')
     expect((await db.query('select catalog_login_account() a')).rows).toEqual([{ a: null }])
     await db.exec("reset role;update accounts set status='inactive';set role authenticated")
     expect((await db.query('select * from v_products_with_colors')).rows).toHaveLength(0)

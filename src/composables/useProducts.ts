@@ -31,6 +31,43 @@ export function resetProducts() {
   fetched.value = false
 }
 
+function decodeCatalog(rows: unknown[][]) {
+  return rows.map(
+    ([
+      product_id,
+      model,
+      category,
+      image_url,
+      remark,
+      conversion_rate,
+      conversion_rate_level2,
+      display_order,
+      total_boxes_level1,
+      total_boxes_level2,
+      codes,
+    ]) =>
+      ({
+        product_id,
+        model,
+        category,
+        image_url,
+        remark,
+        conversion_rate,
+        conversion_rate_level2,
+        display_order,
+        total_boxes_level1,
+        total_boxes_level2,
+        color_codes: Array.isArray(codes) ? codes : [],
+        colors: [],
+      }) as ProductWithColors & { color_codes: string[] },
+  )
+}
+
+export function seedCatalog(rows: unknown[][]) {
+  const models = decodeCatalog(rows)
+  return pageRead('inventory:summary', 60000, async () => models, true)
+}
+
 export function useProducts() {
   const fetchAll = async () => {
     const revision = ++requestRevision
@@ -90,6 +127,10 @@ export function useProducts() {
   const fetchCatalogSummary = () =>
     pageRead('inventory:summary', 60000, async () => {
       const revision = requestRevision
+      const compact = await (supabase as any).rpc('catalog_compact')
+      if (revision !== requestRevision) throw new Error('Inventory session changed')
+      if (Array.isArray(compact.data)) return decodeCatalog(compact.data)
+      if (compact.error && compact.error.code !== 'PGRST202') throw compact.error
       const { data: result, error } = await supabase.rpc('catalog_summary')
       const data = result as { models: unknown[] } | null
       if (revision !== requestRevision) throw new Error('Inventory session changed')

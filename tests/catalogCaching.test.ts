@@ -14,7 +14,7 @@ vi.mock('@/composables/useProducts', () => ({
 }))
 vi.mock('@/composables/useAuth', async () => {
   const { ref } = await import('vue')
-  return { useAuth: () => ({ isAdmin: ref(true), role: ref('admin') }) }
+  return { catalogPainted: vi.fn(), useAuth: () => ({ isAdmin: ref(true), role: ref('admin') }) }
 })
 vi.mock('@/lib/i18n', () => ({
   useI18n: () => ({

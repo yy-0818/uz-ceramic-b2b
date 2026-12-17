@@ -7,6 +7,7 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import { catalogPainted } from '@/composables/useAuth'
 import { pageRead } from '@/lib/pageCache'
 
 import { surface } from '@/lib/tileFinish'
@@ -98,7 +99,10 @@ const refresh = () => {
       if (selectedCategory.value !== undefined && !products.value.some((p) => p.category === selectedCategory.value)) {
         selectedCategory.value = undefined
       }
-      if (route.path === '/catalog') syncModel('refresh')
+      if (route.path === '/catalog') {
+        syncModel('refresh')
+        catalogPainted()
+      }
     } catch (e) {
       refreshError.value = e instanceof Error ? e.message : String(e)
     } finally {

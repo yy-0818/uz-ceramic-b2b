@@ -7,10 +7,10 @@ import { invalidatePages } from '@/lib/pageCache'
 import { ref, computed, onMounted, watch, type Ref, type ComputedRef } from 'vue'
 import type { Session, User as AuthUser, Subscription } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
-import { customerDirectory, readCustomerDirectory } from '@/lib/customerDirectory'
+import { customerDirectory, readCustomerDirectory, invokeCustomerService } from '@/lib/customerDirectory'
 import type { AccountType, UserRole } from '@/types/database'
 import { resetOrders } from './useOrders'
-import { resetProducts } from './useProducts'
+import { resetProducts, seedCatalog, useProducts } from './useProducts'
 import { resetAccountProducts } from './useAccountProducts'
 import { resetAccounts } from './useAccounts'
 import { resetFinance } from './useFinance'
@@ -130,9 +130,45 @@ watch(customerDirectory, (directory) => {
   account.value = live ? (live as unknown as Account) : null
 })
 
+let snapshotHit = false
+let sample: { start: number; auth: number; profile: number; cached: boolean } | undefined
+export function catalogPainted() {
+  const current = sample
+  if (!current) return
+  sample = undefined
+  const revision = authRevision
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      if (
+        revision !== authRevision ||
+        document.hidden ||
+        !document.querySelector('main .tile-card,main button.group p[title]')
+      )
+        return
+      const total = Math.round(performance.now() - current.start)
+      if (total > 300000) return
+      void Promise.resolve(
+        (supabase as any).rpc('record_catalog_latency', {
+          p_mobile: window.innerWidth < 768,
+          p_cached: current.cached,
+          p_auth: current.auth,
+          p_profile: current.profile,
+          p_total: total,
+        }),
+      ).catch(() => undefined)
+    }),
+  )
+}
+
 async function loadProfile(uid: string, revision: number) {
   try {
-    let userRow = (await supabase.from('users').select('*').eq('id', uid).single()).data as AppUser | null
+    const { data } = await (supabase as any).rpc('catalog_startup', { p_require_live: false })
+    if (revision !== authRevision) return
+    const boot = data as { profile?: AppUser; account?: Account; rows?: unknown[][] } | null
+    const matched = boot?.profile?.id === uid
+    let userRow = matched
+      ? boot.profile!
+      : ((await supabase.from('users').select('*').eq('id', uid).single()).data as AppUser | null)
     let accountRow: Account | null = null
     if (!userRow) {
       const { data } = await supabase.from('accounts').select('*').eq('user_id', uid).single()
@@ -166,13 +202,24 @@ async function loadProfile(uid: string, revision: number) {
     if (customer) {
       // Only a fresh, caller-bound Ledger snapshot may unblock navigation.
       // AppLayout refreshes the full directory (including finance) in the background.
-      const { data, error: snapshotError } = await supabase.rpc('catalog_login_account')
-      const cached = data as Account | null
       if (revision !== authRevision) return
-      const live =
-        !snapshotError && cached?.id === userRow.account_id
-          ? cached
-          : (await readCustomerDirectory()).find((row) => row.id === userRow.account_id)
+      const cached = matched ? boot.account : null
+      let live: Account | undefined
+      snapshotHit = !!cached && cached.id === userRow.account_id
+      if (cached && snapshotHit) {
+        live = cached
+        if (Array.isArray(boot?.rows)) await seedCatalog(boot.rows)
+      } else if (matched) {
+        // Both reads run under this session. Never navigate until Ledger validates the account.
+        void useProducts()
+          .fetchCatalogSummary()
+          .catch(() => undefined)
+        const result = await invokeCustomerService<{ accounts: Account[] }>({ action: 'list', loginOnly: true })
+        live = result.accounts.find((row) => row.id === userRow.account_id)
+      } else {
+        live = (await readCustomerDirectory()).find((row) => row.id === userRow.account_id) as unknown as
+          Account | undefined
+      }
       if (!live || live.status !== 'active') throw new Error('客户已停用或不在流水账客户库中，请联系管理员。')
       accountRow = live as unknown as Account
     } else if (!accountRow && !['guest', 'test_customer'].includes(userRow.role)) {
@@ -196,6 +243,8 @@ async function loadProfile(uid: string, revision: number) {
 function syncSession(next: Session | null): Promise<void> {
   const uid = next?.user.id ?? null
   if (uid !== (authUser.value?.id ?? null)) {
+    sample = undefined
+    snapshotHit = false
     authRevision++
     if (identityKnown) clearAllCaches()
     appUser.value = null
@@ -291,6 +340,13 @@ export function useAuth() {
     await ensureAuth()
     performance.measure?.('login:profile-ready', { start: authenticated })
     if (!appUser.value) throw new Error(error.value ?? '未找到用户档案。请联系管理员。')
+    if (['customer', 'fin_customer'].includes(appUser.value.role))
+      sample = {
+        start,
+        auth: Math.round(authenticated - start),
+        profile: Math.round(performance.now() - authenticated),
+        cached: snapshotHit,
+      }
   }
 
   const signOut = async () => {

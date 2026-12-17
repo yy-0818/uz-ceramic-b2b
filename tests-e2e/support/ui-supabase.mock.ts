@@ -76,6 +76,7 @@ export const supabase = {
     return { data: { accounts, pricing, exchangeRate, exchangeRates, retrieved_at: new Date().toISOString() }, error: null }
   } },
   rpc: async (name, args) => {
+    if (name === 'catalog_compact') return { data: null, error: {code:'PGRST202'} }
     if (name === 'set_staff_role') {
       const member = records.users.find(user => user.id === args.p_user_id)
       if (member) member.role = args.p_role
