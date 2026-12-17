@@ -361,6 +361,7 @@ export default {
     backToLogin: 'Kirish',
   },
   share: {
+    third: '3-nav kirimi · Faqat administrator uchun',
     daily: 'Kunlik kirim',
     previous: 'Oldingi kun',
     next: 'Keyingi kun',
@@ -487,7 +488,7 @@ export default {
       regenerateDone: 'Yangi taklif yaratildi',
       templateSubject: 'Sizning taklifingiz — {brand}',
       templateBody:
-        "{greeting} {accountName},\n\nsizga tizimga kirish havolasi yuborildi.\n\nQuyidagi havolani bosing va parol o'rnatish (havola {expiresDays} kun davomida amal qiladi):\n\n{url}\n\n{brand}",
+        "{greeting} {accountName},\n\nsizga tizimga kirish havolasi yuborildi.\n\nQuyidagi havolani bosing va parol o'rnatish (havola {expiresAt} gacha amal qiladi):\n\n{url}\n\n{brand}",
       tabSend: 'Havola yuborish',
       tabHistory: 'Tarix',
       sendHint1: '7 kun · bir marta ishlatiladi.',
@@ -500,6 +501,7 @@ export default {
       colUrl: 'Havola',
       colLoginEmail: 'Mijoz logini',
       template: 'Yuborish shabloni',
+      copyTemplate: 'Matnni nusxalash',
       generateAnother: 'Yana yaratish',
       statPending: 'Kutilmoqda',
       statUsed: 'Faollashtirilgan',

@@ -22,7 +22,7 @@ it('isolates child orders, enforces parent review, and rebinds login without los
  create function current_user_role() returns text language sql as $$ select role from public.users where id=auth.uid() and not staff_disabled $$;
  create function current_account_id() returns uuid language sql as $$ select account_id from public.users where id=auth.uid() and not staff_disabled $$;
  create function is_admin() returns boolean language sql as $$select public.current_user_role()='admin'$$;
- create table customer_invites(id uuid primary key default gen_random_uuid(),account_id uuid,token text,status text default 'pending',created_by uuid,expires_at timestamptz,used_at timestamptz,used_by uuid,auth_user_id uuid);
+ create table customer_invites(id uuid primary key default gen_random_uuid(),account_id uuid,token text,status text default 'pending',created_by uuid,created_by_name text,expires_at timestamptz,used_at timestamptz,used_by uuid,auth_user_id uuid);
  create table customer_invite_auth_attempts(invite_id uuid primary key,creation_key uuid default gen_random_uuid(),login_email text);
  create table chat_message_metadata(payload jsonb);
  create table chat_conversations(subject_order_id uuid);
@@ -48,8 +48,14 @@ it('isolates child orders, enforces parent review, and rebinds login without los
     await expect(value(`manage_customer_access('${other}','invite')`)).rejects.toThrow()
     const invite = () => value(`manage_customer_access('${child}','invite')`)
     const old = await invite()
+    await db.exec(`update users set full_name='Owner' where id='${owner}'`)
+    await db.exec(
+      await readFile(new URL('../supabase/migrations/20261217181000_invite_creator.sql', import.meta.url), 'utf8'),
+    )
+    expect(await value(`(select created_by_name from customer_invites where token='${old}')`)).toBe('Owner')
     async function bind(uid: string, email: string) {
       const code = await invite()
+      expect(await value(`(select created_by_name from customer_invites where token='${code}')`)).toBe('Owner')
       const id = await value(`(select id from customer_invites where token='${code}')`)
       await value(`prepare_customer_invite('${id}','${email}')`)
       await value(`claim_customer_invite_user('${id}','${uid}','${email}')`)

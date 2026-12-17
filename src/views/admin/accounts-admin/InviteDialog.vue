@@ -47,6 +47,19 @@ const { t, locale, tForLocale } = useI18n()
 
 type TabKey = 'send' | 'history'
 const inviteTab = ref<TabKey>('send')
+const inviteResult = computed(() => {
+  if (props.inviteResult) return props.inviteResult
+  const current = props.invMgr.invites.value.find(
+    (row) =>
+      row.account_id === props.target?.id &&
+      row.status === 'pending' &&
+      !row.used_at &&
+      row.token &&
+      Date.parse(row.expires_at) > Date.now(),
+  )
+  if (!current) return null
+  return { token: current.token, expiresAt: current.expires_at, url: inviteUrl(current.token) }
+})
 watch(
   () => props.open,
   (v) => {
@@ -85,7 +98,12 @@ const inviteTemplate = (result: InviteResult) => {
   return tForLocale(inviteTplLang.value as Locale, 'admin.invites.templateBody', {
     greeting,
     accountName,
-    expiresDays: 7,
+    expiresAt:
+      new Date(result.expiresAt).toLocaleString(inviteTplLang.value, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: 'Asia/Tashkent',
+      }) + ' (UTC+5)',
     url: result.url,
 
     brand,
@@ -129,8 +147,8 @@ const copy = async (text: string) => {
   }
 }
 
-const copyInviteUrlFor = (inv: { token: string }) =>
-  copy(`${window.location.origin}/customer-invite?token=${inv.token}`)
+const inviteUrl = (token: string) => `${window.location.origin}/customer-invite?token=${token}`
+const copyInviteUrlFor = (inv: { token: string }) => copy(inviteUrl(inv.token))
 
 const handleRevoke = async (inv: { id: string }) => {
   if (!(await confirmAction({ title: t('admin.invites.revokeConfirm'), destructive: true }))) return
@@ -162,6 +180,7 @@ watch(
         <button
           v-for="tab in inviteTabs"
           :key="tab.key"
+          :disabled="loading"
           class="flex-1 px-2 py-2.5 text-sm border-b-2 -mb-px transition-colors text-center"
           :class="
             inviteTab === tab.key
@@ -176,7 +195,11 @@ watch(
 
       <!-- ---------- Tab：发链接 ---------- -->
       <div v-if="inviteTab === 'send'" class="space-y-3">
-        <div v-if="!inviteResult" class="space-y-2">
+        <div v-if="!inviteResult && invMgr.loading.value" role="status">{{ t('common.loading') }}</div>
+        <Button v-else-if="!inviteResult && serverError" variant="outline" @click="switchTab('history')">
+          {{ t('admin.invites.tabHistory') }}
+        </Button>
+        <div v-else-if="!inviteResult" class="space-y-2">
           <div class="text-xs text-muted-foreground space-y-1">
             <p>{{ t('admin.invites.sendHint1') }}</p>
           </div>
@@ -202,13 +225,24 @@ watch(
             <Label class="text-xs text-muted-foreground">{{ t('admin.invites.colUrl') }}</Label>
             <div class="flex items-center gap-2 mt-1">
               <Input :model-value="inviteResult.url" readonly class="font-mono text-xs h-9" />
-              <Button size="sm" variant="outline" @click="copy(inviteResult.url)">
+              <Button
+                size="sm"
+                variant="outline"
+                :aria-label="t('admin.invites.copyLink')"
+                @click="copy(inviteResult.url)"
+              >
                 <Copy class="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
           <div>
-            <Label class="text-xs text-muted-foreground mb-1 block">{{ t('admin.invites.template') }}</Label>
+            <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs text-muted-foreground">{{ t('admin.invites.template') }}</span>
+              <Button type="button" size="sm" :disabled="loading" @click="copy(inviteTemplate(inviteResult))">
+                <Copy class="mr-1.5 h-4 w-4" />
+                {{ t('admin.invites.copyTemplate') }}
+              </Button>
+            </div>
             <div class="flex flex-wrap gap-1 mb-2">
               <button
                 v-for="lang in tplLangs"
@@ -224,7 +258,7 @@ watch(
                 {{ lang.label }}
               </button>
             </div>
-            <div class="p-3 bg-muted rounded-md font-mono text-xs whitespace-pre-wrap">
+            <div class="p-3 bg-muted rounded-md font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
               {{ inviteTemplate(inviteResult) }}
             </div>
           </div>

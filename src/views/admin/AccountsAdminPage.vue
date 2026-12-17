@@ -259,16 +259,18 @@ async function resetLogin(row: Account) {
 }
 const openInvite = (parent: Account) => {
   begin(parent)
-  inviteResult.value = null
-  invites.invites.value = []
   inviteOpen.value = true
+  void history()
 }
 const generateInvite = async () => {
   if (!target.value || saving.value) return
   saving.value = true
   dialogError.value = null
   try {
-    const { url, token } = await customerAuth.createInvite(target.value.id)
+    const account = target.value
+    const { url, token } = await customerAuth.createInvite(account.id)
+    if (target.value !== account) return
+    invites.invites.value = []
     inviteResult.value = { url, token, expiresAt: new Date(Date.now() + 7 * 86400000).toISOString() }
   } catch (cause) {
     dialogError.value = cause instanceof Error ? cause.message : t('feedback.failed')
@@ -278,9 +280,14 @@ const generateInvite = async () => {
 }
 const history = async () => {
   if (!target.value) return
+  const account = target.value
+  dialogError.value = null
+  inviteResult.value = null
+  invites.invites.value = []
   try {
-    await invites.fetchForAccount(target.value.id)
+    await invites.fetchForAccount(account.id)
   } catch (cause) {
+    if (target.value !== account) return
     dialogError.value = cause instanceof Error ? cause.message : t('feedback.failed')
   }
 }

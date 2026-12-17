@@ -361,6 +361,7 @@ export default {
     backToLogin: 'Вернуться ко входу',
   },
   share: {
+    third: 'Приход 3-го сорта · Только для администратора',
     daily: 'Поступления за день',
     previous: 'Предыдущий день',
     next: 'Следующий день',
@@ -487,7 +488,7 @@ export default {
       regenerateDone: 'Создано новое приглашение',
       templateSubject: 'Ваше приглашение — {brand}',
       templateBody:
-        '{greeting} {accountName},\n\nвам отправлена ссылка для входа в систему.\n\nНажмите на ссылку ниже и установите пароль (ссылка действительна {expiresDays} дней):\n\n{url}\n\n{brand}',
+        '{greeting} {accountName},\n\nвам отправлена ссылка для входа в систему.\n\nНажмите на ссылку ниже и установите пароль (ссылка действительна до {expiresAt}):\n\n{url}\n\n{brand}',
       tabSend: 'Отправить ссылку',
       tabHistory: 'История',
       sendHint1: '7 дней · одно использование.',
@@ -500,6 +501,7 @@ export default {
       colUrl: 'Ссылка',
       colLoginEmail: 'Логин клиента',
       template: 'Шаблон для отправки',
+      copyTemplate: 'Скопировать текст',
       generateAnother: 'Создать ещё одну',
       statPending: 'Ожидает',
       statUsed: 'Активировано',

@@ -100,7 +100,7 @@ export function shareGrants(share: ReturnType<typeof buildShare>) {
 }
 
 function receiptPart(share: ReturnType<typeof buildShare>, row: Pick<Movement, 'model' | 'grade' | 'color'>) {
-  const level = share.fold.has(row.model) ? 2 : grade(row.grade)
+  const level = key(row.grade) === '3级' ? 0 : share.fold.has(row.model) ? 2 : grade(row.grade)
   return {
     model: share.fold.get(row.model) ?? row.model,
     level,
@@ -119,10 +119,18 @@ export function report(
 ) {
   const start = Date.parse(day + 'T00:00:00+05:00')
   const part = (row: Movement | Reservation) => receiptPart(share, row)
+  // Grade 3 is a physical receipt only. It must never enter the 1|2 access mask.
+  const third = new Map<string, Part>()
   const inbound = new Map<string, Part>()
   for (const move of moves) {
     const item = part(move)
     const boxes = Number(move.in_boxes) - Number(move.out_boxes)
+    if (!scope && key(move.grade) === '3级' && Math.abs(boxes) >= 0.5) {
+      const color = (move.color ?? '').trim().toUpperCase()
+      const id = JSON.stringify([move.model, color])
+      third.set(id, { model: move.model, color, level: 3, boxes: (third.get(id)?.boxes ?? 0) + boxes })
+      continue
+    }
     if (!item.level || Math.abs(boxes) < 0.5) continue
     const id = JSON.stringify(item)
     inbound.set(id, { ...item, boxes: (inbound.get(id)?.boxes ?? 0) + boxes })
@@ -172,7 +180,7 @@ export function report(
   const shades = new Map<string, Map<string, number>>()
   for (const row of rows) {
     const model = share.fold.get(row.model) ?? row.model
-    const level = share.fold.has(row.model) ? 2 : grade(row.grade)
+    const level = key(row.grade) === '3级' ? 0 : share.fold.has(row.model) ? 2 : grade(row.grade)
     const pair = stock.get(model) ?? [0, 0]
     if (level) pair[level - 1] += Number(row.now_boxes) - Number(row.resv_boxes) - Number(row.pend_boxes)
     stock.set(model, pair)
@@ -185,7 +193,7 @@ export function report(
     shades.set(model, byColor)
   }
   const capped = (own: number, left: number) => Math.max(0, Math.min(own, own + left))
-  return share.sheets.map(({ rule, parents, models, cats }) => {
+  const sheets = share.sheets.map(({ rule, parents, models, cats }) => {
     const byModel = new Map<string, Map<string, number>>()
     for (const r of reserved) {
       if (!cats.has(r.owner) || !r.level) continue
@@ -237,6 +245,8 @@ export function report(
       items: receipts(models, (_, owner) => cats.has(owner)),
     }
   })
+  const items = [...third.values()].filter((item) => item.boxes > 0)
+  return items.length ? [...sheets, { receiptOnly: true, name: '3级', items }] : sheets
 }
 
 async function readReceipts(source: any, day: string) {
@@ -289,6 +299,15 @@ async function notifyDay(
       if (m.src == null || m.id == null) throw Error('Missing receipt identity')
       return { ...receiptPart(share, m), movement: JSON.stringify([m.src, m.id]) }
     })
+  console.info(
+    'Receipt stages',
+    JSON.stringify({
+      day,
+      moves: moves.length,
+      incoming: incoming.length,
+      unsupportedGrade: incoming.filter((m) => !m.level).length,
+    }),
+  )
   if (!incoming.length) return 0
   const { data, error } = await target.rpc('receipt_scopes', { p_models: [...new Set(incoming.map((m) => m.model))] })
   if (error) throw Error(error.message)
@@ -303,6 +322,7 @@ async function notifyDay(
   }
   const result = await target.rpc('notify_receipts', { p_day: day, p_fetched_at: fetchedAt, p_batches: batches })
   if (result.error) throw Error(result.error.message)
+  console.info('Receipt delivery', JSON.stringify({ day, eligibleGroups: batches.length, sent: result.data }))
   return result.data
 }
 

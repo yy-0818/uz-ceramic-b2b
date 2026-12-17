@@ -17,7 +17,7 @@ export interface CustomerInvite {
   token: string
   expires_at: string
   used_at: string | null
-  used_by: string | null        // auth.users.id（激活人）
+  used_by: string | null // auth.users.id（激活人）
   created_by: string | null
   created_by_name: string | null
   created_at: string
@@ -42,7 +42,9 @@ export function useCustomerInvites() {
   // ---------------------------------------------------------------------------
   // 拉指定父账号的邀请历史（按 created_at 倒序）
   // ---------------------------------------------------------------------------
+  let request = 0
   const fetchForAccount = async (accountId: string): Promise<CustomerInvite[]> => {
+    const current = ++request
     loading.value = true
     try {
       const { data, error } = await supabase
@@ -51,11 +53,14 @@ export function useCustomerInvites() {
         .eq('account_id', accountId)
         .order('created_at', { ascending: false })
 
+      if (current !== request) return []
       if (error) throw error
-      invites.value = (data ?? []) as CustomerInvite[]
+      invites.value = ((data ?? []) as CustomerInvite[]).map((row) =>
+        row.status === 'pending' && Date.parse(row.expires_at) <= Date.now() ? { ...row, status: 'expired' } : row,
+      )
       return invites.value
     } finally {
-      loading.value = false
+      if (current === request) loading.value = false
     }
   }
 

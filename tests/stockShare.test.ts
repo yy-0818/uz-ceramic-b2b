@@ -71,6 +71,21 @@ it('limits customer output to live matches intersected with database scope plus 
   ])
 })
 
+it('does not interpret a third grade receipt as the combined first and second grade mask', () => {
+  const third = [moves[2], moves[1]].map((m) => ({ ...m, grade: '3级' }))
+  const admin = report(share, rows, [...third, { ...third[0], in_boxes: 0, out_boxes: 5 }], [], day)
+  expect(admin.slice(0, 2).every((s) => !s.items.length)).toBe(true)
+  expect(admin[2]).toMatchObject({
+    receiptOnly: true,
+    items: [
+      { model: 'B', color: 'D1', level: 3, boxes: 15 },
+      { model: 'A降级', color: 'D1', level: 3, boxes: 20 },
+    ],
+  })
+  const scope = { category: 'W1', levels: { A: 3, B: 3 }, manual: {} }
+  expect(report(share, rows, third, [], day, scope)).toEqual([{ items: [] }])
+})
+
 it('distinguishes invisible rules from a valid allocation', () => {
   expect(() => buildShare(rows, [], [customer])).toThrow(MissingShareRules)
 })
@@ -79,7 +94,9 @@ it('checks both sides of midnight and only dispatches visible movements after re
   const source = {
     from(table: string) {
       const data =
-        table === 'v_stock_moves' ? moves.map((m, id) => ({ ...m, src: 'in', id })) : [{ ...held, boxes: 30 }]
+        table === 'v_stock_moves'
+          ? [...moves, { ...moves[2], grade: '3级', color: 'D3' }].map((m, id) => ({ ...m, src: 'in', id }))
+          : [{ ...held, boxes: 30 }]
       return {
         select() {
           return this

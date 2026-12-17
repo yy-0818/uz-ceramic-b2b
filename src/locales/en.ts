@@ -359,6 +359,7 @@ export default {
     backToLogin: 'Back to login',
   },
   share: {
+    third: 'Grade 3 receipts · Admin only',
     daily: 'Daily receipts',
     previous: 'Previous day',
     next: 'Next day',
@@ -431,7 +432,7 @@ export default {
       regenerateDone: 'New link ready',
       templateSubject: 'Your login invite — {brand}',
       templateBody:
-        '{greeting} {accountName},\n\nYou are invited to log in. Activate within {expiresDays} days.\n\nOpen this link:\n{url}\n\n{brand}',
+        '{greeting} {accountName},\n\nYou are invited to log in. Activate by {expiresAt}.\n\nOpen this link:\n{url}\n\n{brand}',
       tabSend: 'Send link',
       tabHistory: 'History',
       sendHint1: 'Valid for 7 days. One use only.',
@@ -444,6 +445,7 @@ export default {
       colUrl: 'Invite link',
       colLoginEmail: 'Client email',
       template: 'Message',
+      copyTemplate: 'Copy full text',
       generateAnother: 'Create another',
       statPending: 'Pending',
       statUsed: 'Used',

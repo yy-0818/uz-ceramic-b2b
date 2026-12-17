@@ -17,6 +17,7 @@ const props = defineProps<{ rules?: boolean }>()
 const { t, locale } = useI18n()
 type Item = { model: string; level: number; color: string; boxes: number }
 type Sheet = {
+  receiptOnly?: boolean
   no?: number
   name?: string
   parents?: string[]
@@ -86,11 +87,15 @@ async function load(force = false) {
 watch(day, () => load(), { immediate: true })
 const rows = computed(() =>
   sheets.value
-    .filter((s) => props.rules || s.items.length)
+    .filter((s) => (props.rules ? !s.receiptOnly : s.items.length))
     .map((s, index) => ({
       ...s,
       index,
-      title: s.name ? `#${s.no ?? index + 1} · ${s.name}` : `${t('share.sheet')} #${s.no ?? index + 1}`,
+      title: s.receiptOnly
+        ? t('share.third')
+        : s.name
+          ? `#${s.no ?? index + 1} · ${s.name}`
+          : `${t('share.sheet')} #${s.no ?? index + 1}`,
       boxes: s.items.reduce((sum, x) => sum + x.boxes, 0),
     })),
 )
@@ -285,7 +290,9 @@ function printSheet(el: HTMLElement) {
               :class="{ 'bg-[#F0F7F4]': term && matches(item) }"
             >
               <td class="text-left">
+                <strong v-if="sheet.receiptOnly">{{ item.model }}</strong>
                 <RouterLink
+                  v-else
                   class="font-semibold text-[#165B43] underline decoration-[#165B43]/30 underline-offset-4 hover:decoration-current"
                   :to="{ name: 'catalog', query: { model: item.model, color: item.color, level: item.level } }"
                 >

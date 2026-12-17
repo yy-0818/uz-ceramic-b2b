@@ -36,14 +36,14 @@ describe('i18n runtime', () => {
     const ru = tForLocale('ru', 'admin.invites.templateBody', {
       greeting: 'Здравствуйте',
       accountName: 'Acme',
-      expiresDays: 7,
+      expiresAt: '2026-12-24 15:30 (UTC+5)',
       url: 'https://x',
       loginEmail: 'a@b.com',
       brand: 'ZP · B2B',
     })
     expect(ru).toContain('Здравствуйте')
     expect(ru).toContain('Acme')
-    expect(ru).toContain('7')
+    expect(ru).toContain('2026-12-24 15:30 (UTC+5)')
     expect(ru).toContain('https://x')
     expect(ru).not.toContain('a@b.com')
     expect(ru).toContain('ZP · B2B')
@@ -53,13 +53,14 @@ describe('i18n runtime', () => {
     const zh = tForLocale('zh', 'admin.invites.templateBody', {
       greeting: '您好',
       accountName: '客户甲',
-      expiresDays: 7,
+      expiresAt: '2026-12-24 15:30 (UTC+5)',
       url: 'https://x',
       loginEmail: 'k@h.com',
       brand: 'ZP · B2B',
     })
     expect(zh).toContain('您好')
     expect(zh).toContain('客户甲')
+    expect(zh).toContain('2026-12-24 15:30 (UTC+5)')
     expect(zh).toContain('ZP · B2B')
   })
 
@@ -105,7 +106,7 @@ describe('English locale', () => {
     const values = {
       greeting: 'Hello',
       accountName: 'Acme',
-      expiresDays: 7,
+      expiresAt: '2026-12-24 15:30 (UTC+5)',
       url: 'https://example.com/invite',
 
       brand: 'ZP',

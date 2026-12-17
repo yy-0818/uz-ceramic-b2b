@@ -359,6 +359,7 @@ export default {
     backToLogin: '返回登录',
   },
   share: {
+    third: '3 级入库 · 仅管理员可见',
     daily: '每日入库',
     previous: '前一天',
     next: '后一天',
@@ -434,7 +435,7 @@ export default {
       templateSubject: '您的登录邀请 — {brand}',
       templateBody:
         '{greeting} {accountName}：\n\n' +
-        '您收到一条登录邀请，请在 {expiresDays} 天内完成激活。\n\n' +
+        '您收到一条登录邀请，激活截止时间为 {expiresAt}。\n\n' +
         '激活链接：\n{url}\n\n' +
         '{brand}',
       tabSend: '发链接',
@@ -449,6 +450,7 @@ export default {
       colUrl: '邀请链接',
       colLoginEmail: '客户登录邮箱',
       template: '发送模板',
+      copyTemplate: '复制全文',
       generateAnother: '再生成一个',
       statPending: '待激活',
       statUsed: '已激活',

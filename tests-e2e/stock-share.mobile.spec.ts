@@ -9,6 +9,7 @@ for (const role of ['admin', 'customer', 'fin_customer']) {
       'window.__directoryCalls =',
       `
  if(body.action==='stock-share'){
+ if(admin.role==='admin' && body.day==='2025-01-02') return {data:{day:body.day,sheets:[{receiptOnly:true,items:[{model:'次品',color:'0',level:3,boxes:392}]}]},error:null}
  const items=[{model:'A12F005',color:'D1',level:1,boxes:100}]
  const sheets=admin.role==='admin'?[{no:1,name:'West',grps:[{g:'Group',lv:'2级'}],parents:['W'],items,count:1,second:100}]:[{items}]
  return {data:{day:body.day,sheets:body.day==='2025-01-01'?[]:sheets},error:null}
@@ -30,6 +31,11 @@ for (const role of ['admin', 'customer', 'fin_customer']) {
     if (role !== 'admin') await expect(page.locator('main')).not.toContainText('West')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
     await page.goto('/receipts?day=2025-01-02')
+    if (role === 'admin') {
+      await expect(page.getByText('3 级入库 · 仅管理员可见')).toBeVisible()
+      await expect(page.locator('main tbody')).toContainText('次品')
+      await expect(page.locator('main tbody a')).toHaveCount(0)
+    }
     await page.getByRole('button', { name: '选择日期' }).click()
     await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 })
     await page.getByRole('dialog').getByText('1', { exact: true }).first().click()
