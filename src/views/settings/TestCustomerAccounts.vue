@@ -36,7 +36,7 @@ const resetCopied = ref(false)
 const categories = ref<string[]>([])
 interface TestCustomerAccount {
   email: string | null
-  category: string | null
+  scopes: string[] | null
   id: string
   full_name: string | null
   phone: string | null

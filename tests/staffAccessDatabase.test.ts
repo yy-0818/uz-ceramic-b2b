@@ -185,6 +185,30 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
       },
     ])
     await actAs(superAdmin)
+    await db.exec(`reset role; insert into ledger_stock_access values ('${admin}','Export',3)`)
+    await db.exec(
+      await readFile(
+        new URL('../supabase/migrations/20261217210000_multiple_test_scopes.sql', import.meta.url),
+        'utf8',
+      ),
+    )
+    await actAs(admin)
+    await expect(db.query("select set_test_scopes($1,array['Retail'])", [testCustomer])).rejects.toThrow()
+    await actAs(superAdmin)
+    expect((await db.query("select managed_accounts(true)->'members'->0->'scopes' scopes")).rows).toEqual([
+      { scopes: ['Retail'] },
+    ])
+    await db.query("select set_test_scopes($1,array['Retail','Export'])", [testCustomer])
+    await expect(db.query("select set_test_scopes($1,array['Unknown'])", [testCustomer])).rejects.toThrow()
+    await actAs(testCustomer)
+    expect((await db.query('select test_stock_catalog() catalog')).rows).toMatchObject([
+      { catalog: { models: [{ total_boxes_level1: 10, total_boxes_level2: 20 }] } },
+    ])
+    await actAs(superAdmin)
+    await db.query('select set_test_scopes($1,array[]::text[])', [testCustomer])
+    await actAs(testCustomer)
+    expect((await db.query('select test_stock_catalog() demo')).rows).toEqual([{ demo: { demo: true } }])
+    await actAs(superAdmin)
     await db.query('select remove_managed_account($1)', [testCustomer])
     await db.query('select remove_managed_account($1)', [legacy])
     await actAs(testCustomer)

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { Trash2, Package } from 'lucide-vue-next'
 import { accountRpc } from '@/lib/accountRpc'
 import { useI18n } from '@/lib/i18n'
@@ -7,17 +7,32 @@ import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 
 const props = defineProps<{
-  account: { id: string; email: string | null; full_name: string | null; category?: string | null }
+  account: { id: string; email: string | null; full_name: string | null; scopes?: string[] | null }
   categories?: string[]
 }>()
 const emit = defineEmits<{ changed: [] }>()
 const { t } = useI18n()
 const action = ref<'scope' | 'remove' | null>(null)
-const selected = ref('')
+const selected = ref<string[]>([])
+const query = ref('')
+const saved = computed(() => props.account.scopes ?? [])
+const summary = computed(() =>
+  saved.value.length > 1
+    ? t('testCustomer.scopeCount', { n: saved.value.length })
+    : saved.value[0] || t('testCustomer.demo'),
+)
+const unchanged = computed(
+  () => selected.value.length === saved.value.length && selected.value.every((name) => saved.value.includes(name)),
+)
+const filtered = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  return (props.categories ?? []).filter((name) => name.toLowerCase().includes(q))
+})
 const busy = ref(false)
 const failed = ref(false)
 function open(mode: 'scope' | 'remove') {
-  selected.value = props.account.category ?? ''
+  query.value = ''
+  selected.value = saved.value.filter((name) => props.categories?.includes(name))
   failed.value = false
   action.value = mode
 }
@@ -27,7 +42,7 @@ async function save() {
   failed.value = false
   try {
     const args = { p_user_id: props.account.id }
-    if (action.value === 'scope') await accountRpc('set_test_scope', { ...args, p_category: selected.value || null })
+    if (action.value === 'scope') await accountRpc('set_test_scopes', { ...args, p_categories: selected.value })
     else await accountRpc('remove_managed_account', args)
     action.value = null
     emit('changed')
@@ -41,7 +56,7 @@ async function save() {
 <template>
   <Button v-if="categories" variant="outline" size="sm" class="min-w-0" @click="open('scope')">
     <Package class="size-4 shrink-0" />
-    <span class="truncate">{{ t('testCustomer.scope') }} · {{ account.category || t('testCustomer.demo') }}</span>
+    <span class="truncate">{{ t('testCustomer.scope') }} · {{ summary }}</span>
   </Button>
   <Button
     variant="ghost"
@@ -61,25 +76,56 @@ async function save() {
     @update:open="!$event && (action = null)"
   >
     <p class="text-sm text-muted-foreground">
-      {{ action === 'scope' ? t('testCustomer.description') : t('testCustomer.removeHint') }}
+      {{ action === 'scope' ? t('testCustomer.scopeHint') : t('testCustomer.removeHint') }}
     </p>
-    <select
-      v-if="action === 'scope'"
-      v-model="selected"
-      :disabled="busy"
-      :aria-label="t('testCustomer.scope')"
-      class="mt-4 w-full rounded-lg border bg-background p-3"
-    >
-      <option value="">{{ t('testCustomer.demo') }}</option>
-      <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
-    </select>
+    <div v-if="action === 'scope'" class="mt-3 space-y-2">
+      <input
+        v-model="query"
+        type="search"
+        :aria-label="t('testCustomer.scopeSearch')"
+        :placeholder="t('testCustomer.scopeSearch')"
+        class="w-full rounded-lg border bg-background px-3 py-2 text-base"
+      />
+      <div class="flex items-center justify-between text-sm">
+        <span aria-live="polite" class="font-medium text-primary">
+          {{ selected.length ? t('testCustomer.scopeCount', { n: selected.length }) : t('testCustomer.demo') }}
+        </span>
+        <Button variant="ghost" size="sm" :disabled="busy || !selected.length" @click="selected = []">
+          {{ t('common.clear') }}
+        </Button>
+      </div>
+      <div
+        role="group"
+        :aria-label="t('testCustomer.scope')"
+        class="max-h-[min(38dvh,22rem)] divide-y overflow-y-auto overscroll-contain rounded-xl border"
+      >
+        <label
+          v-for="name in filtered"
+          :key="name"
+          class="flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-muted focus-within:ring-2 focus-within:ring-inset focus-within:ring-primary"
+          :class="selected.includes(name) ? 'bg-primary/5 text-primary font-semibold' : ''"
+        >
+          <input
+            v-model="selected"
+            type="checkbox"
+            :value="name"
+            :disabled="busy"
+            class="size-5 shrink-0 accent-primary"
+          />
+          <span class="break-all">{{ name }}</span>
+        </label>
+        <p v-if="!filtered.length" class="p-5 text-center text-sm text-muted-foreground">
+          {{ t('testCustomer.scopeEmpty') }}
+        </p>
+      </div>
+    </div>
     <p v-if="failed" role="alert" class="form-error">{{ t('feedback.failed') }}</p>
     <div class="mt-5 flex justify-end gap-2">
       <Button variant="outline" :disabled="busy" @click="action = null">{{ t('common.cancel') }}</Button>
       <Button
         :variant="action === 'remove' ? 'destructive' : 'default'"
         :loading="busy"
-        :disabled="action === 'scope' && selected === (account.category ?? '')"
+        :disabled="action === 'scope' && unchanged"
         @click="save"
       >
         {{ action === 'scope' ? t('common.save') : t('testCustomer.remove') }}
