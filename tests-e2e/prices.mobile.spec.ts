@@ -16,8 +16,8 @@ test('price picker searches long names and reuses prices until explicit refresh'
  await new Promise(resolve=>setTimeout(resolve,400))
  return {error:null,data:{
  date:new Date(Date.now()+18000000).toISOString().slice(0,10),
- accounts:Array.from({length:90},(_,i)=>({id:String(i),category:'W客户',name:'W客户 门店 '+i+' 账务中心',level:2,sheets:[{id:1,no:'N'+i,grade:1,country:'UZ',from:'2026-01-01'}]})),
- prices:[{table:1,code:'12J',kind:'标准',value:14}]
+ accounts:Array.from({length:90},(_,i)=>({id:String(i),category:'W客户',name:'W客户 门店 '+i+' 账务中心',level:2,sheets:[{id:1,no:'N'+i,grade:1,country:'UZ',trends:i===0?[{code:'12J',points:[{from:'2025-09-01',value:12},{from:'2026-01-01',value:14}]}]:[],from:'2026-01-01'}]})),
+ prices:[{table:1,code:'12J',kind:'标准',value:14},{table:1,code:'12B',kind:'标准',value:15}]
  }}
  }
  window.__directoryCalls =`,
@@ -29,6 +29,33 @@ test('price picker searches long names and reuses prices until explicit refresh'
   const input = page.getByRole('combobox', { name: '客户账户' })
   await expect(input).toBeVisible()
   await expect(input).toHaveValue(/门店 0/)
+  const search = page.getByRole('searchbox', { name: '产品系列' })
+  if (isMobile) {
+    for (const width of [410, 320]) {
+      await page.setViewportSize({ width, height: 740 })
+      const bounds = async (locator: typeof input) =>
+        locator.evaluate((el) => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)
+      expect(await bounds(page.getByText('12J', { exact: true }))).toBeCloseTo(
+        await bounds(page.getByText('12B', { exact: true })),
+        0,
+      )
+      expect(await bounds(search)).toBeCloseTo(await bounds(page.getByRole('combobox', { name: '价格表' })), 0)
+      expect(await bounds(page.getByRole('button', { name: '刷新', exact: true }))).toBeCloseTo(await bounds(input), 0)
+    }
+  }
+  await search.fill('12j')
+  await expect(page.getByText('12B', { exact: true })).toHaveCount(0)
+  const trend = page.getByRole('button', { name: '12J 总价走势' })
+  await trend.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('2025-09-01')
+  await expect(dialog).toContainText('12.00')
+  await expect(dialog.locator('circle')).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    page.viewportSize()!.width,
+  )
   await input.click()
   await expect(page.getByRole('listbox')).toBeVisible()
   const bounds = await page.getByRole('listbox').boundingBox()
@@ -38,6 +65,8 @@ test('price picker searches long names and reuses prices until explicit refresh'
   await input.fill('门店 87')
   await expect(page.getByRole('option')).toHaveCount(1)
   await page.getByRole('option').first().click()
+  await expect(trend).toHaveCount(0)
+  await expect(search).toHaveValue('')
   await expect(page.getByRole('combobox', { name: '价格表' })).toContainText('N87')
   await page.getByRole('button', { name: '刷新', exact: true }).click()
   await expect(input).toHaveValue(/门店 87/)

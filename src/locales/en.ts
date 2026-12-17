@@ -136,6 +136,7 @@ export default {
     retry: 'Retry',
   },
   accountPricing: {
+    trend: 'Total price trend',
     customer: 'Customer account',
     series: 'Series',
     empty: 'No active price list.',

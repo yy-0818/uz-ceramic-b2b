@@ -263,6 +263,11 @@ test('mobile accounts scroll from a row through the last account', async ({ page
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await expect.poll(() => page.locator('.accounts-admin-page').evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   }
+  const tail = await page.locator('.accounts-admin-page').evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+    return el.getBoundingClientRect().bottom - el.querySelector('.accounts-list')!.getBoundingClientRect().bottom
+  })
+  expect(tail).toBeLessThanOrEqual(12)
   await rows.last().scrollIntoViewIfNeeded()
   await expect(rows.last()).toBeInViewport({ ratio: 1 })
 })

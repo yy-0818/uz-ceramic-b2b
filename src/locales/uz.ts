@@ -136,6 +136,7 @@ export default {
     retry: 'Qayta urinish',
   },
   accountPricing: {
+    trend: 'Jami narx dinamikasi',
     customer: 'Mijoz hisobi',
     series: 'Seriya',
     empty: 'Amaldagi narxlar jadvali mavjud emas.',

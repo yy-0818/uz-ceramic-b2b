@@ -51,7 +51,18 @@ export function accountPricing(
   }
 }
 
-// Only the current effective tables cross the API boundary. Do not return the directory or raw assignments.
+// Expose only comparable totals for currently visible series, never raw previous sheets.
+function indexTotals(prices: LedgerPricingData['prices']) {
+  const totals = new Map<number, Map<string, number>>()
+  for (const p of prices) {
+    if (!['标准', '原价'].includes(p.kind) || !(Number(p.value) > 0)) continue
+    const table = totals.get(p.table_id) ?? new Map<string, number>()
+    if (p.kind === '原价' || !table.has(p.product)) table.set(p.product, Number(p.value))
+    totals.set(p.table_id, table)
+  }
+  return totals
+}
+
 export function scopedPriceList(
   catalog: LedgerPricingData,
   customers: ErpCustomer[],
@@ -79,6 +90,7 @@ export function scopedPriceList(
   )
   if (profile.role !== 'admin' && (!own || !parents.size || (own.parent_id && !children.includes(own)))) return null
   const assigned = accountPricing(catalog, customers, children).customers
+  const totals = indexTotals(catalog.prices)
   const allowed = new Set<number>()
   const accounts = assigned.flatMap((a) => {
     if (a.check_mode !== '核价' || !a.ledger_customer_id) return []
@@ -93,7 +105,23 @@ export function scopedPriceList(
       const table = catalog.tables.find((t) => t.id === row.table_id)
       if (!table) return []
       allowed.add(table.id)
-      return [{ id: table.id, no: table.no, grade: Number(row.grade[0]), country: row.country, from: row.valid_from }]
+      const prior = a.assignments
+        .filter(
+          (r) => r.grade === row.grade && r.country === row.country && r.valid_from && r.valid_from < row.valid_from,
+        )
+        .sort((a, b) => a.valid_from.localeCompare(b.valid_from))
+      const trends = []
+      for (const [code, value] of totals.get(table.id) ?? []) {
+        const points = []
+        for (const r of prior) {
+          const previous = totals.get(r.table_id)?.get(code)
+          if (previous != null) points.push({ from: r.valid_from, value: previous })
+        }
+        if (points.length) trends.push({ code, points: [...points, { from: row.valid_from, value }] })
+      }
+      return [
+        { trends, id: table.id, no: table.no, grade: Number(row.grade[0]), country: row.country, from: row.valid_from },
+      ]
     })
     return sheets.length
       ? [{ id: a.account_id, category: a.category, name: a.name, level: a.account_level, sheets }]

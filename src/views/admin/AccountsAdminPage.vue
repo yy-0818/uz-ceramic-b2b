@@ -944,7 +944,7 @@ onBeforeUnmount(() => {
 @media (max-width: 767px), (max-width: 1023px) and (max-height: 600px) {
   .accounts-admin-page {
     overflow-y: auto;
-    padding-bottom: 5rem;
+    padding-bottom: 0.5rem;
   }
   .accounts-workspace {
     flex: none;

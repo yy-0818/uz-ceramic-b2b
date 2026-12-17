@@ -473,7 +473,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     <div
       v-else-if="view === 'colors' && selectedModel"
       ref="productPanel"
-      class="w-full scroll-mt-40 space-y-5 pb-24 md:pb-0"
+      class="w-full scroll-mt-40 flex flex-col gap-5"
     >
       <Card class="grid overflow-hidden rounded-[1.4rem] lg:grid-cols-[minmax(0,1fr)_clamp(22rem,30vw,28rem)]">
         <div class="flex min-w-0 flex-col justify-center bg-muted/40">

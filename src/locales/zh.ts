@@ -135,6 +135,7 @@ export default {
     retry: '重试',
   },
   accountPricing: {
+    trend: '总价走势',
     customer: '客户账户',
     series: '产品系列',
     empty: '当前没有生效的价格表。',

@@ -417,13 +417,11 @@ watch(
       <main
         class="flex-1 min-w-0 p-3 sm:p-4 md:p-4 md:pb-8 max-w-[144rem] mx-auto w-full"
         :class="
-          productDetail
-            ? 'max-md:!pb-[calc(1rem+env(safe-area-inset-bottom))]'
-            : isGuest
-              ? 'pb-4'
-              : route.path.startsWith('/admin/accounts')
-                ? 'pb-[calc(3.5rem+env(safe-area-inset-bottom))]'
-                : 'pb-[calc(4.5rem+env(safe-area-inset-bottom))]'
+          productDetail || isGuest || route.path === '/checkout'
+            ? 'max-md:!pb-[calc(0.75rem+env(safe-area-inset-bottom))]'
+            : route.path.startsWith('/admin/accounts')
+              ? 'max-md:!pb-[calc(56px+env(safe-area-inset-bottom))]'
+              : 'max-md:!pb-[calc(64px+env(safe-area-inset-bottom))]'
         "
       >
         <div ref="pageContent" class="flow-root">
@@ -563,11 +561,6 @@ watch(
 .daily-receipts :deep(.chat-fab:not(:hover, :focus-visible)) {
   width: 1.75rem;
   opacity: 0.65;
-}
-@media (max-width: 767px) {
-  .daily-receipts .workspace > main {
-    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
-  }
 }
 .product-detail :deep(.chat-fab) {
   width: 2.75rem;

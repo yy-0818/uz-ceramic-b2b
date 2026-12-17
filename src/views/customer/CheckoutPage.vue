@@ -427,7 +427,7 @@ const onSubmit = async () => {
     <!-- ===================== 主区：左侧「订单表单」+ 右侧「结算面板」 ===================== -->
     <div
       v-else
-      class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_clamp(340px,30vw,420px)] gap-5 lg:gap-6 pb-16 lg:pb-0"
+      class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_clamp(340px,30vw,420px)] gap-5 lg:gap-6 pb-[72px] md:pb-16 lg:pb-0"
     >
       <!-- ============ 左侧：订单表单（单一容器，4 个 section） ============ -->
       <Card class="overflow-hidden">

@@ -8,7 +8,11 @@ const pages = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)
 const { t } = useI18n()
 </script>
 <template>
-  <nav v-if="pages > 1" :aria-label="t('productMedia.pages')" class="flex items-center justify-center gap-4 py-4">
+  <nav
+    v-if="pages > 1"
+    :aria-label="t('productMedia.pages')"
+    class="flex items-center justify-center gap-4 pt-4 md:pb-4"
+  >
     <Button variant="outline" :disabled="page <= 1" @click="emit('update:page', page - 1)">
       {{ t('productMedia.previousPage') }}
     </Button>

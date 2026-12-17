@@ -71,6 +71,16 @@ it('isolates linked categories and rolls over only the effective sheets at Tashk
   expect(get('parent')?.accounts.map((a) => a.id)).toEqual(['known'])
   expect(get('parent')?.prices.map((p) => p.value)).toEqual([3])
   expect(get('known', '2026-12-14T18:59:59Z')?.prices.map((p) => p.value)).toEqual([2])
+  expect(get('known', '2026-12-14T18:59:59Z')?.accounts[0]?.sheets[0]?.trends).toEqual([])
+  expect(get('known')?.accounts[0]?.sheets[0]?.trends).toEqual([
+    {
+      code: '12P',
+      points: [
+        { from: '2026-01-01', value: 2 },
+        { from: '2026-12-15', value: 3 },
+      ],
+    },
+  ])
   expect(get('moved')).toBeNull()
   expect(get('different')?.prices.map((p) => p.value)).toEqual([1])
   links[0].status = 'inactive'

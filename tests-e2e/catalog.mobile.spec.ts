@@ -516,7 +516,17 @@ for (const [theme, locale, width] of [
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)).toBe('none')
     if (width < 768) {
       const bottomPadding = await page.locator('main').evaluate((el) => parseFloat(getComputedStyle(el).paddingBottom))
-      expect(bottomPadding).toBeLessThanOrEqual(80)
+      expect(bottomPadding).toBeLessThanOrEqual(16)
+      const panel = page.locator('main .scroll-mt-40')
+      const trailingSpace = await panel.evaluate((el) => {
+        const last = Array.from(el.children)
+          .filter((child) => child.getClientRects().length)
+          .pop()!
+        return (
+          document.documentElement.scrollHeight - Math.max(innerHeight, last.getBoundingClientRect().bottom + scrollY)
+        )
+      })
+      expect(trailingSpace).toBeLessThanOrEqual(20)
       await form.getByRole('button', { name: /.+/ }).last().scrollIntoViewIfNeeded()
       const action = (await form.getByRole('button', { name: /.+/ }).last().boundingBox())!
       await expect(page.locator('.mobile-nav')).toHaveCount(0)

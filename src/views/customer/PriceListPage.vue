@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import Dialog from '@/components/ui/Dialog.vue'
+import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import AccountPicker from '@/components/ui/AccountPicker.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { RefreshCw, Tags } from 'lucide-vue-next'
+import { RefreshCw, ChartLine } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useI18n } from '@/lib/i18n'
@@ -13,6 +15,7 @@ import { pageRead } from '@/lib/pageCache'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 
 interface Sheet {
+  trends?: { code: string; points: { from: string; value: number }[] }[]
   id: number
   no: string
   grade: number
@@ -83,6 +86,29 @@ const columns = computed(() =>
     rows.value.some((r) => r[key] != null),
   ),
 )
+const query = ref('')
+const selected = ref('')
+const visibleRows = computed(() =>
+  rows.value.filter((r) => r.code.toUpperCase().includes(query.value.trim().toUpperCase())),
+)
+const trends = computed(() => new Map(sheet.value?.trends?.map((t) => [t.code, t.points])))
+const points = computed(() => trends.value.get(selected.value) ?? [])
+watch(sheet, () => {
+  selected.value = ''
+  query.value = ''
+})
+const chart = computed(() => {
+  const values = points.value.map((p) => p.value)
+  const min = Math.min(...values),
+    range = Math.max(...values) - min
+  const dates = points.value.map((p) => Date.parse(p.from))
+  const start = dates[0]!,
+    span = dates[dates.length - 1]! - start
+  return points.value.map((p, i) => ({
+    x: 8 + (304 * (dates[i]! - start)) / (span || 1),
+    y: range ? 100 - (88 * (p.value - min)) / range : 56,
+  }))
+})
 let sequence = 0
 let timer = 0
 async function load(force = false) {
@@ -103,10 +129,14 @@ async function load(force = false) {
       force,
     )
     if (ticket !== sequence) return
-    const previousSheet = sheet.value?.id
+    const previousSheet = sheet.value
     data.value = next
     if (!account.value) accountId.value = next.accounts[0]?.id ?? ''
-    sheetIndex.value = Math.max(0, account.value?.sheets.findIndex((s) => s.id === previousSheet) ?? 0)
+    sheetIndex.value = Math.max(
+      0,
+      account.value?.sheets.findIndex((s) => s.grade === previousSheet?.grade && s.country === previousSheet.country) ??
+        0,
+    )
     const midnight = Date.parse(next.date + 'T00:00:00+05:00') + 86400000
     timer = window.setTimeout(
       () => {
@@ -151,22 +181,13 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <section class="mx-auto max-w-5xl space-y-4">
-    <header class="flex items-center gap-3">
-      <Tags class="size-5 text-primary" />
-      <h1 class="flex-1 text-xl font-semibold">{{ t('accountPricing.table') }}</h1>
-      <Button size="sm" variant="outline" :disabled="busy" @click="load(true)">
-        <RefreshCw class="mr-2 size-4" :class="{ 'animate-spin': busy }" />
-        {{ t('common.refresh') }}
-      </Button>
-    </header>
-    <DataLoading v-if="busy && !data" filters />
-    <p v-else-if="failed" role="alert" class="text-destructive">{{ t('accountPricing.loadFailed') }}</p>
-    <p v-else-if="!data?.accounts.length" class="text-muted-foreground">{{ t('accountPricing.empty') }}</p>
-    <template v-else>
-      <div class="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-2">
-        <div class="min-w-0 space-y-2 text-sm">
-          <span>{{ t('accountPricing.customer') }}</span>
+  <section class="mx-auto max-w-5xl space-y-2 sm:space-y-3">
+    <h1 class="sr-only">{{ t('accountPricing.table') }}</h1>
+    <div
+      class="grid grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_2.75rem] items-center gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-2"
+    >
+      <template v-if="data?.accounts.length">
+        <div class="col-span-2 min-w-0 sm:col-span-1">
           <AccountPicker
             v-model="accountId"
             :label="t('accountPricing.customer')"
@@ -174,19 +195,39 @@ onBeforeUnmount(() => {
             @update:model-value="sheetIndex = 0"
           />
         </div>
-        <div class="min-w-0 space-y-2 text-sm">
-          <span>{{ t('accountPricing.table') }}</span>
-          <Select
-            v-model="sheetIndex"
-            :aria-label="t('accountPricing.table')"
-            class="w-full"
-            :options="sheetOptions"
-            :disabled="!sheetOptions.length"
-          />
-        </div>
-      </div>
-      <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <strong class="rounded-lg bg-primary/10 px-3 py-1.5 text-primary">
+        <Select
+          v-model="sheetIndex"
+          :aria-label="t('accountPricing.table')"
+          class="w-full"
+          :options="sheetOptions"
+          :disabled="!sheetOptions.length"
+        />
+
+        <Input
+          type="search"
+          class="max-sm:col-span-2 max-sm:px-2 max-sm:placeholder:text-xs"
+          v-model="query"
+          :aria-label="t('accountPricing.series')"
+          :placeholder="t('common.search') + ' · ' + t('accountPricing.series')"
+        />
+      </template>
+      <Button
+        class="max-sm:col-start-3 max-sm:row-start-1 max-sm:justify-self-end max-sm:size-11 max-sm:p-0 sm:col-start-4"
+        size="sm"
+        :aria-label="t('common.refresh')"
+        variant="outline"
+        :disabled="busy"
+        @click="load(true)"
+      >
+        <RefreshCw class="size-4" :class="{ 'animate-spin': busy }" />
+      </Button>
+    </div>
+    <DataLoading v-if="busy && !data" filters />
+    <p v-else-if="failed" role="alert" class="text-destructive">{{ t('accountPricing.loadFailed') }}</p>
+    <p v-else-if="!data?.accounts.length" class="text-muted-foreground">{{ t('accountPricing.empty') }}</p>
+    <template v-else>
+      <div class="flex flex-wrap items-center justify-between gap-1 text-xs sm:text-sm">
+        <strong class="rounded-lg bg-primary/10 px-2 py-1 text-primary sm:px-3 sm:py-1.5">
           {{ isPublic ? 'UZS' : 'USD' }} / {{ t('common.m2') }}
         </strong>
         <span class="text-muted-foreground">{{ t('accountPricing.effectiveDate') }} · {{ sheet?.from }}</span>
@@ -195,21 +236,58 @@ onBeforeUnmount(() => {
         {{ t('pricing.salesRate') }} · {{ data.salesRate.eff_date }} · 1 USD = {{ data.salesRate.per_usd }} UZS
       </p>
       <p v-if="isPublic && !data.salesRate" role="alert">{{ t('pricing.noRate') }}</p>
-      <div v-else-if="rows.length" class="overflow-auto rounded-xl border bg-card">
+      <div
+        v-else-if="visibleRows.length && columns.length === 1 && columns[0] === 'total'"
+        class="rounded-xl border bg-card overflow-hidden"
+      >
+        <div class="flex justify-between bg-muted px-3 py-2 text-xs font-medium">
+          <span>{{ t('accountPricing.series') }} · {{ visibleRows.length }}</span>
+          {{ t('accountPricing.total') }}
+        </div>
+        <ul class="price-grid grid text-[13px] sm:text-sm tabular-nums">
+          <li v-for="r in visibleRows" :key="r.code" class="flex items-center bg-card ring-1 ring-border">
+            <component
+              :is="trends.has(r.code) ? 'button' : 'div'"
+              class="flex w-full items-center gap-1 px-2 py-2 max-sm:min-h-9 max-sm:flex-wrap sm:gap-2 sm:px-3 sm:py-2.5"
+              :class="{ 'hover:bg-primary/10': trends.has(r.code) }"
+              :aria-label="trends.has(r.code) ? r.code + ' ' + t('accountPricing.trend') : undefined"
+              @click="selected = r.code"
+            >
+              <strong class="font-mono [overflow-wrap:anywhere]">{{ r.code }}</strong>
+              <ChartLine v-if="trends.has(r.code)" class="size-4 text-muted-foreground" />
+              <strong class="ml-auto text-primary [overflow-wrap:anywhere]">
+                {{ money.format(isPublic ? displayValue(r.total!, data.salesRate!, true) : r.total!) }}
+              </strong>
+            </component>
+          </li>
+        </ul>
+      </div>
+      <div v-else-if="visibleRows.length" class="overflow-auto rounded-xl border bg-card">
         <table class="w-full whitespace-nowrap text-right text-sm tabular-nums">
           <thead class="bg-muted">
             <tr>
-              <th scope="col" class="sticky left-0 bg-muted p-3 text-left">{{ t('accountPricing.series') }}</th>
-              <th v-for="key in columns" :key="key" scope="col" class="p-3">{{ t('accountPricing.' + key) }}</th>
+              <th scope="col" class="sticky left-0 bg-muted px-3 py-2 text-left">{{ t('accountPricing.series') }}</th>
+              <th v-for="key in columns" :key="key" scope="col" class="px-3 py-2">{{ t('accountPricing.' + key) }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in rows" :key="r.code" class="border-t">
-              <th scope="row" class="sticky left-0 bg-card p-3 text-left font-mono">{{ r.code }}</th>
+            <tr v-for="r in visibleRows" :key="r.code" class="border-t">
+              <th scope="row" class="sticky left-0 bg-card px-3 py-2 text-left font-mono">
+                <button
+                  v-if="trends.has(r.code)"
+                  class="flex items-center gap-2 text-primary"
+                  :aria-label="r.code + ' ' + t('accountPricing.trend')"
+                  @click="selected = r.code"
+                >
+                  {{ r.code }}
+                  <ChartLine class="size-4" />
+                </button>
+                <template v-else>{{ r.code }}</template>
+              </th>
               <td
                 v-for="key in columns"
                 :key="key"
-                class="p-3"
+                class="px-3 py-2"
                 :class="{ 'font-semibold text-primary': key === 'total' }"
               >
                 {{
@@ -222,5 +300,39 @@ onBeforeUnmount(() => {
       </div>
       <p v-else>{{ t('accountPricing.empty') }}</p>
     </template>
+    <Dialog
+      :open="points.length > 1"
+      :title="selected + ' · ' + t('accountPricing.trend')"
+      :description="'USD / ' + t('common.m2')"
+      @update:open="selected = ''"
+    >
+      <svg viewBox="0 0 320 112" class="w-full text-primary" aria-hidden="true">
+        <path d="M8 12H312 M8 56H312 M8 100H312" stroke="currentColor" opacity=".16" />
+        <polyline
+          :points="chart.map((p) => p.x + ',' + p.y).join(' ')"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+        <circle v-for="p in chart" :key="p.x" :cx="p.x" :cy="p.y" r="3.5" fill="currentColor" />
+      </svg>
+      <dl class="mt-3 divide-y text-sm tabular-nums">
+        <div v-for="p in points" :key="p.from" class="flex justify-between py-2">
+          <dt>{{ p.from }}</dt>
+          <dd class="font-semibold">{{ money.format(p.value) }}</dd>
+        </div>
+      </dl>
+    </Dialog>
   </section>
 </template>
+
+<style scoped>
+.price-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+}
+@media (max-width: 639px) {
+  .price-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+</style>

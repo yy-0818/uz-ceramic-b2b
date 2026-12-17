@@ -137,6 +137,7 @@ export default {
     retry: 'Повторить',
   },
   accountPricing: {
+    trend: 'Динамика итоговой цены',
     customer: 'Счёт клиента',
     series: 'Серия',
     empty: 'Нет действующих прайс-листов.',
