@@ -168,8 +168,8 @@ let hintUntil = 0
 let hint: Promise<boolean> | undefined
 export function prepareDirectory() {
   hintUntil = performance.now() + 60000
-  hint = invokeCustomerService<{ due: boolean }>({ action: 'login-hint', maxAge: 600 }).then(
-    (reply) => reply?.due === true,
+  hint = Promise.resolve((supabase as any).rpc('catalog_refresh_due', { p_max_age: 600 })).then(
+    (reply) => reply?.data === true,
     () => false,
   )
   const active = hint

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { nextTick, onMounted, onBeforeUnmount, ref } from 'vue'
 import marble from '@/assets/auth/12J010400001372.webp'
 import graphite from '@/assets/auth/A12F097.webp'
 import sand from '@/assets/auth/A12F098.webp'
@@ -16,7 +16,24 @@ defineExpose({
   },
 })
 let dispose: (() => void) | undefined
-onMounted(async () => {
+const artwork = ref(false)
+let timer: number | undefined
+function cancelPendingArt() {
+  window.clearTimeout(timer)
+}
+onMounted(() => {
+  const connection = (navigator as Navigator & { connection?: { effectiveType?: string; saveData?: boolean } })
+    .connection
+  if (connection?.saveData) return
+  if (matchMedia('(max-width: 900px)').matches || /2g|3g/.test(connection?.effectiveType ?? '')) {
+    window.addEventListener('submit', cancelPendingArt, true)
+    timer = window.setTimeout(loadArt, 5000)
+  } else void loadArt()
+})
+async function loadArt() {
+  artwork.value = true
+  await nextTick()
+  if (!host.value) return
   const images = Array.from(host.value!.querySelectorAll('img'))
   try {
     const [{ mountTiles }] = await Promise.all([import('./loginTiles'), ...images.map((image) => image.decode())])
@@ -29,15 +46,21 @@ onMounted(async () => {
     // Keep the same product faces visible without WebGL.
     ready.value = false
   }
+}
+onBeforeUnmount(() => {
+  cancelPendingArt()
+  window.removeEventListener('submit', cancelPendingArt, true)
+  dispose?.()
 })
-onBeforeUnmount(() => dispose?.())
 </script>
 <template>
   <section class="atelier" aria-label="ZP Ceramic">
     <span class="ceramic-title" aria-hidden="true">CERAMIC</span>
     <div ref="host" class="scene" aria-hidden="true">
       <div v-show="!ready" class="fallback">
-        <div v-for="(src, i) in products" :key="src" :style="{ '--level': 1 - i }"><img :src="src" alt="" /></div>
+        <div v-for="(src, i) in products" :key="src" :style="{ '--level': 1 - i }">
+          <img v-if="artwork" fetchpriority="low" :src="src" alt="" />
+        </div>
       </div>
     </div>
   </section>
@@ -78,6 +101,7 @@ onBeforeUnmount(() => dispose?.())
 .fallback div {
   position: absolute;
   inset: 0;
+  background: linear-gradient(125deg, #bbb4a7, #eeeae2 48%, #d6cfc3 50%, #faf7ef);
   transform: translateZ(calc(var(--level) * 8cqw));
   box-shadow:
     0 3px #bbb4a7,

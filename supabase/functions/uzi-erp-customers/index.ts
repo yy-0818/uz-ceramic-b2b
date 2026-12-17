@@ -50,9 +50,7 @@ Deno.serve(async (req) => {
       | 'quote'
       | 'price-config'
       | 'refresh-cache'
-      | 'login-hint'
     source?: 'erp' | 'ledger'
-    maxAge?: number
     loginOnly?: boolean
     includeArchived?: boolean
     includePricing?: boolean
@@ -83,7 +81,6 @@ Deno.serve(async (req) => {
         'quote',
         'price-config',
         'refresh-cache',
-        'login-hint',
       ].includes(request.action))
   ) {
     return json(
@@ -96,14 +93,6 @@ Deno.serve(async (req) => {
   const b2bUrl = Deno.env.get('SUPABASE_URL') ?? ''
   const b2bKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
   if (!b2bUrl || !b2bKey) return json({ error: '后台未配置' }, 503)
-  // Same URL, method and CORS request headers as the live read. Only a public boolean.
-  if (request.action === 'login-hint') {
-    const client = createClient(b2bUrl, Deno.env.get('SUPABASE_ANON_KEY')!, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    })
-    const { data, error } = await client.rpc('catalog_refresh_due', { p_max_age: request.maxAge === 0 ? 0 : 600 })
-    return json({ due: !error && data === true })
-  }
   const directorySource = ledgerDirectory('{}')
   const admin = createClient(b2bUrl, b2bKey, { auth: { autoRefreshToken: false, persistSession: false } })
   const ledgerEnv = (key: string) => Deno.env.get(key.startsWith('LEDGER_') ? 'B2B_' + key : key)
