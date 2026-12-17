@@ -160,7 +160,7 @@ Deno.serve(async (req) => {
     can_view_balance: boolean
     can_view_prices: boolean
   }
-  let profile: { role: string; account_id: string; own?: Own | null }
+  let profile: { role: string; account_id: string; own?: Own | null; family?: LocalAccount[] }
   // Trusted server maintenance may read prices without impersonating
   // a customer. Order creation and customer-scoped quotes still need a user.
   const maintenanceAction =
@@ -437,6 +437,7 @@ Deno.serve(async (req) => {
         : undefined
     const syncing = request.action === 'sync'
     const loadIdentities = async () => {
+      if (liveLogin && Array.isArray(profile.family)) return profile.family
       const rows: LocalAccount[] = []
       for (let offset = 0; ; offset += PAGE_SIZE) {
         const identitiesQuery = admin

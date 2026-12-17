@@ -59,6 +59,13 @@ it('keeps restricted grades, holds, account scope and Ledger freshness in the ca
     expect(boot.hit.rows).toEqual([[boot.hit.profile.id, 'A1', 'A', null, null, null, null, null, 10, 0, ['D1']]])
     expect(boot.miss.account).toBeNull()
     expect(boot.miss.rows).toBeNull()
+    await db.exec('reset role;alter table accounts add column account_name text')
+    await db.exec(await readFile('supabase/migrations/20261217061003_live_catalog_bundle.sql', 'utf8'))
+    await db.exec('set role authenticated')
+    const live = (await db.query<any>('select catalog_startup(true) boot,catalog_login_identity() ident')).rows[0]
+    expect(live.boot.rows).toEqual(boot.hit.rows)
+    expect(live.boot.account).toBeNull()
+    expect(live.ident.family).toHaveLength(2)
     await db.exec(
       'select record_catalog_latency(true,true,100,250,451);select record_catalog_latency(true,true,100,250,451)',
     )

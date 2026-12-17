@@ -233,13 +233,16 @@ async function loadProfile(uid: string, revision: number) {
         if (Array.isArray(boot?.rows)) await seedCatalog(boot.rows)
       } else if (matched) {
         // Both reads run under this session. Never navigate until Ledger validates the account.
-        void useProducts()
-          .fetchCatalogSummary()
-          .catch(() => undefined)
+        if (!Array.isArray(boot.rows))
+          void useProducts()
+            .fetchCatalogSummary()
+            .catch(() => undefined)
         const response = await pending
         if (response && 'error' in response) throw response.error
         const result = response?.result ?? (await readLoginAccount())
         live = result.accounts.find((row) => row.id === userRow.account_id)
+        if (revision !== authRevision) return
+        if (live?.status === 'active' && Array.isArray(boot.rows)) await seedCatalog(boot.rows)
       } else {
         live = (await readCustomerDirectory()).find((row) => row.id === userRow.account_id) as unknown as
           Account | undefined
