@@ -1,3 +1,4 @@
+import { disablePush } from '@/lib/webPush'
 import { beginLoginTrace, loginMetrics } from '@/lib/loginMetrics'
 import { resetTeamMembers } from './useTeamMembers'
 import { invalidatePages } from '@/lib/pageCache'
@@ -412,6 +413,7 @@ export function useAuth() {
   const signOut = async () => {
     signingOut = true
     try {
+      await Promise.race([disablePush().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2000))])
       const { error: signOutError } = await supabase.auth.signOut({ scope: 'local' })
       if (signOutError && authUser.value) throw signOutError
       await syncSession(null)

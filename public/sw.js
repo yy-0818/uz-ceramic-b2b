@@ -94,3 +94,36 @@ self.addEventListener('activate', (event) => {
     })(),
   )
 })
+
+// Push contains no customer names, amounts or conversation text.
+self.addEventListener('push', (event) => {
+  const { body, link, tag } = event.data?.json() ?? {}
+  event.waitUntil(
+    self.registration.showNotification('ZP B2B', {
+      body,
+      tag,
+      icon: '/icon-192.svg',
+      data: { link },
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const path = event.notification.data?.link
+  const target = new URL('/notifications', self.location.origin)
+  if (
+    typeof path === 'string' &&
+    /^\/(chat\?room=[a-z0-9:-]+|orders\/[a-f0-9-]+|receipts\?[a-z0-9&=.-]+)$/i.test(path)
+  ) {
+    target.href = self.location.origin + path
+  }
+  event.waitUntil(
+    (async () => {
+      const tabs = await self.clients.matchAll({ type: 'window' })
+      const tab = tabs.find((client) => client.url === target.href)
+      if (tab) return tab.focus()
+      return self.clients.openWindow(target.href)
+    })(),
+  )
+})

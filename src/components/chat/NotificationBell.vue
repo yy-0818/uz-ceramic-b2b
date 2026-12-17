@@ -66,19 +66,6 @@ const onMarkAll = async () => {
   }
 }
 
-const onToggleBrowser = async () => {
-  if (notif.browserEnabled.value) {
-    notif.browserEnabled.value = false
-    try {
-      window.localStorage?.setItem('chat.notifications.browser_enabled', '0')
-    } catch {
-      /* ignore */
-    }
-  } else {
-    await notif.requestBrowserPermission()
-  }
-}
-
 const onDocClick = (e: MouseEvent) => {
   if (!open.value) return
   const target = e.target as HTMLElement
@@ -171,17 +158,21 @@ onBeforeUnmount(() => {
       v-if="open"
       class="absolute right-0 top-full mt-1 z-50 notification-panel w-[400px] max-h-[70vh] overflow-hidden rounded-lg border bg-background shadow-lg flex flex-col"
     >
+      <p v-if="notif.pushError.value" role="alert" class="text-xs text-destructive px-3 py-2">
+        {{ t('notif.pushError') }}
+      </p>
       <!-- 头部 -->
       <div class="flex items-center justify-between px-3 py-2 border-b">
         <h3 class="text-sm font-semibold">{{ t('notif.title') }}</h3>
         <div class="flex items-center gap-1">
           <button
-            v-if="notif.browserSupported.value"
+            v-if="notif.pushSupported"
             class="h-7 w-7 rounded-full inline-flex items-center justify-center hover:bg-muted text-muted-foreground"
-            :title="notif.browserEnabled.value ? t('notif.browserOn') : t('notif.browserOff')"
-            @click.stop="onToggleBrowser"
+            :title="notif.pushEnabled.value ? t('notif.browserOn') : t('notif.browserOff')"
+            :disabled="notif.pushBusy.value"
+            @click.stop="notif.togglePush"
           >
-            <Bell v-if="notif.browserEnabled.value" class="h-3.5 w-3.5" />
+            <Bell v-if="notif.pushEnabled.value" class="h-3.5 w-3.5" />
             <BellOff v-else class="h-3.5 w-3.5" />
           </button>
           <button

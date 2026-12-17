@@ -445,6 +445,8 @@ export interface Database {
       }
     }
     Functions: {
+      push_register: { Args: { url: string; dh: string; secret: string; language_code: string }; Returns: undefined }
+      push_unregister: { Args: { url: string }; Returns: undefined }
       order_request_result: { Args: { p_operation: string }; Returns: string | null }
       record_order_entry: {
         Args: {

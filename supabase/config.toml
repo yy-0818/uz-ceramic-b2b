@@ -40,3 +40,7 @@ verify_jwt = true
 
 [functions.sync-ledger-inventory]
 verify_jwt = false
+
+[functions.web-push]
+# Public VAPID key on GET. POST checks the private dispatcher token.
+verify_jwt = false

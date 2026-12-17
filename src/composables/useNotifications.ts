@@ -1,13 +1,14 @@
+import { configurePush, pushEnabled, pushBusy, pushSupported, pushError } from '@/lib/webPush'
 import { invalidatePages } from '@/lib/pageCache'
 /**
  * useNotifications — 通知中心 composable
  * - fetchList: 拉最近 N 条
  * - fetchUnreadCount: 未读数
  * - markRead / markAllRead
- * - realtime subscribe: 新通知进来 → 加进 list + 触发浏览器 Notification
+ * - realtime subscribe: 新通知进来 → 加进 list + 更新未读数
  * - 用户切换 / 登出时自动停止订阅
  */
-import { ref, computed, onBeforeUnmount } from 'vue'
+import { ref, watch } from 'vue'
 import { supabase } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
 import { useAuth } from './useAuth'
@@ -23,13 +24,19 @@ export interface Notification {
   created_at: string
 }
 
-const BROWSER_NOTIFY_KEY = 'chat.notifications.browser_enabled'
-
 let _singleton: ReturnType<typeof create> | null = null
 
 export function useNotifications() {
-  if (_singleton) return _singleton
-  _singleton = create()
+  _singleton ??= create()
+  const { appUser } = useAuth()
+  const { locale } = useI18n()
+  watch(
+    [() => appUser.value?.id, locale],
+    ([owner, lang]) => {
+      if (owner) void configurePush(owner, lang)
+    },
+    { immediate: true },
+  )
   return _singleton
 }
 
@@ -242,7 +249,6 @@ function create() {
               list.value = [n, ...list.value].slice(0, Math.max(100, recent?.limit ?? 0))
               if (!n.read_at) {
                 unread.value += 1
-                maybeBrowserNotify(n)
               }
             },
           )
@@ -289,61 +295,10 @@ function create() {
     })
   }
 
-  onBeforeUnmount(() => {
-    // singleton, 不在此处 stop (跨页面共享)
-  })
-
-  // 浏览器 Notification
-  const browserEnabled = ref<boolean>(
-    typeof window !== 'undefined' && window.localStorage?.getItem(BROWSER_NOTIFY_KEY) === '1',
-  )
-  const browserSupported = computed(() => typeof window !== 'undefined' && 'Notification' in window)
-
-  const requestBrowserPermission = async (): Promise<NotificationPermission | 'unsupported'> => {
-    if (!browserSupported.value) return 'unsupported'
-    try {
-      const perm = await Notification.requestPermission()
-      const ok = perm === 'granted'
-      browserEnabled.value = ok
-      window.localStorage?.setItem(BROWSER_NOTIFY_KEY, ok ? '1' : '0')
-      return perm
-    } catch {
-      return 'denied'
-    }
+  const { t, locale } = useI18n()
+  function togglePush() {
+    if (appUser.value) void configurePush(appUser.value.id, locale.value, true)
   }
-
-  const maybeBrowserNotify = (n: Notification) => {
-    if (!browserEnabled.value) return
-    if (document.visibilityState === 'visible') return
-    try {
-      const { title, body } = renderText(n)
-      const note = new Notification(title || 'Notification', {
-        body,
-        icon: '/favicon.ico',
-        tag: n.id,
-      })
-      note.onclick = () => {
-        try {
-          window.focus()
-          if (n.link) window.location.href = n.link
-        } catch {
-          /* ignore */
-        }
-        note.close()
-      }
-      setTimeout(() => {
-        try {
-          note.close()
-        } catch {
-          /* ignore */
-        }
-      }, 8000)
-    } catch {
-      /* ignore */
-    }
-  }
-
-  const { t } = useI18n()
   const renderText = (n: Notification) => {
     const kind = n.payload?.kind_key || n.kind
     const payload = n.payload || {}
@@ -357,15 +312,18 @@ function create() {
     list,
     unread,
     loading,
-    browserEnabled,
-    browserSupported,
+    pushEnabled,
+    pushBusy,
+    pushError,
+    pushSupported,
+    togglePush,
     fetchList,
     fetchUnreadCount,
     markRead,
     markAllRead,
     ensureSubscribed,
     stop,
-    requestBrowserPermission,
+
     renderText,
   }
 }
