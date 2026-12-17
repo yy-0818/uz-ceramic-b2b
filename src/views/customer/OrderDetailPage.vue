@@ -76,6 +76,7 @@ const attachments = ref<OrderAttachmentRow[]>([])
 
 // 不再依赖 useOrders 模块级单例的 items 数组 — 详情页有自己的订单 ref，
 // 由 fetchById 直接按 ID 拉取（避免「items 单例还没装好 → 订单不存在」）。
+const dispatchPhase = ref<string | null>(null)
 const order = ref<OrderRow | null>(null)
 
 let generation = 0
@@ -100,6 +101,7 @@ const refresh = async () => {
 watch(
   orderId,
   () => {
+    dispatchPhase.value = null
     order.value = null
     void refresh()
   },
@@ -175,6 +177,7 @@ const openChat = async (family = false, share = false) => {
 }
 const canAccount = computed(
   () =>
+    (!dispatchPhase.value || dispatchPhase.value === 'converted') &&
     (appUser.value?.role === 'finance' || isAdmin.value) &&
     order.value?.parent_review !== 'pending' &&
     ['pending', 'audited'].includes(order.value?.status ?? ''),
@@ -302,7 +305,12 @@ const progress = computed(() => {
         </template>
       </div>
       <CardContent class="p-0">
-        <LedgerOrderStatus v-if="order.status !== 'cancelled'" :key="order.id + order.parent_review" :id="order.id" />
+        <LedgerOrderStatus
+          @phase="dispatchPhase = $event"
+          v-if="order.status !== 'cancelled'"
+          :key="order.id + order.parent_review"
+          :id="order.id"
+        />
         <ol v-if="order.status !== 'cancelled'" class="grid gap-3 border-b p-5 sm:grid-cols-3 bg-primary/5">
           <li
             v-for="step in progress"

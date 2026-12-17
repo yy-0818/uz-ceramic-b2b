@@ -233,7 +233,7 @@ insert into ledger.app_users values('${owner}','Staff');
   await run("update ledger.bins set n=case bin when 'A' then 60 else 50 end")
   const before = await scalar('ledger.b2b_stock_snapshot()')
   await assert.rejects(scalar('ledger.b2b_confirm($1,$2)', [id, { ...plan, lines: [] }]), /刷新/)
-  if (process.env.BRIDGE_UI) {
+  async function reviewDialog(manualPrice) {
     const { chromium } = await import('playwright')
     const browser = await chromium.launch()
     try {
@@ -255,13 +255,27 @@ insert into ledger.app_users values('${owner}','Staff');
       })
       await page.evaluate('tpInbox(()=>{})')
       await page.getByText('核价分仓').click()
-      await page.getByText('确认并生成销售订单').click()
+      const submit = page.getByText('审核通过并生成销售订单')
+      const review = page.locator('#tp-review')
+      assert.equal(await submit.isDisabled(), true)
+      if (manualPrice) {
+        const input = page.getByPlaceholder('单价')
+        assert.equal(await review.isDisabled(), true)
+        await input.fill('5')
+        await review.check()
+        await input.fill(manualPrice)
+        assert.equal(await review.isChecked(), false)
+        assert.equal(await submit.isDisabled(), true)
+      }
+      await review.check()
+      await submit.click()
       await page.getByText(/销售订单已生成 XSDD-/).waitFor()
       console.log('PASS: Chromium staff dialog with local SQL RPC adapter')
     } finally {
       await browser.close()
     }
   }
+  if (process.env.BRIDGE_UI) await reviewDialog(null)
   const [no, again] = await Promise.all([confirm(), confirm()])
   assert.equal(no, again)
   assert.match(no, /^XSDD-/)
@@ -369,6 +383,7 @@ insert into ledger.app_users values('${owner}','Staff');
   await assert.rejects(scalar('ledger.b2b_confirm($1,$2)', [manual, planM]), /填写/)
   const priced = { ...planM, manual_prices: { [planM.lines[0].item_id]: '5.25' } }
   const prior = await available()
+  if (process.env.BRIDGE_UI) await reviewDialog('5.25')
   const confirmM = () => scalar('ledger.b2b_confirm($1,$2)', [manual, priced])
   assert.equal(await confirmM(), await confirmM())
   await install(await scalar('ledger.b2b_stock_snapshot()'))

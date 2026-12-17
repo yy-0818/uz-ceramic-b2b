@@ -6,6 +6,7 @@ import { confirmAction } from '@/composables/useFeedback'
 import Button from '@/components/ui/Button.vue'
 
 const props = defineProps<{ id: string }>()
+const emit = defineEmits<{ phase: [value: string | null] }>()
 const { t } = useI18n()
 const status = ref<Awaited<ReturnType<typeof accountRpc<'ledger_order_status'>>>>()
 const busy = ref(false)
@@ -18,6 +19,7 @@ async function refresh(push = false) {
   busy.value = true
   try {
     status.value = await accountRpc('ledger_order_status', { p_id: props.id, p_push: push })
+    if (!disposed) emit('phase', status.value?.phase ?? null)
     failed.value = false
   } catch {
     failed.value = true
