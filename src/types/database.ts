@@ -456,18 +456,19 @@ export interface Database {
             created_at: string
             role: string
             is_super_admin: boolean
-            category: string | null
+            scopes: string[] | null
           }>
           categories: string[] | null
         }
       }
       remove_managed_account: { Args: { p_user_id: string }; Returns: void }
-      set_test_scope: { Args: { p_user_id: string; p_category: string | null }; Returns: void }
+      set_test_scopes: { Args: { p_user_id: string; p_categories: string[] }; Returns: void }
       test_stock_catalog: {
         Args: Record<never, never>
         Returns: { demo: true } | { demo: false; models: import('./product').ProductWithColors[] }
       }
       push_register: { Args: { url: string; dh: string; secret: string; language_code: string }; Returns: undefined }
+      push_test: { Args: { url: string }; Returns: boolean }
       push_unregister: { Args: { url: string }; Returns: undefined }
       order_request_result: { Args: { p_operation: string }; Returns: string | null }
       record_order_entry: {

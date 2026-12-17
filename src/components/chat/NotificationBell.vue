@@ -73,7 +73,14 @@ const onDocClick = (e: MouseEvent) => {
   open.value = false
 }
 
+let lastRepair = Date.now()
+const repairPush = () => {
+  if (document.hidden || (!notif.pushError.value && Date.now() - lastRepair < 300000)) return
+  lastRepair = Date.now()
+  notif.restorePush()
+}
 const onVisibility = async () => {
+  repairPush()
   // 回到前台时刷新未读
   if (document.visibilityState === 'visible') {
     await notif.fetchUnreadCount()
@@ -124,6 +131,7 @@ const bodyOf = (n: any) => notif.renderText(n).body || n.body || ''
 
 onMounted(async () => {
   document.addEventListener('click', onDocClick)
+  window.addEventListener('online', repairPush)
   document.addEventListener('visibilitychange', onVisibility)
   await notif.ensureSubscribed()
   await load()
@@ -131,6 +139,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocClick)
+  window.removeEventListener('online', repairPush)
   document.removeEventListener('visibilitychange', onVisibility)
 })
 </script>

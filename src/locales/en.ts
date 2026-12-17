@@ -1074,6 +1074,12 @@ export default {
     loading: 'Loading…',
     unread: 'Unread',
     markAllRead: 'Read all',
+    pushTitle: 'Lock screen notifications',
+    pushHint:
+      'Receive chats, order updates and stock alerts with the page closed. Allow lock screen alerts in system settings.',
+    pushTest: 'Test push',
+    pushQueued: 'Close the page and lock your device now. The server will send a test in about 20–30 seconds.',
+    pushWait: 'Try once per minute. If needed, turn push off and back on.',
     browserOn: 'Disable push on this device',
     browserOff: 'Enable push on this device',
     pushError: 'Check notification permission and your connection, then retry.',
@@ -1108,6 +1114,10 @@ export default {
     },
   },
   testCustomer: {
+    scopeCount: '{n} selected',
+    scopeSearch: 'Search inventory lists',
+    scopeHint: 'Select one or more inventory lists. Clear all to show sample products only.',
+    scopeEmpty: 'No inventory lists found',
     title: 'Test clients',
     createTitle: 'New test client',
     create: 'Add test client',

@@ -13,6 +13,12 @@ const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
   auth: { persistSession: false },
 })
 const messages: Record<string, string[]> = {
+  device_test: [
+    '离线推送测试成功',
+    'Проверка push-уведомлений прошла успешно',
+    'Push xabari yetib keldi',
+    'Offline push test received',
+  ],
   chat: ['有新的聊天消息', 'Новое сообщение', 'Yangi xabar', 'New chat message'],
   staff_review: ['有新订单待处理', 'Новый заказ', 'Yangi buyurtma', 'New order to process'],
   review: ['子账号订单待审核', 'Заказ ожидает согласования', 'Buyurtma tasdiqlashni kutmoqda', 'Order awaiting review'],
@@ -50,7 +56,8 @@ async function send(j: Job) {
     { endpoint: j.endpoint, keys: { p256dh: j.p256dh, auth: j.auth_key } },
     JSON.stringify({ body, link: j.link, tag: j.job }),
     {
-      TTL: 3600,
+      TTL: j.kind === 'device_test' ? 300 : 43200,
+      urgency: 'high',
       vapidDetails: {
         subject: Deno.env.get('PUSH_SUBJECT')!,
         publicKey: key,

@@ -24,6 +24,17 @@ it('routes messages and notifications to active sessions, suppresses reads and r
         `set im.actor='${uid(i)}';select push_register('https://fcm.googleapis.com/test/${i}',repeat('x',87),repeat('y',22),'ru')`,
       )
     }
+    await db.exec(await readFile('supabase/migrations/20261217200000_device_push_test.sql', 'utf8'))
+    const schedule = async (i: number) =>
+      (await db.query("select push_test('https://fcm.googleapis.com/test/" + i + "') ok")).rows
+    expect(await schedule(1)).toEqual([{ ok: false }])
+    expect(await schedule(6)).toEqual([{ ok: true }])
+    expect(await schedule(6)).toEqual([{ ok: false }])
+    expect((await db.query('select * from push_claim()')).rows).toEqual([])
+    await db.exec("update push_jobs set due=now() where kind='device_test'")
+    expect((await db.query('select kind,right(endpoint,1) device from push_claim()')).rows).toEqual([
+      { kind: 'device_test', device: '6' },
+    ])
     const room = 's:' + uid(2)
     await db.exec(
       `set im.actor='${uid(2)}';select im_send('${room}','${uid(44)}','hello');select im_send('${room}','${uid(44)}','hello')`,

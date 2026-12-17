@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PushSettings from '@/components/chat/PushSettings.vue'
 import { ref, computed, defineAsyncComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Loader2, KeyRound, Eye, EyeOff, UserRound } from 'lucide-vue-next'
@@ -139,6 +140,9 @@ const onSubmit = async () => {
     :class="managesChildren ? 'max-w-screen-2xl' : canManageStaff ? 'max-w-6xl' : 'max-w-2xl'"
   >
     <h1 class="text-2xl font-semibold">{{ t('nav.settings') }}</h1>
+    <PushSettings
+      v-if="panel === 'profile' && appUser && ['admin', 'customer', 'fin_customer'].includes(appUser.role)"
+    />
     <div v-if="managesChildren" class="grid grid-cols-2 rounded-xl border bg-muted p-1 xl:hidden">
       <button
         v-for="password in [false, true]"

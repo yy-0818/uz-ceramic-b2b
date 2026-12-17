@@ -1095,6 +1095,11 @@ export default {
     loading: '加载中…',
     unread: '未读',
     markAllRead: '全部已读',
+    pushTitle: '锁屏与离线通知',
+    pushHint: '关闭网页后也能收到聊天、订单和到货提醒。请在系统设置中允许锁屏显示通知。',
+    pushTest: '测试锁屏推送',
+    pushQueued: '测试已排队。现在可以关闭网页并锁屏，服务器将在约 20–30 秒后发送。',
+    pushWait: '每分钟可测试一次。若仍无法发送，请重新开启推送。',
     browserOn: '关闭本设备离线推送',
     browserOff: '开启本设备离线推送',
     pushError: '推送设置失败，请检查通知权限和网络后重试。',
@@ -1138,6 +1143,10 @@ export default {
 
   // 员工账号管理（admin 后台）
   testCustomer: {
+    scopeCount: '已选 {n} 项',
+    scopeSearch: '搜索库存表',
+    scopeHint: '勾选可查看的库存表，可多选。全部取消后仅显示示例商品。',
+    scopeEmpty: '未找到库存表',
     title: '测试客户账户',
     createTitle: '创建新的测试客户',
     create: '创建测试客户',

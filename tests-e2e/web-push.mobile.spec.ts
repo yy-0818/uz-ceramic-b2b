@@ -32,7 +32,7 @@ test('device push opts in, restores and unsubscribes', async ({ page, baseURL })
     )
     .replace(
       "if (name === 'set_staff_role')",
-      "if(name.startsWith('push_')){localStorage.setItem('pushAction',name);return {error:null}} if (name === 'set_staff_role')",
+      "if(name==='push_test')return {data:true,error:null};if(name.startsWith('push_')){localStorage.setItem('pushAction',name);return {error:null}} if (name === 'set_staff_role')",
     )
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
     r.fulfill({ contentType: 'application/javascript', body }),
@@ -43,6 +43,8 @@ test('device push opts in, restores and unsubscribes', async ({ page, baseURL })
   await off.click({ timeout: 6000 })
   await expect(on).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('pushAction'))).toBe('push_register')
+  await page.getByRole('button', { name: '测试锁屏推送' }).click()
+  await expect(page.getByText(/测试已排队/)).toBeVisible()
   await page.reload()
   await on.click({ timeout: 6000 })
   await expect(off).toBeEnabled()

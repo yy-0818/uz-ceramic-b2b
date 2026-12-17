@@ -8,6 +8,7 @@
   - 全部已读
 -->
 <script setup lang="ts">
+import PushSettings from '@/components/chat/PushSettings.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
@@ -135,21 +136,7 @@ onMounted(async () => {
       </Button>
     </header>
 
-    <div class="mb-4 flex flex-wrap items-center gap-2 text-sm">
-      <Button
-        v-if="notif.pushSupported"
-        size="sm"
-        variant="outline"
-        :disabled="notif.pushBusy.value"
-        :aria-pressed="notif.pushEnabled.value"
-        @click="notif.togglePush"
-      >
-        <Bell class="mr-2 size-4" />
-        {{ t(notif.pushEnabled.value ? 'notif.browserOn' : 'notif.browserOff') }}
-      </Button>
-      <p v-if="!notif.pushSupported" class="text-muted-foreground">{{ t('notif.pushUnsupported') }}</p>
-      <p v-if="notif.pushError.value" role="alert" class="text-destructive">{{ t('notif.pushError') }}</p>
-    </div>
+    <PushSettings />
     <!-- 筛选 -->
     <div class="flex items-center gap-2 mb-3 flex-wrap">
       <div class="inline-flex rounded-md border bg-muted/30 p-0.5 text-xs">

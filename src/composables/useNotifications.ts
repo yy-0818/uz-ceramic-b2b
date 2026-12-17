@@ -317,6 +317,9 @@ function create() {
     pushError,
     pushSupported,
     togglePush,
+    restorePush() {
+      if (appUser.value) void configurePush(appUser.value.id, locale.value)
+    },
     fetchList,
     fetchUnreadCount,
     markRead,

@@ -1066,6 +1066,12 @@ export default {
     loading: 'Yuklanmoqda…',
     unread: 'O‘qilmagan',
     markAllRead: 'Hammasini o‘qildi deb belgilash',
+    pushTitle: 'Qulflangan ekrandagi xabarlar',
+    pushHint:
+      'Sahifa yopilganda ham chat, buyurtma va yangi mahsulot xabarlarini oling. Sozlamalarda qulflangan ekranda xabarlarni koʻrsatishga ruxsat bering.',
+    pushTest: 'Push xabarini tekshirish',
+    pushQueued: 'Sahifani yoping va telefonni qulflang. Server 20–30 soniyadan soʻng xabar yuboradi.',
+    pushWait: 'Bir daqiqada bir marta tekshiring. Zarur boʻlsa, push xabarlarini qayta yoqing.',
     browserOn: 'Push xabarlarini oʻchirish',
     browserOff: 'Push xabarlarini yoqish',
     pushError: 'Bildirishnomalar ruxsati va internetni tekshiring.',
@@ -1107,6 +1113,10 @@ export default {
 
   // Xodimlar boshqaruvi (admin panel)
   testCustomer: {
+    scopeCount: '{n} ta tanlandi',
+    scopeSearch: 'Zaxira ro‘yxatini qidirish',
+    scopeHint: 'Bir nechta ro‘yxatni tanlash mumkin. Tanlovni tozalasangiz, faqat namunalar ko‘rinadi.',
+    scopeEmpty: 'Ro‘yxat topilmadi',
     title: 'Test mijozlar',
     createTitle: 'Yangi test mijoz',
     create: 'Test mijoz qo‘shish',

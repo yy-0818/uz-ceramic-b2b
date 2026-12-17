@@ -3,7 +3,7 @@ import { supabase } from './supabase'
 
 import type { Database } from '@/types/database'
 type Procedures = Database['public']['Functions']
-function pushRpc<K extends 'push_register' | 'push_unregister'>(name: K, args: Procedures[K]['Args']) {
+function pushRpc<K extends 'push_register' | 'push_unregister' | 'push_test'>(name: K, args: Procedures[K]['Args']) {
   return supabase.rpc(name, args as never)
 }
 
@@ -72,8 +72,18 @@ export async function configurePush(owner: string, lang: string, manual = false)
     localStorage.setItem(storageKey, owner)
     pushEnabled.value = true
   } catch {
+    pushEnabled.value = false
     pushError.value = true
   } finally {
     pushBusy.value = false
   }
+}
+
+export async function testPush() {
+  const reg = await navigator.serviceWorker.getRegistration('/')
+  const sub = await reg?.pushManager.getSubscription()
+  if (!sub) throw new Error('Missing subscription')
+  const { data, error } = await pushRpc('push_test', { url: sub.endpoint })
+  if (error) throw error
+  return Boolean(data)
 }
