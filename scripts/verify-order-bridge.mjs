@@ -114,6 +114,7 @@ insert into ledger.app_users values('${owner}','Staff');
       .replaceAll(/ledger\.v_stock\b/g, 'ledger.v_stock_sq'),
   )
   await run(ledger('20261217_2140_平台订单接收与转单'))
+  await run(ledger('20261217_2257_平台订单免核定价'))
   await run(`insert into ledger.b2b_senders values('${sender}');insert into ledger_order_parents values('${parent}')`)
   await run(`alter table accounts alter column id set default gen_random_uuid(),add column company_name text,add column account_type text,add column address text,add column bank text,add column bank_account text,add column mfo text,add column inn text,add column director text,add column balance numeric,add column is_main boolean;
  create function is_super_admin() returns boolean language sql as $$select auth.uid()='${owner}'$$;
@@ -127,6 +128,7 @@ insert into ledger.app_users values('${owner}','Staff');
   )
   await run(migration('20261218000002_ledger_automation'))
   await run(migration('20261218000003_ledger_policy_safe_update'))
+  await run(migration('20261218000004_ledger_order_actions'))
   const row = (n, category) => ({
     id: erp.slice(0, -1) + n,
     ledger_customer_id: n,
@@ -350,6 +352,28 @@ insert into ledger.app_users values('${owner}','Staff');
   assert.equal(await scalar("(select count(*)::int from notifications where title='订单推送失败')"), 1)
   await scalar('retry_ledger_order($1)', [exempt])
   assert.deepEqual((await scalar('claim_ledger_order()')).payload, last.payload)
+  await policy('off')
+  const manual = await order(owner, 2)
+  await run(`update ledger.customers set check_mode='免核' where id=1;
+    update order_items set unit_price=null,price_snapshot=price_snapshot||'{"reason":"customer_manual","total_price":null}'::jsonb where order_id='${manual}'`)
+  await policy('selected')
+  for (let i = 0; i < 2; i++) await scalar('ledger_order_status($1,true)', [manual])
+  const m = await scalar('claim_ledger_order()')
+  assert.equal(m.payload.id, manual)
+  await run(`set app.actor='${sender}'`)
+  await scalar('ledger.b2b_receive($1)', [m.payload])
+  await scalar('finish_ledger_order($1,$2,null)', [manual, m.ticket])
+  await run(`set app.actor='${owner}'`)
+  const planM = await scalar('ledger.b2b_plan($1)', [manual])
+  assert.equal(planM.manual, true)
+  await assert.rejects(scalar('ledger.b2b_confirm($1,$2)', [manual, planM]), /填写/)
+  const priced = { ...planM, manual_prices: { [planM.lines[0].item_id]: '5.25' } }
+  const prior = await available()
+  const confirmM = () => scalar('ledger.b2b_confirm($1,$2)', [manual, priced])
+  assert.equal(await confirmM(), await confirmM())
+  await install(await scalar('ledger.b2b_stock_snapshot()'))
+  assert.equal(await available(), prior)
+  assert.equal((await scalar('ledger_order_status($1)', [manual])).phase, 'converted')
   console.log(
     'PASS: parent, review, rejection, exception, duplicate delivery, price and bin guards, sales order, atomic stock handoff',
   )

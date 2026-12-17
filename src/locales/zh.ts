@@ -1,4 +1,18 @@
 export default {
+  dispatch: {
+    unqueued: '未推送',
+    waiting: '待主客户审批',
+    ready: '等待推送',
+    sending: '推送中',
+    received: '流水账已接收，待员工核价分仓',
+    converted: '已生成销售订单，库存已交接',
+    cancelled: '已取消',
+    failed: '推送失败',
+    send: '补推至流水账',
+    problem: '请检查客户关联、审批及库存后重试',
+    manual: '免核客户，由开单员填写单价',
+    final: '成交价以流水账销售单为准',
+  },
   bridge: {
     title: '订单推送',
     hint: '每 3 分钟同步客户。排除优先，关闭后新订单不入队，已排队订单暂停派发。',

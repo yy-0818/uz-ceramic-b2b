@@ -5,6 +5,7 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import LedgerOrderStatus from './LedgerOrderStatus.vue'
 import { invalidatePages } from '@/lib/pageCache'
 
 import { supabase } from '@/lib/supabase'
@@ -301,6 +302,7 @@ const progress = computed(() => {
         </template>
       </div>
       <CardContent class="p-0">
+        <LedgerOrderStatus v-if="order.status !== 'cancelled'" :key="order.id + order.parent_review" :id="order.id" />
         <ol v-if="order.status !== 'cancelled'" class="grid gap-3 border-b p-5 sm:grid-cols-3 bg-primary/5">
           <li
             v-for="step in progress"

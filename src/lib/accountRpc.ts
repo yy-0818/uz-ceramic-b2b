@@ -4,7 +4,12 @@ import { supabase } from './supabase'
 type Procedures = Database['public']['Functions']
 export async function accountRpc<
   K extends
-    'ledger_settings' | 'managed_accounts' | 'test_stock_catalog' | 'remove_managed_account' | 'set_test_scopes',
+    | 'ledger_order_status'
+    | 'ledger_settings'
+    | 'managed_accounts'
+    | 'test_stock_catalog'
+    | 'remove_managed_account'
+    | 'set_test_scopes',
 >(name: K, args: Procedures[K]['Args']): Promise<Procedures[K]['Returns']> {
   const { data, error } = await supabase.rpc(name, args as never)
   if (error) throw error

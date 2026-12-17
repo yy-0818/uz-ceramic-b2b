@@ -445,6 +445,16 @@ export interface Database {
       }
     }
     Functions: {
+      ledger_order_status: {
+        Args: { p_id: string; p_push?: boolean }
+        Returns: {
+          phase: string
+          number: string | null
+          manual: boolean
+          allowed: boolean
+          error: string | null
+        } | null
+      }
       ledger_settings: {
         Args: { p_mode?: string; p_selected?: string[]; p_excluded?: string[]; p_revision?: number }
         Returns: {

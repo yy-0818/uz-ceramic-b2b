@@ -1,4 +1,18 @@
 export default {
+  dispatch: {
+    unqueued: 'Yuborilmagan',
+    waiting: 'Tasdiq kutilmoqda',
+    ready: 'Navbatda',
+    sending: 'Yuborilmoqda',
+    received: 'Qabul qilindi · narx va taqsimot kutilmoqda',
+    converted: 'Buyurtma yaratildi · zaxira oʻtkazildi',
+    cancelled: 'Bekor qilindi',
+    failed: 'Yuborilmadi',
+    send: 'Ledgerga yuborish',
+    problem: 'Mijoz, tasdiq va zaxirani tekshiring',
+    manual: 'Narxni xodim kiritadi',
+    final: 'Yakuniy narxlar savdo buyurtmasida',
+  },
   bridge: {
     title: 'Buyurtma uzatish',
     hint: 'Mijozlar har 3 daqiqada yangilanadi. Istisnolar ustun. Oʻchirilganda navbat toʻxtaydi, yangi buyurtmalar qoʻshilmaydi.',

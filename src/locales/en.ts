@@ -1,5 +1,19 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
+  dispatch: {
+    unqueued: 'Not sent',
+    waiting: 'Awaiting approval',
+    ready: 'Queued',
+    sending: 'Sending',
+    received: 'Received · pending pricing and allocation',
+    converted: 'Sales order created · stock transferred',
+    cancelled: 'Cancelled',
+    failed: 'Delivery failed',
+    send: 'Send to Ledger',
+    problem: 'Check account, approval and stock, then retry',
+    manual: 'Staff will enter unit prices',
+    final: 'See the sales order for final prices',
+  },
   bridge: {
     title: 'Order sync',
     hint: 'Customers sync every 3 minutes. Exclusions override selection. Off pauses queued orders and skips new ones.',
