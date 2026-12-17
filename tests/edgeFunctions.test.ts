@@ -312,8 +312,54 @@ describe('live directory and order endpoints', () => {
 })
 
 describe('price quote endpoint', () => {
+  it('prices for the selected customer even if that child login cannot see prices', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    const input = {
+      action: 'quote',
+      accountId: root,
+      subAccountId: sub,
+      items: [{ product_id: 'product', stock_level: 1, boxes: 1 }],
+    }
+    const child = identities[1]!
+    const hidden = { ...child, can_view_prices: false }
+    identities[1] = hidden
+    try {
+      expect((await e.call(input)).status).toBe(200)
+      expect(e.quoteOrder).toHaveBeenCalledWith(
+        e.admin,
+        expect.anything(),
+        'actor',
+        root,
+        sub,
+        input.items,
+        '',
+        expect.anything(),
+        expect.objectContaining({ id: erp, ledger_customer_id: 1 }),
+        false,
+        false,
+      )
+      e.state.profile = { role: 'customer', account_id: sub }
+      expect((await e.call({ ...input, isOnBehalf: true })).status).toBe(200)
+      expect(e.quoteOrder).toHaveBeenLastCalledWith(
+        e.admin,
+        expect.anything(),
+        'actor',
+        root,
+        sub,
+        input.items,
+        '',
+        expect.anything(),
+        expect.objectContaining({ id: erp }),
+        true,
+        false,
+      )
+    } finally {
+      identities[1] = child
+    }
+  })
   it('distinguishes inventory authorization failures from price outages', async () => {
     const e = await endpoint('uzi-erp-customers')
+    e.state.profile.role = 'customer'
     e.quoteOrder.mockRejectedValue(new Error('商品未分配给当前客户'))
     for (const action of ['quote', 'create-order']) {
       const response = await e.call({

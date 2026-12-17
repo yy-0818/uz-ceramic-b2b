@@ -29,8 +29,8 @@ async function context(user = caller, parent = root) {
     ])
   ).rows[0]!.v
 }
-async function quote() {
-  const c = await context()
+async function quote(user = caller) {
+  const c = await context(user)
   return {
     currency: 'USD',
     price_basis: 'm2',
@@ -303,9 +303,14 @@ it('reproduces legacy shipping then checks replay, accounting, quota and shared 
     const ship = () => db.query("update orders set status='shipped' where id=$1", [id])
     await expect(ship()).rejects.toThrow('白名单')
   }
-  for (const file of ['20261215000001_shared_shipping', '20261215000002_order_requests']) {
+  for (const file of [
+    '20261215000001_shared_shipping',
+    '20261215000002_order_requests',
+    '20261217220000_admin_order_scope',
+  ]) {
     await db.exec(await readFile(new URL('../supabase/migrations/' + file + '.sql', import.meta.url), 'utf8'))
   }
+  await verifyAdminScope()
   const q = await quote()
   const expected = q.items.map((line: Record<string, unknown>) => {
     const copy = { ...line }
@@ -439,3 +444,48 @@ it('reproduces legacy shipping then checks replay, accounting, quota and shared 
   await line(second, 80)
   await expect(line(second, 1)).rejects.toThrow('STOCK_SHORTAGE')
 })
+
+// Run after reservation triggers are installed, with an independent rollback.
+async function verifyAdminScope() {
+  const admin = '30000000-0000-4000-8000-000000000090'
+  await db.exec('begin')
+  try {
+    await db.exec(`
+      insert into users values ('${admin}',null,'admin',false);
+      update ledger_stock_access set levels=2 where category='组' and product_id='${product}';
+      update stock_colors set boxes=100 where product_id='${product}' and stock_level=1;
+    `)
+    const priced = await quote(admin)
+    expect(priced.items[0].unit_price).toBe(6.2537)
+    const submitAs = (actor: string) =>
+      db.query(
+        `
+      select submit_customer_order($1,$2,$3,$4::jsonb,null,$5::jsonb,$6::jsonb,gen_random_uuid(),'',
+      (select jsonb_agg(i-'price_snapshot') from jsonb_array_elements($6::jsonb->'items') i))`,
+        [actor, root, sub, JSON.stringify(items), JSON.stringify(snapshot), JSON.stringify(priced)],
+      )
+    await db.exec('savepoint customer_check')
+    await expect(submitAs(caller)).rejects.toThrow('未分配')
+    await db.exec('rollback to customer_check')
+    await submitAs(admin)
+    expect(
+      (
+        await db.query(
+          `select o.sub_account_id,i.unit_price,h.boxes from orders o
+      join order_items i on i.order_id=o.id join order_stock_holds h on h.item_id=i.id
+      where o.created_by=$1`,
+          [admin],
+        )
+      ).rows,
+    ).toEqual([{ sub_account_id: sub, unit_price: '6.2537', boxes: 100 }])
+    await db.exec('savepoint reserved')
+    await expect(submitAs(admin)).rejects.toThrow('STOCK_SHORTAGE')
+    await db.exec('rollback to reserved')
+    await db.query('update users set staff_disabled=true where id=$1', [admin])
+    await expect(context(admin)).rejects.toThrow('无查价权限')
+    await db.exec('rollback to reserved')
+    await expect(context()).rejects.toThrow('未分配')
+  } finally {
+    await db.exec('rollback')
+  }
+}
