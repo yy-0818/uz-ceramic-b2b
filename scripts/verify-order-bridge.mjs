@@ -1,0 +1,273 @@
+import { dispatchOrders } from '../supabase/functions/_shared/dispatch-orders.mjs'
+// Two isolated schemas. No network, accounts or live database credentials required.
+import { PGlite } from '@electric-sql/pglite'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import assert from 'node:assert/strict'
+import { normalizeInventory } from '../supabase/functions/_shared/ledger-inventory.mjs'
+const base = resolve(process.argv[2] || '../ledger/-', 'sql')
+const ledger = (name) => readFileSync(resolve(base, name + '.sql'), 'utf8')
+const migration = (name) => readFileSync('supabase/migrations/' + name + '.sql', 'utf8')
+const db = new PGlite()
+const run = (sql) => db.exec(sql)
+const scalar = async (sql, params = []) => (await db.query('select ' + sql + ' as result', params)).rows[0].result
+const [parent, child, buyer, owner, sender, product, erp] = Array.from({ length: 7 }, () => crypto.randomUUID())
+const review = migration('20261215000005_parent_review')
+const route = migration('20261216000000_child_order_routing')
+const save = ledger('20261213_0100_开单按合同附件带价')
+const tables = ledger('20261212_1005_销售订单')
+try {
+  await run(`create role authenticated;create role anon;create role service_role;
+ create schema auth;create schema ledger;
+ create table auth.users(id uuid primary key);
+ create function auth.uid() returns uuid language sql as $$select current_setting('app.actor')::uuid$$;
+ create function auth.role() returns text language sql as $$select 'service_role'$$;
+ create table accounts(id uuid primary key,parent_id uuid,status text default 'active',legacy_retired_at timestamptz,uzi_erp_archived boolean default false,user_id uuid,account_name text,uzi_erp_category_key text,uzi_erp_customer_id uuid);
+ create table users(id uuid primary key,account_id uuid,role text default 'customer',staff_disabled boolean default false,full_name text);
+ create function current_user_role() returns text language sql as $$select role from public.users where id=auth.uid()$$;
+ create function current_account_id() returns uuid language sql as $$select account_id from public.users where id=auth.uid()$$;
+ create function is_admin() returns boolean language sql as $$select true$$;
+ create function is_catalog_guest() returns boolean language sql as $$select false$$;
+ create function customer_can_view_grade(uuid,smallint) returns boolean language sql as $$select true$$;
+ create function stock_access_mask(uuid,uuid) returns int language sql as $$select 3$$;
+ create table notifications(user_id uuid,kind text,title text,body text,link text,payload jsonb);
+ create table orders(id uuid primary key,customer_snapshot jsonb,order_no text,account_id uuid,sub_account_id uuid,created_by uuid,status text default 'pending',created_at timestamptz default now(),remark text);
+ create table order_items(id uuid primary key default gen_random_uuid(),order_id uuid,product_id uuid,unit_price numeric,price_snapshot jsonb,boxes int,m2_per_box numeric,stock_level smallint,color_code text);
+ create table products(id uuid primary key default gen_random_uuid(),model text unique,category text,conversion_rate numeric,conversion_rate_level2 numeric,stock_group text);
+ create table stock_colors(product_id uuid,stock_level smallint,color_code text,boxes int,primary key(product_id,stock_level,color_code));
+ create table ledger_inventory_sync_state(singleton boolean primary key,fetched_at timestamptz);
+ insert into auth.users values('${owner}'),('${buyer}'),('${sender}');
+ insert into accounts(id,user_id,uzi_erp_category_key) values('${parent}','${owner}','A');
+ insert into accounts(id,parent_id,user_id,uzi_erp_customer_id) values('${child}','${parent}','${buyer}','${erp}');
+ insert into users(id,account_id) values('${owner}','${parent}'),('${buyer}','${child}');
+ insert into products(id,model) values('${product}','M');
+ insert into stock_colors values('${product}',1,'D1',100);
+ set app.actor='${owner}';`)
+  await run(
+    review.split('create view')[0].split('create or replace view')[0].split('create function public.child_orders')[0],
+  )
+  await run(
+    route.slice(0, route.indexOf('create or replace function public.customer_children')) +
+      route.slice(route.indexOf('create or replace function public.guard_parent_review')),
+  )
+  await run(migration('20261215000001_shared_shipping').split('create or replace view')[0])
+  await run(
+    'create trigger trg_ship_deduct_stock after update on public.orders for each row execute function public.fn_ship_deduct_stock()',
+  )
+  await run(migration('20261215000006_stock_pallet_sizes').split('create or replace view')[0])
+  await run(migration('20261218000000_order_bridge'))
+  await run(`create schema cron;create schema vault;create schema net;
+create table vault.decrypted_secrets(name text,decrypted_secret text);
+create function cron.schedule(text,text,text) returns int language sql as $$select 1$$;
+create table wakes(url text);
+create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds integer) returns void language sql as $$insert into public.wakes values($1)$$;
+insert into vault.decrypted_secrets values('ledger_order_url','test'),('ledger_order_token','token');`)
+  await run(migration('20261218000001_order_dispatch'))
+  await run(`create table ledger.app_users(id uuid,name text);
+create function ledger.perm(text,text) returns boolean language sql as $$select auth.uid()='${owner}'$$;
+create function ledger.perm_any(variadic text[]) returns boolean language sql as $$select auth.uid()='${owner}'$$;
+create table ledger.customers(id bigint,name text,category text,account text,check_mode text,deleted_at timestamp,use_status text default '在用');
+create table ledger.products(model text,kd_cat text,confirmed boolean);
+create table ledger.customer_ptables(customer_id bigint,grade text,country text,table_id bigint,valid_from date,deleted_at timestamp);
+create table ledger.ptable_prices(table_id bigint,product text,kind text,value numeric);
+create table ledger.cust_grp_prices(customer_id bigint,grp text,series text,model_pre text,grade text,price numeric,valid_from date,deleted_at timestamp);
+create table ledger.price_change_reqs(id bigint,status text,customer_name text,customer_id bigint,model text,grade text,new_price numeric,used_doc_no text,used_at timestamptz,dec_at timestamptz,dec_note text);
+create table ledger.stock_reservations(model text,grade text,color text,bin text,boxes numeric,closed_at timestamp,deleted_at timestamp);
+create function ledger.no_color(text) returns boolean language sql as $$select false$$;
+create function ledger.bin_grade(text) returns text language sql as $$select $1$$;
+create function ledger.bin_color(text,text,text) returns text language sql as $$select coalesce($3,'')$$;
+create function ledger.stock_bin_short(jsonb) returns text language sql as $$select null::text$$;
+${tables.slice(tables.indexOf('create table if not exists ledger.sales_orders'), tables.indexOf('alter table ledger.sales_orders enable'))}
+alter table ledger.sales_orders add column att_id uuid,add column att_no text;
+create table ledger.bins(bin text,n int);
+insert into ledger.bins values('A',60),('B',50);
+insert into ledger.stock_reservations(model,grade,color,bin,boxes) values('M','1级','D1','A',10);
+create view ledger.v_stock_bin_sq as select 'M'::text model,'1级'::text grade,'D1'::text color,b.bin,n now_boxes,coalesce((select sum(boxes) from ledger.sales_order_lines l where l.bin=b.bin),0) pend_boxes from ledger.bins b;
+create view ledger.v_stock_sq as select 'M'::text model,'1级'::text grade,'12F'::text series,'600*600*4'::text spec,sum(now_boxes) now_boxes,10 resv_boxes,sum(pend_boxes) pend_boxes,sum(pend_boxes) ord_boxes from ledger.v_stock_bin_sq;
+create view ledger.v_stock_color as select *,'D1'::text color from ledger.v_stock_sq;
+create function ledger.stock_summary() returns jsonb stable language sql as $$select jsonb_build_object('cutoff','2026-01-01','rows',jsonb_build_array(to_jsonb(v)),'colors',jsonb_build_array(jsonb_build_object('model','M','color','D1','b',now_boxes-resv_boxes-pend_boxes))) from ledger.v_stock_sq v$$;
+insert into ledger.customers values(1,'Shop','A','现金美金','核价',null);
+insert into ledger.products values('M','G',true);
+insert into ledger.customer_ptables values(1,'1级','',3,'2026-01-01',null);
+insert into ledger.ptable_prices values(3,'12F','标准',5);
+insert into ledger.app_users values('${owner}','Staff');
+`)
+  const free = ledger('20261211_0941_预留加仓位')
+  await run(
+    free
+      .slice(
+        free.indexOf('create or replace function ledger.stock_bin_free'),
+        free.indexOf(
+          'drop function if exists ledger.stock_resv_fill',
+          free.indexOf('create or replace function ledger.stock_bin_free'),
+        ),
+      )
+      .replaceAll('ledger.v_stock_bin ', 'ledger.v_stock_bin_sq '),
+  )
+  await run(
+    save
+      .slice(
+        save.indexOf('CREATE OR REPLACE FUNCTION ledger.sales_order_save'),
+        save.indexOf('CREATE OR REPLACE FUNCTION ledger.sales_order_convert('),
+      )
+      .replaceAll(/ledger\.v_stock\b/g, 'ledger.v_stock_sq'),
+  )
+  await run(ledger('20261217_2140_平台订单接收与转单'))
+  await run(`insert into ledger.b2b_senders values('${sender}');insert into ledger_order_parents values('${parent}')`)
+  const order = async (actor, n, total = 5) => {
+    const id = crypto.randomUUID()
+    await run(`insert into orders(id,account_id,sub_account_id,created_by,order_no,customer_snapshot)
+ values('${id}','${parent}','${child}','${actor}','${id}','{"ledger_customer_id":1,"account":{"account_name":"A"},"sub_account":{"account_type":"2_cash","account_name":"Shop","uzi_erp_customer_id":"${erp}"}}');
+ insert into order_items(order_id,product_id,stock_level,color_code,boxes,m2_per_box,unit_price,price_snapshot) values('${id}','${product}',1,'D1',${n},1.44,5,'{"grade":"1级","kind":"标准","table_id":3,"ledger_customer_id":1,"price_basis":"m2","currency":"USD","total_price":${total},"product_code":"12F"}')`)
+    return id
+  }
+  const id = await order(buyer, 70)
+  assert.equal(await scalar('claim_ledger_order()'), null)
+  assert.equal(await scalar('(select count(*)::int from wakes)'), 0)
+  await scalar('review_child_order($1,true)', [id])
+  assert.equal(await scalar('(select count(*)::int from wakes)'), 1)
+  const job = await scalar('claim_ledger_order()')
+  assert.equal(job.payload.review, 'approved')
+  assert.equal(await scalar('claim_ledger_order()'), null)
+  const receive = () => scalar('ledger.b2b_receive($1)', [job.payload])
+  await assert.rejects(receive, /无推送权限/)
+  await run(`set app.actor='${sender}'`)
+  assert.equal(await receive(), id)
+  assert.equal(await receive(), id)
+  await assert.rejects(scalar('ledger.b2b_inbox()'), /无接单权限/)
+  await run(`set app.actor='${owner}'`)
+  await scalar('finish_ledger_order($1,$2,$3)', [id, job.ticket, 'NETWORK'])
+  assert.equal(await scalar('claim_ledger_order()'), null)
+  await run('update order_sync_outbox set retry_at=now()')
+  const retry = await scalar('claim_ledger_order()')
+  assert.deepEqual(retry.payload, job.payload)
+  await scalar('finish_ledger_order($1,$2,null)', [id, job.ticket])
+  assert.equal(await scalar('(select state from order_sync_outbox)'), 'sending')
+  await run(`set app.actor='${sender}'`)
+  assert.equal(await receive(), id)
+  await assert.rejects(scalar('ledger.b2b_receive($1)', [{ ...job.payload, number: 'changed' }]), /内容不同/)
+  await run(`set app.actor='${owner}'`)
+  await scalar('finish_ledger_order($1,$2,null)', [id, retry.ticket])
+  assert.equal((await scalar('ledger.b2b_inbox()')).length, 1)
+  const plan = await scalar('ledger.b2b_plan($1)', [id])
+  assert.deepEqual(
+    plan.lines.map((l) => l.boxes),
+    [50, 20],
+  )
+  const confirm = () => scalar('ledger.b2b_confirm($1,$2)', [id, plan])
+  await run('update ledger.ptable_prices set value=6')
+  await assert.rejects(confirm, /报价不一致/)
+  await run('update ledger.ptable_prices set value=5;update ledger.bins set n=20')
+  await assert.rejects(confirm, /不足/)
+  assert.equal(await scalar('(select count(*)::int from ledger.sales_orders)'), 0)
+  await run("update ledger.bins set n=case bin when 'A' then 60 else 50 end")
+  const before = await scalar('ledger.b2b_stock_snapshot()')
+  await assert.rejects(scalar('ledger.b2b_confirm($1,$2)', [id, { ...plan, lines: [] }]), /刷新/)
+  if (process.env.BRIDGE_UI) {
+    const { chromium } = await import('playwright')
+    const browser = await chromium.launch()
+    try {
+      const page = await browser.newPage()
+      page.setDefaultTimeout(5000)
+      await page.exposeFunction('rpc', async (name, args) => {
+        const ops = {
+          b2b_inbox: ['ledger.b2b_inbox()', []],
+          b2b_plan: ['ledger.b2b_plan($1)', [args?.p_id]],
+          b2b_confirm: ['ledger.b2b_confirm($1,$2,$3)', [args?.p_id, args?.p_preview, args?.p_cash]],
+        }
+        return { data: await scalar(...ops[name]) }
+      })
+      await page.setContent('<div id="modal"></div><output></output>')
+      await page.addScriptTag({
+        content:
+          `const $=(s,e=document)=>e.querySelector(s),sb={rpc:window.rpc},esc=String,fmt=String,uzTime=String,modal=html=>{const e=$('#modal');e.innerHTML=html;return e},closeModal=()=>{},toast=s=>$('output').textContent=s,ordNLoad=()=>{};let SO_PRE,BIN_CACHE,STK_CACHE;` +
+          readFileSync(resolve(base, '../web/src/282_平台订单.js'), 'utf8'),
+      })
+      await page.evaluate('tpInbox(()=>{})')
+      await page.getByText('核价分仓').click()
+      await page.getByText('确认并生成销售订单').click()
+      await page.getByText(/销售订单已生成 XSDD-/).waitFor()
+      console.log('PASS: Chromium staff dialog with local SQL RPC adapter')
+    } finally {
+      await browser.close()
+    }
+  }
+  const [no, again] = await Promise.all([confirm(), confirm()])
+  assert.equal(no, again)
+  assert.match(no, /^XSDD-/)
+  assert.equal(await confirm(), no)
+  assert.equal(await scalar('(select count(*)::int from ledger.sales_orders)'), 1)
+  const available = () =>
+    scalar(
+      '(select boxes-coalesce(held,0)::int from stock_colors left join b2b_held_stock() using(product_id,color_code,stock_level))',
+    )
+  assert.equal(await available(), 30)
+  const install = (s) =>
+    scalar('sync_order_inventory(clock_timestamp(),$1,null,$2)', [JSON.stringify(normalizeInventory(s)), s.receipts])
+  const stock = await scalar('ledger.b2b_stock_snapshot()')
+  await assert.rejects(
+    scalar('sync_ledger_inventory(clock_timestamp(),$1)', [JSON.stringify(normalizeInventory(stock))]),
+    /ORDER_RECEIPTS_REQUIRED/,
+  )
+  await install(stock)
+  assert.equal(await available(), 30)
+  await install(stock)
+  await assert.rejects(install(before), /STALE_ORDER_RECEIPTS/)
+  assert.equal(await available(), 30)
+  assert.equal(await scalar('(select backend_reference from order_stock_holds)'), no)
+  const rejected = await order(buyer, 1)
+  await scalar('review_child_order($1,false)', [rejected])
+  assert.equal(await scalar('claim_ledger_order()'), null)
+  const cancelled = await order(owner, 1)
+  await run(`update orders set status='cancelled' where id='${cancelled}'`)
+  assert.equal(await scalar('claim_ledger_order()'), null)
+  await run("insert into ledger.ptable_prices values(3,'12F','原价',6)")
+  const direct = await order(owner, 2, 6)
+  const response = await dispatchOrders(
+    {
+      rpc: async (name, args) => {
+        if (name === 'claim_ledger_order') return { data: await scalar('claim_ledger_order()') }
+        assert.equal(name, 'finish_ledger_order')
+        assert.equal(args.p_id, direct)
+        return { data: await scalar('finish_ledger_order($1,$2,$3)', [args.p_id, args.p_ticket, args.p_error]) }
+      },
+    },
+    {
+      rpc: async (name, args) => {
+        assert.equal(name, 'b2b_receive')
+        await run(`set app.actor='${sender}'`)
+        const data = await scalar('ledger.b2b_receive($1)', [args.p_payload])
+        await run(`set app.actor='${owner}'`)
+        return { data }
+      },
+    },
+  )
+  assert.deepEqual(await response.json(), { sent: 1, failed: 0 })
+  const cashPlan = await scalar('ledger.b2b_plan($1)', [direct])
+  assert.equal(cashPlan.cash, 2.88)
+  await assert.rejects(scalar('ledger.b2b_confirm($1,$2,999)', [direct, cashPlan]), /现金账户/)
+  const second = await scalar('ledger.b2b_confirm($1,$2,1)', [direct, cashPlan])
+  assert.notEqual(no, second)
+  assert.equal(await available(), 28)
+  await install(await scalar('ledger.b2b_stock_snapshot()'))
+  assert.equal(await available(), 28)
+  await run(`insert into direct_child_orders(child_id,owner_id,granted_by) values('${child}','${parent}','${owner}')`)
+  const exempt = await order(buyer, 1)
+  const last = await scalar('claim_ledger_order()')
+  assert.equal(last.payload.id, exempt)
+  await run(
+    `insert into users(id,role) values('${sender}','admin');update order_sync_outbox set attempts=10 where order_id='${exempt}'`,
+  )
+  await scalar('finish_ledger_order($1,$2,$3)', [exempt, last.ticket, 'NETWORK'])
+  assert.equal(await scalar("(select count(*)::int from notifications where title='订单推送失败')"), 1)
+  await scalar('retry_ledger_order($1)', [exempt])
+  assert.deepEqual((await scalar('claim_ledger_order()')).payload, last.payload)
+  console.log(
+    'PASS: parent, review, rejection, exception, duplicate delivery, price and bin guards, sales order, atomic stock handoff',
+  )
+} catch (e) {
+  console.error(e.stack, e.where, e.position, e.query?.slice(+e.position - 60, +e.position + 90))
+  process.exitCode = 1
+} finally {
+  await db.close()
+}

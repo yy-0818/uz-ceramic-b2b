@@ -44,3 +44,6 @@ verify_jwt = false
 [functions.web-push]
 # Public VAPID key on GET. POST checks the private dispatcher token.
 verify_jwt = false
+
+[functions.dispatch-ledger-orders]
+verify_jwt = false

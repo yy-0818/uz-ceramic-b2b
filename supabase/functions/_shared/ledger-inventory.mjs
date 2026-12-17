@@ -97,7 +97,7 @@ export async function readStock(source, credentials) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const { error: loginError } = await source.auth.signInWithPassword(credentials)
     if (loginError) throw new Error('流水账库存读取账号登录失败')
-    const { data, error, status } = await source.rpc('stock_summary', {})
+    const { data, error, status } = await source.rpc('b2b_stock_snapshot', {})
     if (!error) return data
     if (status !== 401 || error.code === '42501') throw new Error('库存读取失败 ' + (error.code ?? status))
   }

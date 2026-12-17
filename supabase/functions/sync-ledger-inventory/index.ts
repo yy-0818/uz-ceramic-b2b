@@ -49,14 +49,12 @@ Deno.serve(async (request) => {
       const packing = await readPacking(source).catch(() => null)
       if (!packing) console.warn('Pallet sizes unavailable')
       applyPalletSizes(products, packing)
-      const { data, error: writeError } = await target.rpc(
-        share ? 'sync_inventory_and_shares' : 'sync_ledger_inventory',
-        {
-          ...(share ? { p_sheets: shareGrants(share) } : {}),
-          p_fetched_at: fetchedAt,
-          p_products: products,
-        },
-      )
+      const { data, error: writeError } = await target.rpc('sync_order_inventory', {
+        p_sheets: share ? shareGrants(share) : null,
+        p_receipts: snapshot.receipts,
+        p_fetched_at: fetchedAt,
+        p_products: products,
+      })
       if (writeError) throw new Error(`B2B stock write failed: ${writeError.message}`)
       // Inventory is already committed. Retry failed deliveries on the next sync.
       const notifications = share

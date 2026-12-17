@@ -53,7 +53,8 @@ async function main() {
     const destinationUrl = required('B2B_SUPABASE_URL')
     if (new URL(sourceUrl).origin === new URL(destinationUrl).origin) throw new Error('流水账和 B2B 数据源地址相同')
     const destination = createClient(destinationUrl, required('B2B_SUPABASE_SERVICE_ROLE_KEY'), options)
-    const { data: result, error: syncError } = await destination.rpc('sync_inventory_and_shares', {
+    const { data: result, error: syncError } = await destination.rpc('sync_order_inventory', {
+      p_receipts: data.receipts,
       p_sheets: shareGrants(share),
       p_fetched_at: fetchedAt,
       p_products: products,
