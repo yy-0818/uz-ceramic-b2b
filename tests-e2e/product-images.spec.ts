@@ -279,8 +279,11 @@ test('catalog pages cap mounted cards and defer offscreen image requests', async
   await page.goto('/catalog')
   await page.getByText('12F', { exact: true }).click()
   await expect(page.locator('p[title^="A12F"]')).toHaveCount(48)
-  await expect(page.locator('img').first()).toBeVisible()
-  expect(requests).not.toContain(`https://images.example/assets/v1/${(40).toString(16).padStart(64, '0')}/list.webp`)
+  const thumbnail = (index: number) =>
+    `https://images.example/assets/v1/${index.toString(16).padStart(64, '0')}/list.webp`
+  await expect(page.locator(`img[src="${thumbnail(0)}"]`)).toBeVisible()
+  await expect.poll(() => requests.includes(thumbnail(0))).toBe(true)
+  expect(requests).not.toContain(thumbnail(40))
   await page.getByRole('button', { name: '下一页' }).click()
   await expect(page.locator('p[title^="A12F"]')).toHaveCount(12)
   await expect(page.getByText('A12F048', { exact: true })).toBeAttached()
