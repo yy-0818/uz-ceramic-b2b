@@ -30,6 +30,16 @@ export interface OrderRow {
   order_no: string
   account_id: string
   sub_account_id: string | null
+  ledger_progress?: {
+    status: OrderStatus
+    revision: number
+    review?: string
+    number?: string
+    doc?: string
+    accounted_at?: string
+    shipped_at?: string
+    cancelled_by?: string
+  }
   status: OrderStatus
   remark: string | null
   created_at: string
@@ -139,8 +149,10 @@ export function useOrders(childSession: () => boolean = () => false) {
         q = q.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`)
       q = q.order('id', { ascending: false }).limit(51)
     }
-    if (typeof status === 'string') q = q.eq('status', status)
-    else if (status) q = q.in('status', [...status])
+    if (status) {
+      const values = (typeof status === 'string' ? [status] : status).join(',')
+      q = q.or(`ledger_progress->>status.in.(${values}),and(ledger_progress.is.null,status.in.(${values}))`)
+    }
     const key = 'orders:' + JSON.stringify([childSession(), status, page, reviewedOnly])
     const read = async () => {
       const result = await q
@@ -193,6 +205,14 @@ export function useOrders(childSession: () => boolean = () => false) {
   /** 计算总金额 + 装入 OrderRow */
   const decorateOrder = (o: any): OrderRow => ({
     ...o,
+    ...(o.ledger_progress
+      ? {
+          parent_review: o.ledger_progress.cancelled_by ? 'cancelled' : (o.ledger_progress.review ?? o.parent_review),
+          status: o.ledger_progress.status,
+          accounted_at: o.ledger_progress.accounted_at,
+          shipped_at: o.ledger_progress.shipped_at,
+        }
+      : {}),
     account: o.customer_snapshot?.account ?? o.account,
     sub_account: o.customer_snapshot?.sub_account ?? o.sub_account,
     total_amount: quotedTotal(o.items),

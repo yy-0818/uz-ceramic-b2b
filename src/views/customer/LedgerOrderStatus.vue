@@ -1,16 +1,91 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import type { OrderRow } from '@/composables/useOrders'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { accountRpc } from '@/lib/accountRpc'
 import { useI18n } from '@/lib/i18n'
 import { confirmAction } from '@/composables/useFeedback'
 import Button from '@/components/ui/Button.vue'
 
-const props = defineProps<{ id: string }>()
-const emit = defineEmits<{ phase: [value: string | null, cancel: boolean]; prices: [] }>()
+const props = defineProps<{ id: string; order: OrderRow }>()
+const emit = defineEmits<{ phase: [value: string | null, cancel: boolean]; prices: []; reload: [] }>()
 const { t } = useI18n()
 const status = ref<Awaited<ReturnType<typeof accountRpc<'ledger_order_status'>>>>()
 const busy = ref(false)
 const failed = ref(false)
+const edit = ref(false)
+const counts = ref<Record<string, number>>({})
+const note = ref('')
+const version = ref(0)
+function startEdit() {
+  version.value = status.value?.revision ?? 0
+  counts.value = Object.fromEntries((props.order.items ?? []).map((i) => [i.id, i.boxes]))
+  note.value = props.order.remark ?? ''
+  edit.value = true
+}
+const valid = computed(
+  () =>
+    Object.values(counts.value).every((n) => Number.isInteger(n) && n >= 0 && n < 1e8) &&
+    Object.values(counts.value).some((n) => n > 0),
+)
+async function change(action: 'approve' | 'edit' | 'cancel') {
+  const revision = action === 'edit' ? version.value : status.value?.revision
+  if (
+    revision == null ||
+    busy.value ||
+    !(await confirmAction({ title: t('dispatch.' + action), destructive: action === 'cancel' })) ||
+    disposed
+  )
+    return
+  busy.value = true
+  try {
+    await accountRpc('request_order_change', {
+      p_id: props.id,
+      p_revision: revision,
+      p_action: action,
+      p_boxes: action === 'edit' ? counts.value : {},
+      p_remark: note.value,
+    })
+    edit.value = false
+  } catch {
+    failed.value = true
+    return
+  } finally {
+    busy.value = false
+  }
+  await refresh()
+}
+const mismatch = computed(() => {
+  const actual = status.value?.tracking?.actual
+  if (!Array.isArray(actual)) return !!status.value?.tracking?.number && !status.value.tracking.cancelled_by
+  const balances = new Map<string, number>()
+  function add(
+    model: string | undefined,
+    grade: string,
+    color: string | null | undefined,
+    boxes: number,
+    area: number,
+    price?: number | null,
+  ) {
+    const key = JSON.stringify([model, grade, color || '无色号'])
+    for (const [k, v] of [
+      ['boxes', boxes],
+      ['sqm', area],
+      ['usd', price ?? 0],
+    ] as const)
+      balances.set(key + k, (balances.get(key + k) ?? 0) + v)
+  }
+  for (const i of props.order.items ?? [])
+    add(
+      i.product?.model,
+      i.stock_level + '级',
+      i.color_code,
+      i.boxes,
+      i.boxes * i.m2_per_box,
+      status.value?.visible ? i.line_total : null,
+    )
+  for (const i of actual) add(i.model, i.grade, i.color, -i.boxes, -i.sqm, -(i.usd ?? 0))
+  return [...balances.values()].some((v) => Math.abs(v) > 0.0001)
+})
 let timer: number
 let disposed = false
 
@@ -18,10 +93,30 @@ async function refresh(push = false) {
   if (disposed || busy.value) return
   busy.value = true
   try {
+    const previous = status.value
     status.value = await accountRpc('ledger_order_status', { p_id: props.id, p_push: push })
     if (!disposed) {
       emit('phase', status.value?.phase ?? null, status.value?.can_cancel ?? !status.value)
-      if (status.value?.phase === 'converted' && status.value.manual && status.value.price_pending === false)
+      const remote = status.value?.tracking
+      const local = props.order.ledger_progress
+      if (
+        remote &&
+        (status.value?.revision !== local?.revision ||
+          remote.review !== local?.review ||
+          remote.number !== local?.number ||
+          remote.doc !== local?.doc ||
+          remote.cancelled_by !== local?.cancelled_by ||
+          remote.shipped_at !== local?.shipped_at)
+      ) {
+        edit.value = false
+        emit('reload')
+      }
+      if (
+        status.value?.phase === 'converted' &&
+        status.value.manual &&
+        status.value.price_pending === false &&
+        previous?.price_pending !== false
+      )
         emit('prices')
     }
     failed.value = false
@@ -37,11 +132,7 @@ async function send() {
 onMounted(() => {
   void refresh()
   timer = window.setInterval(() => {
-    if (
-      !document.hidden &&
-      (status.value?.price_pending || !['converted', 'cancelled'].includes(status.value?.phase ?? ''))
-    )
-      void refresh()
+    if (!document.hidden && status.value?.phase !== 'cancelled') void refresh()
   }, 15000)
 })
 onUnmounted(() => {
@@ -52,18 +143,82 @@ onUnmounted(() => {
 <template>
   <div v-if="status || failed" class="flex flex-wrap items-center gap-2 border-b px-5 py-3 text-sm" role="status">
     <template v-if="status">
-      <strong>{{ t('bridge.title') }} · {{ t('dispatch.' + status.phase) }} {{ status.number }}</strong>
-      <span v-if="status.manual" class="text-muted-foreground">
+      <strong>
+        {{ t('bridge.title') }} ·
+        {{
+          status.tracking?.cancelled_by
+            ? t('dispatch.cancelled')
+            : status.tracking?.review === 'pending'
+              ? t('dispatch.waiting')
+              : status.tracking?.number && status.phase === 'received'
+                ? t('dispatch.handoff')
+                : t('dispatch.' + status.phase)
+        }}
+        {{ status.number }}
+      </strong>
+      <span v-if="status.manual && !status.tracking?.cancelled_by" class="text-muted-foreground">
         {{
           t(
             status.phase === 'converted'
-              ? status.price_pending
+              ? status.price_pending && !status.tracking?.actual?.length
                 ? 'dispatch.syncing'
                 : 'dispatch.final'
               : 'dispatch.manual',
           )
         }}
       </span>
+      <span v-if="status.tracking?.doc" class="font-mono">{{ status.tracking.doc }}</span>
+      <span v-if="status.tracking?.cancelled_by">{{ t('dispatch.by' + status.tracking.cancelled_by) }}</span>
+      <span v-if="status.conflict" class="text-destructive">{{ t('dispatch.conflict') }}</span>
+      <span v-if="status.changing" role="status">{{ t('dispatch.changing') }}</span>
+      <template v-if="status.editing && !status.changing">
+        <Button v-if="status.reviewable" :disabled="busy" @click="change('approve')">
+          {{ t('dispatch.approve') }}
+        </Button>
+        <Button variant="outline" :disabled="busy" @click="startEdit">{{ t('dispatch.edit') }}</Button>
+        <Button variant="outline" :disabled="busy" @click="change('cancel')">{{ t('dispatch.cancel') }}</Button>
+        <form v-if="edit" class="w-full space-y-3 rounded-xl bg-muted/40 p-3" @submit.prevent="change('edit')">
+          <div v-for="i in order.items" :key="i.id" class="flex flex-wrap items-center gap-2">
+            <label :for="i.id" class="flex-1">
+              {{ i.product?.model }} · L{{ i.stock_level }} · {{ i.color_code }} · {{ t('orders.colBoxes') }}
+            </label>
+            <input
+              :id="i.id"
+              v-model.number="counts[i.id]"
+              type="number"
+              min="0"
+              max="99999999"
+              required
+              class="w-24 rounded-lg border bg-background p-2"
+            />
+            <button type="button" class="text-destructive p-2" @click="counts[i.id] = counts[i.id] === 0 ? i.boxes : 0">
+              {{ t(counts[i.id] === 0 ? 'dispatch.undo' : 'dispatch.remove') }}
+            </button>
+          </div>
+          <label class="block">
+            {{ t('orders.detail.remark') }}
+            <textarea v-model="note" maxlength="1000" class="block w-full rounded-lg border bg-background p-2" />
+          </label>
+          <p v-if="order.parent_review === 'approved'">{{ t('dispatch.again') }}</p>
+          <div class="flex gap-2">
+            <Button type="button" variant="outline" @click="edit = false">{{ t('common.cancel') }}</Button>
+            <Button type="submit" :disabled="busy || !valid">{{ t('dispatch.save') }}</Button>
+          </div>
+        </form>
+      </template>
+      <p v-if="mismatch" class="w-full text-amber-700 dark:text-amber-300">{{ t('dispatch.delta') }}</p>
+      <details v-if="status.tracking?.actual?.length" class="w-full" :open="mismatch">
+        <summary class="cursor-pointer font-medium">{{ t('dispatch.actual') }}</summary>
+        <div
+          v-for="(l, index) in status.tracking.actual"
+          :key="index"
+          class="flex flex-wrap justify-between gap-2 border-t py-2 tabular-nums"
+        >
+          <span>{{ l.model }} · {{ l.grade }} · {{ l.color }} · {{ l.bin }}</span>
+          <span>{{ t('orders.colBoxes') }} {{ l.boxes }} · {{ l.sqm }} ㎡</span>
+          <span v-if="status.visible">{{ l.price }} USD/㎡ · {{ l.usd }} USD</span>
+        </div>
+      </details>
       <span v-if="status.error">{{ status.error }}</span>
       <Button v-if="status.allowed" variant="outline" :disabled="busy" @click="send">{{ t('dispatch.send') }}</Button>
     </template>

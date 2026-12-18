@@ -445,10 +445,38 @@ export interface Database {
       }
     }
     Functions: {
+      request_order_change: {
+        Args: { p_id: string; p_revision: number; p_action: string; p_boxes: Record<string, number>; p_remark: string }
+        Returns: undefined
+      }
       ledger_order_status: {
         Args: { p_id: string; p_push?: boolean }
         Returns: {
           phase: string
+          tracking?: {
+            review: string
+            doc: string | null
+            number: string | null
+            cancelled_by: string | null
+            accounted_at: string | null
+            shipped_at: string | null
+            actual?: {
+              model: string
+              grade: string
+              color: string
+              bin: string
+              boxes: number
+              sqm: number
+              price?: number
+              usd?: number
+            }[]
+          }
+          visible: boolean
+          editing: boolean
+          revision: number
+          changing: string | null
+          conflict: boolean
+          reviewable: boolean
           number: string | null
           price_pending: boolean
           can_cancel: boolean

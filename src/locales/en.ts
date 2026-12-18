@@ -1,6 +1,20 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
   dispatch: {
+    edit: 'Edit order',
+    cancel: 'Cancel order',
+    approve: 'Approve changes',
+    save: 'Submit changes',
+    remove: 'Remove',
+    undo: 'Restore',
+    again: 'Changes require parent approval before processing.',
+    changing: 'Awaiting confirmation from Ledger',
+    conflict: 'Already processed. Changes were not applied.',
+    bycustomer: 'Cancelled by customer',
+    bystaff: 'Cancelled by staff',
+    handoff: 'Issued · pending stock transfer',
+    actual: 'Actual sales lines',
+    delta: 'Sales lines differ or are missing. Please check.',
     syncing: 'Syncing confirmed prices',
     unqueued: 'Not sent',
     waiting: 'Awaiting approval',

@@ -39,3 +39,29 @@ export async function reconcileOrderPrices(local, ledger) {
   const result = await local.rpc('apply_order_price_receipt', { p_receipt: receipt.data })
   if (result.error) throw Error(result.error.code)
 }
+
+export async function trackOrders(local, ledger) {
+  const { data, error } = await local.rpc('claim_order_tracking')
+  if (error) throw Error(error.code)
+  const jobs = [...data]
+  const failures = []
+  async function worker() {
+    while (jobs.length) {
+      const j = jobs.shift()
+      try {
+        const result = await ledger.rpc('b2b_exchange', { p_id: j.order_id, p_change: j.change_request })
+        if (result.error) throw Error(result.error.code)
+        const ack = await local.rpc('apply_order_tracking', {
+          p_id: j.order_id,
+          p_lease: j.lease,
+          p_result: result.data,
+        })
+        if (ack.error) throw Error(ack.error.code)
+      } catch (err) {
+        failures.push(err)
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 5 }, worker))
+  if (failures.length) throw failures[0]
+}

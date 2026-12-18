@@ -131,6 +131,12 @@ insert into ledger.app_users values('${owner}','Staff');
   await run(migration('20261218000003_ledger_policy_safe_update'))
   await run(migration('20261218000004_ledger_order_actions'))
   await run(migration('20261218000005_order_price_receipts'))
+  await run(`alter table accounts add column if not exists can_view_prices boolean default false;
+    alter table orders add column accounted_at timestamptz,add column shipped_at timestamptz,add column currency text;
+    create table ledger.sales_doc_audit(doc_no text,out_at timestamptz);
+    create table ledger.sales_lines(id serial,doc_no text,src_order_no text,customer_id bigint,deleted_at timestamp,model text,grade text,color text,bin text,boxes numeric,sqm numeric,price numeric,usd numeric);`)
+  await run(ledger('20261218_1100_平台订单变更与履约跟踪'))
+  await run(migration('20261218000009_order_tracking'))
   const row = (n, category) => ({
     id: erp.slice(0, -1) + n,
     ledger_customer_id: n,
@@ -254,10 +260,12 @@ insert into ledger.app_users values('${owner}','Staff');
       )
       await page.addScriptTag({
         content:
-          `const workClientMatch=()=>true,$=(s,e=document)=>e.querySelector(s),sb={rpc:window.rpc},esc=String,fmt=String,uzTime=String,modal=html=>{const e=$('#modal');e.innerHTML=html;return e},closeModal=()=>{},toast=s=>$('output').textContent=s,ordNLoad=()=>{};let SO_PRE,BIN_CACHE,STK_CACHE;` +
+          `const must=r=>r.data,fmtB=String,ordToday=()=>"",workClientMatch=()=>true,$=(s,e=document)=>e.querySelector(s),sb={rpc:window.rpc},esc=String,fmt=String,uzTime=String,modal=html=>{const e=$('#modal');e.innerHTML=html;return e},closeModal=()=>{},toast=s=>$('output').textContent=s,ordNLoad=()=>{};let SO_PRE,BIN_CACHE,STK_CACHE;` +
           readFileSync(resolve(base, '../web/src/282_平台订单.js'), 'utf8'),
       })
-      await page.evaluate("tpDrafts(document.querySelector('#drafts'),document.querySelector('#search'),null,()=>{})")
+      await page.evaluate(
+        "tpCurrentPrices=async()=>null;tpAttachments=async()=>{};tpQuote=(_,o,i)=>({model:i.model,grade:i.level+'级'});tpDrafts(document.querySelector('#drafts'),document.querySelector('#search'),null,()=>{},{pd:[]})",
+      )
       await page.getByText('审核开单').waitFor()
       await page.locator('#search').fill('unmatched-model')
       assert.equal(await page.locator('#drafts').isVisible(), false)
@@ -431,6 +439,108 @@ insert into ledger.app_users values('${owner}','Staff');
   await run(`set app.actor='${owner}'`)
   assert.equal((await scalar('ledger_order_status($1)', [manual])).price_pending, false)
   assert.equal(await available(), 140)
+  const actor = async (who) => run(`set app.actor='${who}'`)
+  const sync = async () => {
+    await actor(sender)
+    await run('update order_sync_outbox set next_poll=now()')
+    const jobs = await scalar('claim_order_tracking()')
+    for (const j of jobs) {
+      const params = [j.order_id, j.change_request]
+      const data = await scalar('ledger.b2b_exchange($1,$2)', params)
+      assert.deepEqual(await scalar('ledger.b2b_exchange($1,$2)', params), data)
+      await scalar('apply_order_tracking($1,$2,$3)', [j.order_id, j.lease, data])
+    }
+    await actor(owner)
+  }
+  const statusOf = (k) => scalar('ledger_order_status($1)', [k])
+  await sync()
+  assert.equal((await statusOf(manual)).tracking.actual.length, 2)
+  await actor(buyer)
+  assert.equal((await statusOf(manual)).tracking.actual[0].price, undefined)
+  await run(`update accounts set can_view_prices=true where id='${child}'`)
+  assert.equal((await statusOf(manual)).tracking.actual[0].price, 5.25)
+  await run(`update ledger.sales_orders set sales_doc_no='S1',converted_at=now() where order_no='${ref}';
+    insert into ledger.sales_lines(doc_no,src_order_no,customer_id,model,grade,color,bin,boxes,sqm,price,usd) values('S1','${ref}',1,'M','1级','D1','A',300,432,5,2160)`)
+  await sync()
+  assert.equal((await statusOf(manual)).tracking.actual[0].boxes, 300)
+  await run("insert into ledger.sales_doc_audit values('S1',now())")
+  await sync()
+  assert.ok((await statusOf(manual)).tracking.shipped_at)
+  await run('update ledger.sales_doc_audit set out_at=null')
+  await sync()
+  assert.equal((await statusOf(manual)).tracking.shipped_at, null)
+  await run(
+    "delete from direct_child_orders; update ledger.customers set check_mode='核价',account='现金美金' where id=1",
+  )
+  const createDraft = async (extra = false) => {
+    const k = await order(buyer, 3, 6)
+    if (extra)
+      await run(`insert into order_items(order_id,product_id,unit_price,price_snapshot,boxes,m2_per_box,stock_level,color_code)
+      select order_id,product_id,unit_price,price_snapshot,1,m2_per_box,stock_level,color_code from order_items where order_id='${k}'`)
+    await scalar('review_child_order($1,true)', [k])
+    const draft = await scalar('claim_ledger_order()')
+    await actor(sender)
+    await scalar('ledger.b2b_receive($1)', [draft.payload])
+    await scalar('finish_ledger_order($1,$2,null)', [k, draft.ticket])
+    await actor(owner)
+    return k
+  }
+  const draft = await createDraft()
+  await sync()
+  const item = await scalar('(select id from order_items where order_id=$1)', [draft])
+  const change = (v, action, n = 4) =>
+    scalar("request_order_change($1,$2,$3,$4,'test')", [draft, v, action, { [item]: n }])
+  const first = await scalar('ledger.b2b_plan($1)', [draft])
+  await actor(buyer)
+  await assert.rejects(change(0, 'edit', 999), /STOCK_SHORTAGE/)
+  await change(0, 'edit')
+  await sync()
+  assert.equal((await statusOf(draft)).reviewable, true)
+  assert.equal(await available(), 136)
+  await assert.rejects(scalar('ledger.b2b_plan($1)', [draft]))
+  await actor(buyer)
+  await assert.rejects(change(1, 'approve'), /FORBIDDEN/)
+  await actor(owner)
+  await change(1, 'approve')
+  await sync()
+  await assert.rejects(scalar('ledger.b2b_confirm($1,$2)', [draft, first]), /刷新/)
+  await change(2, 'cancel')
+  await sync()
+  assert.equal((await statusOf(draft)).tracking.cancelled_by, 'customer')
+  assert.equal(await available(), 140)
+  const rejectedDraft = await createDraft()
+  await scalar('ledger.b2b_reject($1,0)', [rejectedDraft])
+  await sync()
+  assert.equal((await statusOf(rejectedDraft)).tracking.cancelled_by, 'staff')
+  assert.equal(await available(), 140)
+  const multi = await createDraft(true)
+  await sync()
+  const counts = await scalar(
+    '(select jsonb_object_agg(id,case when boxes=1 then 0 else 2 end) from order_items where order_id=$1)',
+    [multi],
+  )
+  await scalar("request_order_change($1,0,'edit',$2,'new note')", [multi, counts])
+  await sync()
+  assert.equal((await scalar('(select payload from ledger.b2b_orders where id=$1)', [multi])).items.length, 1)
+  assert.equal(await scalar('(select remark from orders where id=$1)', [multi]), 'new note')
+  assert.equal(await available(), 138)
+  await scalar("request_order_change($1,1,'cancel','{}','')", [multi])
+  await sync()
+  const race = await createDraft()
+  await sync()
+  const racePlan = await scalar('ledger.b2b_plan($1)', [race])
+  await scalar("request_order_change($1,0,'cancel','{}','')", [race])
+  const winner = await scalar('ledger.b2b_confirm($1,$2,1)', [race, racePlan])
+  await sync()
+  assert.equal((await statusOf(race)).conflict, true)
+  assert.equal((await statusOf(race)).tracking.number, winner)
+  assert.equal(await available(), 137)
+  await install(await scalar('ledger.b2b_stock_snapshot()'))
+  assert.equal(await available(), 137)
+  await run(`update ledger.sales_orders set void_at=now() where order_no='${winner}'`)
+  await sync()
+  assert.equal((await statusOf(race)).tracking.cancelled_by, 'staff')
+  console.log('PASS: edits, reapproval, conflict, price scope, actuals, gate rollback, both cancellations')
   console.log('PASS: 350 manual boxes, two bins, price feedback, replay, 140 available')
   console.log(
     'PASS: parent, review, rejection, exception, duplicate delivery, price and bin guards, sales order, atomic stock handoff',

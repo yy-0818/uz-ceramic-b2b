@@ -46,6 +46,11 @@ const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const login = useAuth()
+const priceVisible = computed(
+  () =>
+    login.role.value !== 'customer' ||
+    (!!login.account.value && (!login.account.value.parent_id || login.account.value.can_view_prices === true)),
+)
 const { appUser, isAdmin } = login
 const reviewing = ref(false)
 async function review(approve: boolean) {
@@ -189,13 +194,17 @@ const openChat = async (family = false, share = false) => {
 }
 const canAccount = computed(
   () =>
-    (!dispatchPhase.value || dispatchPhase.value === 'converted') &&
+    !order.value?.ledger_progress &&
+    (!dispatchPhase.value || dispatchPhase.value === 'unqueued') &&
     (appUser.value?.role === 'finance' || isAdmin.value) &&
     order.value?.parent_review !== 'pending' &&
     ['pending', 'audited'].includes(order.value?.status ?? ''),
 )
 const canShip = computed(
-  () => (appUser.value?.role === 'warehouse' || isAdmin.value) && order.value?.status === 'accounted',
+  () =>
+    !order.value?.ledger_progress &&
+    (appUser.value?.role === 'warehouse' || isAdmin.value) &&
+    order.value?.status === 'accounted',
 )
 const canCancel = computed(
   () =>
@@ -310,7 +319,10 @@ const progress = computed(() => {
 
         <template
           v-if="
-            order.parent_review === 'pending' && appUser?.role === 'customer' && appUser.account_id === order.account_id
+            !order.ledger_progress &&
+            order.parent_review === 'pending' &&
+            appUser?.role === 'customer' &&
+            appUser.account_id === order.account_id
           "
         >
           <Button variant="outline" :disabled="reviewing" @click="review(false)">{{ t('child.reject') }}</Button>
@@ -321,7 +333,9 @@ const progress = computed(() => {
         <LedgerOrderStatus
           @phase="updateDispatch"
           @prices="refreshPrices"
-          v-if="order.status !== 'cancelled'"
+          v-if="order.status !== 'cancelled' || order.ledger_progress"
+          :order="order"
+          @reload="refresh"
           :key="order.id + order.parent_review"
           :id="order.id"
         />
@@ -361,8 +375,8 @@ const progress = computed(() => {
                   <TableHead>{{ t('orders.colModel') }}</TableHead>
                   <TableHead>{{ t('orders.colBoxes') }}</TableHead>
                   <TableHead>{{ t('orders.colM2') }}</TableHead>
-                  <TableHead>{{ t('orders.colUnitPrice') }}</TableHead>
-                  <TableHead>{{ t('orders.colLineTotal') }}</TableHead>
+                  <TableHead v-if="priceVisible">{{ t('orders.colUnitPrice') }}</TableHead>
+                  <TableHead v-if="priceVisible">{{ t('orders.colLineTotal') }}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -376,7 +390,7 @@ const progress = computed(() => {
                   <TableCell :data-label="t('orders.colM2')" class="tabular-nums">
                     {{ Number(i.m2_total).toFixed(2) }}
                   </TableCell>
-                  <TableCell :data-label="t('orders.colUnitPrice')">
+                  <TableCell v-if="priceVisible" :data-label="t('orders.colUnitPrice')">
                     <p v-if="isAdmin && i.price_snapshot" class="text-xs text-muted-foreground">
                       {{ i.price_snapshot.table_no || '—' }} · {{ i.price_snapshot.product_code || '—' }} ·
                       {{ i.price_snapshot.pricing_date }}
@@ -391,7 +405,11 @@ const progress = computed(() => {
                     </span>
                     <span v-else class="text-muted-foreground text-xs">—</span>
                   </TableCell>
-                  <TableCell :data-label="t('orders.colLineTotal')" class="font-medium tabular-nums">
+                  <TableCell
+                    v-if="priceVisible"
+                    :data-label="t('orders.colLineTotal')"
+                    class="font-medium tabular-nums"
+                  >
                     {{ i.line_total === null ? t('pricing.pending') : fmt(Number(i.line_total)) }}
                   </TableCell>
                 </TableRow>
@@ -409,7 +427,7 @@ const progress = computed(() => {
               <span class="text-muted-foreground">{{ t('orders.detail.totalM2') }}</span>
               <span class="tabular-nums font-medium">{{ fmtM2(totalM2) }}</span>
             </div>
-            <div class="flex justify-between text-sm font-semibold pt-1.5 border-t">
+            <div v-if="priceVisible" class="flex justify-between text-sm font-semibold pt-1.5 border-t">
               <span>{{ t('orders.detail.totalAmount') }}</span>
               <span class="tabular-nums">
                 {{

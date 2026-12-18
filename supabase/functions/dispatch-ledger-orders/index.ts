@@ -1,4 +1,4 @@
-import { dispatchOrders, reconcileOrderPrices } from '../_shared/dispatch-orders.mjs'
+import { dispatchOrders, reconcileOrderPrices, trackOrders } from '../_shared/dispatch-orders.mjs'
 import { timingSafeEqual } from 'node:crypto'
 import { createClient } from 'npm:@supabase/supabase-js@2.110.8'
 
@@ -27,7 +27,12 @@ Deno.serve(async (req) => {
   })
   if (login.error) return new Response('接单服务认证失败', { status: 502 })
   try {
+    const tracking = trackOrders(local, ledger).catch((error) => {
+      console.error('履约回传失败', error instanceof Error ? error.message : 'RPC')
+      return false
+    })
     const response = await dispatchOrders(local, ledger, start)
+    const tracked = await tracking
     if (Date.now() - start < 30000) {
       try {
         await reconcileOrderPrices(local, ledger)
@@ -36,7 +41,7 @@ Deno.serve(async (req) => {
         return new Response('PRICE_RECEIPT_RETRY', { status: 502 })
       }
     }
-    return response
+    return tracked === false ? new Response('TRACKING_RETRY', { status: 502 }) : response
   } finally {
     await ledger.auth.signOut({ scope: 'local' })
   }
