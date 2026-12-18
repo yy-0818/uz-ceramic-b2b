@@ -19,6 +19,7 @@ if (window.__catalogGuest) records.v_products_with_colors = [
 ]
 function from(table) {
   let filters = []
+  let ledgerStatuses = null
   let operation = 'select'
   let patch = null
   const result = async (single = false) => {
@@ -27,12 +28,18 @@ function from(table) {
       if (window.__uiFailUpdate) return { data: null, error: { message: '模拟保存失败，请重试' } }
     }
     let rows = (records[table] || []).filter(row => filters.every(([key, value]) => row[key] === value))
+    if (ledgerStatuses) rows = rows.filter(row => ledgerStatuses.includes(row.ledger_progress?.status ?? row.status))
     if (patch) rows.forEach(row => Object.assign(row, patch))
     return { data: single ? rows[0] ?? null : rows, error: null, count: rows.length }
   }
   const chain = {
     select: () => chain,
     eq: (key, value) => { filters.push([key, value]); return chain },
+    or: (expression) => {
+      const prefix = 'ledger_progress->>status.in.('
+      if (expression.startsWith(prefix)) ledgerStatuses = expression.slice(prefix.length).split(')')[0].split(',')
+      return chain
+    },
     in: () => chain, is: () => chain, not: () => chain, neq: () => chain,
     order: () => chain, limit: () => chain, range: () => chain, gt: () => chain,
     update: (value) => { operation = 'update'; patch = value; return chain },

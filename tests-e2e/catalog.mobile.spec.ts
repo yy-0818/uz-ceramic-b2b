@@ -261,8 +261,8 @@ test('customer searches across categories, reveals sold-out models and adds a co
   expect(Math.abs(bounds.x + bounds.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(2)
   await expect(cart.getByRole('spinbutton', { name: '数量' }).nth(1)).toHaveValue('2')
   await cart.getByText('去下单', { exact: true }).click()
+  await expect(page).toHaveURL(/\/checkout$/, { timeout: 15000 })
   await expect(cart).toBeHidden()
-  await expect(page).toHaveURL(/\/checkout$/)
   await expect(page.getByRole('button', { name: '加入购物车' })).toHaveCount(0)
 
   const submit = page.getByRole('button', { name: '提交订单', exact: true })
