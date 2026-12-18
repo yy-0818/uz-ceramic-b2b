@@ -18,6 +18,7 @@ interface Row {
   id: number
   category: string
   name: string
+  company: string | null
   level: number
   currency: 'USD' | 'UZS'
   balance: number | null
@@ -99,6 +100,9 @@ onBeforeUnmount(() => {
   revision++
   window.clearInterval(timer)
 })
+function companyName(row: Row) {
+  return row.level === 2 ? '' : row.company?.trim() || ''
+}
 function kind(value: number | null) {
   return value === null ? 'missing' : value > 0 ? 'deposit' : value < 0 ? 'debt' : 'zero'
 }
@@ -108,7 +112,7 @@ const filtered = computed(() => {
     (r) =>
       (!currency.value || r.currency === currency.value) &&
       (!state.value || kind(r.balance) === state.value) &&
-      (!q || [r.category, r.name, String(r.id)].some((s) => s.toLowerCase().includes(q))),
+      (!q || [r.category, r.name, companyName(r), String(r.id)].some((s) => s.toLowerCase().includes(q))),
   )
 })
 const summaries = computed(() =>
@@ -139,13 +143,17 @@ watch(pages, (n) => {
 })
 const shown = computed(() => filtered.value.slice((page.value - 1) * size, page.value * size))
 const list = ref<HTMLElement>()
+const details = ref<HTMLElement>()
+watch([page, search, currency, state], () => {
+  if (details.value) details.value.scrollTop = 0
+})
 function turn(step: number) {
   page.value += step
-  list.value?.scrollIntoView({ block: 'start' })
+  if (!window.matchMedia('(min-width: 768px)').matches) list.value?.scrollIntoView({ block: 'start' })
 }
 </script>
 <template>
-  <section class="space-y-4 min-w-0 tabular-nums">
+  <section class="space-y-3 min-w-0 tabular-nums md:flex md:flex-col md:flex-1 md:min-h-0">
     <PageToolbar :title="t(isAdmin ? 'funds.all' : 'funds.title')" :back="back">
       <template #meta>
         <p v-if="retrieved" class="text-xs text-muted-foreground leading-4">
@@ -158,93 +166,161 @@ function turn(step: number) {
       </Button>
     </PageToolbar>
     <p v-if="failed" role="alert" class="text-destructive text-sm">{{ t('funds.failed') }}</p>
-    <div ref="list" class="glass p-3 flex flex-wrap gap-2 scroll-mt-28">
-      <Input
-        v-model="search"
-        type="search"
-        :placeholder="t('funds.search')"
-        :aria-label="t('funds.search')"
-        class="flex-1 basis-60 min-w-0"
-      />
-      <Select
-        v-model="currency"
-        class="flex-1 basis-32 lg:flex-none"
-        :aria-label="t('funds.currencies')"
-        :options="['', 'UZS', 'USD'].map((value) => ({ value, label: value || t('funds.currencies') }))"
-      />
-      <Select
-        v-model="state"
-        class="flex-1 basis-32 lg:flex-none"
-        :aria-label="t('funds.states')"
-        :options="
-          ['', 'deposit', 'debt', 'zero', 'missing'].map((value) => ({
-            value,
-            label: t('funds.' + (value || 'states')),
-          }))
-        "
-      />
-    </div>
-    <div class="grid gap-4 lg:grid-cols-2">
-      <article v-for="s in summaries" :key="s.code" class="glass p-5 min-w-0">
-        <div class="flex items-center gap-2 text-sm font-semibold">
-          <Wallet class="size-4 text-primary" />
-          {{ s.code }}
-          <span class="ml-auto text-xs text-muted-foreground">{{ t('funds.count', { n: s.count }) }}</span>
+    <div ref="list" class="glass scroll-mt-28 funds-panel shrink-0">
+      <div class="grid grid-cols-2 gap-2 p-2 sm:grid-cols-[1fr_auto_auto] sm:px-3">
+        <Input
+          v-model="search"
+          type="search"
+          :placeholder="t('funds.search')"
+          :aria-label="t('funds.search')"
+          class="col-span-2 h-10 sm:col-span-1 sm:h-9"
+        />
+        <Select
+          v-model="currency"
+          class="h-10 px-2 sm:h-9 sm:px-3"
+          :aria-label="t('funds.currencies')"
+          :options="['', 'UZS', 'USD'].map((value) => ({ value, label: value || t('funds.currencies') }))"
+        />
+        <Select
+          v-model="state"
+          class="h-10 px-2 sm:h-9 sm:px-3"
+          :aria-label="t('funds.states')"
+          :options="
+            ['', 'deposit', 'debt', 'zero', 'missing'].map((value) => ({
+              value,
+              label: t('funds.' + (value || 'states')),
+            }))
+          "
+        />
+      </div>
+      <div v-if="summaries.length" class="border-t bg-muted/30">
+        <div class="funds-summary grid">
+          <article
+            v-for="s in summaries"
+            :key="s.code"
+            class="funds-currency grid min-w-0 items-center gap-x-3 gap-y-1 px-3 py-2"
+          >
+            <div>
+              <h2 class="flex items-center gap-1.5 text-sm font-semibold">
+                <Wallet class="size-4 text-primary" />
+                {{ s.code }}
+              </h2>
+              <p class="text-xs text-muted-foreground">{{ t('funds.count', { n: s.count }) }}</p>
+            </div>
+            <dl class="funds-values grid min-w-0 gap-x-3 gap-y-1">
+              <div
+                v-for="key in ['deposit', 'debt'] as const"
+                :key="key"
+                class="flex min-w-0 items-baseline justify-between gap-x-2"
+              >
+                <dt class="text-xs text-muted-foreground">{{ t('funds.' + key) }}</dt>
+                <dd
+                  class="text-right text-sm font-semibold [overflow-wrap:anywhere]"
+                  :class="s[key] < 0 ? 'text-destructive' : s[key] > 0 ? 'text-primary' : 'text-muted-foreground'"
+                >
+                  {{ orderMoney(s[key], s.code).replace(' ' + s.code, '') }}
+                </dd>
+              </div>
+            </dl>
+            <p v-if="s.missing" class="col-span-full text-xs">{{ t('funds.excluded', { n: s.missing }) }}</p>
+          </article>
         </div>
-        <div class="flex flex-wrap gap-x-7 gap-y-3 mt-4">
-          <div v-for="key in ['deposit', 'debt'] as const" :key="key" class="flex-1">
-            <p class="text-xs text-muted-foreground">{{ t('funds.' + key) }}</p>
-            <p class="mt-1 text-lg font-semibold break-words" :class="s[key] < 0 ? 'text-destructive' : 'text-primary'">
-              {{ orderMoney(s[key], s.code) }}
+        <p class="px-3 pb-2 text-xs text-muted-foreground">{{ t('funds.note') }}</p>
+      </div>
+    </div>
+    <div class="glass funds-details md:flex md:flex-col md:min-h-32 md:flex-1 md:overflow-hidden">
+      <div ref="details" class="px-3 sm:px-4 divide-y md:min-h-0 md:flex-1 md:overflow-y-auto">
+        <DataLoading v-if="busy && !rows.length" />
+        <p v-else-if="!shown.length" class="py-10 text-center text-muted-foreground">
+          {{ busy ? t('common.loading') : failed ? '—' : t('externalCustomers.noResults') }}
+        </p>
+        <article
+          v-for="r in shown"
+          :key="r.id"
+          class="grid gap-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4 items-center lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(13rem,0.7fr)]"
+        >
+          <div class="min-w-0 break-words flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <p class="text-xs text-muted-foreground">
+              {{ r.category }} · {{ t('funds.level' + r.level) }} · #{{ r.id }}
+              <span v-if="!r.active">· {{ t('admin.accounts.inactive') }}</span>
+            </p>
+            <h2 class="order-first w-full text-sm font-semibold">{{ r.name }}</h2>
+            <p class="text-xs text-muted-foreground">{{ t('funds.ship') }} {{ r.last_ship || '—' }}</p>
+          </div>
+          <p
+            class="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere] sm:col-start-1 sm:row-start-2 lg:col-auto lg:row-auto"
+          >
+            {{ t('funds.company') }}
+            <span class="text-foreground lg:block lg:text-sm">{{ companyName(r) || '—' }}</span>
+          </p>
+          <div
+            class="flex flex-wrap items-baseline justify-between gap-x-2 sm:block sm:text-right sm:col-start-2 sm:row-start-1 sm:row-span-2 lg:col-start-3 lg:row-span-1"
+          >
+            <p
+              class="text-sm font-semibold break-words sm:text-base"
+              :class="
+                r.balance === null || r.balance === 0
+                  ? 'text-muted-foreground'
+                  : r.balance < 0
+                    ? 'text-destructive'
+                    : 'text-primary'
+              "
+            >
+              {{ orderMoney(r.balance, r.currency) }}
+            </p>
+            <p class="text-xs text-muted-foreground">
+              {{ t('funds.' + kind(r.balance)) }}
+              <span v-if="r.as_of">· {{ t('funds.asOf') }} {{ r.as_of }}</span>
             </p>
           </div>
-        </div>
-        <p v-if="s.missing" class="text-xs mt-2">{{ t('funds.excluded', { n: s.missing }) }}</p>
-      </article>
+        </article>
+      </div>
+      <nav v-if="pages > 1" class="flex shrink-0 flex-wrap justify-center items-center gap-3 text-sm border-t py-2">
+        <Button variant="outline" size="sm" :disabled="page === 1" @click="turn(-1)">
+          {{ t('externalCustomers.previous') }}
+        </Button>
+        {{ page }} / {{ pages }}
+        <Button variant="outline" size="sm" :disabled="page === pages" @click="turn(1)">
+          {{ t('externalCustomers.next') }}
+        </Button>
+      </nav>
     </div>
-    <p class="text-xs text-muted-foreground">{{ t('funds.note') }}</p>
-    <div class="glass px-4 sm:px-6 divide-y">
-      <DataLoading v-if="busy && !rows.length" />
-      <p v-else-if="!shown.length" class="py-10 text-center text-muted-foreground">
-        {{ busy ? t('common.loading') : failed ? '—' : t('externalCustomers.noResults') }}
-      </p>
-      <article v-for="r in shown" :key="r.id" class="grid gap-2 py-4 md:grid-cols-[minmax(0,1fr)_auto] items-center">
-        <div class="min-w-0 break-words">
-          <p class="text-xs text-muted-foreground">
-            {{ r.category }} · {{ t('funds.level' + r.level) }} · #{{ r.id }}
-            <span v-if="!r.active">· {{ t('admin.accounts.inactive') }}</span>
-          </p>
-          <h2 class="my-1 text-sm font-semibold">{{ r.name }}</h2>
-          <p class="text-xs text-muted-foreground">{{ t('funds.ship') }} {{ r.last_ship || '—' }}</p>
-        </div>
-        <div class="md:text-right">
-          <p
-            class="font-semibold break-words"
-            :class="
-              r.balance === null || r.balance === 0
-                ? 'text-muted-foreground'
-                : r.balance < 0
-                  ? 'text-destructive'
-                  : 'text-primary'
-            "
-          >
-            {{ orderMoney(r.balance, r.currency) }}
-          </p>
-          <p class="text-xs text-muted-foreground">
-            {{ t('funds.' + kind(r.balance)) }}
-            <span v-if="r.as_of">· {{ t('funds.asOf') }} {{ r.as_of }}</span>
-          </p>
-        </div>
-      </article>
-    </div>
-    <nav v-if="pages > 1" class="flex flex-wrap justify-center items-center gap-3 text-sm">
-      <Button variant="outline" size="sm" :disabled="page === 1" @click="turn(-1)">
-        {{ t('externalCustomers.previous') }}
-      </Button>
-      {{ page }} / {{ pages }}
-      <Button variant="outline" size="sm" :disabled="page === pages" @click="turn(1)">
-        {{ t('externalCustomers.next') }}
-      </Button>
-    </nav>
   </section>
 </template>
+
+<style scoped>
+.funds-panel {
+  container-type: inline-size;
+}
+.funds-currency {
+  grid-template-columns: minmax(4rem, 24%) minmax(0, 1fr);
+}
+.funds-currency + .funds-currency {
+  border-top-width: 1px;
+}
+@container (min-width: 31rem) {
+  .funds-currency {
+    grid-template-columns: minmax(5rem, 20%) minmax(0, 1fr);
+  }
+  .funds-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .funds-values > div {
+    display: block;
+    text-align: right;
+  }
+  .funds-values dd {
+    font-size: 1rem;
+  }
+}
+@container (min-width: 62rem) {
+  .funds-summary {
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+  .funds-currency + .funds-currency {
+    border-top-width: 0;
+    border-inline-start-width: 1px;
+  }
+}
+</style>

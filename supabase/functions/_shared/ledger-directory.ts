@@ -123,6 +123,11 @@ export function creditFor(row: ErpCustomer, credits: any[], pending: number | nu
   }
 }
 
+// Account directory and funds must display the same company for a given customer.
+function accountCompany(customer: ErpCustomer) {
+  return customer.account_level === 2 ? null : customer.contract_company?.trim() || null
+}
+
 // Only enrich already authorized account rows. Never return the source customer_ids.
 export function attachLedger(
   accounts: LocalAccount[],
@@ -141,7 +146,7 @@ export function attachLedger(
     Object.assign(account, {
       source: 'ledger',
       ledger_customer_id: row.ledger_customer_id,
-      contract_company: row.account_level === 2 ? null : row.contract_company,
+      contract_company: accountCompany(row),
       contract_no: row.account_level === 2 ? null : row.contract_no,
       contract_date: row.account_level === 2 ? null : row.contract_date,
       price_code: row.price_code,
@@ -219,6 +224,7 @@ export function balanceRows(
       id: c.ledger_customer_id,
       category: c.category,
       name: c.customer_name,
+      company: accountCompany(c),
       level: c.account_level,
       currency,
       balance: valid ? Number(b.balance) : null,

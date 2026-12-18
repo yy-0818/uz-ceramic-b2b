@@ -14,7 +14,7 @@ function from(table) {`,
   )
   .replace(
     'window.__directoryCalls =',
-    `if(body.action==='balances')return {data:{retrieved_at:now,rows:Array.from({length:24},(_,i)=>({id:i+1,category:'Tashkent Ceramics',name:'Showroom '+(i+1),level:i%2?2:1,currency:i%2?'USD':'UZS',balance:i%2?-20:10000000000,active:true,as_of:'2026-12-01'}))},error:null}
+    `if(body.action==='balances')return {data:{retrieved_at:now,rows:Array.from({length:24},(_,i)=>({id:i+1,category:'Tashkent Ceramics',name:'Showroom '+(i+1),level:i%2?2:1,company:i%2?'Hidden Company':'Public Factory',currency:i%2?'USD':'UZS',balance:i%2?-20:10000000000,active:true,as_of:'2026-12-01'}))},error:null}
 window.__directoryCalls =`,
   )
 test.beforeEach(async ({ page, baseURL }) => {
@@ -98,4 +98,55 @@ test('customer page toolbars share compact sizing and stay within the viewport',
       expect(await toolbar.locator('h1').evaluate((el) => getComputedStyle(el).lineHeight)).toBe('24px')
     }
   }
+})
+
+test('currency totals stay compact and show full amounts across widths', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock.replace("role: 'admin'", "role: 'customer'") }),
+  )
+  await page.goto('/finance/balances')
+  const summary = page.locator('.funds-summary')
+  await expect(summary.locator('dd')).toHaveText(['120 000 000 000.00', '0.00', '0.00', '-240.00'])
+  for (const width of [1440, 1024, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const size = await summary.boundingBox()
+    expect(size!.height).toBeLessThanOrEqual(size!.width >= 992 ? 64 : 128)
+    expect(
+      await summary
+        .locator('dd')
+        .evaluateAll((nodes) => nodes.every((el) => el.scrollWidth <= el.clientWidth && el.clientHeight <= 24)),
+    ).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+})
+
+test('balance list aligns with sidebar and scrolls independently', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock.replace("role: 'admin'", "role: 'customer'") }),
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/finance/balances')
+  const panel = page.locator('.funds-details')
+  const rows = panel.locator(':scope > div').first()
+  const aligned = async () => {
+    const sidebar = await page.locator('.app-sidebar').boundingBox()
+    const card = await panel.boundingBox()
+    expect(Math.abs(sidebar!.y + sidebar!.height - card!.y - card!.height)).toBeLessThan(2)
+  }
+  await expect(rows.locator('article')).toHaveCount(20)
+  await aligned()
+  await expect(rows.locator('article').nth(0)).toContainText('Public Factory')
+  await expect(rows).not.toContainText('Hidden Company')
+  await expect(rows.locator('article').filter({ hasText: /Showroom 10\b/ })).toContainText(/公司名称\s*—/)
+  await rows.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  expect(await rows.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await panel.getByRole('button', { name: '下一页' }).click()
+  await expect(rows.locator('article')).toHaveCount(4)
+  expect(await rows.evaluate((el) => el.scrollTop)).toBe(0)
+  await page.setViewportSize({ width: 1024, height: 700 })
+  await page.getByRole('searchbox').fill('Showroom 24')
+  await expect(rows.locator('article')).toHaveCount(1)
+  await aligned()
 })

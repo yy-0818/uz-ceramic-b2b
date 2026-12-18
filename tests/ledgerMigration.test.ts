@@ -103,7 +103,7 @@ it('returns contract fields for public and export accounts and strips cash contr
 it('scopes funds by the authenticated root, excludes unrelated or moved accounts and preserves missing values', () => {
   const customers = directory.convert([
     row,
-    { ...row, id: 9, account: '开票公账' },
+    { ...row, id: 9, account: '开票公账', company: 'Factory' },
     { ...row, id: 10, category: 'Moved' },
     { ...row, id: 11 },
   ])
@@ -127,10 +127,28 @@ it('scopes funds by the authenticated root, excludes unrelated or moved accounts
     ['customer', 'sub8'],
   ] as const) {
     const visible = balanceRows(customers, balances, links, { role, account_id })
+    expect(visible.map((x) => x.company)).toEqual(account_id === 'p' ? [null, 'Factory'] : [null])
     expect(visible.map((x) => x.id)).toEqual(account_id === 'p' ? [8, 9] : [8])
     expect(visible.map((x) => x.balance)).toEqual(account_id === 'p' ? [-42, null] : [-42])
   }
   expect(balanceRows(customers, balances, links, { role: 'admin', account_id: 'root' })).toHaveLength(4)
   links[0].uzi_erp_archived = true
   expect(() => balanceRows(customers, balances, links, { role: 'customer', account_id: 'p' })).toThrow()
+})
+
+it('matches funds to directory companies by identity even for same-name accounts', () => {
+  const customers = directory.convert([
+    { ...row, company: 'Hidden' },
+    { ...row, id: 9, account: '开票公账', company: 'Factory A' },
+    { ...row, id: 10, account: '出口美金', company: 'Factory B' },
+  ])
+  const accounts = customers.map((c) => ({ parent_id: 'p', uzi_erp_customer_id: c.id })).reverse() as Parameters<
+    typeof attachLedger
+  >[0]
+  attachLedger(accounts, customers, null, new Map())
+  const funds = balanceRows(customers, [], accounts, { role: 'admin', account_id: 'root' })
+  expect(funds.map((r) => r.company)).toEqual([null, 'Factory A', 'Factory B'])
+  for (const account of accounts) {
+    expect(account).toMatchObject({ contract_company: funds.find((r) => r.id === account.ledger_customer_id)?.company })
+  }
 })
