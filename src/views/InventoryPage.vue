@@ -2,6 +2,7 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { RefreshCw, Search, Warehouse, Bookmark, ArrowUpDown } from 'lucide-vue-next'
+import { useInventoryAccess } from '@/composables/useInventoryAccess'
 import { useAuth } from '@/composables/useAuth'
 import { supabase } from '@/lib/supabase'
 import type { ProductWithColors } from '@/types/product'
@@ -41,7 +42,7 @@ const { appUser, account, isAdmin } = useAuth()
 const route = useRoute(),
   router = useRouter()
 // The catalog can include shared products outside the account's assigned warehouse groups.
-async function groupProducts(parent: string) {
+async function groupProducts(parent: string, child: boolean) {
   const mapping = await supabase
     .from('customer_group_mappings')
     .select('customer_group')
@@ -66,7 +67,7 @@ async function groupProducts(parent: string) {
     for (let i = 0; i < ids.length; i += 100) {
       const batch = ids.slice(i, i + 100)
       const stock = await supabase
-        .from('v_products_with_colors')
+        .from(child ? 'child_orderable_inventory' : 'v_products_with_colors')
         .select('*')
         .in('product_id', batch)
         .or('total_boxes_level1.gt.0,total_boxes_level2.gt.0')
@@ -79,8 +80,13 @@ async function groupProducts(parent: string) {
     cursor = items[items.length - 1].id
   }
 }
-const canReserve = computed(() => isAdmin.value || (!!account.value && !account.value.parent_id))
-const reserved = computed(() => canReserve.value && route.query.tab === 'reserved')
+const access = useInventoryAccess()
+const modes = computed(() =>
+  [false, true].filter((mode) => (mode ? access.value?.reservations : access.value?.inventory)),
+)
+const reserved = computed(
+  () => !!access.value?.reservations && (!access.value.inventory || route.query.tab === 'reserved'),
+)
 const rows = shallowRef<Row[]>([])
 const loading = ref(false),
   failure = ref(''),
@@ -106,7 +112,7 @@ async function load() {
       result = data.rows
     } else {
       const parent = account.value?.parent_id || account.value?.id
-      const products = parent ? await groupProducts(parent) : []
+      const products = parent ? await groupProducts(parent, !!account.value?.parent_id) : []
       result = products.map((p) => ({
         model: p.model,
         series: p.category,
@@ -130,14 +136,16 @@ async function load() {
   }
 }
 watch(
-  [() => appUser.value?.id, () => appUser.value?.role, () => account.value?.id, canReserve, reserved],
+  [() => appUser.value?.id, () => appUser.value?.role, () => account.value?.id, access, reserved],
   () => {
     filter.value = ''
     search.value = reserved.value && typeof route.query.q === 'string' ? route.query.q : ''
     sort.value = reserved.value ? 'date' : 'model'
     desc.value = reserved.value
     page.value = 1
-    if (appUser.value && ['customer', 'fin_customer', 'admin'].includes(appUser.value.role)) void load()
+    if (access.value && !modes.value.length) void router.replace('/catalog')
+    if (modes.value.length && appUser.value && ['customer', 'fin_customer', 'admin'].includes(appUser.value.role))
+      void load()
     else {
       request++
       rows.value = []
@@ -246,11 +254,11 @@ const modelCount = computed(() => new Set(matches.value.map((r) => r.model)).siz
 const format = (n: number) => n.toLocaleString()
 </script>
 <template>
-  <section class="min-w-0 space-y-2 sm:space-y-3">
+  <section v-if="modes.length" class="min-w-0 space-y-2 sm:space-y-3 md:flex md:min-h-[22rem] md:flex-1 md:flex-col">
     <div class="flex items-center gap-2">
       <div class="flex flex-1 flex-wrap gap-1 text-sm font-medium">
         <button
-          v-for="mode in canReserve ? [false, true] : [false]"
+          v-for="mode in modes"
           :key="String(mode)"
           class="flex min-h-10 items-center gap-2 rounded-xl px-3 text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
           :aria-pressed="mode === reserved"
@@ -266,7 +274,7 @@ const format = (n: number) => n.toLocaleString()
         <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" />
       </Button>
     </div>
-    <Card class="overflow-hidden">
+    <Card class="overflow-hidden md:flex md:min-h-0 md:flex-1 md:flex-col">
       <div class="flex gap-1.5 border-b p-2 sm:gap-2 sm:p-3">
         <div class="relative min-w-0 flex-1">
           <Search
@@ -292,7 +300,7 @@ const format = (n: number) => n.toLocaleString()
           class="h-10 w-[34%] max-w-32 gap-1 px-2 text-xs sm:h-11 sm:w-48 sm:max-w-none sm:gap-2 sm:px-3.5 sm:text-sm"
         />
       </div>
-      <div v-if="loading" role="status" class="divide-y">
+      <div v-if="loading" role="status" class="divide-y md:min-h-0 md:flex-1 md:overflow-hidden">
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div class="stock-summary" :class="{ 'stock-summary--reserved': reserved }">
           <div v-for="i in indicators.length + 1" :key="i">
@@ -386,6 +394,13 @@ const format = (n: number) => n.toLocaleString()
 }
 .stock-table {
   max-height: max(15rem, calc(100dvh - 23rem - env(safe-area-inset-bottom)));
+}
+@media (min-width: 768px) {
+  .stock-table {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+  }
 }
 @media (max-width: 639px) {
   .stock-summary--reserved > div {

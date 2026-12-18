@@ -139,12 +139,12 @@ export function useOrders(childSession: () => boolean = () => false) {
     let q = readOrders().order('created_at', { ascending: false })
     if (reviewedOnly) q = q.neq('parent_review', 'pending')
     if (page) {
-      if (page === 'first') {
+      if (page === 'first' && !force) {
         items.value = []
         fetched.value = false
         hasMore.value = false
       }
-      const cursor = items.value.at(-1)
+      const cursor = page === 'more' ? items.value.at(-1) : undefined
       if (cursor)
         q = q.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`)
       q = q.order('id', { ascending: false }).limit(51)

@@ -81,3 +81,21 @@ test('activity ranks categories and reveals the selected group totals', async ({
   await page.evaluate(() => document.documentElement.classList.add('dark'))
   await expect.poll(color).not.toBe(light)
 })
+
+test('customer page toolbars share compact sizing and stay within the viewport', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock.replace("role: 'admin'", "role: 'customer'") }),
+  )
+  for (const path of ['/settings', '/finance/balances', '/orders', '/notifications']) {
+    await page.goto(path)
+    const toolbar = page.locator('main .page-toolbar')
+    await expect(toolbar.getByRole('heading')).toBeVisible()
+    for (const width of [1440, 360, 320]) {
+      await page.setViewportSize({ width, height: 760 })
+      const rect = await toolbar.boundingBox()
+      expect(rect!.height, path).toBeLessThanOrEqual(width === 1440 ? 57 : 92)
+      expect(await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth), path).toBe(true)
+      expect(await toolbar.locator('h1').evaluate((el) => getComputedStyle(el).lineHeight)).toBe('24px')
+    }
+  }
+})

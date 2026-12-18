@@ -9,7 +9,9 @@
 import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Bell, Check, BellOff } from 'lucide-vue-next'
-import { useNotifications } from '@/composables/useNotifications'
+import { useAuth } from '@/composables/useAuth'
+import { supabase } from '@/lib/supabase'
+import { useNotifications, type Notification } from '@/composables/useNotifications'
 import { useI18n } from '@/lib/i18n'
 
 const router = useRouter()
@@ -27,19 +29,51 @@ const badgeText = computed(() => {
   return String(notif.unread.value)
 })
 
-const load = async () => {
-  await Promise.all([notif.fetchList(50, false, true), notif.fetchUnreadCount()])
-}
-
-const onToggle = async () => {
+// A separate query keeps the full history and its pagination intact.
+const { appUser } = useAuth()
+const notices = ref<Notification[]>([])
+const loading = ref(false)
+const failed = ref(false)
+const markingAll = ref(false)
+watch(
+  [open, () => appUser.value?.id, notif.unread, markingAll],
+  async ([show, uid, , marking], previous, onCleanup) => {
+    if (!show || !uid || uid !== previous[1]) notices.value = []
+    if (!show || !uid || marking) return
+    let stale = false
+    onCleanup(() => {
+      stale = true
+    })
+    loading.value = true
+    failed.value = false
+    try {
+      const { data, error } = await supabase.rpc(
+        'rpc_notifications_list' as never,
+        { p_limit: 20, p_only_unread: true } as never,
+      )
+      if (stale) return
+      if (error || !Array.isArray(data)) throw error
+      notices.value = (data as Notification[]).filter((n) => !n.read_at).slice(0, 20)
+    } catch {
+      if (!stale) {
+        notices.value = []
+        failed.value = true
+      }
+    } finally {
+      if (!stale) loading.value = false
+    }
+  },
+)
+const onToggle = () => {
   open.value = !open.value
-  if (open.value) await load()
+  if (open.value) void notif.fetchUnreadCount()
 }
 
 const onItemClick = async (n: any) => {
   if (!n.read_at) {
     try {
       await notif.markRead(n.id)
+      void notif.fetchUnreadCount()
     } catch {
       /* ignore */
     }
@@ -59,10 +93,14 @@ const onItemClick = async (n: any) => {
 }
 
 const onMarkAll = async () => {
+  markingAll.value = true
   try {
     await notif.markAllRead()
+    notices.value = []
   } catch {
-    /* ignore */
+    // The store rolls back the optimistic count. Re-query the list below.
+  } finally {
+    markingAll.value = false
   }
 }
 
@@ -134,7 +172,7 @@ onMounted(async () => {
   window.addEventListener('online', repairPush)
   document.addEventListener('visibilitychange', onVisibility)
   await notif.ensureSubscribed()
-  await load()
+  await notif.fetchUnreadCount()
 })
 
 onBeforeUnmount(() => {
@@ -197,21 +235,17 @@ onBeforeUnmount(() => {
 
       <!-- 列表 -->
       <div class="flex-1 overflow-y-auto">
-        <div
-          v-if="notif.loading.value && notif.list.value.length === 0"
-          class="p-6 text-center text-xs text-muted-foreground"
-        >
+        <div v-if="loading" class="p-6 text-center text-xs text-muted-foreground">
           {{ t('notif.loading') }}
         </div>
-        <div v-else-if="notif.list.value.length === 0" class="p-6 text-center text-xs text-muted-foreground">
-          {{ t('notif.empty') }}
+        <div v-else-if="!notices.length" class="p-6 text-center text-xs text-muted-foreground">
+          {{ t(failed ? 'feedback.failed' : 'notif.noUnread') }}
         </div>
         <ul v-else class="divide-y">
           <li
-            v-for="n in notif.list.value.slice(0, 20)"
+            v-for="n in notices"
             :key="n.id"
             class="px-3 py-2 cursor-pointer hover:bg-muted/60 flex gap-2"
-            :class="!n.read_at ? 'bg-primary/5' : ''"
             @click="onItemClick(n)"
           >
             <div class="text-xl shrink-0 leading-none mt-0.5">{{ kindIcon(n.kind) }}</div>
@@ -222,17 +256,13 @@ onBeforeUnmount(() => {
               </div>
               <p class="text-xs text-muted-foreground truncate">{{ bodyOf(n) }}</p>
             </div>
-            <span
-              v-if="!n.read_at"
-              class="h-2 w-2 rounded-full bg-primary shrink-0 mt-1.5"
-              :title="t('notif.unread')"
-            />
+            <span class="h-2 w-2 rounded-full bg-primary shrink-0 mt-1.5" :title="t('notif.unread')" />
           </li>
         </ul>
       </div>
 
       <!-- 底部 -->
-      <div v-if="notif.list.value.length > 0" class="border-t px-3 py-1.5 text-center">
+      <div class="border-t px-3 py-1.5 text-center">
         <RouterLink to="/notifications" class="text-xs text-primary hover:underline" @click="open = false">
           {{ t('notif.pageTitle') }} →
         </RouterLink>

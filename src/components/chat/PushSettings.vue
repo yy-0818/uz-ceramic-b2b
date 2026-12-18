@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NotificationPreferences from './NotificationPreferences.vue'
 import { ref } from 'vue'
 import { Bell } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
@@ -44,5 +45,6 @@ async function check() {
     </div>
     <p v-if="pushError" role="alert" class="text-destructive">{{ t('notif.pushError') }}</p>
     <p v-else-if="result && pushEnabled" role="status">{{ t('notif.' + result) }}</p>
+    <NotificationPreferences />
   </section>
 </template>

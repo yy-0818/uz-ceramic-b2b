@@ -8,12 +8,13 @@
   - 全部已读
 -->
 <script setup lang="ts">
+import PageToolbar from '@/components/ui/PageToolbar.vue'
 import PushSettings from '@/components/chat/PushSettings.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Bell, Check, Filter, ArrowLeft } from 'lucide-vue-next'
+import { Check, Filter } from 'lucide-vue-next'
 import { useNotifications } from '@/composables/useNotifications'
 import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
@@ -39,8 +40,6 @@ const kindOptions = computed(() => [
   { id: 'stock_receipt', label: t('notif.kind.stock_receipt') },
   { id: 'chat_message', label: t('notif.kind.chat_message') },
   { id: 'order_status', label: t('notif.kind.order_status') },
-  { id: 'staff_assigned', label: t('notif.kind.staff_assigned') },
-  { id: 'staff_transferred', label: t('notif.kind.staff_transferred') },
   { id: 'system', label: t('notif.kind.system') },
 ])
 
@@ -117,13 +116,8 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="max-w-3xl mx-auto w-full p-3 md:p-4">
-    <header class="glass flex flex-wrap items-center gap-2 mb-4 p-3">
-      <Button variant="ghost" size="icon" @click="goBack">
-        <ArrowLeft class="h-4 w-4" />
-      </Button>
-      <Bell class="h-5 w-5" />
-      <h1 class="text-lg font-semibold flex-1">{{ t('notif.pageTitle') }}</h1>
+  <div class="w-full min-w-0 md:flex md:min-h-[24rem] md:flex-1 md:flex-col">
+    <PageToolbar :title="t('notif.pageTitle')" :back="goBack" class="mb-4">
       <span
         v-if="notif.unread.value > 0"
         class="inline-flex items-center gap-1 px-2 h-7 rounded-full bg-destructive/10 text-destructive text-xs font-medium"
@@ -134,76 +128,95 @@ onMounted(async () => {
         <Check class="h-4 w-4 mr-1" />
         {{ t('notif.markAllRead') }}
       </Button>
-    </header>
-
-    <PushSettings />
-    <!-- 筛选 -->
-    <div class="flex items-center gap-2 mb-3 flex-wrap">
-      <div class="inline-flex rounded-md border bg-muted/30 p-0.5 text-xs">
-        <button
-          class="h-7 px-3 rounded"
-          :class="filter === 'all' ? 'bg-background shadow-sm' : 'text-muted-foreground'"
-          @click="filter = 'all'"
-        >
-          {{ t('notif.allTab') }}
-        </button>
-        <button
-          class="h-7 px-3 rounded"
-          :class="filter === 'unread' ? 'bg-background shadow-sm' : 'text-muted-foreground'"
-          @click="filter = 'unread'"
-        >
-          {{ t('notif.unreadTab') }}
-        </button>
-      </div>
-      <div class="flex items-center gap-1 flex-wrap">
-        <Filter class="h-3.5 w-3.5 text-muted-foreground" />
-        <button
-          v-for="k in kindOptions"
-          :key="k.id ?? 'all'"
-          class="h-7 px-2.5 rounded-full text-xs border transition"
-          :class="
-            kindFilter === k.id ? 'bg-primary text-primary-foreground border-primary' : 'border-border hover:bg-muted'
-          "
-          @click="kindFilter = k.id"
-        >
-          {{ k.label }}
-        </button>
-      </div>
-    </div>
-
-    <!-- 列表 -->
-    <DataLoading v-if="notif.loading.value && notif.list.value.length === 0" />
-    <div v-else-if="filtered.length === 0" class="text-center text-sm text-muted-foreground py-12">
-      {{ t('notif.empty') }}
-    </div>
-    <ul v-else class="rounded-lg border bg-card overflow-hidden divide-y">
-      <li
-        v-for="n in filtered"
-        :key="n.id"
-        class="px-3 md:px-4 py-3 cursor-pointer hover:bg-muted/60 flex gap-3"
-        :class="!n.read_at ? 'bg-primary/5' : ''"
-        @click="onItemClick(n)"
-      >
-        <div class="text-2xl shrink-0 leading-none mt-0.5">{{ kindIcon(n.kind) }}</div>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-baseline gap-2">
-            <span class="text-sm font-medium truncate">{{ titleOf(n) }}</span>
-            <span class="ml-auto text-xs text-muted-foreground shrink-0">{{ formatTime(n.created_at) }}</span>
+    </PageToolbar>
+    <div
+      class="grid min-w-0 gap-4 md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_clamp(15rem,30%,26rem)]"
+    >
+      <PushSettings
+        class="min-w-0 md:!mb-0 md:col-start-2 md:row-start-1 md:min-h-0 md:overflow-y-auto md:overscroll-contain"
+      />
+      <section class="min-w-0 md:col-start-1 md:row-start-1 md:flex md:min-h-0 md:flex-col">
+        <!-- 筛选 -->
+        <div class="flex shrink-0 items-center gap-2 mb-3 flex-wrap">
+          <div class="inline-flex rounded-md border bg-muted/30 p-0.5 text-xs">
+            <button
+              class="h-7 px-3 rounded"
+              :class="filter === 'all' ? 'bg-background shadow-sm' : 'text-muted-foreground'"
+              @click="filter = 'all'"
+            >
+              {{ t('notif.allTab') }}
+            </button>
+            <button
+              class="h-7 px-3 rounded"
+              :class="filter === 'unread' ? 'bg-background shadow-sm' : 'text-muted-foreground'"
+              @click="filter = 'unread'"
+            >
+              {{ t('notif.unreadTab') }}
+            </button>
           </div>
-          <p class="text-sm text-muted-foreground mt-0.5 break-words">{{ bodyOf(n) }}</p>
-          <p class="text-[10px] text-muted-foreground/70 mt-1 uppercase tracking-wider">
-            {{ t(`notif.kind.${n.kind}`) }}
-          </p>
+          <div class="flex items-center gap-1 flex-wrap">
+            <Filter class="h-3.5 w-3.5 text-muted-foreground" />
+            <button
+              v-for="k in kindOptions"
+              :key="k.id ?? 'all'"
+              class="h-7 px-2.5 rounded-full text-xs border transition"
+              :class="
+                kindFilter === k.id
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'border-border hover:bg-muted'
+              "
+              @click="kindFilter = k.id"
+            >
+              {{ k.label }}
+            </button>
+          </div>
         </div>
-        <span v-if="!n.read_at" class="h-2 w-2 rounded-full bg-primary shrink-0 mt-2" :title="t('notif.unread')" />
-      </li>
-    </ul>
 
-    <!-- 加载更多 -->
-    <div v-if="notif.list.value.length >= 50" class="text-center mt-4">
-      <Button variant="ghost" size="sm" :disabled="loadingMore" @click="onLoadMore">
-        {{ loadingMore ? '…' : '加载更多' }}
-      </Button>
+        <!-- 列表 -->
+        <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card">
+          <DataLoading v-if="notif.loading.value && notif.list.value.length === 0" class="overflow-hidden" />
+          <div v-else-if="filtered.length === 0" class="text-center text-sm text-muted-foreground py-12">
+            {{ t('notif.empty') }}
+          </div>
+          <ul
+            v-else
+            :key="filter + ':' + kindFilter"
+            class="max-h-[60dvh] overflow-y-auto divide-y md:min-h-0 md:max-h-none md:flex-1 md:overscroll-contain"
+          >
+            <li
+              v-for="n in filtered"
+              :key="n.id"
+              class="px-3 md:px-4 py-3 cursor-pointer hover:bg-muted/60 flex gap-3"
+              :class="!n.read_at ? 'bg-primary/5' : ''"
+              @click="onItemClick(n)"
+            >
+              <div class="text-2xl shrink-0 leading-none mt-0.5">{{ kindIcon(n.kind) }}</div>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-baseline gap-2">
+                  <span class="min-w-0 text-sm font-medium break-words">{{ titleOf(n) }}</span>
+                  <span class="ml-auto text-xs text-muted-foreground shrink-0">{{ formatTime(n.created_at) }}</span>
+                </div>
+                <p class="text-sm text-muted-foreground mt-0.5 break-words">{{ bodyOf(n) }}</p>
+                <p class="text-[10px] text-muted-foreground/70 mt-1 uppercase tracking-wider">
+                  {{ t(`notif.kind.${n.kind}`) }}
+                </p>
+              </div>
+              <span
+                v-if="!n.read_at"
+                class="h-2 w-2 rounded-full bg-primary shrink-0 mt-2"
+                :title="t('notif.unread')"
+              />
+            </li>
+          </ul>
+
+          <!-- 加载更多 -->
+          <div v-if="notif.list.value.length >= 50" class="shrink-0 border-t py-1 text-center">
+            <Button variant="ghost" size="sm" :disabled="loadingMore" @click="onLoadMore">
+              {{ loadingMore ? '…' : '加载更多' }}
+            </Button>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 </template>

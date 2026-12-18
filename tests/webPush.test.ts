@@ -25,6 +25,7 @@ it('routes messages and notifications to active sessions, suppresses reads and r
       )
     }
     await db.exec(await readFile('supabase/migrations/20261217200000_device_push_test.sql', 'utf8'))
+    await db.exec(await readFile('supabase/migrations/20261218000008_notification_preferences.sql', 'utf8'))
     const schedule = async (i: number) =>
       (await db.query("select push_test('https://fcm.googleapis.com/test/" + i + "') ok")).rows
     expect(await schedule(1)).toEqual([{ ok: false }])
@@ -66,6 +67,36 @@ it('routes messages and notifications to active sessions, suppresses reads and r
       { kind: 'order_status', recipient: '1' },
       { kind: 'order_status', recipient: '2' },
     ])
+    await db.exec(`set im.actor='${uid(5)}';set role authenticated;
+      select notification_preferences('chat_message',false);
+      select notification_preferences('order_status',false);
+      select notification_preferences('stock_receipt',false);`)
+    await expect(db.query('select * from notification_mutes')).rejects.toThrow()
+    expect((await db.query('select notification_preferences() muted')).rows).toEqual([
+      { muted: ['chat_message', 'order_status', 'stock_receipt'] },
+    ])
+    await db.exec(`set im.actor='${uid(2)}';select im_send('${room}','${uid(46)}','another')`)
+    expect((await db.query('select notification_preferences() muted')).rows).toEqual([{ muted: [] }])
+    await db.exec(`reset role;
+      insert into notifications(user_id,kind,title,link) values ('${uid(5)}','stock_receipt','muted','/receipts'),('${uid(5)}','system','visible',null);
+      insert into orders(id,account_id,created_by,order_no,parent_review) values('${uid(26)}','${uid(1)}','${uid(1)}','PO26','not_required')`)
+    expect(await claim()).toEqual([
+      { kind: 'chat', recipient: '6' },
+      { kind: 'staff_review', recipient: '6' },
+    ])
+    expect(
+      (
+        await db.query(
+          "select title,read_at is null as unread from notifications where title in ('muted','visible') order by title",
+        )
+      ).rows,
+    ).toEqual([
+      { title: 'muted', unread: false },
+      { title: 'visible', unread: true },
+    ])
+    await db.exec(`set im.actor='${uid(5)}';select notification_preferences('stock_receipt',true);
+     insert into notifications(user_id,kind,title,link) values ('${uid(5)}','stock_receipt','enabled','/receipts')`)
+    expect(await claim()).toEqual([{ kind: 'stock_receipt', recipient: '5' }])
     await db.exec(`update notifications set read_at=now();delete from auth.sessions;update push_jobs set due=now();`)
     expect(await claim()).toEqual([])
     await db.exec(`select push_unregister('https://fcm.googleapis.com/test/5')`)

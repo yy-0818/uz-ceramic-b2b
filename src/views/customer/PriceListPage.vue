@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PageToolbar from '@/components/ui/PageToolbar.vue'
+import Card from '@/components/ui/Card.vue'
+import { usePageBack } from '@/composables/usePageBack'
 import Dialog from '@/components/ui/Dialog.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
@@ -28,6 +31,7 @@ interface PriceList {
   accounts: { id: string; category: string; name: string; level: number; sheets: Sheet[] }[]
   prices: { table: number; code: string; kind: string; value: number }[]
 }
+const goBack = usePageBack()
 const { appUser, account: identity } = useAuth()
 const { t, locale } = useI18n()
 const data = ref<PriceList>()
@@ -181,125 +185,144 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <section class="mx-auto max-w-5xl space-y-2 sm:space-y-3">
-    <h1 class="sr-only">{{ t('accountPricing.table') }}</h1>
-    <div
-      class="grid grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_2.75rem] items-center gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-2"
-    >
-      <template v-if="data?.accounts.length">
-        <div class="col-span-2 min-w-0 sm:col-span-1">
-          <AccountPicker
-            v-model="accountId"
-            :label="t('accountPricing.customer')"
-            :options="accountOptions"
-            @update:model-value="sheetIndex = 0"
-          />
-        </div>
-        <Select
-          v-model="sheetIndex"
-          :aria-label="t('accountPricing.table')"
-          class="w-full"
-          :options="sheetOptions"
-          :disabled="!sheetOptions.length"
-        />
-
-        <Input
-          type="search"
-          class="max-sm:col-span-2 max-sm:px-2 max-sm:placeholder:text-xs"
-          v-model="query"
-          :aria-label="t('accountPricing.series')"
-          :placeholder="t('common.search') + ' · ' + t('accountPricing.series')"
-        />
-      </template>
-      <Button
-        class="max-sm:col-start-3 max-sm:row-start-1 max-sm:justify-self-end max-sm:size-11 max-sm:p-0 sm:col-start-4"
-        size="sm"
-        :aria-label="t('common.refresh')"
-        variant="outline"
-        :disabled="busy"
-        @click="load(true)"
-      >
-        <RefreshCw class="size-4" :class="{ 'animate-spin': busy }" />
-      </Button>
-    </div>
-    <DataLoading v-if="busy && !data" filters />
-    <p v-else-if="failed" role="alert" class="text-destructive">{{ t('accountPricing.loadFailed') }}</p>
-    <p v-else-if="!data?.accounts.length" class="text-muted-foreground">{{ t('accountPricing.empty') }}</p>
-    <template v-else>
-      <div class="flex flex-wrap items-center justify-between gap-1 text-xs sm:text-sm">
-        <strong class="rounded-lg bg-primary/10 px-2 py-1 text-primary sm:px-3 sm:py-1.5">
+  <section class="flex min-w-0 flex-col gap-3 md:min-h-[25rem] md:flex-1 md:gap-4">
+    <PageToolbar :title="t('accountPricing.table')" :back="goBack">
+      <template #meta>
+        <span v-if="account" class="rounded-lg bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
           {{ isPublic ? 'UZS' : 'USD' }} / {{ t('common.m2') }}
-        </strong>
-        <span class="text-muted-foreground">{{ t('accountPricing.effectiveDate') }} · {{ sheet?.from }}</span>
-      </div>
-      <p v-if="isPublic && data.salesRate" class="text-xs">
-        {{ t('pricing.salesRate') }} · {{ data.salesRate.eff_date }} · 1 USD = {{ data.salesRate.per_usd }} UZS
-      </p>
-      <p v-if="isPublic && !data.salesRate" role="alert">{{ t('pricing.noRate') }}</p>
+        </span>
+      </template>
+    </PageToolbar>
+    <Card class="flex min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1" :aria-busy="busy">
       <div
-        v-else-if="visibleRows.length && columns.length === 1 && columns[0] === 'total'"
-        class="rounded-xl border bg-card overflow-hidden"
+        class="grid shrink-0 border-b p-2 sm:p-3 grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_2.75rem] items-center gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-2"
       >
-        <div class="flex justify-between bg-muted px-3 py-2 text-xs font-medium">
-          <span>{{ t('accountPricing.series') }} · {{ visibleRows.length }}</span>
-          {{ t('accountPricing.total') }}
+        <template v-if="data?.accounts.length">
+          <div class="col-span-2 min-w-0 sm:col-span-1">
+            <AccountPicker
+              v-model="accountId"
+              :label="t('accountPricing.customer')"
+              :options="accountOptions"
+              @update:model-value="sheetIndex = 0"
+            />
+          </div>
+          <Select
+            v-model="sheetIndex"
+            :aria-label="t('accountPricing.table')"
+            class="w-full"
+            :options="sheetOptions"
+            :disabled="!sheetOptions.length"
+          />
+
+          <Input
+            type="search"
+            class="max-sm:col-span-2 max-sm:px-2 max-sm:placeholder:text-xs"
+            v-model="query"
+            :aria-label="t('accountPricing.series')"
+            :placeholder="t('common.search') + ' · ' + t('accountPricing.series')"
+          />
+        </template>
+        <Button
+          class="max-sm:col-start-3 max-sm:row-start-1 max-sm:justify-self-end size-11 p-0 sm:col-start-4"
+          size="sm"
+          :aria-label="t('common.refresh')"
+          variant="outline"
+          :disabled="busy"
+          @click="load(true)"
+        >
+          <RefreshCw class="size-4" :class="{ 'animate-spin': busy }" />
+        </Button>
+      </div>
+      <DataLoading v-if="busy && !data" class="overflow-hidden p-3" />
+      <p v-else-if="failed" role="alert" class="p-6 text-center text-destructive">
+        {{ t('accountPricing.loadFailed') }}
+      </p>
+      <p v-else-if="!data?.accounts.length" class="p-6 text-center text-muted-foreground">
+        {{ t('accountPricing.empty') }}
+      </p>
+      <template v-else>
+        <div
+          class="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground"
+        >
+          <span>
+            {{ t('accountPricing.series') }} ·
+            <strong class="tabular-nums text-primary">{{ visibleRows.length }}</strong>
+          </span>
+          <span v-if="sheet">{{ t('accountPricing.effectiveDate') }} · {{ sheet.from }}</span>
+          <span v-if="isPublic && data.salesRate" class="sm:ml-auto tabular-nums">
+            {{ t('pricing.salesRate') }} · {{ data.salesRate.eff_date }} · 1 USD = {{ data.salesRate.per_usd }} UZS
+          </span>
         </div>
-        <ul class="price-grid grid text-[13px] sm:text-sm tabular-nums">
-          <li v-for="r in visibleRows" :key="r.code" class="flex items-center bg-card ring-1 ring-border">
-            <component
-              :is="trends.has(r.code) ? 'button' : 'div'"
-              class="flex w-full items-center gap-1 px-2 py-2 max-sm:min-h-9 max-sm:flex-wrap sm:gap-2 sm:px-3 sm:py-2.5"
-              :class="{ 'hover:bg-primary/10': trends.has(r.code) }"
-              :aria-label="trends.has(r.code) ? r.code + ' ' + t('accountPricing.trend') : undefined"
-              @click="selected = r.code"
-            >
-              <strong class="font-mono [overflow-wrap:anywhere]">{{ r.code }}</strong>
-              <ChartLine v-if="trends.has(r.code)" class="size-4 text-muted-foreground" />
-              <strong class="ml-auto text-primary [overflow-wrap:anywhere]">
-                {{ money.format(isPublic ? displayValue(r.total!, data.salesRate!, true) : r.total!) }}
-              </strong>
-            </component>
-          </li>
-        </ul>
-      </div>
-      <div v-else-if="visibleRows.length" class="overflow-auto rounded-xl border bg-card">
-        <table class="w-full whitespace-nowrap text-right text-sm tabular-nums">
-          <thead class="bg-muted">
-            <tr>
-              <th scope="col" class="sticky left-0 bg-muted px-3 py-2 text-left">{{ t('accountPricing.series') }}</th>
-              <th v-for="key in columns" :key="key" scope="col" class="px-3 py-2">{{ t('accountPricing.' + key) }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in visibleRows" :key="r.code" class="border-t">
-              <th scope="row" class="sticky left-0 bg-card px-3 py-2 text-left font-mono">
-                <button
-                  v-if="trends.has(r.code)"
-                  class="flex items-center gap-2 text-primary"
-                  :aria-label="r.code + ' ' + t('accountPricing.trend')"
-                  @click="selected = r.code"
-                >
-                  {{ r.code }}
-                  <ChartLine class="size-4" />
-                </button>
-                <template v-else>{{ r.code }}</template>
-              </th>
-              <td
-                v-for="key in columns"
-                :key="key"
-                class="px-3 py-2"
-                :class="{ 'font-semibold text-primary': key === 'total' }"
+        <p v-if="isPublic && !data.salesRate" role="alert" class="p-4 text-destructive">{{ t('pricing.noRate') }}</p>
+        <div
+          v-else-if="visibleRows.length && columns.length === 1 && columns[0] === 'total'"
+          class="min-h-0 flex-1 overflow-y-auto"
+        >
+          <div
+            class="sticky top-0 z-10 flex justify-between bg-muted px-3 py-2 text-xs font-medium text-muted-foreground"
+          >
+            <span>{{ t('accountPricing.series') }}</span>
+            {{ t('accountPricing.total') }}
+          </div>
+          <ul class="price-grid grid text-[13px] sm:text-sm tabular-nums">
+            <li v-for="r in visibleRows" :key="r.code" class="flex items-center bg-card border-b border-r">
+              <component
+                :is="trends.has(r.code) ? 'button' : 'div'"
+                class="flex w-full items-center gap-1 px-2 py-2 max-sm:min-h-9 max-sm:flex-wrap sm:gap-2 sm:px-3 sm:py-2.5"
+                :class="{ 'hover:bg-primary/10': trends.has(r.code) }"
+                :aria-label="trends.has(r.code) ? r.code + ' ' + t('accountPricing.trend') : undefined"
+                @click="selected = r.code"
               >
-                {{
-                  r[key] == null ? '—' : money.format(isPublic ? displayValue(r[key], data.salesRate!, true) : r[key])
-                }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p v-else>{{ t('accountPricing.empty') }}</p>
-    </template>
+                <strong class="font-mono [overflow-wrap:anywhere]">{{ r.code }}</strong>
+                <ChartLine v-if="trends.has(r.code)" class="size-4 text-muted-foreground" />
+                <strong class="ml-auto text-primary [overflow-wrap:anywhere]">
+                  {{ money.format(isPublic ? displayValue(r.total!, data.salesRate!, true) : r.total!) }}
+                </strong>
+              </component>
+            </li>
+          </ul>
+        </div>
+        <div v-else-if="visibleRows.length" class="min-h-0 flex-1 overflow-auto">
+          <table class="w-full whitespace-nowrap text-right text-sm tabular-nums">
+            <thead class="sticky top-0 z-10 bg-muted text-muted-foreground">
+              <tr>
+                <th scope="col" class="sticky left-0 bg-muted px-3 py-2 text-left">{{ t('accountPricing.series') }}</th>
+                <th v-for="key in columns" :key="key" scope="col" class="px-3 py-2">
+                  {{ t('accountPricing.' + key) }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in visibleRows" :key="r.code" class="group border-t hover:bg-primary/5">
+                <th scope="row" class="sticky left-0 bg-card px-3 py-3 text-left font-mono">
+                  <button
+                    v-if="trends.has(r.code)"
+                    class="flex items-center gap-2 text-primary"
+                    :aria-label="r.code + ' ' + t('accountPricing.trend')"
+                    @click="selected = r.code"
+                  >
+                    {{ r.code }}
+                    <ChartLine class="size-4" />
+                  </button>
+                  <template v-else>{{ r.code }}</template>
+                </th>
+                <td
+                  v-for="key in columns"
+                  :key="key"
+                  class="px-3 py-2"
+                  :class="{ 'font-semibold text-primary': key === 'total' }"
+                >
+                  {{
+                    r[key] == null ? '—' : money.format(isPublic ? displayValue(r[key], data.salesRate!, true) : r[key])
+                  }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-else class="p-8 text-center text-sm text-muted-foreground">{{ t('accountPricing.empty') }}</p>
+      </template>
+    </Card>
     <Dialog
       :open="points.length > 1"
       :title="selected + ' · ' + t('accountPricing.trend')"

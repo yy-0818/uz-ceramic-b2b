@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import PageToolbar from '@/components/ui/PageToolbar.vue'
 import Select from '@/components/ui/Select.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 
 import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
-import { ArrowLeft, RefreshCw, Wallet } from 'lucide-vue-next'
+import { RefreshCw, Wallet } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import { useAuth } from '@/composables/useAuth'
@@ -144,22 +145,18 @@ function turn(step: number) {
 }
 </script>
 <template>
-  <section class="space-y-5 min-w-0 tabular-nums">
-    <header class="flex flex-wrap items-center gap-2">
-      <Button size="icon" variant="ghost" :aria-label="t('common.back')" @click="back">
-        <ArrowLeft class="size-4" />
-      </Button>
-      <div class="flex-1 min-w-36">
-        <h1 class="text-xl font-semibold">{{ t(isAdmin ? 'funds.all' : 'funds.title') }}</h1>
-        <p v-if="retrieved" class="text-xs text-muted-foreground mt-1">
+  <section class="space-y-4 min-w-0 tabular-nums">
+    <PageToolbar :title="t(isAdmin ? 'funds.all' : 'funds.title')" :back="back">
+      <template #meta>
+        <p v-if="retrieved" class="text-xs text-muted-foreground leading-4">
           {{ t('funds.updated') }} {{ retrieved }} · UTC+5
         </p>
-      </div>
-      <Button variant="outline" size="sm" :disabled="busy" @click="load(true)">
-        <RefreshCw class="size-4 mr-2" :class="{ 'animate-spin': busy }" />
-        {{ t('common.refresh') }}
+      </template>
+      <Button variant="outline" size="sm" :aria-label="t('common.refresh')" :disabled="busy" @click="load(true)">
+        <RefreshCw class="size-4 sm:mr-2" :class="{ 'animate-spin': busy }" />
+        <span class="hidden sm:inline">{{ t('common.refresh') }}</span>
       </Button>
-    </header>
+    </PageToolbar>
     <p v-if="failed" role="alert" class="text-destructive text-sm">{{ t('funds.failed') }}</p>
     <div ref="list" class="glass p-3 flex flex-wrap gap-2 scroll-mt-28">
       <Input

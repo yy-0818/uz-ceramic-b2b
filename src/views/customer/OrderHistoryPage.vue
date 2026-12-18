@@ -3,17 +3,19 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import PageToolbar from '@/components/ui/PageToolbar.vue'
 import { orderCustomer } from '@/lib/orderCustomer'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { useInventoryAccess } from '@/composables/useInventoryAccess'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { fmtM2 } from '@/lib/formatters'
-import { Eye, Loader2, History, ArrowLeft, Search } from 'lucide-vue-next'
+import { Eye, Loader2, RefreshCw, Search } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
-import CardContent from '@/components/ui/CardContent.vue'
+import Input from '@/components/ui/Input.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Table from '@/components/ui/Table.vue'
 import TableHeader from '@/components/ui/TableHeader.vue'
@@ -21,13 +23,14 @@ import TableBody from '@/components/ui/TableBody.vue'
 import TableRow from '@/components/ui/TableRow.vue'
 import TableHead from '@/components/ui/TableHead.vue'
 import TableCell from '@/components/ui/TableCell.vue'
-import TableEmpty from '@/components/ui/TableEmpty.vue'
+
 import Skeleton from '@/components/ui/Skeleton.vue'
 
 import { useAuth } from '@/composables/useAuth'
 import { useOrders } from '@/composables/useOrders'
 
 const { t, locale } = useI18n()
+const inventoryAccess = useInventoryAccess()
 const router = useRouter()
 const login = useAuth()
 const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
@@ -64,6 +67,7 @@ onMounted(() => refresh())
 onBeforeUnmount(() => clearTimeout(timer))
 
 const selectStatus = (status: (typeof STATUSES)[number]) => {
+  if (statusFilter.value === status) return
   statusFilter.value = status
   void refresh()
 }
@@ -98,99 +102,106 @@ const filteredOrders = computed(() => {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <!-- ===================== 顶部 hero ===================== -->
-    <header class="glass relative overflow-hidden rounded-2xl border px-4 sm:px-6 py-4 sm:py-5">
-      <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
-      <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
-
-      <div class="relative flex items-start gap-2 flex-wrap">
-        <Button size="icon" variant="ghost" class="h-8 w-8 shrink-0 -ml-1" @click="goBack">
-          <ArrowLeft class="h-4 w-4" />
-        </Button>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight">
-              {{ t('orders.title') }}
-            </h1>
-          </div>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          class="shrink-0"
-          :disabled="ordersApi.loading.value && !delayed"
-          :aria-label="t('common.refresh')"
-          @click="refresh(false, true)"
-        >
-          <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
-          <History v-else class="h-4 w-4" />
-          <span class="hidden sm:inline ml-1">{{ t('common.refresh') }}</span>
-        </Button>
-      </div>
-    </header>
+  <div class="flex min-w-0 flex-col gap-3 md:min-h-[24rem] md:flex-1 md:gap-4">
+    <PageToolbar :title="t('orders.title')" :back="goBack">
+      <Button
+        size="sm"
+        variant="outline"
+        class="shrink-0"
+        :disabled="ordersApi.loading.value && !delayed"
+        :aria-label="t('common.refresh')"
+        @click="refresh(false, true)"
+      >
+        <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
+        <RefreshCw v-else class="h-4 w-4" />
+        <span class="hidden sm:inline ml-1">{{ t('common.refresh') }}</span>
+      </Button>
+    </PageToolbar>
 
     <!-- ===================== 主区：单一卡片 ===================== -->
-    <Card class="overflow-hidden">
-      <CardContent class="p-0">
-        <!-- 搜索 + 状态过滤 -->
-        <div class="px-3 sm:px-6 py-4 border-b bg-primary/5 flex flex-col gap-3">
-          <!-- 搜索 -->
-          <div class="relative flex-1 min-w-0">
-            <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-            <input
-              v-model="keyword"
-              type="text"
-              :placeholder="t('orders.searchPlaceholder')"
-              class="w-full pl-8 pr-3 py-3 text-sm rounded-full bg-card border border-transparent focus:border-primary/40 focus:bg-background outline-none"
-            />
-          </div>
-          <Button
-            v-if="
-              login.role.value === 'admin' ||
-              (['customer', 'fin_customer'].includes(login.role.value ?? '') &&
-                login.account.value &&
-                !login.account.value.parent_id)
-            "
-            class="self-start"
-            variant="outline"
-            size="sm"
-            @click="router.push({ name: 'inventory', query: { tab: 'reserved', q: keyword.trim() || undefined } })"
-          >
-            {{ t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own') }} →
-          </Button>
-          <!-- chips -->
-          <div class="flex flex-wrap gap-2 shrink-0">
-            <Button
-              v-for="s in STATUSES"
-              :key="s"
-              size="sm"
-              :variant="statusFilter === s ? 'default' : 'outline'"
-              class="shrink-0"
-              @click="selectStatus(s)"
-            >
-              {{ t(`orders.status.${s}`) }}
-              <Badge
-                v-if="s === 'all' && totalCount > 0"
-                variant="secondary"
-                class="ml-1.5 text-[10px] tabular-nums px-1.5"
-              >
-                {{ totalCount }}
-              </Badge>
-            </Button>
-          </div>
+    <Card class="flex min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1" :aria-busy="ordersApi.loading.value">
+      <!-- 搜索 + 状态过滤 -->
+      <div class="flex shrink-0 flex-wrap items-center gap-2 border-b p-2 sm:p-3">
+        <!-- 搜索 -->
+        <div class="relative min-w-0 flex-1 xl:min-w-48">
+          <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+          <Input
+            v-model="keyword"
+            type="search"
+            :aria-label="t('orders.searchPlaceholder')"
+            :placeholder="t('orders.searchPlaceholder')"
+            class="h-10 pl-8 pr-2 placeholder:text-xs sm:placeholder:text-sm"
+          />
         </div>
+        <Button
+          v-if="
+            login.role.value === 'admin' ||
+            (['customer', 'fin_customer'].includes(login.role.value ?? '') &&
+              login.account.value &&
+              inventoryAccess?.reservations)
+          "
+          class="shrink-0"
+          variant="outline"
+          size="sm"
+          @click="router.push({ name: 'inventory', query: { tab: 'reserved', q: keyword.trim() || undefined } })"
+        >
+          {{ t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own') }} →
+        </Button>
+        <!-- chips -->
+        <div class="flex basis-full min-w-0 gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1 xl:basis-auto">
+          <Button
+            v-for="s in STATUSES"
+            :key="s"
+            size="sm"
+            :variant="statusFilter === s ? 'default' : 'ghost'"
+            class="shrink-0 border-transparent px-2 text-xs sm:px-3 sm:text-sm"
+            :aria-pressed="statusFilter === s"
+            @click="selectStatus(s)"
+          >
+            {{ t(`orders.status.${s}`) }}
+            <Badge
+              v-if="s === 'all' && statusFilter === 'all' && totalCount > 0"
+              variant="secondary"
+              class="ml-1.5 text-[10px] tabular-nums px-1.5"
+            >
+              {{ totalCount }}
+            </Badge>
+          </Button>
+        </div>
+      </div>
 
-        <p v-if="delayed || ordersApi.error.value" role="alert" class="p-4 text-destructive">
-          {{ delayed ? t('orders.slow') : ordersApi.error.value }}
-        </p>
-        <!-- 表格 -->
-        <div v-if="filteredOrders.length" class="lg:hidden divide-y">
+      <p v-if="delayed || ordersApi.error.value" role="alert" class="p-4 text-destructive">
+        {{ delayed ? t('orders.slow') : ordersApi.error.value }}
+      </p>
+      <div v-if="!ordersApi.fetched.value && !ordersApi.error.value" role="status" class="divide-y overflow-hidden">
+        <span class="sr-only">{{ t('common.loading') }}</span>
+        <div
+          v-for="i in 8"
+          :key="i"
+          class="grid grid-cols-[1fr_auto] items-center gap-3 p-4 lg:grid-cols-[1.3fr_1fr_1.5fr_.6fr_.8fr_.8fr_.4fr]"
+        >
+          <Skeleton class="h-4 w-32 max-w-full" />
+          <Skeleton class="h-5 w-16 rounded-full lg:order-6" />
+          <Skeleton class="h-3 w-24 max-w-full" />
+          <Skeleton class="h-3 w-14 lg:order-5" />
+          <Skeleton class="hidden h-4 w-4/5 lg:block" />
+          <Skeleton class="hidden h-3 w-8 lg:block" />
+          <Skeleton class="hidden size-7 rounded-full lg:order-7 lg:block" />
+        </div>
+      </div>
+      <p
+        v-else-if="!filteredOrders.length && !ordersApi.error.value"
+        class="p-10 text-center text-sm text-muted-foreground"
+      >
+        {{ t(ordersApi.items.value.length ? 'orders.noResults' : 'orders.empty') }}
+      </p>
+      <template v-else-if="filteredOrders.length">
+        <div class="divide-y md:min-h-0 md:flex-1 md:overflow-y-auto lg:hidden">
           <RouterLink
             v-for="o in filteredOrders"
             :key="o.id"
             :to="'/orders/' + o.id"
-            class="block p-4 pr-12 space-y-2 hover:bg-accent [overflow-wrap:anywhere]"
+            class="block p-3 sm:p-4 space-y-2 hover:bg-accent [overflow-wrap:anywhere]"
           >
             <div class="flex flex-wrap items-center justify-between gap-2">
               <strong>
@@ -216,7 +227,7 @@ const filteredOrders = computed(() => {
             </div>
           </RouterLink>
         </div>
-        <div :class="{ 'hidden lg:block': filteredOrders.length }">
+        <div class="hidden min-h-0 flex-1 lg:flex [&>div]:min-h-0">
           <Table>
             <colgroup>
               <col style="width: 130px" />
@@ -227,7 +238,7 @@ const filteredOrders = computed(() => {
               <col style="width: 90px" />
               <col style="width: 60px" />
             </colgroup>
-            <TableHeader>
+            <TableHeader class="sticky top-0 z-10 bg-muted">
               <TableRow>
                 <TableHead>{{ t('orders.colNo') }}</TableHead>
                 <TableHead>{{ t('orders.colDate') }}</TableHead>
@@ -273,47 +284,20 @@ const filteredOrders = computed(() => {
                   </Button>
                 </TableCell>
               </TableRow>
-              <!-- skeleton -->
-              <TableEmpty
-                :columns="7"
-                v-if="!delayed && !ordersApi.fetched.value && ordersApi.items.value.length === 0"
-              >
-                <table class="w-full">
-                  <tr v-for="i in 5" :key="i" class="border-b">
-                    <td class="p-4"><Skeleton class="h-4 w-24" /></td>
-                    <td class="p-4"><Skeleton class="h-3 w-28" /></td>
-                    <td class="p-4"><Skeleton class="h-3 w-20" /></td>
-                    <td class="p-4"><Skeleton class="h-3 w-10" /></td>
-                    <td class="p-4"><Skeleton class="h-3 w-16" /></td>
-                    <td class="p-4"><Skeleton class="h-6 w-16 rounded-full" /></td>
-                    <td class="p-4 text-right"><Skeleton class="h-8 w-8 rounded" /></td>
-                  </tr>
-                </table>
-              </TableEmpty>
-              <TableEmpty :columns="7" v-else-if="filteredOrders.length === 0 && ordersApi.items.value.length > 0">
-                <div class="py-8 text-center">
-                  <p class="text-sm text-muted-foreground">{{ t('orders.noResults') }}</p>
-                  <p class="text-[11px] text-muted-foreground mt-1">换个关键词试试</p>
-                </div>
-              </TableEmpty>
-              <TableEmpty :columns="7" v-else-if="ordersApi.items.value.length === 0">
-                <div class="space-y-2 py-3 text-center">
-                  <p v-if="!ordersApi.error.value && !delayed">{{ t('orders.empty') }}</p>
-                </div>
-              </TableEmpty>
             </TableBody>
           </Table>
         </div>
-        <Button
-          v-if="ordersApi.hasMore.value"
-          class="m-3"
-          :disabled="ordersApi.loading.value"
-          variant="outline"
-          @click="refresh(true)"
-        >
-          {{ t('orders.moreRows') }}
-        </Button>
-      </CardContent>
+      </template>
+      <Button
+        v-if="ordersApi.hasMore.value"
+        class="m-2 shrink-0 self-center"
+        :disabled="ordersApi.loading.value"
+        variant="outline"
+        @click="refresh(true)"
+      >
+        <Loader2 v-if="ordersApi.loading.value" class="mr-2 size-4 animate-spin" />
+        {{ t('orders.moreRows') }}
+      </Button>
     </Card>
   </div>
 </template>

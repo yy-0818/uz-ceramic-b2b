@@ -70,6 +70,10 @@ export default {
     failed: 'Request failed',
   },
   child: {
+    inventory: 'Orderable stock',
+    reservations: 'Reserved stock',
+    enableAll: 'Enable all',
+    enableConfirm: 'Enable this permission for {count} matching subaccounts? Other permissions stay unchanged.',
     password: 'Change password',
     search: 'Search account, company or tax ID',
     all: 'All',
@@ -1178,6 +1182,7 @@ export default {
     postSystemPlaceholder: 'e.g. Tracking number sent by email',
   },
   notif: {
+    noUnread: 'No unread notifications',
     title: 'Alerts',
     empty: 'No alerts',
     loading: 'Loading…',
@@ -1190,6 +1195,12 @@ export default {
     pushConsent: 'Tap the button below and choose Allow. You can also enable notifications later in Settings.',
     gotIt: 'Got it',
     notNow: 'Not now',
+    preferences: 'Notification categories',
+    messagesCategory: 'Messages and chat',
+    ordersCategory: 'Orders and approvals',
+    preferencesHint:
+      'Applies to all your devices. Muted notifications stay in history without a bell badge or push alert. Chat unread counts stay unchanged.',
+    preferenceError: 'Could not sync notification settings.',
     pushTitle: 'Lock screen notifications',
     pushHint:
       'Receive chats, order updates and stock alerts with the page closed. Allow lock screen alerts in system settings.',

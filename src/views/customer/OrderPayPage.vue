@@ -11,6 +11,7 @@
   （那会污染订单状态机）。这里只把订单收据 + 结算指引说清楚。
 -->
 <script setup lang="ts">
+import PageToolbar from '@/components/ui/PageToolbar.vue'
 import { orderMoney, quotedTotal } from '@/lib/orderPricing'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, watch } from 'vue'
@@ -89,34 +90,20 @@ const statusVariant = (s?: string) => {
 
 <template>
   <div class="space-y-4 pb-4">
-    <!-- ===================== 顶部 hero ===================== -->
-    <header class="glass relative overflow-hidden border px-4 sm:px-6 py-4 sm:py-5">
-      <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
-      <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
-
-      <div class="relative flex items-start gap-2 flex-wrap">
-        <Button size="icon" variant="ghost" class="h-8 w-8 shrink-0 -ml-1" @click="goBack">
-          <ArrowLeft class="h-4 w-4" />
-        </Button>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
-              {{ t('customer.pay.title') }}
-            </h1>
-            <span v-if="order" class="font-mono text-xs text-muted-foreground">
-              {{ order.order_no }}
-            </span>
-            <Badge v-if="order" :variant="statusVariant(order.status) as any" class="text-[10px]">
-              {{ order.parent_review === 'pending' ? t('child.pending') : t(`orders.status.${order.status}`) }}
-            </Badge>
-          </div>
-          <p v-if="order" class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl">
-            {{ fmtDate(order.created_at) }} · {{ order.items?.length ?? 0 }} {{ t('orders.colItems') }} ·
-            {{ fmtBoxes(totalBoxes) }}
-          </p>
-        </div>
-      </div>
-    </header>
+    <PageToolbar :title="t('customer.pay.title')" :back="goBack">
+      <template #meta>
+        <span v-if="order" class="font-mono text-xs text-muted-foreground">
+          {{ order.order_no }}
+        </span>
+        <Badge v-if="order" :variant="statusVariant(order.status) as any" class="text-[10px]">
+          {{ order.parent_review === 'pending' ? t('child.pending') : t(`orders.status.${order.status}`) }}
+        </Badge>
+        <p v-if="order" class="text-xs text-muted-foreground leading-4 max-w-xl">
+          {{ fmtDate(order.created_at) }} · {{ order.items?.length ?? 0 }} {{ t('orders.colItems') }} ·
+          {{ fmtBoxes(totalBoxes) }}
+        </p>
+      </template>
+    </PageToolbar>
 
     <!-- 加载/未找到态 -->
     <Card v-if="loading" class="overflow-hidden">

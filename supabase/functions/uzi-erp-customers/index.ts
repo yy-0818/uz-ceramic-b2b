@@ -259,9 +259,13 @@ Deno.serve(async (req) => {
   elapsed('identity')
   const hidePrices = !!child && !child.can_view_prices
   if (request.action === 'inventory' || request.action === 'reservations') {
-    if (!authUserId || (profile.role !== 'admin' && (request.action === 'inventory' || child)))
+    if (!authUserId || (profile.role !== 'admin' && request.action === 'inventory'))
       return json({ error: 'Forbidden' }, 403)
     const caller = profile.role === 'admin' ? null : authUserId
+    if (child) {
+      const { data: grant, error } = await admin.rpc('child_inventory_access', { p_user: authUserId })
+      if (error || grant?.child !== child.id || grant.reservations !== true) return json({ error: 'Forbidden' }, 403)
+    }
     try {
       const rows =
         request.action === 'inventory'

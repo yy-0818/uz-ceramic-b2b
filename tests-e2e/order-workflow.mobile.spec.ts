@@ -184,3 +184,28 @@ test('order editor replaces and restores, merges stock and sends only the review
     ],
   })
 })
+
+test('order skeleton is replaced by rows and refresh keeps them visible', async ({ page }) => {
+  const body = workflowMock.replace(
+    "if (operation !== 'select')",
+    "if(table==='orders')await new Promise(resolve=>setTimeout(resolve,650)); if (operation !== 'select')",
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.goto('/orders')
+  const main = page.locator('main')
+  await expect(main.locator('[role=status] [aria-hidden=true]').first()).toBeVisible()
+  const order = main.locator('a[href="/orders/NEW-ORDER"]')
+  await expect(order).toBeVisible()
+  const refresh = main.getByRole('button', { name: '刷新' })
+  await refresh.click()
+  await expect(refresh).toBeDisabled()
+  await expect(order).toBeVisible()
+  await expect(refresh).toBeEnabled()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const sidebar = await page.locator('.app-sidebar').boundingBox()
+  const card = await main.locator('.surface-card').boundingBox()
+  expect(Math.abs(sidebar!.y + sidebar!.height - card!.y - card!.height)).toBeLessThan(2)
+})

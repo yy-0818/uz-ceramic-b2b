@@ -14,6 +14,7 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
  records.customer_group_mappings=[{account_id:parent.id,is_active:true,customer_group:'G'}]
  records.products=[{id:'1',stock_group:'G'},{id:'2',stock_group:'G'},{id:'3',stock_group:'I'}]
  records.v_products_with_colors=[{product_id:'3',model:'I36E406',total_boxes_level1:71,total_boxes_level2:0},{product_id:'1',model:'A12F',category:'12F',total_boxes_level1:25791,total_boxes_level2:2683,colors:[{color_code:'D1',stock_level:1,boxes:25791}]},{product_id:'2',model:'B60F',category:'60F',total_boxes_level1:0,total_boxes_level2:0,colors:null}]
+ records.child_orderable_inventory=records.v_products_with_colors
  function from(table)`,
       )
       .replace(
@@ -24,14 +25,33 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
  if(body.action==='reservations')return {data:{rows:[{model:'A12F',grade:'1级',color:'D1',date:'2026-12-18',boxes:21115,customer:'Private',no:'R01'}]},error:null}
  window.__directoryCalls =`,
       )
+    const scoped = mock.replace(
+      'rpc: async (name, args) => {',
+      "rpc: async (name,args)=>{if(name==='child_inventory_access')return {data:{parent:parent.id,child:sub.id,inventory:true,reservations:false}}",
+    )
     await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
-      r.fulfill({ contentType: 'application/javascript', body: mock }),
+      r.fulfill({ contentType: 'application/javascript', body: scoped }),
     )
     await page.goto('/inventory' + (role === 'child' ? '?tab=reserved' : ''))
     const main = page.locator('main')
     await expect(main.locator('tbody tr')).toHaveCount(role === 'admin' ? 2 : 1)
     await expect(main.locator('thead')).toContainText('D1')
     async function checkCompactSummary() {
+      for (const [width, height] of [
+        [1024, 640],
+        [1440, 900],
+      ]) {
+        await page.setViewportSize({ width, height })
+        const sidebar = page.locator('.app-sidebar')
+        const card = main.locator('.surface-card').filter({ has: page.locator('table') })
+        await expect
+          .poll(async () => {
+            const left = await sidebar.boundingBox()
+            const right = await card.boundingBox()
+            return Math.abs(left!.y + left!.height - right!.y - right!.height)
+          })
+          .toBeLessThan(2)
+      }
       for (const width of [320, 390, 360]) {
         await page.setViewportSize({ width, height: 740 })
         const search = await main.getByRole('searchbox').boundingBox()
@@ -86,3 +106,56 @@ test('旧版后台不支持预留查询时提示更新服务', async ({ page }) 
   await page.goto('/inventory?tab=reserved')
   await expect(page.locator('main [role="alert"]')).toContainText('库存服务尚未更新')
 })
+
+test('desktop reservations scroll inside the aligned card with pagination visible', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const mock = uiSupabaseModule.replace(
+    'window.__directoryCalls =',
+    `
+ if(body.action==='reservations') return {data:{rows:Array.from({length:65},(_,i)=>({model:'A'+i,grade:'1级',boxes:1,no:'R'+i,date:'2026-12-18'}))},error:null}
+ window.__directoryCalls =`,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/inventory?tab=reserved')
+  const table = page.locator('.stock-table')
+  await expect(table.locator('tbody tr')).toHaveCount(60)
+  await expect(page.locator('.stock-table + div button').last()).toBeInViewport()
+  expect(
+    await table.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+      return el.scrollTop
+    }),
+  ).toBeGreaterThan(0)
+  const sidebar = await page.locator('.app-sidebar').boundingBox()
+  const card = await page.locator('main .surface-card:has(table)').boundingBox()
+  expect(Math.abs(sidebar!.y + sidebar!.height - card!.y - card!.height)).toBeLessThan(2)
+})
+
+for (const reservations of [false, true]) {
+  test('child with stock disabled and reservations ' + reservations, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+    const mock = uiSupabaseModule
+      .replace('function from(table)', "admin.role='customer';admin.account_id=sub.id;function from(table)")
+      .replace(
+        'rpc: async (name, args) => {',
+        `rpc: async (name,args)=>{if(name==='child_inventory_access') return {data:{child:sub.id,parent:parent.id,inventory:false,reservations:${reservations}}}`,
+      )
+      .replace(
+        'window.__directoryCalls =',
+        `if(body.action==='reservations')return {data:{rows:[{model:'A12F',no:'YL-1',boxes:42}]}}; window.__directoryCalls =`,
+      )
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+      r.fulfill({ contentType: 'application/javascript', body: mock }),
+    )
+    await page.goto('/inventory?tab=reserved')
+    if (reservations) {
+      await expect(page.locator('main tbody')).toContainText('YL-1')
+      await expect(page.locator('main')).not.toContainText('可订库存')
+    } else {
+      await expect(page).toHaveURL(/\/catalog/)
+      await expect(page.locator('a[href="/inventory"]')).toHaveCount(0)
+    }
+  })
+}

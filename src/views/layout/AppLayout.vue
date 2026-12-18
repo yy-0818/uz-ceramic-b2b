@@ -27,6 +27,7 @@ import {
   Bell,
 } from 'lucide-vue-next'
 
+import { provideInventoryAccess } from '@/composables/useInventoryAccess'
 import RouteContent from '@/components/ui/RouteContent.vue'
 import { usePageBack } from '@/composables/usePageBack'
 import { useAuth } from '@/composables/useAuth'
@@ -41,6 +42,7 @@ import PushWelcome from '@/components/chat/PushWelcome.vue'
 import NotificationBell from '@/components/chat/NotificationBell.vue'
 
 const { t } = useI18n()
+const inventoryAccess = provideInventoryAccess()
 const compact = ref(false)
 const router = useRouter()
 const route = useRoute()
@@ -67,7 +69,8 @@ const navItems = computed<NavItem[]>(() => {
     items.push({ name: t('nav.catalog'), to: '/catalog', icon: Package })
     if (!account.value?.parent_id || account.value.can_view_prices)
       items.push({ name: t('accountPricing.table'), to: '/prices', icon: Tags })
-    items.push({ name: t('inventory.title'), to: '/inventory', icon: Warehouse })
+    if (inventoryAccess.value?.inventory || inventoryAccess.value?.reservations)
+      items.push({ name: t('inventory.title'), to: '/inventory', icon: Warehouse })
     items.push({ name: t('share.daily'), to: '/receipts', icon: PackagePlus })
     items.push({ name: t('nav.orders'), to: '/orders', icon: FileText })
     if (!isAdmin.value && (!account.value?.parent_id || account.value.can_view_balance))
@@ -354,7 +357,11 @@ watch(
 
     <div
       class="workspace flex-1 flex flex-col min-w-0"
-      :class="{ 'tools-covered': toolsCovered, 'chat-page': route.path === '/chat' }"
+      :class="{
+        'tools-covered': toolsCovered,
+        'chat-page': route.path === '/chat',
+        'bounded-page': ['inventory', 'notifications', 'orders', 'prices'].includes(String(route.name)),
+      }"
     >
       <header
         ref="appHeader"
@@ -755,6 +762,19 @@ watch(
   --gutter: clamp(0.75rem, 3.75vw, 1rem);
 }
 @media (min-width: 768px) {
+  .workspace.bounded-page {
+    height: 100dvh;
+  }
+  .bounded-page > main,
+  .bounded-page > main > .flow-root {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+  .bounded-page > main {
+    padding-bottom: 1rem;
+  }
   .workspace {
     --gutter: clamp(1.5rem, 3.65vw, 6rem);
   }

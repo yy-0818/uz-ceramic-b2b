@@ -81,3 +81,32 @@ test('price picker searches long names and reuses prices until explicit refresh'
   await expect(input).toBeVisible()
   expect(await page.evaluate(() => Reflect.get(window, 'priceReads'))).toBe(2)
 })
+
+test('long multi-column prices scroll below fixed filters', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const body = uiSupabaseModule.replace(
+    'window.__directoryCalls =',
+    `
+ if(body.action==='prices')return {data:{date:'2026-12-18',accounts:[{id:'p',category:'A',name:'Demo',level:2,sheets:[{id:1,no:'N1',grade:1,country:'UZ',from:'2026-12-01'}]}],
+ prices:Array.from({length:80},(_,i)=>['标准','原价'].map((kind,j)=>({table:1,code:'A'+i,kind,value:10+j}))).flat()}}
+ window.__directoryCalls =`,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  await page.goto('/prices')
+  const table = page.locator('main table')
+  await expect(table.locator('tbody tr')).toHaveCount(80)
+  const sidebar = await page.locator('.app-sidebar').boundingBox()
+  const card = await page.locator('main .surface-card').boundingBox()
+  expect(Math.abs(sidebar!.y + sidebar!.height - card!.y - card!.height)).toBeLessThan(2)
+  expect(
+    await table.evaluate((el) => {
+      const wrap = el.parentElement!
+      wrap.scrollTop = wrap.scrollHeight
+      return wrap.scrollTop
+    }),
+  ).toBeGreaterThan(0)
+  await expect(table.locator('thead')).toBeInViewport()
+  await expect(page.getByRole('searchbox')).toBeInViewport()
+})

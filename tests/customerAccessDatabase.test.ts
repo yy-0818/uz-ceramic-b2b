@@ -42,6 +42,13 @@ it('isolates child orders, enforces parent review, and rebinds login without los
       '20261216000000_child_order_routing',
     ])
       await db.exec(await readFile(new URL('../supabase/migrations/' + name + '.sql', import.meta.url), 'utf8'))
+    await db.exec(`
+      alter table accounts add column uzi_erp_category_key text;
+      alter table products add column stock_group text;
+      create table customer_group_mappings(account_id uuid,customer_group text,is_active boolean);
+      create view v_products_with_colors as select id product_id from products;
+    `)
+    await db.exec(await readFile('supabase/migrations/20261218000013_child_inventory.sql', 'utf8'))
     await db.exec('alter table orders add column ledger_progress jsonb')
     await db.exec(await readFile('supabase/migrations/20261218000012_daily_order_numbers.sql', 'utf8'))
     const day = await value("to_char(statement_timestamp() at time zone 'Asia/Tashkent','YYYY-MM-DD')")
@@ -71,6 +78,28 @@ it('isolates child orders, enforces parent review, and rebinds login without los
       expect(await value(`get_customer_invite_info('${code}')`)).toBeNull()
     }
     await bind(buyer, 'a@company.com')
+    const change = (key: string, on: boolean, ids = [child]) =>
+      value(`set_child_permissions(array['${ids.join("','")}']::uuid[],'${key}',${on})`)
+    const access = () => value(`child_inventory_access('${buyer}')`)
+    expect(await access()).toMatchObject({ inventory: true, reservations: false })
+    await expect(change('reservations', true, [child, other])).rejects.toThrow()
+    expect(await access()).toMatchObject({ reservations: false })
+    await db.exec(`insert into products(id,stock_group) values(gen_random_uuid(),'G'),(gen_random_uuid(),'W');
+      insert into customer_group_mappings values('${parent}','G',true);
+      set app.actor='${buyer}'`)
+    expect(await value('(select count(*)::int from child_orderable_inventory)')).toBe(1)
+    await db.exec(`set app.actor='${owner}'`)
+    await change('inventory', false)
+    await change('reservations', true)
+    expect(await access()).toMatchObject({ inventory: false, reservations: true })
+    await db.exec(`set app.actor='${buyer}'`)
+    expect(await value('(select count(*)::int from child_orderable_inventory)')).toBe(0)
+    await expect(change('inventory', true)).rejects.toThrow()
+    await db.exec(`set app.actor='${owner}'`)
+    await change('inventory', true)
+    await change('reservations', false)
+    await change('review', true)
+    expect(await access()).toMatchObject({ inventory: true, reservations: false })
     expect(await value(`get_customer_invite_info('${old}')`)).toBeNull()
     await expect(invite()).rejects.toThrow()
     await expect(value(`manage_customer_access('${child}','reset')`)).rejects.toThrow()

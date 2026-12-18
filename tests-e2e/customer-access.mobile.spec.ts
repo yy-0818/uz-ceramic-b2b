@@ -10,6 +10,7 @@ test.beforeEach(async ({ page, baseURL }) => {
       'rpc: async (name, args) => {',
       `rpc: async (name,args)=>{
  if(name==='customer_children')return {data:[{id:sub.id,name:'internal',active:true,bound:sessionStorage.bound==="yes",balance:false,prices:false},{id:'missing',name:'Offline',active:true,bound:false}]}
+ if(name==='set_child_permissions' && args.targets.length===1 && args.targets[0]===sub.id)return {data:1}
  if(name==='manage_customer_access' && args.target===sub.id)return {data:args.action==='invite'?'demo-token':'saved'}
  `,
     )
@@ -90,4 +91,20 @@ test('主客户确认后重置已激活子账户密码', async ({ page }) => {
   await expect(page.getByText('sample-temporary-password')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByText('sample-temporary-password')).toHaveCount(0)
+})
+
+test('批量开启只影响筛选出的子账户及选中权限', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/settings')
+  await expect(page.getByText('锁屏与离线通知')).toHaveCount(0)
+  await page.getByRole('searchbox').fill('lotus')
+  const reserved = page.getByRole('switch', { name: /预留库存/ })
+  await expect(reserved).toHaveAttribute('aria-checked', 'false')
+  await page.getByRole('button', { name: '预留库存 · 全部开启' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '全部开启' }).click()
+  await expect(reserved).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('switch', { name: /查看余额/ })).toHaveAttribute('aria-checked', 'false')
+  await page.getByRole('switch', { name: /可订库存/ }).click()
+  await expect(page.getByRole('switch', { name: /可订库存/ })).toHaveAttribute('aria-checked', 'false')
+  await expect(reserved).toHaveAttribute('aria-checked', 'true')
 })

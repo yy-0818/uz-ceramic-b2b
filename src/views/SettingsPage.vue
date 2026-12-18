@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import PushSettings from '@/components/chat/PushSettings.vue'
+import { usePageBack } from '@/composables/usePageBack'
+import PageToolbar from '@/components/ui/PageToolbar.vue'
 import { ref, computed, defineAsyncComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Loader2, KeyRound, Eye, EyeOff, UserRound } from 'lucide-vue-next'
@@ -19,6 +20,7 @@ import { useI18n } from '@/lib/i18n'
 
 const { t } = useI18n()
 const route = useRoute()
+const goBack = usePageBack()
 const passwordPanel = ref(false)
 const managesChildren = computed(() => appUser.value?.role === 'customer' && account.value && !account.value.parent_id)
 const CustomerChildren = defineAsyncComponent(() => import('./settings/CustomerChildren.vue'))
@@ -142,14 +144,11 @@ const onSubmit = async () => {
 
 <template>
   <div
-    class="mx-auto space-y-4 p-4 md:p-6"
-    :class="managesChildren ? 'max-w-screen-2xl' : canManageStaff ? 'max-w-6xl' : 'max-w-2xl'"
+    class="mx-auto w-full min-w-0 space-y-4"
+    :class="managesChildren ? 'max-w-none' : canManageStaff ? 'max-w-6xl' : 'max-w-2xl'"
   >
-    <h1 class="text-2xl font-semibold">{{ t('nav.settings') }}</h1>
-    <PushSettings
-      v-if="panel === 'profile' && appUser && ['admin', 'customer', 'fin_customer'].includes(appUser.role)"
-    />
-    <div v-if="managesChildren" class="grid grid-cols-2 rounded-xl border bg-muted p-1 xl:hidden">
+    <PageToolbar :title="t('nav.settings')" :back="goBack" />
+    <div v-if="managesChildren" class="grid grid-cols-2 rounded-xl border bg-muted p-1 sm:max-w-md">
       <button
         v-for="password in [false, true]"
         :key="String(password)"
@@ -179,19 +178,12 @@ const onSubmit = async () => {
     </nav>
 
     <Transition name="settings-panel" mode="out-in" appear>
-      <div
-        :key="panel"
-        :class="
-          managesChildren
-            ? 'grid gap-5 items-start xl:grid-cols-[minmax(0,1fr)_22rem]'
-            : ['space-y-4', { 'max-w-2xl': panel !== 'staff' }]
-        "
-      >
+      <div :key="panel" :class="managesChildren ? 'min-w-0' : ['space-y-4', { 'max-w-2xl': panel !== 'staff' }]">
         <StaffManagementPage v-if="panel === 'staff'" />
         <TestCustomerAccounts v-else-if="panel === 'testCustomers'" />
         <template v-else>
           <CustomerChildren
-            :class="{ 'hidden xl:block': passwordPanel }"
+            :class="{ hidden: passwordPanel }"
             v-if="appUser?.role === 'customer' && account && !account.parent_id"
             :key="account.id"
           />
@@ -212,7 +204,7 @@ const onSubmit = async () => {
             </CardContent>
           </Card>
 
-          <Card :class="managesChildren && !passwordPanel ? 'hidden xl:block' : ''">
+          <Card :class="managesChildren && !passwordPanel ? 'hidden' : 'max-w-2xl'">
             <CardHeader>
               <CardTitle class="flex items-center gap-2 text-base">
                 <KeyRound class="h-4 w-4" />

@@ -69,6 +69,10 @@ export default {
     failed: 'Soʻrov bajarilmadi',
   },
   child: {
+    inventory: 'Mavjud zaxira',
+    reservations: 'Band zaxira',
+    enableAll: 'Barchasiga yoqish',
+    enableConfirm: 'Tanlangan {count} ta quyi hisob uchun ushbu ruxsat yoqilsinmi? Boshqa ruxsatlar o‘zgarmaydi.',
     password: 'Parolni o‘zgartirish',
     search: 'Hisob, kompaniya yoki STIR orqali qidirish',
     all: 'Barchasi',
@@ -1170,6 +1174,7 @@ export default {
     unreact: 'Reaksiyani olish',
   },
   notif: {
+    noUnread: 'O‘qilmagan bildirishnomalar yo‘q',
     title: 'Bildirishnomalar',
     empty: 'Bildirishnomalar yo‘q',
     loading: 'Yuklanmoqda…',
@@ -1182,6 +1187,12 @@ export default {
     pushConsent: 'Quyidagi tugmani bosib, «Ruxsat berish»ni tanlang. Keyinroq sozlamalardan ham yoqishingiz mumkin.',
     gotIt: 'Tushunarli',
     notNow: 'Hozir emas',
+    preferences: 'Bildirishnoma turlari',
+    messagesCategory: 'Xabarlar va chat',
+    ordersCategory: 'Buyurtmalar va tasdiqlash',
+    preferencesHint:
+      'Barcha qurilmalaringizga tatbiq etiladi. O‘chirilgan bildirishnomalar tarixda qoladi, lekin qo‘ng‘iroq hisoblagichiga qo‘shilmaydi va push-xabar yuborilmaydi. Chat hisoblagichi o‘zgarmaydi.',
+    preferenceError: 'Sozlamalarni sinxronlab bo‘lmadi.',
     pushTitle: 'Qulflangan ekrandagi xabarlar',
     pushHint:
       'Sahifa yopilganda ham chat, buyurtma va yangi mahsulot xabarlarini oling. Sozlamalarda qulflangan ekranda xabarlarni koʻrsatishga ruxsat bering.',

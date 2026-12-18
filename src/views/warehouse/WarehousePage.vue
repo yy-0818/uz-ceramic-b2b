@@ -3,13 +3,14 @@
   仓库：对 accounted 订单进行发货（点击后状态机转移至 shipped，整单校验预占）
 -->
 <script setup lang="ts">
+import PageToolbar from '@/components/ui/PageToolbar.vue'
 import { reviewShipping } from '@/lib/shippingReview'
 import { notify } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, onMounted } from 'vue'
 import { useI18n } from '@/lib/i18n'
 import { fmtM2 } from '@/lib/formatters'
-import { Loader2, Truck, Package, ArrowLeft } from 'lucide-vue-next'
+import { Loader2, Truck, Package } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -60,33 +61,19 @@ const goBack = usePageBack()
 
 <template>
   <div class="space-y-4">
-    <!-- ===================== 顶部 hero ===================== -->
-    <header class="glass relative overflow-hidden border px-4 sm:px-6 py-4 sm:py-5">
-      <div class="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
-      <div class="pointer-events-none absolute -right-4 top-1/2 h-24 w-24 rounded-full bg-primary/5" />
-
-      <div class="relative flex items-start gap-2 flex-wrap">
-        <Button size="icon" variant="ghost" class="h-8 w-8 shrink-0 -ml-1" @click="goBack">
-          <ArrowLeft class="h-4 w-4" />
-        </Button>
-        <div class="min-w-0 flex-1">
-          <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
-              {{ t('warehouse.title') }}
-            </h1>
-            <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">Warehouse</span>
-          </div>
-          <p class="text-xs text-muted-foreground mt-0.5 leading-snug max-w-xl">
-            {{ t('warehouse.hint') }}
-          </p>
-        </div>
-        <Button size="sm" variant="outline" class="shrink-0" :disabled="ordersApi.loading.value" @click="refresh()">
-          <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
-          <Truck v-else class="h-4 w-4" />
-          <span class="hidden sm:inline ml-1">{{ t('common.refresh') }}</span>
-        </Button>
-      </div>
-    </header>
+    <PageToolbar :title="t('warehouse.title')" :back="goBack">
+      <template #meta>
+        <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">Warehouse</span>
+        <p class="text-xs text-muted-foreground leading-4 max-w-xl">
+          {{ t('warehouse.hint') }}
+        </p>
+      </template>
+      <Button size="sm" variant="outline" class="shrink-0" :disabled="ordersApi.loading.value" @click="refresh()">
+        <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
+        <Truck v-else class="h-4 w-4" />
+        <span class="hidden sm:inline ml-1">{{ t('common.refresh') }}</span>
+      </Button>
+    </PageToolbar>
 
     <!-- ===================== 主区：单一卡片 ===================== -->
     <Card class="overflow-hidden">

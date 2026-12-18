@@ -69,6 +69,10 @@ export default {
     failed: '请求失败',
   },
   child: {
+    inventory: '可订库存',
+    reservations: '预留库存',
+    enableAll: '全部开启',
+    enableConfirm: '将为筛选结果中的 {count} 个子账户开启此权限，其他权限保持不变。',
     password: '修改密码',
     search: '搜索子账号名、公司名称或税号',
     all: '全部',
@@ -1198,6 +1202,7 @@ export default {
     postSystemPlaceholder: '例: 物流单号已发出, 请查收邮件',
   },
   notif: {
+    noUnread: '暂无未读通知',
     title: '通知',
     empty: '暂无通知',
     loading: '加载中…',
@@ -1210,6 +1215,12 @@ export default {
     pushConsent: '点击下方按钮，在系统提示中选择「允许」。也可以稍后在设置中开启。',
     gotIt: '知道了',
     notNow: '暂不开启',
+    preferences: '通知类别',
+    messagesCategory: '站内信与聊天',
+    ordersCategory: '订单与审批',
+    preferencesHint:
+      '设置适用于本账号的所有设备。关闭后，新通知仍会保留，但不计入通知铃铛未读数，也不再推送。聊天未读数不受影响。',
+    preferenceError: '通知设置同步失败。',
     pushTitle: '锁屏与离线通知',
     pushHint: '关闭网页后也能收到聊天、订单和到货提醒。请在系统设置中允许锁屏显示通知。',
     pushTest: '测试锁屏推送',

@@ -33,6 +33,7 @@ async function endpoint(name: string) {
     profile: { ...profile },
     familyFilters: [] as string[],
     pricingUnavailable: false,
+    reservations: false,
     cache: [] as { source: string; payload: unknown; observed_at: string }[],
     invite: { ...invite } as any,
     tables: {
@@ -46,6 +47,8 @@ async function endpoint(name: string) {
   const readShareReport = vi.fn(async () => ({ sheets: [] }))
   const quoteOrder = vi.fn(async () => ({ currency: 'USD', price_basis: 'm2', items: [] }))
   const rpc = vi.fn(async (name: string) => {
+    if (name === 'child_inventory_access')
+      return { data: { child: sub, reservations: state.reservations }, error: null }
     if (name === 'prepare_customer_invite')
       return { data: { creation_key: 'private-key', auth_user_id: null }, error: null }
     if (name === 'claim_customer_invite_user')
@@ -214,9 +217,13 @@ describe('live directory and order endpoints', () => {
     expect(e.inventoryReservations).toHaveBeenLastCalledWith(expect.anything(), e.admin, 'actor')
     e.state.profile.account_id = sub
     expect((await e.call(body)).status).toBe(403)
+    e.state.reservations = true
+    expect((await e.call(body)).status).toBe(200)
+    expect(e.inventoryReservations).toHaveBeenLastCalledWith(expect.anything(), e.admin, 'actor')
+    expect((await e.call({ action: 'inventory' })).status).toBe(403)
     e.state.profile.role = 'guest'
     expect((await e.call(body)).status).toBe(403)
-    expect(e.inventoryReservations).toHaveBeenCalledTimes(2)
+    expect(e.inventoryReservations).toHaveBeenCalledTimes(3)
     expect(e.warehouseInventory).toHaveBeenCalledTimes(1)
   })
   it('binds daily receipts to the verified user and ignores requested account IDs', async () => {

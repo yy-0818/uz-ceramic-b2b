@@ -19,6 +19,8 @@ type Child = {
   active: boolean
   bound: boolean
   review: boolean
+  inventory: boolean
+  reservations: boolean
   prices: boolean
   balance: boolean
 }
@@ -33,6 +35,8 @@ const rows = computed(() => {
       return {
         ...row,
         review: row.review !== false,
+        inventory: row.inventory !== false,
+        reservations: row.reservations === true,
         inn: customer?.inn,
         company: customer?.contract_company,
         name: customer?.account_name ?? row.name,
@@ -81,7 +85,45 @@ async function load(force = false) {
   busy.value = false
 }
 onMounted(load)
-async function change(row: Child, key: 'review' | 'resetPassword' | 'invite' | 'prices' | 'balance') {
+const keys = ['balance', 'prices', 'inventory', 'reservations', 'review'] as const
+type Permission = (typeof keys)[number]
+const pending = computed(
+  () =>
+    Object.fromEntries(
+      keys.map((k) => [k, filtered.value.filter((r) => r.active && !r[k]).map((r) => r.id)]),
+    ) as Record<Permission, string[]>,
+)
+async function applyPermission(targets: string[], permission: Permission, enabled: boolean) {
+  const { data, error } = await supabase.rpc(
+    'set_child_permissions' as never,
+    { targets, permission, enabled } as never,
+  )
+  if (error || data !== targets.length) throw new Error(error?.message ?? t('feedback.failed'))
+  const ids = new Set(targets)
+  for (const row of permissions.value) if (ids.has(row.id)) row[permission] = enabled
+  invalidatePages('children', 'prices', 'balances', 'inventory', 'directory')
+}
+async function enableAll(key: Permission) {
+  const ids = pending.value[key]
+  if (busy.value || !ids.length) return
+  if (
+    !(await confirmAction({
+      title: t('child.' + key),
+      description: t('child.enableConfirm', { count: ids.length }),
+      confirmText: t('child.enableAll'),
+    }))
+  )
+    return
+  busy.value = true
+  try {
+    await applyPermission(ids, key, true)
+  } catch (e) {
+    notify.error(e instanceof Error ? e.message : t('feedback.failed'))
+  } finally {
+    busy.value = false
+  }
+}
+async function change(row: Child, key: Permission | 'resetPassword' | 'invite') {
   if (busy.value) return
   if (
     key === 'invite' &&
@@ -114,6 +156,10 @@ async function change(row: Child, key: 'review' | 'resetPassword' | 'invite' | '
       link.value = { id: row.id, url: (await auth.createInvite(row.id)).url }
       invalidatePages('children')
     } else {
+      if (key === 'inventory' || key === 'reservations') {
+        await applyPermission([row.id], key, !row[key])
+        return
+      }
       await manageAccess(row.id, key, !row[key])
       invalidatePages('children', 'prices', 'balances', 'directory')
       const current = permissions.value.find((child) => child.id === row.id)
@@ -175,13 +221,35 @@ async function copy() {
           />
         </label>
       </div>
+      <details class="bulk-mobile">
+        <summary class="cursor-pointer text-sm font-medium text-primary">{{ t('child.enableAll') }}</summary>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <button
+            v-for="key in keys"
+            :key="key"
+            class="rounded-lg bg-primary/10 px-3 py-2 text-xs font-medium text-primary disabled:opacity-50"
+            :disabled="busy || !pending[key].length"
+            @click="enableAll(key)"
+          >
+            {{ t('child.' + key) }} · {{ t('child.enableAll') }}
+          </button>
+        </div>
+      </details>
     </header>
     <div ref="list" class="max-h-[min(62dvh,46rem)] overflow-y-auto divide-y border-t" :aria-busy="busy">
       <div class="line headings sticky top-0 z-10 bg-muted text-xs text-muted-foreground font-medium">
         <span>{{ t('child.title') }} · {{ filtered.length }}</span>
-        <span>{{ t('child.balance') }}</span>
-        <span>{{ t('child.prices') }}</span>
-        <span>{{ t('child.review') }}</span>
+        <div v-for="key in keys" :key="key" class="flex flex-col items-center gap-1">
+          <span>{{ t('child.' + key) }}</span>
+          <button
+            class="rounded-lg bg-primary/10 px-2 py-1 font-medium text-primary hover:bg-primary/20 disabled:opacity-50"
+            :disabled="busy || !pending[key].length"
+            :aria-label="t('child.' + key) + ' · ' + t('child.enableAll')"
+            @click="enableAll(key)"
+          >
+            {{ t('child.enableAll') }}
+          </button>
+        </div>
         <span></span>
       </div>
       <button v-if="error" class="p-5 text-destructive" @click="load(true)">{{ error }} ↻</button>
@@ -207,7 +275,7 @@ async function copy() {
             </p>
           </div>
           <button
-            v-for="key in ['balance', 'prices', 'review'] as const"
+            v-for="key in keys"
             :key="key"
             role="switch"
             :aria-label="t('child.' + key) + ' · ' + row.name"
@@ -276,7 +344,7 @@ async function copy() {
 }
 .line {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 6rem 6rem 7rem 11rem;
+  grid-template-columns: minmax(0, 1fr) repeat(5, 5.5rem) 9rem;
   align-items: center;
   gap: 0.5rem;
   padding: 0.55rem 1.25rem;
@@ -289,10 +357,14 @@ async function copy() {
 .headings span:first-child {
   text-align: left;
 }
+.bulk-mobile,
 .mobile-label {
   display: none;
 }
-@container (max-width: 49rem) {
+@container (max-width: 55rem) {
+  .bulk-mobile {
+    display: block;
+  }
   .line {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     padding: 0.75rem 1rem;
