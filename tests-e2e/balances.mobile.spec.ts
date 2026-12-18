@@ -150,3 +150,18 @@ test('balance list aligns with sidebar and scrolls independently', async ({ page
   await expect(rows.locator('article')).toHaveCount(1)
   await aligned()
 })
+
+test('company search filters totals and excludes cash company names', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock.replace("role: 'admin'", "role: 'customer'") }),
+  )
+  await page.goto('/finance/balances')
+  const search = page.getByRole('searchbox', { name: /公司名称/ })
+  await expect(page.locator('.funds-details article')).toHaveCount(20)
+  await search.fill('  LiC Fac  ')
+  await expect(page.locator('.funds-details article')).toHaveCount(12)
+  await expect(page.locator('.funds-summary dd')).toHaveText(['120 000 000 000.00', '0.00'])
+  await search.fill('Hidden Company')
+  await expect(page.locator('.funds-details article')).toHaveCount(0)
+  await expect(page.locator('.funds-summary')).toHaveCount(0)
+})

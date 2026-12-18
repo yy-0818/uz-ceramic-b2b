@@ -971,7 +971,7 @@ export default {
     company: 'Kompaniya',
     contract: 'Amaldagi shartnoma №',
     updated: 'Yangilangan',
-    search: 'Guruh, hisob yoki mijoz raqami',
+    search: 'Guruh, hisob, kompaniya yoki mijoz raqami',
     currencies: 'Barcha valyutalar',
     states: 'Barcha balanslar',
     deposit: 'Oldindan to‘lov',

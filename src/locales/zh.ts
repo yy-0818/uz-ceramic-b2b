@@ -975,7 +975,7 @@ export default {
     company: '公司名称',
     contract: '当前合同号',
     updated: '更新于',
-    search: '搜索主账户、子账户或客户编号',
+    search: '搜索账户、公司名称或客户编号',
     currencies: '全部币种',
     states: '全部余额',
     deposit: '预存',

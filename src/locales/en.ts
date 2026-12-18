@@ -962,7 +962,7 @@ export default {
     company: 'Company',
     contract: 'Current contract no.',
     updated: 'Updated',
-    search: 'Search group, account or customer ID',
+    search: 'Search group, account, company or customer ID',
     currencies: 'All currencies',
     states: 'All balances',
     deposit: 'Prepaid',
