@@ -63,3 +63,27 @@ it('hides reservations when two parent categories use the same reconciliation na
   )
   expect(share.owners.size).toBe(0)
 })
+
+it.each([
+  ['贾汉', '工地SAM'],
+  ['W客户', '出口 W客户'],
+])('shows shared reconciliation holds only to the named primary %s', (customer, alias) => {
+  const share = buildShare(
+    [base],
+    [{ no: 1, name: 'S', grps: [{ g: 'G' }], resv_cats: [customer] }],
+    [alias, customer].map((category) => ({ category, recon_category: customer, use_status: '在用' })),
+  )
+  const holds = [490, 84].map((boxes) => ({
+    model: 'A',
+    grade: '1级',
+    customer,
+    color: 'D6',
+    boxes,
+    doc_no: 'YL-20261218-06',
+    doc_date: '2026-12-18',
+  }))
+  const primary = ownReservations(holds, share, { category: customer, levels: { A: 1 } })
+  expect(primary.map((r) => r.boxes)).toEqual([490, 84])
+  expect(ownReservations(holds, share, { category: alias, levels: { A: 3 } })).toEqual([])
+  expect(ownReservations(holds, share, { category: customer, levels: { A: 2 } })).toEqual([])
+})

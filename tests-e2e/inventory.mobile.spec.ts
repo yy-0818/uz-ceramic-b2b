@@ -20,6 +20,7 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
         'window.__directoryCalls =',
         `
  if(body.action==='inventory')return {data:{rows:[{model:'A12F',series:'12F',group:'West',physical:100,held:45,pending:5,available:50,first:50,shades:[{code:'D1',boxes:50}]},{model:'B60F',series:'60F',available:8,physical:8}]},error:null}
+ if(body.action==='reservations')await new Promise(resolve=>setTimeout(resolve,600))
  if(body.action==='reservations')return {data:{rows:[{model:'A12F',grade:'1级',color:'D1',date:'2026-12-18',boxes:45,customer:'Private',no:'R01'}]},error:null}
  window.__directoryCalls =`,
       )
@@ -30,6 +31,9 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
     const main = page.locator('main')
     await expect(main.locator('tbody tr')).toHaveCount(role === 'admin' ? 2 : 1)
     await expect(main.locator('thead')).toContainText('D1')
+    await main.getByRole('combobox').click()
+    await page.getByRole('option', { name: '12F', exact: true }).click()
+    await expect(main.locator('tbody tr')).toHaveCount(1)
     await main.getByRole('searchbox').fill('D1')
     await expect(main.locator('tbody tr')).toHaveCount(1)
     await expect(main.locator('tbody')).toContainText(role === 'admin' ? '50' : '31')
@@ -40,6 +44,7 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
       return
     }
     await main.getByRole('button', { name: role === 'admin' ? '预留库存' : '我的预留' }).click()
+    await expect(main.getByRole('status').locator('[aria-hidden=true]').first()).toBeVisible()
     await expect(main.locator('tbody')).toContainText('45')
     await main.getByRole('searchbox').fill('R01')
     await expect(main.locator('tbody')).toContainText('R01')

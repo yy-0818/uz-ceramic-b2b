@@ -8,6 +8,8 @@ import type { ProductWithColors } from '@/types/product'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
+import Select from '@/components/ui/Select.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
 import Input from '@/components/ui/Input.vue'
 import Card from '@/components/ui/Card.vue'
 
@@ -265,8 +267,8 @@ const format = (n: number) => n.toLocaleString()
       </Button>
     </div>
     <Card class="overflow-hidden">
-      <div class="flex flex-wrap gap-2 border-b p-3">
-        <div class="relative min-w-0 flex-[1_1_13rem]">
+      <div class="flex flex-col gap-2 border-b p-3 sm:flex-row">
+        <div class="relative min-w-0 sm:flex-1">
           <Search class="absolute left-3 top-3.5 size-4 text-muted-foreground" />
           <Input
             v-model="search"
@@ -276,17 +278,31 @@ const format = (n: number) => n.toLocaleString()
             :aria-label="t('common.search')"
           />
         </div>
-        <select
-          v-if="options.length"
+        <Skeleton v-if="loading" class="h-11 w-full rounded-xl sm:w-48" />
+        <Select
+          v-else-if="options.length"
           v-model="filter"
+          :options="[
+            { value: '', label: label(filterKey) + ' · ' + t('child.all') },
+            ...options.map((value) => ({ value, label: value })),
+          ]"
           :aria-label="label(filterKey)"
-          class="field-control h-11 max-w-full px-3 text-sm"
-        >
-          <option value="">{{ label(filterKey) }} · {{ t('child.all') }}</option>
-          <option v-for="o in options" :key="o">{{ o }}</option>
-        </select>
+          class="w-full sm:w-48"
+        />
       </div>
-      <p v-if="loading" role="status" class="p-8 text-center">{{ t('common.loading') }}</p>
+      <div v-if="loading" role="status" class="divide-y">
+        <span class="sr-only">{{ t('common.loading') }}</span>
+        <div class="grid grid-cols-2 gap-3 bg-muted/30 p-3 sm:flex">
+          <div v-for="i in indicators.length + 1" :key="i" class="flex-1 space-y-2">
+            <Skeleton class="h-3 w-12" />
+            <Skeleton class="h-5 w-20" />
+          </div>
+        </div>
+        <div v-for="i in 9" :key="i" class="grid grid-cols-[2fr_1fr_1fr] items-center gap-5 px-3 py-4 sm:grid-cols-6">
+          <Skeleton class="h-4" :class="i % 2 ? 'w-3/4' : 'w-full'" />
+          <Skeleton v-for="j in 5" :key="j" class="ml-auto h-4 w-2/3" :class="j > 2 ? 'hidden sm:block' : ''" />
+        </div>
+      </div>
       <p v-else-if="failure" role="alert" class="p-8 text-center text-destructive">{{ t(failure) }}</p>
       <template v-else>
         <div class="grid grid-cols-2 gap-y-2 border-b bg-muted/30 py-3 text-xs text-muted-foreground sm:flex">

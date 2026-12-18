@@ -80,12 +80,20 @@ export function buildShare(rows: Stock[], rules: Rule[], customers: Customer[]) 
     return { rule, parents, models, cats }
   })
   const owners = new Map<string, string>()
-  // A shared reconciliation name cannot prove which parent owns a reservation.
-  const used = new Map<string, number>()
-  for (const names of categories.values()) for (const name of names) used.set(name, (used.get(name) ?? 0) + 1)
+  // Ledger records the reconciliation name on each reservation. A shared name
+  // belongs only to the matching primary category, never to its export/site aliases.
+  const byOwner = new Map<string, string[]>()
   for (const [category, names] of categories) {
-    const [owner] = names
-    if (names.size === 1 && owner && used.get(owner) === 1) owners.set(category, owner)
+    for (const name of names) {
+      const parents = byOwner.get(name) ?? []
+      parents.push(category)
+      byOwner.set(name, parents)
+    }
+  }
+  for (const [owner, parents] of byOwner) {
+    const candidates = parents.length === 1 ? parents : parents.filter((category) => key(category) === owner)
+    const [category] = candidates
+    if (owner && candidates.length === 1 && categories.get(category)?.size === 1) owners.set(category, owner)
   }
   return { sheets, fold, groups, owners }
 }
