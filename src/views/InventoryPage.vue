@@ -246,7 +246,7 @@ const modelCount = computed(() => new Set(matches.value.map((r) => r.model)).siz
 const format = (n: number) => n.toLocaleString()
 </script>
 <template>
-  <section class="min-w-0 space-y-3">
+  <section class="min-w-0 space-y-2 sm:space-y-3">
     <div class="flex items-center gap-2">
       <div class="flex flex-1 flex-wrap gap-1 text-sm font-medium">
         <button
@@ -267,18 +267,20 @@ const format = (n: number) => n.toLocaleString()
       </Button>
     </div>
     <Card class="overflow-hidden">
-      <div class="flex flex-col gap-2 border-b p-3 sm:flex-row">
-        <div class="relative min-w-0 sm:flex-1">
-          <Search class="absolute left-3 top-3.5 size-4 text-muted-foreground" />
+      <div class="flex gap-1.5 border-b p-2 sm:gap-2 sm:p-3">
+        <div class="relative min-w-0 flex-1">
+          <Search
+            class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 sm:left-3 text-muted-foreground"
+          />
           <Input
             v-model="search"
             type="search"
-            class="pl-9"
+            class="h-10 pl-8 pr-2 placeholder:text-xs sm:h-11 sm:pl-9 sm:pr-3.5 sm:placeholder:text-sm"
             :placeholder="t(reserved ? 'inventory.searchReserved' : 'inventory.search')"
             :aria-label="t('common.search')"
           />
         </div>
-        <Skeleton v-if="loading" class="h-11 w-full rounded-xl sm:w-48" />
+        <Skeleton v-if="loading" class="h-10 w-[34%] max-w-32 rounded-xl sm:h-11 sm:w-48 sm:max-w-none" />
         <Select
           v-else-if="options.length"
           v-model="filter"
@@ -287,15 +289,15 @@ const format = (n: number) => n.toLocaleString()
             ...options.map((value) => ({ value, label: value })),
           ]"
           :aria-label="label(filterKey)"
-          class="w-full sm:w-48"
+          class="h-10 w-[34%] max-w-32 gap-1 px-2 text-xs sm:h-11 sm:w-48 sm:max-w-none sm:gap-2 sm:px-3.5 sm:text-sm"
         />
       </div>
       <div v-if="loading" role="status" class="divide-y">
         <span class="sr-only">{{ t('common.loading') }}</span>
-        <div class="grid grid-cols-2 gap-3 bg-muted/30 p-3 sm:flex">
-          <div v-for="i in indicators.length + 1" :key="i" class="flex-1 space-y-2">
-            <Skeleton class="h-3 w-12" />
-            <Skeleton class="h-5 w-20" />
+        <div class="stock-summary" :class="{ 'stock-summary--reserved': reserved }">
+          <div v-for="i in indicators.length + 1" :key="i">
+            <Skeleton class="h-3 w-10 max-w-full" />
+            <Skeleton class="h-4 w-14 max-w-full sm:h-5 sm:w-20" />
           </div>
         </div>
         <div v-for="i in 9" :key="i" class="grid grid-cols-[2fr_1fr_1fr] items-center gap-5 px-3 py-4 sm:grid-cols-6">
@@ -305,16 +307,14 @@ const format = (n: number) => n.toLocaleString()
       </div>
       <p v-else-if="failure" role="alert" class="p-8 text-center text-destructive">{{ t(failure) }}</p>
       <template v-else>
-        <div class="grid grid-cols-2 gap-y-2 border-b bg-muted/30 py-3 text-xs text-muted-foreground sm:flex">
-          <div class="flex-1 px-3" :class="{ 'col-span-2': indicators.length === 4 }">
+        <div class="stock-summary" :class="{ 'stock-summary--reserved': reserved }">
+          <div>
             {{ t('inventory.models') }}
-            <strong class="mt-1 block text-base text-foreground">
-              {{ format(modelCount) }}
-            </strong>
+            <strong class="text-foreground">{{ format(modelCount) }}</strong>
           </div>
-          <div v-for="k in indicators" :key="k" class="flex-1 border-l px-3">
+          <div v-for="k in indicators" :key="k">
             {{ label(k) }}
-            <strong class="mt-1 block text-base tabular-nums text-primary">{{ format(total[k] ?? 0) }}</strong>
+            <strong class="text-primary">{{ format(total[k] ?? 0) }}</strong>
           </div>
         </div>
         <p v-if="!matches.length" class="p-8 text-center text-muted-foreground">{{ t('inventory.empty') }}</p>
@@ -375,8 +375,25 @@ const format = (n: number) => n.toLocaleString()
   </section>
 </template>
 <style scoped>
+.stock-summary {
+  @apply flex flex-wrap gap-y-2 divide-x border-b bg-muted/30 py-2 text-center text-[11px] leading-4 text-muted-foreground sm:py-3 sm:text-left sm:text-xs;
+}
+.stock-summary > div {
+  @apply flex flex-1 flex-col items-center justify-between gap-0.5 px-1 sm:items-start sm:gap-1 sm:px-3;
+}
+.stock-summary strong {
+  @apply whitespace-nowrap text-sm tabular-nums sm:text-base;
+}
 .stock-table {
   max-height: max(15rem, calc(100dvh - 23rem - env(safe-area-inset-bottom)));
+}
+@media (max-width: 639px) {
+  .stock-summary--reserved > div {
+    @apply flex-row justify-center gap-2;
+  }
+  .stock-table {
+    max-height: max(15rem, calc(100dvh - 19rem - env(safe-area-inset-bottom)));
+  }
 }
 th,
 td {

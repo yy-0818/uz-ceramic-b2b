@@ -13,7 +13,7 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
  admin.account_id=${role === 'child' ? 'sub' : 'parent'}.id
  records.customer_group_mappings=[{account_id:parent.id,is_active:true,customer_group:'G'}]
  records.products=[{id:'1',stock_group:'G'},{id:'2',stock_group:'G'},{id:'3',stock_group:'I'}]
- records.v_products_with_colors=[{product_id:'3',model:'I36E406',total_boxes_level1:71,total_boxes_level2:0},{product_id:'1',model:'A12F',category:'12F',total_boxes_level1:30,total_boxes_level2:1,colors:[{color_code:'D1',stock_level:1,boxes:30}]},{product_id:'2',model:'B60F',category:'60F',total_boxes_level1:0,total_boxes_level2:0,colors:null}]
+ records.v_products_with_colors=[{product_id:'3',model:'I36E406',total_boxes_level1:71,total_boxes_level2:0},{product_id:'1',model:'A12F',category:'12F',total_boxes_level1:25791,total_boxes_level2:2683,colors:[{color_code:'D1',stock_level:1,boxes:25791}]},{product_id:'2',model:'B60F',category:'60F',total_boxes_level1:0,total_boxes_level2:0,colors:null}]
  function from(table)`,
       )
       .replace(
@@ -21,7 +21,7 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
         `
  if(body.action==='inventory')return {data:{rows:[{model:'A12F',series:'12F',group:'West',physical:100,held:45,pending:5,available:50,first:50,shades:[{code:'D1',boxes:50}]},{model:'B60F',series:'60F',available:8,physical:8}]},error:null}
  if(body.action==='reservations')await new Promise(resolve=>setTimeout(resolve,600))
- if(body.action==='reservations')return {data:{rows:[{model:'A12F',grade:'1级',color:'D1',date:'2026-12-18',boxes:45,customer:'Private',no:'R01'}]},error:null}
+ if(body.action==='reservations')return {data:{rows:[{model:'A12F',grade:'1级',color:'D1',date:'2026-12-18',boxes:21115,customer:'Private',no:'R01'}]},error:null}
  window.__directoryCalls =`,
       )
     await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
@@ -31,12 +31,29 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
     const main = page.locator('main')
     await expect(main.locator('tbody tr')).toHaveCount(role === 'admin' ? 2 : 1)
     await expect(main.locator('thead')).toContainText('D1')
+    async function checkCompactSummary() {
+      for (const width of [320, 390, 360]) {
+        await page.setViewportSize({ width, height: 740 })
+        const search = await main.getByRole('searchbox').boundingBox()
+        const menu = await main.getByRole('combobox').boundingBox()
+        expect(Math.abs(search!.y - menu!.y)).toBeLessThan(2)
+        const summary = main.locator('.stock-summary')
+        const stats = await summary
+          .locator('strong')
+          .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().top))
+        expect(new Set(stats).size).toBe(1)
+        expect(await summary.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBeTruthy()
+        expect((await summary.boundingBox())!.height).toBeLessThan(60)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+      }
+    }
+    if (role === 'customer') await checkCompactSummary()
     await main.getByRole('combobox').click()
     await page.getByRole('option', { name: '12F', exact: true }).click()
     await expect(main.locator('tbody tr')).toHaveCount(1)
     await main.getByRole('searchbox').fill('D1')
     await expect(main.locator('tbody tr')).toHaveCount(1)
-    await expect(main.locator('tbody')).toContainText(role === 'admin' ? '50' : '31')
+    await expect(main.locator('tbody')).toContainText(role === 'admin' ? '50' : (28474).toLocaleString())
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
     if (role !== 'admin') await expect(main).not.toContainText('实物')
     if (role === 'child') {
@@ -45,7 +62,8 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
     }
     await main.getByRole('button', { name: role === 'admin' ? '预留库存' : '我的预留' }).click()
     await expect(main.getByRole('status').locator('[aria-hidden=true]').first()).toBeVisible()
-    await expect(main.locator('tbody')).toContainText('45')
+    await expect(main.locator('tbody')).toContainText((21115).toLocaleString())
+    if (role === 'customer') await checkCompactSummary()
     await main.getByRole('searchbox').fill('R01')
     await expect(main.locator('tbody')).toContainText('R01')
     if (role === 'admin') await expect(main).toContainText('Private')
