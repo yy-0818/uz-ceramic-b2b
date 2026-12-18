@@ -146,6 +146,16 @@ export function useCart() {
     }
   }
 
+  // Publish one cart revision for the whole selection, including existing lines.
+  function addLines(lines: CartItem[]) {
+    const next = new Map(items.value.map((item) => [keyOf(item), item]))
+    for (const line of lines) {
+      const key = keyOf(line)
+      next.set(key, { ...line, boxes: (next.get(key)?.boxes ?? 0) + line.boxes })
+    }
+    items.value = [...next.values()]
+  }
+
   const remove = (productId: string, colorCode?: string, stockLevel?: number) => {
     if (colorCode === undefined || stockLevel === undefined) {
       // 移除该 product 所有色号（兼容老调用）
@@ -171,6 +181,7 @@ export function useCart() {
     qtyOf,
     qtyOfColor,
     setQty,
+    addLines,
     remove,
     clear,
     count,

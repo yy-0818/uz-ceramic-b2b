@@ -290,6 +290,9 @@ export default {
     failed: 'Не удалось выполнить действие. Повторите попытку.',
   },
   orderingUi: {
+    multiShade: 'Несколько тонов',
+    singleShade: 'Один тон',
+    total: 'Итого',
     colorChoices: 'Варианты: {n}',
     related: 'Другие модели серии',
     addedTotal: 'Добавлено (всего {n} ящ.)',

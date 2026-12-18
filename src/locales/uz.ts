@@ -290,6 +290,9 @@ export default {
     failed: 'Amal bajarilmadi. Qayta urinib ko‘ring.',
   },
   orderingUi: {
+    multiShade: 'Bir nechta rang',
+    singleShade: 'Bitta rang',
+    total: 'Jami',
     colorChoices: '{n} ta rang',
     related: 'Shu seriyadagi boshqa modellar',
     addedTotal: 'Qo‘shildi (jami {n} quti)',

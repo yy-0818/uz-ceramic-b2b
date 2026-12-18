@@ -164,6 +164,51 @@ test('catalog shows model totals and orders shades by available boxes', async ({
   await expect(page.getByRole('option')).toHaveText([/L1.*1,094 箱/, /L2.*234 箱/])
 })
 
+test('multi-shade order validates all rows and merges the whole grade into the cart', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock
+        .replace('total_boxes_level2: 5', 'total_boxes_level2: 15')
+        .replace(
+          "color_code: 'D2', stock_level: 2, boxes: 5",
+          "color_code: 'D2', stock_level: 2, boxes: 5 }, { color_code: 'D1', stock_level: 2, boxes: 10",
+        ),
+    }),
+  )
+  await page.goto('/catalog?product=tile-02&level=2')
+  const form = page.locator('#catalog-specification')
+  await form.getByText('多色号下单').click()
+  const d1 = form.getByLabel('D1 箱')
+  const d2 = form.getByLabel('D2 箱')
+  const add = form.locator('button[type=submit]')
+  await expect(add).toBeDisabled()
+  await d1.fill('3')
+  await d2.fill('6')
+  await expect(add).toBeDisabled()
+  await d2.fill('2')
+  await expect(form.locator('.order-summary')).toContainText('5 箱')
+  await expect(form.locator('.order-summary')).toContainText('6.00')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await add.click()
+  await expect(add).toBeDisabled()
+  await expect(d1).toHaveValue('')
+  await d2.fill('4')
+  await expect(add).toBeDisabled()
+  await d2.fill('1')
+  await add.click()
+  const items = await page.evaluate(() => JSON.parse(localStorage.getItem('cart:current')!))
+  expect(items).toHaveLength(2)
+  for (const code of ['D1', 'D2'])
+    expect(items).toContainEqual(
+      expect.objectContaining({ color_code: code, stock_level: 2, boxes: 3, conversion_rate: 1.2 }),
+    )
+  await form.getByRole('combobox', { name: '等级' }).click()
+  await page.getByRole('option', { name: /^L1/ }).click()
+  await expect(form.locator('#catalog-quantity')).toBeVisible()
+})
+
 test('area calculator rounds up by grade and respects available stock', async ({ page }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({ contentType: 'application/javascript', body: catalogMock }),

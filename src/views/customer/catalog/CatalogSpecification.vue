@@ -80,9 +80,8 @@ const specification = computed(() => gradeColors.value.find((color) => color.col
 const inCart = computed(() => specification.value?.inCart ?? 0)
 const remaining = computed(() => specification.value?.available ?? 0)
 const conversionRate = computed(() => {
-  if (!specification.value) return 0
   const { conversion_rate, conversion_rate_level2 } = props.product
-  return specification.value.stock_level === 2 ? (conversion_rate_level2 ?? conversion_rate) : conversion_rate
+  return grade.value === 2 ? (conversion_rate_level2 ?? conversion_rate) : conversion_rate
 })
 const palletSize = computed(() => {
   const n = specification.value?.boxes_per_pallet ?? 0
@@ -167,19 +166,69 @@ watch([grade, colorCode], () => {
   addedBoxes.value = 0
 })
 
+const multi = ref(false)
+const drafts = ref(new Map<string, string>())
+watch(grade, () => {
+  multi.value = false
+  drafts.value.clear()
+})
+watch(multi, () => {
+  calculatorOpen.value = false
+  addedBoxes.value = 0
+})
+const rows = computed(() =>
+  gradeColors.value.map((color) => {
+    const raw = drafts.value.get(color.color_code) ?? ''
+    const boxes = Number(raw)
+    const invalid = !/^\d*$/.test(raw) || !Number.isSafeInteger(boxes) || boxes > color.available
+    return { ...color, raw, boxes, invalid }
+  }),
+)
+// A stock refresh must never silently drop a filled row.
+const missingCodes = computed(() =>
+  [...drafts.value]
+    .filter(([code, raw]) => raw && !rows.value.some((row) => row.color_code === code))
+    .map(([code]) => code),
+)
+const batchBoxes = computed(() => rows.value.reduce((sum, row) => sum + row.boxes, 0))
+const validBatch = computed(
+  () =>
+    !missingCodes.value.length &&
+    !rows.value.some((row) => row.invalid) &&
+    Number.isSafeInteger(batchBoxes.value) &&
+    batchBoxes.value > 0 &&
+    conversionRate.value > 0,
+)
 const addSpecification = () => {
   const model = props.product
-  const option = specification.value
-  if (!option || !canAdd.value) return
-  const boxes = enteredBoxes.value
-  cart.setQty(
-    model.product_id,
-    model.model,
-    conversionRate.value,
-    inCart.value + boxes,
-    option.color_code,
-    option.stock_level,
-  )
+  const boxes = multi.value ? batchBoxes.value : enteredBoxes.value
+  if (multi.value) {
+    if (!validBatch.value) return
+    cart.addLines(
+      rows.value
+        .filter((row) => row.boxes > 0)
+        .map((row) => ({
+          product_id: model.product_id,
+          model: model.model,
+          conversion_rate: conversionRate.value,
+          stock_level: row.stock_level === 2 ? 2 : 1,
+          color_code: row.color_code,
+          boxes: row.boxes,
+        })),
+    )
+    drafts.value.clear()
+  } else {
+    const option = specification.value
+    if (!option || !canAdd.value) return
+    cart.setQty(
+      model.product_id,
+      model.model,
+      conversionRate.value,
+      inCart.value + boxes,
+      option.color_code,
+      option.stock_level,
+    )
+  }
   boxDraft = undefined
   addedBoxes.value = boxes
   emit('added')
@@ -207,10 +256,10 @@ const addSpecification = () => {
         {{ t('orderingUi.available', { n: total.toLocaleString() }) }}
       </span>
     </div>
-    <p v-if="!remaining" role="status" class="text-xs text-amber-700">
+    <p v-if="!multi && !remaining" role="status" class="text-xs text-amber-700">
       {{ t(colorsInModel.length ? 'share.unavailable' : 'customer.catalog.noColors') }}
     </p>
-    <div v-if="gradeOptions.length" class="space-y-2">
+    <div v-if="gradeOptions.length || multi" class="space-y-2">
       <div class="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 sm:gap-3">
         <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
           {{ t('orderingUi.grade') }}
@@ -234,7 +283,15 @@ const addSpecification = () => {
             </template>
           </Select>
         </label>
-        <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
+        <button
+          v-if="multi"
+          type="button"
+          class="self-end h-11 rounded-xl bg-primary/10 px-2 text-xs font-medium text-primary"
+          @click="multi = false"
+        >
+          {{ t('orderingUi.singleShade') }}
+        </button>
+        <label v-else class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
           <span class="flex flex-wrap items-center justify-between gap-x-1">
             {{ t('orderingUi.color') }}
             <span v-if="selectableCount > 1" class="text-xs text-primary">
@@ -268,9 +325,61 @@ const addSpecification = () => {
           </Select>
         </label>
       </div>
-      <p v-if="inCart" class="text-xs text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</p>
+      <button
+        v-if="!multi && gradeColors.length > 1"
+        type="button"
+        class="flex min-h-9 w-full items-center justify-center gap-2 rounded-xl bg-primary/10 px-2 text-sm font-semibold text-primary"
+        @click="multi = true"
+      >
+        <Boxes class="size-4" aria-hidden="true" />
+        {{ t('orderingUi.multiShade') }}
+      </button>
+      <p v-if="!multi && inCart" class="text-xs text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</p>
     </div>
-    <div>
+    <div v-if="multi" class="space-y-1 text-xs">
+      <div class="flex justify-between gap-2 font-medium text-muted-foreground">
+        <span>{{ t('orderingUi.color') }} · {{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</span>
+        <span>{{ t('customer.cart.qty') }} ({{ t('customer.catalog.box') }})</span>
+      </div>
+      <div class="max-h-[min(35dvh,20rem)] overflow-y-auto rounded-xl border divide-y">
+        <label
+          v-for="row in rows"
+          :key="row.color_code"
+          class="grid grid-cols-[1fr_auto] items-center gap-x-2 px-2 py-1"
+        >
+          <span class="min-w-0 flex flex-wrap items-center gap-x-2">
+            <strong class="break-all text-sm">{{ row.color_code || t('orderingUi.noColor') }}</strong>
+            <span class="text-primary">{{ t('orderingUi.available', { n: row.available.toLocaleString() }) }}</span>
+          </span>
+          <Input
+            :model-value="row.raw"
+            type="text"
+            inputmode="numeric"
+            placeholder="0"
+            autocomplete="off"
+            :aria-label="(row.color_code || t('orderingUi.noColor')) + ' ' + t('customer.catalog.box')"
+            :aria-invalid="row.invalid"
+            :disabled="!row.available && !row.raw"
+            class="w-24 text-center font-semibold aria-[invalid=true]:border-destructive"
+            @focus="selectQuantity"
+            @update:model-value="drafts.set(row.color_code, $event)"
+          />
+          <span v-if="row.invalid" class="col-span-2 text-destructive">
+            {{ row.available ? t('orderingUi.quantityRange', { n: row.available }) : t('share.unavailable') }}
+          </span>
+        </label>
+      </div>
+      <button
+        v-for="code in missingCodes"
+        :key="code"
+        type="button"
+        class="text-destructive underline"
+        @click="drafts.delete(code)"
+      >
+        {{ code }} · {{ t('share.unavailable') }} · {{ t('orderingUi.removeLine') }}
+      </button>
+    </div>
+    <div v-else>
       <div
         v-if="palletSize"
         role="group"
@@ -375,7 +484,14 @@ const addSpecification = () => {
       </p>
     </div>
     <div class="order-summary space-y-2 border-t border-border/70 pt-2 sm:space-y-4 sm:pt-5">
-      <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <div v-if="multi" aria-live="polite" class="flex flex-wrap items-center justify-between gap-x-2">
+        <span class="text-xs font-medium">
+          {{ t('orderingUi.total') }} · {{ validBatch ? batchBoxes.toLocaleString() : 0 }}
+          {{ t('customer.catalog.box') }}
+        </span>
+        <strong class="text-lg text-primary">{{ fmtM2(validBatch ? batchBoxes * conversionRate : 0) }}</strong>
+      </div>
+      <div v-else class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <PopoverRoot v-model:open="calculatorOpen" @update:open="targetArea = ''">
           <PopoverTrigger as-child>
             <Button
@@ -432,7 +548,7 @@ const addSpecification = () => {
       </div>
       <Button
         type="submit"
-        :disabled="!canAdd"
+        :disabled="multi ? !validBatch : !canAdd"
         class="h-11 w-full gap-2 rounded-xl disabled:!bg-none disabled:!bg-muted disabled:!text-muted-foreground disabled:!opacity-100 disabled:shadow-none bg-[#165B43] text-sm font-semibold text-white sm:h-12 max-md:scroll-mb-[calc(1rem+env(safe-area-inset-bottom))]"
       >
         <Check v-if="addedBoxes" class="h-4 w-4" aria-hidden="true" />

@@ -289,6 +289,9 @@ export default {
     failed: 'Action failed. Try again.',
   },
   orderingUi: {
+    multiShade: 'Order multiple shades',
+    singleShade: 'Single shade',
+    total: 'Total',
     colorChoices: '{n} shades',
     related: 'More in this series',
     addedTotal: 'Added ({n} boxes total)',
