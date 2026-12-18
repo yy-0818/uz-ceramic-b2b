@@ -35,6 +35,7 @@ import PavingSettings from './PavingSettings.vue'
 import PavingControls from './PavingControls.vue'
 import { analyzeTilePreviewImage, sharperPreview } from '@/lib/tilePreviewTexture'
 import ProductImage from './ProductImage.vue'
+const dimensions = defineModel<TileSpecification>('dimensions')
 const props = defineProps<{
   finish?: Finish
   spec?: TileSpecification
@@ -223,7 +224,7 @@ function redraw() {
           grout: grout.value,
           staggered: staggered.value,
           reflection: reflection.value,
-          size: props.spec,
+          size: dimensions.value ?? props.spec,
           cropX: cropX.value,
           cropY: cropY.value,
           cropZoom: cropZoom.value,
@@ -268,7 +269,7 @@ watch([cropX, cropY, cropZoom], () => {
   cancelAnimationFrame(cropFrame)
   cropFrame = requestAnimationFrame(() => scene?.crop(cropX.value, cropY.value, cropZoom.value))
 })
-watch([imageAnalysis, columns, rows, () => props.spec], () => {
+watch([imageAnalysis, columns, rows, dimensions, () => props.spec], () => {
   clearTimeout(timer)
   timer = window.setTimeout(redraw, 90)
 })
@@ -593,6 +594,7 @@ const stageTools = computed(() =>
                   v-model:crop-y="cropY"
                   v-model:crop-zoom="cropZoom"
                   :spec="spec"
+                  v-model:dimensions="dimensions"
                   :file-error="fileError"
                   :local-texture="localTexture"
                   :image-analysis="!!imageAnalysis"

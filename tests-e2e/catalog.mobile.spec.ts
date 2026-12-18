@@ -697,6 +697,37 @@ async function waitForMaterialPreview(dialog: Locator) {
   await expect(stage).toBeVisible()
 }
 
+for (const [series, width, height] of [
+  ['60F', 600, 600],
+  ['36E', 300, 600],
+  ['12F', 600, 1200],
+] as const) {
+  test('paving dimensions respect actual limits for ' + series, async ({ page }) => {
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: catalogMock.replace("model: 'A12F004', category: '12F'", `model: 'A${series}004', category: '${series}'`),
+      }),
+    )
+    await page.goto('/catalog?product=tile-01')
+    await page.getByRole('button', { name: '铺贴设置', exact: true }).click()
+    const tools = page.locator('.paving-tools')
+    await tools.locator('summary').click()
+    for (const [name, max] of [
+      [/砖宽/, width],
+      [/砖长/, height],
+    ] as const) {
+      const field = tools.getByRole('spinbutton', { name })
+      await expect(field).toHaveValue(String(max))
+      await expect(field).toHaveAttribute('max', String(max))
+      await field.fill(String(max - 7))
+      await expect(field).toHaveValue(String(max - 7))
+      await field.fill(String(max + 7))
+      await expect(field).toHaveValue(String(max))
+    }
+  })
+}
+
 test('showroom applies paving and window light to one canvas across all four scenes', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
@@ -737,7 +768,8 @@ test('showroom applies paving and window light to one canvas across all four sce
   await expect(page.getByRole('dialog').locator('.paving-tools')).toBeVisible()
   await tools.getByText('更多设置', { exact: true }).click()
   await expect(tools).toContainText('600 × 1200 毫米 · 2 片/箱')
-  await expect(tools.getByRole('spinbutton', { name: /砖宽|砖长/ })).toHaveCount(0)
+  await expect(tools.getByRole('spinbutton', { name: /砖宽/ })).toHaveValue('600')
+  await expect(tools.getByRole('spinbutton', { name: /砖长/ })).toHaveValue('1200')
   await tools.getByRole('combobox', { name: '拼图列数' }).click()
   await page.getByRole('option', { name: '2', exact: true }).click()
   await expect(tools.getByText('2 个纹面')).toBeVisible()
@@ -891,7 +923,8 @@ for (const staticMode of [false, true]) {
       .toBeLessThan(1)
     expect(await stage.boundingBox()).toEqual(previewBounds)
     await expect(sheet).toContainText('600 × 1200 毫米 · 2 片/箱')
-    await expect(sheet.getByRole('spinbutton', { name: /砖宽|砖长/ })).toHaveCount(0)
+    await expect(sheet.getByRole('spinbutton', { name: /砖宽/ })).toHaveValue('600')
+    await expect(sheet.getByRole('spinbutton', { name: /砖长/ })).toHaveValue('1200')
     await expect(sheet.getByRole('alert')).toHaveCount(0)
     await expect(sheet.getByRole('combobox', { name: '填缝颜色' })).toHaveCount(0)
     await page.keyboard.press('Escape')
@@ -1010,7 +1043,8 @@ for (const staticMode of [false, true]) {
     await page.setViewportSize({ width: 1280, height: 900 })
     await dialog.locator('summary').click()
     await expect(dialog).toContainText('600 × 1200 毫米 · 2 片/箱')
-    await expect(dialog.getByRole('spinbutton', { name: /砖宽|砖长/ })).toHaveCount(0)
+    await expect(dialog.getByRole('spinbutton', { name: /砖宽/ })).toHaveValue('600')
+    await expect(dialog.getByRole('spinbutton', { name: /砖长/ })).toHaveValue('1200')
     await dialog.getByRole('button', { name: '关闭', exact: true }).click()
     await expect(page.locator('[role=dialog] canvas')).toHaveCount(0)
   })

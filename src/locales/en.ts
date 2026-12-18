@@ -166,6 +166,8 @@ export default {
     groutDark: 'Dark grey',
     settings: 'More settings',
     pack: '{n} tiles per box',
+    width: 'Tile width',
+    height: 'Tile length',
     textureHint: 'Choose a local texture and adjust the crop for this preview only. Product images are unchanged.',
     upload: 'Choose texture',
     restore: 'Restore product photo',

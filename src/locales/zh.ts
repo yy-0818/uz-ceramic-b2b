@@ -164,6 +164,8 @@ export default {
     groutDark: '深灰',
     settings: '更多设置',
     pack: '{n} 片/箱',
+    width: '砖宽',
+    height: '砖长',
     textureHint: '可选择本地纹理图并调整裁切；仅用于本次预览，不会修改商品图片。',
     upload: '选择纹理图',
     restore: '恢复商品图片',

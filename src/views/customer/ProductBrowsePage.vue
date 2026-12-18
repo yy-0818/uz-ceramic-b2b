@@ -10,7 +10,7 @@
 import { catalogPainted } from '@/composables/useAuth'
 import { pageRead } from '@/lib/pageCache'
 
-import { tileSpecification } from '@/lib/tileSpecification'
+import { tileSpecification, type TileSpecification } from '@/lib/tileSpecification'
 import { surface } from '@/lib/tileFinish'
 import { supabase } from '@/lib/supabase'
 import CollectionCover from '@/components/product/CollectionCover.vue'
@@ -88,6 +88,7 @@ const previewVisible = computed(
 )
 const categoriesWithCount = computed(() => (previewVisible.value ? initialCategories : fullCategories.value))
 const groups = ref(new Map<string, string>())
+const dimensions = ref<TileSpecification>()
 const selectedSpec = computed(() => {
   const product = selectedModel.value
   return product && tileSpecification(product.category ?? '', product.model, product.conversion_rate)
@@ -151,6 +152,7 @@ const view = computed(() =>
 )
 const previewImage = computed(() => selectedModel.value?.image_url || selectedModel.value?.image_urls?.[0] || null)
 watch([() => selectedModel.value?.product_id, previewImage], () => {
+  dimensions.value = undefined
   faceSplit.value = { columns: 0, rows: 0 }
   materialPreviewOpen.value = false
 })
@@ -496,6 +498,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             :finish="selectedSurface.finish"
             :span="selectedSurface.span"
             :spec="selectedSpec"
+            v-model:dimensions="dimensions"
             :url="previewImage"
             :urls="selectedModel.image_urls"
             :model="selectedModel.model"
@@ -571,6 +574,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
       :finish="selectedSurface.finish"
       :span="selectedSurface.span"
       :spec="selectedSpec"
+      v-model:dimensions="dimensions"
       :url="previewImage"
       :model="selectedModel.model"
       @close="materialPreviewOpen = false"

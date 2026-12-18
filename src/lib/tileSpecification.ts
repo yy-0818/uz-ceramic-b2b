@@ -14,3 +14,9 @@ export function tileSpecification(category: string, model: string, boxArea: numb
   const pieces = packs.find((n) => Math.abs((n * width * height) / 1e6 - boxArea) < 0.0001)
   return { width, height, pieces }
 }
+
+export const minTileEdge = 50
+export function boundedEdge(raw: string, max: number, previous: number) {
+  const n = Number(raw)
+  return !raw.trim() || !Number.isFinite(n) ? previous : Math.max(minTileEdge, Math.min(max, Math.round(n)))
+}

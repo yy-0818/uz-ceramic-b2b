@@ -165,6 +165,8 @@ export default {
     groutDark: 'To‘q kulrang',
     settings: 'Qo‘shimcha sozlamalar',
     pack: 'Qutida {n} dona',
+    width: 'Plitka eni',
+    height: 'Plitka uzunligi',
     textureHint: 'Mahalliy teksturani tanlang va faqat shu ko‘rinish uchun qirqing. Mahsulot rasmlari o‘zgarmaydi.',
     upload: 'Tekstura tanlash',
     restore: 'Mahsulot rasmini tiklash',

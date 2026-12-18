@@ -20,6 +20,7 @@ import { tileFaces, type ShowroomLayout } from '@/lib/tilePreviewFaces'
 import type { createTilePreviewScene } from '@/lib/tilePreviewScene'
 
 import { finishes, type Finish } from '@/lib/tileFinish'
+const dimensions = defineModel<TileSpecification>('dimensions')
 const props = defineProps<{ finish?: Finish; spec?: TileSpecification; span: number; url: string; model: string }>()
 const split = defineModel<ShowroomLayout>('split', { required: true })
 const emit = defineEmits<{ close: [] }>()
@@ -67,7 +68,7 @@ const staggered = ref(initial?.staggered ?? false)
 const gap = ref(initial?.gap ?? 4)
 const grout = ref(initial?.grout ?? '#b4b0a8')
 const inferredSize = ref({ width: 600, height: 600 })
-const size = computed(() => props.spec ?? inferredSize.value)
+const size = computed(() => dimensions.value ?? props.spec ?? inferredSize.value)
 const layout = computed(() => createTilePreviewLayout(size.value.width, size.value.height, gap.value, staggered.value))
 const original = computed(() => productImageUrl(props.url, 'detail')!)
 const imageSource = ref(original.value)
@@ -271,6 +272,7 @@ onBeforeUnmount(() => {
       v-model:crop-y="cropY"
       v-model:crop-zoom="cropZoom"
       :spec="spec"
+      v-model:dimensions="dimensions"
       :file-error="fileError"
       :local-texture="localTexture"
       :image-analysis="!!imageAnalysis"

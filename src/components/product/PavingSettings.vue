@@ -5,16 +5,29 @@ import Button from '@/components/ui/Button.vue'
 import PreviewRange from './PreviewRange.vue'
 import Select from '@/components/ui/Select.vue'
 import { ImagePlus } from 'lucide-vue-next'
-import type { TileSpecification } from '@/lib/tileSpecification'
+import { boundedEdge, minTileEdge, type TileSpecification } from '@/lib/tileSpecification'
 import { MAX_FACE_AXIS } from '@/lib/tilePreviewFaces'
 const { t } = useI18n()
-defineProps<{
+const props = defineProps<{
   portalTarget?: HTMLElement
   spec?: TileSpecification
   fileError: string
   localTexture: boolean
   imageAnalysis: boolean
 }>()
+const dimensions = defineModel<TileSpecification>('dimensions')
+const axes = ['width', 'height'] as const
+function changeEdge(event: Event, axis: (typeof axes)[number]) {
+  if (!props.spec) return
+  const input = event.target as HTMLInputElement
+  const current = dimensions.value ?? props.spec
+  const max = props.spec[axis]
+  // Allow a partial number while typing, but never send it to the scene.
+  if (event.type === 'input' && Number(input.value) < minTileEdge) return
+  const value = boundedEdge(input.value, max, current[axis])
+  if (input.value !== String(value)) input.value = String(value)
+  if (current[axis] !== value) dimensions.value = { width: current.width, height: current.height, [axis]: value }
+}
 const emit = defineEmits<{ choose: [event: Event]; restore: [] }>()
 const columns = defineModel<number>('columns', { required: true })
 const rows = defineModel<number>('rows', { required: true })
@@ -32,6 +45,23 @@ const splitOptions = computed(() => [
       {{ spec.width }} × {{ spec.height }} {{ t('common.mm') }}
       <template v-if="spec.pieces">· {{ t('materialPreview.pack', { n: spec.pieces }) }}</template>
     </p>
+    <div v-if="spec" class="grid grid-cols-2 gap-3">
+      <label v-for="axis in axes" :key="axis" class="grid min-w-0 gap-1 text-sm">
+        {{ t(axis === 'width' ? 'materialPreview.width' : 'materialPreview.height') }} ({{ t('common.mm') }})
+        <input
+          class="field-control h-11 w-full min-w-0 px-3 text-base md:text-sm"
+          type="number"
+          inputmode="numeric"
+          :min="minTileEdge"
+          :max="spec[axis]"
+          step="1"
+          :value="dimensions?.[axis] ?? spec[axis]"
+          @input="changeEdge($event, axis)"
+          @blur="changeEdge($event, axis)"
+          @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
+        />
+      </label>
+    </div>
     <label
       class="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border text-sm font-medium focus-within:ring-2 focus-within:ring-ring"
     >
