@@ -445,6 +445,35 @@ export interface Database {
       }
     }
     Functions: {
+      order_edit_catalog: {
+        Args: { p_id: string }
+        Returns: Array<{
+          product_id: string
+          model: string
+          category: string
+          image: string | null
+          stock_level: number
+          color_code: string
+          available: number
+          area: number
+          pallet: number | null
+        }>
+      }
+      order_edit_history: {
+        Args: { p_id: string }
+        Returns: Array<{
+          at: string
+          actor: string
+          action: string
+          revision: number
+          outcome: string | null
+          note: string
+          oldNote: string
+          boxes?: Record<string, number>
+          before: EditSnapshot[]
+          after: EditSnapshot[] | null
+        }>
+      }
       request_order_change: {
         Args: { p_id: string; p_revision: number; p_action: string; p_boxes: Record<string, number>; p_remark: string }
         Returns: undefined
@@ -454,6 +483,7 @@ export interface Database {
         Returns: {
           phase: string
           tracking?: {
+            full_edit?: boolean
             review: string
             doc: string | null
             number: string | null
@@ -670,3 +700,5 @@ export interface Database {
     }
   }
 }
+
+export type EditSnapshot = { id: string; model: string; level: number; color: string; boxes: number; area: number }

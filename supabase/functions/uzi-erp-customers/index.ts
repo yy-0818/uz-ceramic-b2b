@@ -46,6 +46,7 @@ Deno.serve(async (req) => {
       | 'balances'
       | 'list'
       | 'sync'
+      | 'edit-order'
       | 'create-order'
       | 'quote'
       | 'price-config'
@@ -56,6 +57,9 @@ Deno.serve(async (req) => {
     includePricing?: boolean
     accountId?: string
     subAccountId?: string
+    previewOnly?: boolean
+    orderId?: string
+    revision?: number
     operationId?: string
     expected?: unknown[]
     sitePrice?: boolean
@@ -77,6 +81,7 @@ Deno.serve(async (req) => {
         'balances',
         'list',
         'sync',
+        'edit-order',
         'create-order',
         'quote',
         'price-config',
@@ -291,7 +296,7 @@ Deno.serve(async (req) => {
     }
   }
   const snapshotStartedAt = new Date().toISOString()
-  if (request.action === 'create-order' || request.action === 'quote') {
+  if (request.action === 'create-order' || request.action === 'edit-order' || request.action === 'quote') {
     if (!authUserId) return json({ error: '订单需要真实用户登录' }, 401)
     if (!request.accountId || !request.subAccountId || !Array.isArray(request.items)) {
       return json({ error: '订单客户或明细参数无效' }, 400)
@@ -327,6 +332,21 @@ Deno.serve(async (req) => {
       )
         return json({ error: '客户关联已变化，请重新选择客户' }, 409)
 
+      if (request.action === 'edit-order') {
+        if (profile.role !== 'customer' || !request.orderId || !Number.isInteger(request.revision))
+          return json({ error: 'INVALID_EDIT' }, 400)
+        const { data: original, error } = await admin
+          .from('orders')
+          .select('created_by,customer_snapshot,order_items(price_snapshot)')
+          .eq('id', request.orderId)
+          .eq('account_id', parent.id)
+          .eq('sub_account_id', sub.id)
+          .single()
+        if (error || !original || (child && original.created_by !== authUserId))
+          return json({ error: 'FORBIDDEN' }, 403)
+        request.country = original.order_items[0]?.price_snapshot?.country ?? ''
+        request.sitePrice = original.customer_snapshot?.site_price === true
+      }
       const validated = await fromLedger(async (source) => {
         const customer = (await directorySource.read(source, sub.uzi_erp_customer_id))[0]
         if (!customer) return json({ error: '客户已停用、移除或身份不唯一，请联系管理员同步客户资料' }, 409)
@@ -368,11 +388,13 @@ Deno.serve(async (req) => {
           )
         const creating = request.action === 'create-order'
         const quote =
-          hidePrices && creating
-            ? await resolveQuote(false).catch(() => resolveQuote(true))
-            : await resolveQuote(
-                hidePrices || (creating && Array.isArray(request.expected) && request.expected.length === 0),
-              )
+          request.action === 'edit-order'
+            ? await resolveQuote(false)
+            : hidePrices && creating
+              ? await resolveQuote(false).catch(() => resolveQuote(true))
+              : await resolveQuote(
+                  hidePrices || (creating && Array.isArray(request.expected) && request.expected.length === 0),
+                )
         if (request.action === 'quote') return json({ quote })
         // Credit is informational. Its availability must not gate orders.
         Object.assign(snapshot, { ledger_customer_id: customer.ledger_customer_id })
@@ -380,6 +402,26 @@ Deno.serve(async (req) => {
       })
       if (validated instanceof Response) return validated
       const { snapshot, quote } = validated
+      if (request.action === 'edit-order') {
+        if (request.previewOnly === true) {
+          const lines = quote.items as Array<{ unit_price: number | null; line_total: number | null }>
+          return json({
+            amount:
+              hidePrices || lines.some((l) => l.unit_price == null || l.line_total == null)
+                ? null
+                : lines.reduce((n, l) => n + Number(l.line_total), 0),
+          })
+        }
+        const { error } = await admin.rpc('submit_order_edit', {
+          p_id: request.orderId,
+          p_actor: authUserId,
+          p_revision: request.revision,
+          p_sub: sub.id,
+          p_quote: quote,
+          p_remark: request.remark ?? '',
+        })
+        return error ? json({ error: error.message }, 409) : json({ accepted: true })
+      }
       const confirmed = request.operationId !== undefined || request.expected !== undefined
       if (confirmed && (!request.operationId || !Array.isArray(request.expected)))
         return json({ error: 'INVALID_CONFIRMATION' }, 400)

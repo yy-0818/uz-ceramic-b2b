@@ -4,6 +4,8 @@ import { supabase } from './supabase'
 type Procedures = Database['public']['Functions']
 export async function accountRpc<
   K extends
+    | 'order_edit_catalog'
+    | 'order_edit_history'
     | 'request_order_change'
     | 'ledger_order_status'
     | 'ledger_settings'

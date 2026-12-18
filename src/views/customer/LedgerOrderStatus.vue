@@ -4,6 +4,8 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { accountRpc } from '@/lib/accountRpc'
 import { useI18n } from '@/lib/i18n'
 import { confirmAction } from '@/composables/useFeedback'
+import { defineAsyncComponent } from 'vue'
+const OrderEditor = defineAsyncComponent(() => import('./OrderEditor.vue'))
 import Button from '@/components/ui/Button.vue'
 
 const props = defineProps<{ id: string; order: OrderRow }>()
@@ -13,6 +15,15 @@ const status = ref<Awaited<ReturnType<typeof accountRpc<'ledger_order_status'>>>
 const busy = ref(false)
 const failed = ref(false)
 const edit = ref(false)
+const history = ref(false)
+function closeEditor() {
+  edit.value = false
+  history.value = false
+}
+async function submitted() {
+  edit.value = false
+  await refresh()
+}
 const counts = ref<Record<string, number>>({})
 const note = ref('')
 const version = ref(0)
@@ -171,13 +182,29 @@ onUnmounted(() => {
       <span v-if="status.tracking?.cancelled_by">{{ t('dispatch.by' + status.tracking.cancelled_by) }}</span>
       <span v-if="status.conflict" class="text-destructive">{{ t('dispatch.conflict') }}</span>
       <span v-if="status.changing" role="status">{{ t('dispatch.changing') }}</span>
+      <Button v-if="status.tracking?.full_edit" variant="outline" @click="history = true">
+        {{ t('modify.history') }}
+      </Button>
+      <OrderEditor
+        v-if="history || (edit && status.tracking?.full_edit)"
+        :order="order"
+        :revision="version"
+        :history="history"
+        :visible="status.visible"
+        @close="closeEditor"
+        @submitted="submitted"
+      />
       <template v-if="status.editing && !status.changing">
         <Button v-if="status.reviewable" :disabled="busy" @click="change('approve')">
           {{ t('dispatch.approve') }}
         </Button>
         <Button variant="outline" :disabled="busy" @click="startEdit">{{ t('dispatch.edit') }}</Button>
         <Button variant="outline" :disabled="busy" @click="change('cancel')">{{ t('dispatch.cancel') }}</Button>
-        <form v-if="edit" class="w-full space-y-3 rounded-xl bg-muted/40 p-3" @submit.prevent="change('edit')">
+        <form
+          v-if="edit && !status.tracking?.full_edit"
+          class="w-full space-y-3 rounded-xl bg-muted/40 p-3"
+          @submit.prevent="change('edit')"
+        >
           <div v-for="i in order.items" :key="i.id" class="flex flex-wrap items-center gap-2">
             <label :for="i.id" class="flex-1">
               {{ i.product?.model }} · L{{ i.stock_level }} · {{ i.color_code }} · {{ t('orders.colBoxes') }}

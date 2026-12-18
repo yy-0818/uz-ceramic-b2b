@@ -93,3 +93,64 @@ test('warehouse verifies grade, shade and boxes before shipping', async ({ page 
   await expect(page.getByText('BOOKED', { exact: true })).toHaveCount(0)
   expect(await page.evaluate(() => Reflect.get(window, '__lastOrderUpdate'))).toMatchObject({ status: 'shipped' })
 })
+
+test('order editor replaces and restores, merges stock and sends only the reviewed version', async ({ page }) => {
+  const mock = workflowMock
+    .replace(
+      'function from(table) {',
+      `
+ const progress={full_edit:true,revision:2,review:'approved',status:'pending'}
+ Object.assign(records.orders[0],{ledger_progress:progress,sub_account_id:'sub-1'})
+ function from(table) {`,
+    )
+    .replace(
+      "if (name === 'catalog_compact')",
+      `
+ if(name==='ledger_order_status')return {data:{editing:true,phase:'received',revision:2,tracking:progress}}
+ if(name==='order_edit_catalog')return {data:[['tile-1','A12','D19',1.44],['tile-2','B12','B1',1.2],['tile-2','B12','B2',1.2]].map(([product_id,model,color_code,area])=>({product_id,model,stock_level:1,color_code,area,available:12}))}
+ if(name==='catalog_compact')`,
+    )
+    .replace(
+      'window.__directoryCalls =',
+      `
+ if(body.action==='edit-order'){window.__edit=body;return {data:{accepted:true}}}
+ window.__directoryCalls =`,
+    )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/orders/NEW-ORDER')
+  await page.getByRole('button', { name: '修改订单' }).click()
+  const editor = page.getByRole('dialog', { name: '修改订单' })
+  await expect(editor.getByText('A12', { exact: true })).toBeVisible()
+  expect(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await editor.getByText('换品', { exact: true }).click()
+  await editor.getByRole('checkbox').check()
+  await editor.getByRole('button', { name: /B12.*B1/ }).click()
+  await expect(editor.getByRole('spinbutton')).toHaveValue('12')
+  await editor.getByText('恢复', { exact: true }).click()
+  await expect(editor.getByRole('spinbutton')).toHaveValue('10')
+  await editor.getByText('移除', { exact: true }).click()
+  await expect(editor.getByText('确认订单变更')).toBeDisabled()
+  await editor.getByText('恢复', { exact: true }).click()
+  for (let i = 0; i < 2; i++) {
+    await editor.getByRole('button', { name: '添加商品' }).click()
+    await editor.getByRole('button', { name: /B12.*B2/ }).click()
+    await editor.getByRole('button', { name: '添加商品 · 1' }).click()
+  }
+  await editor.getByRole('spinbutton').last().fill('12')
+  await expect(editor.getByText('确认订单变更')).toBeDisabled()
+  await editor.getByRole('spinbutton').last().fill('4')
+  await editor.locator('textarea').fill('test')
+  await editor.getByText('确认订单变更').click()
+  await editor.getByText('提交变更').click()
+  await expect(editor).toBeHidden()
+  expect(await page.evaluate(() => Reflect.get(window, '__edit'))).toMatchObject({
+    revision: 2,
+    remark: 'test',
+    items: [
+      { product_id: 'tile-1', boxes: 10 },
+      { product_id: 'tile-2', color_code: 'B2', boxes: 5 },
+    ],
+  })
+})

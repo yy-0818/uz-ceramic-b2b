@@ -137,6 +137,9 @@ insert into ledger.app_users values('${owner}','Staff');
     create table ledger.sales_lines(id serial,doc_no text,src_order_no text,customer_id bigint,deleted_at timestamp,model text,grade text,color text,bin text,boxes numeric,sqm numeric,price numeric,usd numeric);`)
   await run(ledger('20261218_1100_平台订单变更与履约跟踪'))
   await run(migration('20261218000009_order_tracking'))
+  await run('alter table stock_colors add column if not exists boxes_per_pallet int')
+  await run(ledger('20261218_1433_平台订单整单编辑'))
+  await run(migration('20261218000010_full_order_edit'))
   const row = (n, category) => ({
     id: erp.slice(0, -1) + n,
     ledger_customer_id: n,
@@ -241,7 +244,7 @@ insert into ledger.app_users values('${owner}','Staff');
   await run("update ledger.bins set n=case bin when 'A' then 60 else 50 end")
   const before = await scalar('ledger.b2b_stock_snapshot()')
   await assert.rejects(scalar('ledger.b2b_confirm($1,$2)', [id, { ...plan, lines: [] }]), /刷新/)
-  async function reviewDialog(manualPrice) {
+  async function reviewDialog(manualPrice, revised = false) {
     const { chromium } = await import('playwright')
     const browser = await chromium.launch()
     try {
@@ -271,9 +274,15 @@ insert into ledger.app_users values('${owner}','Staff');
       assert.equal(await page.locator('#drafts').isVisible(), false)
       await page.locator('#search').fill('D1')
       await page.getByText('审核开单').click()
+      if (revised) {
+        await page.getByText(/客户已修改 · V/).click()
+        await page.getByText(/修改前：M2/).waitFor()
+        await page.getByText(/修改后：M /).waitFor()
+      }
       const submit = page.getByText('审核通过并开单')
       const review = page.locator('#tp-review')
       assert.equal(await submit.isDisabled(), true)
+      if (await page.locator('#tp-cash').count()) await page.locator('#tp-cash').selectOption('1')
       if (manualPrice) {
         const input = page.getByPlaceholder('单价')
         assert.equal(await review.isDisabled(), true)
@@ -540,6 +549,100 @@ insert into ledger.app_users values('${owner}','Staff');
   await run(`update ledger.sales_orders set void_at=now() where order_no='${winner}'`)
   await sync()
   assert.equal((await statusOf(race)).tracking.cancelled_by, 'staff')
+  const competing = await createDraft()
+  const full = await createDraft()
+  await sync()
+  const otherTile = crypto.randomUUID()
+  await run(`update products set conversion_rate=1.44 where id='${product}';
+    insert into products(id,model,conversion_rate) values('${otherTile}','M2',1.44);
+    insert into stock_colors(product_id,stock_level,color_code,boxes) values('${otherTile}',2,'B',12)`)
+  const quote = await scalar('(select price_snapshot from order_items where order_id=$1)', [full])
+  const replace = (revision, boxes, keep = true, target = full) =>
+    scalar("submit_order_edit($1,$2,$3,$4,$5,'edited')", [
+      target,
+      buyer,
+      revision,
+      child,
+      {
+        items: [
+          ...(keep
+            ? [
+                {
+                  product_id: product,
+                  stock_level: 1,
+                  color_code: 'D1',
+                  boxes: 2,
+                  m2_per_box: 1.44,
+                  price_snapshot: quote,
+                  unit_price: 5,
+                },
+              ]
+            : []),
+          {
+            product_id: otherTile,
+            stock_level: 2,
+            color_code: 'B',
+            boxes,
+            m2_per_box: 1.44,
+            price_snapshot: { ...quote, grade: '2级' },
+            unit_price: 5,
+          },
+        ],
+      },
+    ])
+  await assert.rejects(replace(0, 5), /FORBIDDEN/)
+  await run(`update accounts set uzi_erp_category_key='贾汉' where id='${parent}'`)
+  await assert.rejects(replace(0, 13), /STOCK_SHORTAGE/)
+  const stalePlan = await scalar('ledger.b2b_plan($1)', [competing])
+  await replace(0, 5, false, competing)
+  const issued = await scalar('ledger.b2b_confirm($1,$2,1)', [competing, stalePlan])
+  await sync()
+  assert.equal((await statusOf(competing)).tracking.number, issued)
+  assert.equal((await statusOf(competing)).conflict, true)
+  assert.equal(await scalar('(select product_id from order_items where order_id=$1)', [competing]), product)
+  assert.equal(await scalar('(select count(*)::int from edit_reservations)'), 0)
+  await replace(0, 5)
+  await assert.rejects(replace(0, 4), /ORDER_CHANGED/)
+  assert.equal(await scalar('(select held::int from b2b_held_stock() where product_id=$1)', [otherTile]), 5)
+  await sync()
+  assert.equal((await statusOf(full)).reviewable, true)
+  assert.equal(await scalar('(select count(*)::int from order_items where order_id=$1)', [full]), 2)
+  await scalar("request_order_change($1,1,'approve','{}','')", [full])
+  await sync()
+  await replace(2, 7, false)
+  await sync()
+  assert.equal(await scalar('(select boxes from order_items where order_id=$1)', [full]), 7)
+  assert.equal((await scalar('order_edit_history($1)', [full])).length, 3)
+  assert.equal(await scalar('(select count(*)::int from edit_reservations)'), 0)
+  assert.equal((await scalar('order_edit_catalog($1)', [full])).find((x) => x.model === 'M2').available, 12)
+  const finalQuote = {
+    items: [
+      {
+        product_id: product,
+        stock_level: 1,
+        color_code: 'D1',
+        boxes: 4,
+        m2_per_box: 1.44,
+        price_snapshot: quote,
+        unit_price: 5,
+      },
+    ],
+  }
+  await scalar("submit_order_edit($1,$2,3,$3,$4,'final')", [full, buyer, child, finalQuote])
+  await sync()
+  await assert.rejects(scalar('ledger.b2b_plan($1)', [full]))
+  await scalar("request_order_change($1,4,'approve','{}','')", [full])
+  await sync()
+  const finalPlan = await scalar('ledger.b2b_plan($1)', [full])
+  assert.equal(finalPlan.revision, 5)
+  assert.equal(finalPlan.lines[0].boxes, 4)
+  if (process.env.BRIDGE_UI) await reviewDialog(null, true)
+  const finalNumber = await scalar('ledger.b2b_confirm($1,$2,1)', [full, finalPlan])
+  await sync()
+  await install(await scalar('ledger.b2b_stock_snapshot()'))
+  assert.equal(await scalar('(select backend_reference from order_stock_holds where order_id=$1)', [full]), finalNumber)
+  assert.equal((await statusOf(full)).tracking.actual[0].boxes, 4)
+  console.log('PASS: pilot isolation, full replacement, reapproval, inventory delta, history')
   console.log('PASS: edits, reapproval, conflict, price scope, actuals, gate rollback, both cancellations')
   console.log('PASS: 350 manual boxes, two bins, price feedback, replay, 140 available')
   console.log(
