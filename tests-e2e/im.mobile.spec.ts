@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises'
 import { WebSocketServer, WebSocket } from 'ws'
 import { once } from 'node:events'
 import { test, expect } from '@playwright/test'
@@ -11,6 +12,10 @@ test('support team, supervised child, private approval and staff IM', async ({ b
   test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
   test.setTimeout(90000)
   const db = await fixture()
+  await db.exec(`alter table accounts add uzi_erp_category_key text, add uzi_erp_customer_id uuid;
+    create table account_directory_cache(source text,payload jsonb);`)
+  await db.exec(await readFile('supabase/migrations/20261218000006_chat_voice_names.sql', 'utf8'))
+  await db.exec(await readFile('supabase/migrations/20261218000007_chat_revisions.sql', 'utf8'))
   const pages = new Map<number, Page>()
   const sql = async (i: number, stmt: string, values: unknown[] = []) =>
     db.transaction(async (tx) => {
@@ -75,7 +80,10 @@ test('support team, supervised child, private approval and staff IM', async ({ b
       created_at: new Date().toISOString(),
     }
     await p.exposeFunction('imRpc', async (name: string, args: Record<string, unknown>) => {
-      if (!/^im_(send|inbox|page|change|ack)$/.test(name) || Object.keys(args).some((k) => !/^\w+$/.test(k)))
+      if (
+        !/^im_(send|inbox|page|page_versions|change|ack)$/.test(name) ||
+        Object.keys(args).some((k) => !/^\w+$/.test(k))
+      )
         throw Error(name)
       const rows = await sql(
         i,
@@ -84,7 +92,7 @@ test('support team, supervised child, private approval and staff IM', async ({ b
           .join(',')})`,
         Object.values(args),
       )
-      return { data: rows, error: null }
+      return { data: name === 'im_page_versions' ? rows.map((row) => row.im_page_versions) : rows, error: null }
     })
     await p.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
     await p.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
