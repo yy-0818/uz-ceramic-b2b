@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFile } from 'node:fs/promises'
 import { it, expect } from 'vitest'
 import { fixture, uid } from './imFixture'
 it('preserves legacy history, delivers without joining and isolates family, supervision and employee DM', async () => {
@@ -81,3 +82,57 @@ it('preserves legacy history, delivers without joining and isolates family, supe
     await db.close()
   }
 }, 30000)
+
+it('shows directory names to staff and binds voice files to their sender and room', async () => {
+  const db = await fixture()
+  try {
+    await db.exec(`alter table accounts add uzi_erp_category_key text, add uzi_erp_customer_id uuid;
+ create table account_directory_cache(source text,payload jsonb);
+ update accounts set account_name='ERP category x',uzi_erp_category_key='Atlas' where id='${uid(1)}';
+ update accounts set account_name='ERP customer y',uzi_erp_customer_id=id where id='${uid(2)}';
+ insert into account_directory_cache values('erp','[{"id":"${uid(2)}","category":"Atlas","customer_name":"Ali"}]');`)
+    await db.exec(await readFile('supabase/migrations/20261218000006_chat_voice_names.sql', 'utf8'))
+    const room = 's:' + uid(2),
+      path = uid(2) + '/' + uid(90) + '.voice'
+    await db.exec(
+      `set im.actor='${uid(2)}';set role authenticated;select im_send('${room}','${uid(90)}','',null,'${path}')`,
+    )
+    await db.exec(`set im.actor='${uid(5)}'`)
+    expect((await db.query(`select * from im_inbox('${room}')`)).rows[0]).toMatchObject({
+      title: 'Ali',
+      company: 'Atlas',
+      preview: '🎙️',
+    })
+    expect((await db.query(`select title from im_inbox('s:${uid(1)}')`)).rows[0]).toMatchObject({ title: 'Atlas' })
+    await expect(db.exec(`select im_send('${room}','${uid(90)}','',null,'${path}')`)).rejects.toThrow()
+  } finally {
+    await db.close()
+  }
+})
+
+it('locks edits to the original 30 minutes and redacts versions on removal', async () => {
+  const db = await fixture()
+  try {
+    await db.exec(await readFile('supabase/migrations/20261218000007_chat_revisions.sql', 'utf8'))
+    const room = 's:' + uid(2),
+      msg = uid(91)
+    const edit = (v: string) => db.exec(`select im_change('${room}','${msg}','edit','${v}')`)
+    const history = async () =>
+      (await db.query(`select v->'history' h from im_page_versions('${room}') v where v->>'id'='${msg}'`)).rows[0]
+    await db.exec(`set im.actor='${uid(2)}';set role authenticated;select im_send('${room}','${msg}','one')`)
+    await edit('two')
+    await edit('two')
+    await edit('three')
+    await db.exec(`set im.actor='${uid(5)}'`)
+    await expect(edit('four')).rejects.toThrow()
+    expect(await history()).toMatchObject({ h: [{ body: 'one' }, { body: 'two' }] })
+    await db.exec(
+      `reset role;update im_messages set created_at=now()-interval '30 minutes' where id='${msg}';set im.actor='${uid(2)}';set role authenticated`,
+    )
+    await expect(edit('four')).rejects.toThrow('EDIT_EXPIRED')
+    await db.exec(`select im_change('${room}','${msg}','remove','')`)
+    expect(await history()).toEqual({ h: [] })
+  } finally {
+    await db.close()
+  }
+})

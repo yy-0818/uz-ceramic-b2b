@@ -8,6 +8,7 @@
 import { ref, nextTick, computed, watch, onBeforeUnmount } from 'vue'
 import { Send, ImagePlus, Smile, X } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
+import VoiceInput from './VoiceInput.vue'
 import ChatEmojiPanel from './ChatEmojiPanel.vue'
 import { useI18n } from '@/lib/i18n'
 
@@ -37,6 +38,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   send: [body: string]
+  voice: [file: File]
   pickImage: [file: File, clientMessageId: string]
   removeImage: [clientMessageId: string]
   typing: []
@@ -211,7 +213,7 @@ const hasPendingImage = computed(() => (props.uploading?.length ?? 0) > 0)
       </div>
     </div>
 
-    <div class="flex items-end gap-1.5">
+    <div class="relative flex items-end gap-1 sm:gap-1.5">
       <Button size="icon" variant="ghost" :title="t('chat.attachImage')" @click="onPickClick">
         <ImagePlus class="h-4 w-4" />
       </Button>
@@ -235,6 +237,7 @@ const hasPendingImage = computed(() => (props.uploading?.length ?? 0) > 0)
         class="hidden"
         @change="onFileChange"
       />
+      <VoiceInput @send="emit('voice', $event)" />
       <textarea
         ref="textareaRef"
         data-chat-composer

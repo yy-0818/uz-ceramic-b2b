@@ -1036,6 +1036,12 @@ export default {
     confirmBatchClose: '{n} ta chat yopilsinmi?',
     confirmBatchAssign: '{n} ta chat {name}ga tayinlansinmi?',
     // M2
+    edited: 'Tahrirlangan',
+    hideHistory: 'Tahrir tarixini yashirish',
+    editExpired: '30 daqiqa o‘tdi. Tahrirlash muddati tugadi.',
+    voice: 'Ovozli xabar',
+    stopRecording: 'Yozishni tugatish',
+    voiceError: 'Yozib bo‘lmadi. Mikrofon ruxsatini va brauzerni tekshiring.',
     attachImage: 'Rasm yuborish',
     attachEmoji: 'Emoji yuborish',
     sendOrderCard: 'Buyurtma kartasini yuborish',

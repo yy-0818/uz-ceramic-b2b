@@ -126,7 +126,7 @@ watch(selected, (id) => emit('selected', id), { immediate: true })
           v-for="r in rows"
           :key="r.room"
           class="flex items-center gap-3 w-full px-2 py-3 rounded-xl text-left hover:bg-muted"
-          :class="{ 'bg-primary/10': selected === r.room }"
+          :class="{ 'bg-accent ring-1 ring-inset ring-primary/15': selected === r.room }"
           @click="choose(r.room)"
         >
           <span class="size-10 shrink-0 rounded-full grid place-items-center bg-primary/10 text-primary font-semibold">
@@ -150,7 +150,10 @@ watch(selected, (id) => emit('selected', id), { immediate: true })
         </button>
       </div>
     </aside>
-    <div class="min-w-0 flex-1 flex-col bg-muted/40" :class="selected ? 'flex' : compact ? 'hidden' : 'hidden md:flex'">
+    <div
+      class="min-w-0 flex-1 flex-col bg-background"
+      :class="selected ? 'flex' : compact ? 'hidden' : 'hidden md:flex'"
+    >
       <template v-if="active">
         <header class="flex shrink-0 items-center gap-2 border-b px-3 py-2.5 bg-background">
           <button

@@ -1068,6 +1068,12 @@ export default {
     confirmBatchClose: '关闭这 {n} 个会话？',
     confirmBatchAssign: '把 {n} 个会话指派给 {name}？',
     // M2 图片 / 订单卡片
+    edited: '已编辑',
+    hideHistory: '隐藏编辑历史',
+    editExpired: '已超过 30 分钟，无法编辑',
+    voice: '语音消息',
+    stopRecording: '停止录音',
+    voiceError: '录音失败，请检查麦克风权限或换用支持录音的浏览器',
     attachImage: '发送图片',
     attachEmoji: '发送表情',
     sendOrderCard: '发送订单卡片',

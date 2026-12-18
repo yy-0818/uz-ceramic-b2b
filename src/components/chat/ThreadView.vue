@@ -1,6 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ArrowDown, Check, CheckCheck, MoreHorizontal, Package, Search, X } from 'lucide-vue-next'
+import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'radix-vue'
+import {
+  ChevronRight,
+  Reply,
+  Pencil,
+  Trash2,
+  Smile,
+  ArrowDown,
+  Check,
+  CheckCheck,
+  MoreHorizontal,
+  Package,
+  Search,
+  X,
+} from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
@@ -65,6 +79,7 @@ function bottom() {
   pinned.value = true
   ack()
 }
+const isVoice = (path: string) => path.endsWith('.voice')
 async function image(path: string, legacy: boolean) {
   const { data } = await supabase.storage.from(legacy ? 'chat-attachments' : 'im-images').createSignedUrl(path, 1800)
   if (data && !stopped) links.value[path] = data.signedUrl
@@ -76,7 +91,7 @@ async function load(mode: 'first' | 'sync' | 'older' = 'sync') {
   const query = needle.value.trim()
   const after = mode === 'sync' && !query ? entries.value.at(-1)?.seq : undefined
   try {
-    const page = await rpc<Entry[]>('im_page', {
+    const page = await rpc<Entry[]>('im_page_versions', {
       target,
       needle: query,
       newer: after,
@@ -93,14 +108,15 @@ async function load(mode: 'first' | 'sync' | 'older' = 'sync') {
     if (after) {
       let batch = page
       while (batch.length === 60 && batch.at(-1)!.seq < props.room.latest) {
-        batch = await rpc<Entry[]>('im_page', { target, newer: batch.at(-1)!.seq })
+        batch = await rpc<Entry[]>('im_page_versions', { target, newer: batch.at(-1)!.seq })
         if (stopped || id !== request) return
         merged = mergeEntries(merged, batch)
       }
     }
     entries.value = merged
     for (const m of merged)
-      for (const path of m.images) if (!links.value[path]) void image(path, path !== m.sender + '/' + m.id)
+      for (const path of m.images)
+        if (!links.value[path]) void image(path, !isVoice(path) && path !== m.sender + '/' + m.id)
     error.value = false
     loading.value = false
     await nextTick()
@@ -146,19 +162,51 @@ function send(body: string, file?: File) {
   search.value = false
   pinned.value = true
 }
+const expanded = ref(new Set<string>())
+const now = ref(Date.now())
+const clock = window.setInterval(() => {
+  now.value = Date.now()
+}, 1000)
+onBeforeUnmount(() => window.clearInterval(clock))
+const expired = ref('')
+function canEdit(m: Entry) {
+  return (
+    !archived &&
+    !m.removed &&
+    m.sender === owner.value &&
+    !!m.body.trim() &&
+    expired.value !== m.id &&
+    now.value < Date.parse(m.created_at) + 1800000
+  )
+}
+function author(m: Entry) {
+  if (!m.staff && ['support', 'audit', 'family'].includes(props.room.category)) {
+    const name = props.room.title?.trim()
+    return name && !name.includes('@') && !/^ERP (category|customer) /i.test(name) ? name : t('chat.participants')
+  }
+  return m.author
+}
+function versionTime(value: string) {
+  return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
 async function change(m: Entry, action: string, value_ = '') {
   menu.value = ''
   try {
     await rpc('im_change', { target, msg: m.id, action, value_ })
     editing.value = ''
     await refresh(target)
-  } catch {
+  } catch (e) {
+    if (action === 'edit' && (e as { message?: string }).message === 'EDIT_EXPIRED') {
+      expired.value = m.id
+      return
+    }
     error.value = true
   }
 }
 const time = (m: Entry) => new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const day = (m: Entry) => new Date(m.created_at).toLocaleDateString()
-const description = (m?: Entry) => (m?.removed ? t('chat.deleted') : m?.body || m?.order_no || '…')
+const description = (m?: Entry) =>
+  m?.removed ? t('chat.deleted') : m?.body || m?.order_no || (m?.images.some(isVoice) ? t('chat.voice') : '…')
 </script>
 <template>
   <div class="relative flex flex-1 min-h-0 flex-col">
@@ -211,14 +259,27 @@ const description = (m?: Entry) => (m?.removed ? t('chat.deleted') : m?.body || 
         </div>
         <article class="chat-row flex flex-col mb-3" :class="m.sender === owner ? 'items-end' : 'items-start'">
           <span v-if="m.sender !== owner" class="text-xs font-medium text-muted-foreground mb-1">
-            {{ m.author }} {{ m.staff && room.category === 'support' ? '· ' + t('chat.staff') : '' }}
+            {{ author(m) }} {{ m.staff && room.category === 'support' ? '· ' + t('chat.staff') : '' }}
           </span>
+          <template v-if="expanded.has(m.id) && !m.removed">
+            <div
+              v-for="(version, index) in m.history"
+              :key="index"
+              class="max-w-[85%] sm:max-w-[min(78%,42rem)] mb-1 rounded-2xl px-3.5 py-2 text-sm"
+              :class="m.sender === owner ? 'bg-primary/10 text-muted-foreground' : 'bg-muted/60 text-muted-foreground'"
+            >
+              <p class="whitespace-pre-wrap [overflow-wrap:anywhere]">{{ version.body }}</p>
+              <time class="block text-right text-[11px] opacity-80">
+                {{ versionTime(m.history?.[index - 1]?.edited_at ?? m.created_at) }}
+              </time>
+            </div>
+          </template>
           <div
-            class="max-w-[85%] sm:max-w-[min(78%,42rem)] rounded-2xl px-3 py-2 shadow-sm"
+            class="max-w-[85%] sm:max-w-[min(78%,42rem)] rounded-[20px] px-3.5 py-2 shadow-sm"
             :class="
               m.sender === owner
-                ? 'bg-primary text-primary-foreground rounded-br-sm'
-                : 'bg-background border rounded-bl-sm'
+                ? 'bg-primary/15 text-foreground dark:bg-primary/20 ring-1 ring-inset ring-primary/10 rounded-br-md'
+                : 'bg-card text-card-foreground ring-1 ring-inset ring-border rounded-bl-md'
             "
           >
             <blockquote v-if="m.reply && !m.removed" class="border-l-2 pl-2 text-xs opacity-80 truncate mb-1">
@@ -227,12 +288,33 @@ const description = (m?: Entry) => (m?.removed ? t('chat.deleted') : m?.body || 
             <RouterLink
               v-if="m.order_id"
               :to="'/orders/' + m.order_id"
-              class="flex gap-2 items-center border rounded-lg p-2 my-1"
+              class="group block w-64 max-w-full py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <Package class="size-4" />
-              {{ t('chat.orderBadge') }} #{{ m.order_no }}
+              <div class="flex items-center gap-3 pb-3">
+                <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                  <Package class="size-5" />
+                </span>
+                <div class="min-w-0">
+                  <div class="text-xs font-medium text-muted-foreground">{{ t('chat.orderBadge') }}</div>
+                  <div class="font-semibold tabular-nums tracking-tight break-all">#{{ m.order_no }}</div>
+                </div>
+              </div>
+              <div
+                class="flex items-center justify-between border-t border-current/15 pt-2 text-primary text-xs font-semibold"
+              >
+                {{ t('chat.viewOrder') }}
+                <ChevronRight class="size-4 transition-transform group-hover:translate-x-0.5" />
+              </div>
             </RouterLink>
-            <button v-for="p in m.images" :key="p" class="block" @click="picture = links[p]">
+            <audio
+              v-for="p in m.images.filter(isVoice)"
+              :key="p"
+              controls
+              preload="metadata"
+              :src="links[p]"
+              class="w-64 max-w-full h-10 my-1"
+            />
+            <button v-for="p in m.images.filter((p) => !isVoice(p))" :key="p" class="block" @click="picture = links[p]">
               <img :src="links[p]" class="max-h-56 rounded-lg" :alt="t('chat.replyImage')" @load="pinned && bottom()" />
             </button>
             <p v-if="m.body || m.removed" class="whitespace-pre-wrap [overflow-wrap:anywhere]">{{ description(m) }}</p>
@@ -254,54 +336,119 @@ const description = (m?: Entry) => (m?.removed ? t('chat.deleted') : m?.body || 
                 <CheckCheck
                   v-if="m.previously_read || m.seq <= room.received"
                   class="size-4"
-                  :class="m.previously_read || m.seq <= room.seen ? 'text-emerald-200' : 'opacity-60'"
+                  :class="m.previously_read || m.seq <= room.seen ? 'text-primary' : 'opacity-60'"
                 />
                 <Check v-else class="size-4" />
               </span>
-              <button
+              <PopoverRoot
                 v-if="!archived && !m.removed"
-                class="px-1"
-                :aria-label="t('common.more')"
-                @click="menu = menu === m.id ? '' : m.id"
-              >
-                <MoreHorizontal class="size-4" />
-              </button>
-            </div>
-          </div>
-          <div v-if="menu === m.id" class="flex flex-wrap rounded-xl bg-background shadow p-2 gap-3 text-xs">
-            <button v-for="emoji in ['👍', '❤️', '😂', '🎉', '🙏']" :key="emoji" @click="change(m, 'react', emoji)">
-              {{ emoji }}
-            </button>
-            <button @click="change(m, 'clear')">{{ t('chat.unreact') }}</button>
-            <button
-              @click="
-                () => {
-                  quote = m
-                  menu = ''
-                }
-              "
-            >
-              {{ t('chat.reply') }}
-            </button>
-            <template v-if="m.sender === owner">
-              <button
-                @click="
-                  () => {
-                    editing = m.id
-                    text = m.body
-                    menu = ''
+                :open="menu === m.id"
+                @update:open="
+                  (open) => {
+                    if (open) menu = m.id
+                    else if (menu === m.id) menu = ''
                   }
                 "
               >
-                {{ t('common.edit') }}
-              </button>
-              <button class="text-destructive" @click="change(m, 'remove')">{{ t('chat.delete') }}</button>
-            </template>
+                <PopoverTrigger
+                  class="inline-flex justify-center items-center w-7 h-6 rounded-full hover:bg-foreground/10"
+                  :aria-label="t('common.more')"
+                >
+                  <MoreHorizontal class="size-4" />
+                </PopoverTrigger>
+                <PopoverPortal>
+                  <PopoverContent
+                    data-message-actions
+                    side="top"
+                    :align="m.sender === owner ? 'end' : 'start'"
+                    :side-offset="8"
+                    :collision-padding="8"
+                    :collision-boundary="list"
+                    hide-when-detached
+                    class="z-[120] w-60 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-auto rounded-2xl border bg-popover text-popover-foreground shadow-xl p-1.5 text-sm [&>button]:flex [&>button]:items-center [&>button]:gap-3 [&>button]:w-full [&>button]:rounded-xl [&>button]:p-2.5 [&>button:hover]:bg-muted [&_svg]:size-4"
+                  >
+                    <div class="flex justify-between border-b pb-1 mb-1">
+                      <button
+                        class="size-10 rounded-full text-xl hover:bg-muted focus-visible:bg-muted"
+                        v-for="emoji in ['👍', '❤️', '😂', '🎉', '🙏']"
+                        :key="emoji"
+                        @click="change(m, 'react', emoji)"
+                      >
+                        {{ emoji }}
+                      </button>
+                    </div>
+                    <button v-if="Object.keys(m.reactions).length" @click="change(m, 'clear')">
+                      <Smile />
+                      {{ t('chat.unreact') }}
+                    </button>
+                    <button
+                      @click="
+                        () => {
+                          quote = m
+                          menu = ''
+                        }
+                      "
+                    >
+                      <Reply />
+                      {{ t('chat.reply') }}
+                    </button>
+                    <template v-if="m.sender === owner">
+                      <button
+                        v-if="canEdit(m)"
+                        @click="
+                          () => {
+                            editing = m.id
+                            text = m.body
+                            menu = ''
+                          }
+                        "
+                      >
+                        <Pencil />
+                        {{ t('common.edit') }}
+                      </button>
+                      <button class="text-destructive" @click="change(m, 'remove')">
+                        <Trash2 />
+                        {{ t('chat.delete') }}
+                      </button>
+                    </template>
+                  </PopoverContent>
+                </PopoverPortal>
+              </PopoverRoot>
+            </div>
           </div>
-          <form v-if="editing === m.id" class="flex gap-2 my-2" @submit.prevent="change(m, 'edit', text)">
-            <input v-model="text" class="bg-background min-w-0 p-2" />
-            <button>{{ t('common.save') }}</button>
-            <button type="button" @click="editing = ''">{{ t('common.cancel') }}</button>
+          <button
+            v-if="!m.removed && m.history?.length"
+            type="button"
+            class="text-xs text-primary py-1 px-2 hover:underline"
+            :aria-expanded="expanded.has(m.id)"
+            @click="expanded.has(m.id) ? expanded.delete(m.id) : expanded.add(m.id)"
+          >
+            {{ t(expanded.has(m.id) ? 'chat.hideHistory' : 'chat.edited') }} ·
+            {{ versionTime(m.history[m.history.length - 1].edited_at) }}
+          </button>
+          <form
+            v-if="editing === m.id && !m.removed"
+            class="w-full max-w-md rounded-2xl bg-background border p-3 my-2 shadow-sm"
+            @submit.prevent="canEdit(m) && text.trim() && text !== m.body && change(m, 'edit', text)"
+            @keydown.esc="editing = ''"
+          >
+            <textarea
+              v-model="text"
+              rows="3"
+              maxlength="8000"
+              :aria-label="t('common.edit')"
+              class="w-full bg-transparent p-2 rounded-lg border focus:ring-2 focus:ring-ring"
+            />
+            <div class="flex items-center gap-3 text-sm mt-2">
+              <span v-if="!canEdit(m)" class="text-xs text-destructive">{{ t('chat.editExpired') }}</span>
+              <button type="button" class="ml-auto" @click="editing = ''">{{ t('common.cancel') }}</button>
+              <button
+                :disabled="!canEdit(m) || !text.trim() || text === m.body"
+                class="rounded-full bg-primary text-primary-foreground px-4 py-1.5 disabled:opacity-40"
+              >
+                {{ t('common.save') }}
+              </button>
+            </div>
           </form>
         </article>
       </template>
@@ -329,6 +476,7 @@ const description = (m?: Entry) => (m?.removed ? t('chat.deleted') : m?.body || 
       class="pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       :draft-key="owner + target"
       @send="send"
+      @voice="(file) => send('', file)"
       @pick-image="(file) => send('', file)"
     />
     <button v-if="picture" class="fixed inset-0 z-[100] bg-black/80 grid place-items-center" @click="picture = ''">

@@ -1036,6 +1036,12 @@ export default {
     confirmBatchClose: 'Закрыть {n} чатов?',
     confirmBatchAssign: 'Назначить {n} чатов сотруднику {name}?',
     // M2
+    edited: 'Изменено',
+    hideHistory: 'Скрыть историю изменений',
+    editExpired: 'Прошло 30 минут. Редактирование недоступно.',
+    voice: 'Голосовое сообщение',
+    stopRecording: 'Остановить запись',
+    voiceError: 'Ошибка записи. Проверьте доступ к микрофону и поддержку браузера.',
     attachImage: 'Отправить изображение',
     attachEmoji: 'Отправить эмодзи',
     sendOrderCard: 'Отправить карточку заказа',

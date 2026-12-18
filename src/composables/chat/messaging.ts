@@ -28,6 +28,7 @@ export interface Entry {
   created_at: string
   order_id: string | null
   order_no: string | null
+  history?: { body: string; edited_at: string }[]
   images: string[]
   reply: string | null
   reactions: Record<string, number>
@@ -51,7 +52,7 @@ export async function rpc<T>(name: string, args: Record<string, unknown> = {}): 
 }
 export async function sendMessage(m: Outgoing, owner: string) {
   if (m.file && !m.picture) {
-    const path = owner + '/' + m.nonce
+    const path = owner + '/' + m.nonce + (m.file.type.startsWith('audio/') ? '.voice' : '')
     const { error } = await supabase.storage.from('im-images').upload(path, m.file)
     if (error && String(error.statusCode) !== '409') throw error
     m.picture = path

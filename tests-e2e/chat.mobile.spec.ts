@@ -17,7 +17,7 @@ for (const staff of [false, true]) {
           "if (name === 'set_staff_role')",
           `
  if(name==='im_inbox')return {data:[{room:'s:parent-1',category:'support',title:admin.role==='admin'?parent.account_name:'',aliases:['thread-1'],preview:records.chat_messages[0].body,latest:records.chat_messages.length,unread:0}],error:null}
- if(name==='im_page')return {data:records.chat_messages.map((m,i)=>({...m,seq:records.chat_messages.length-i,images:[],reactions:{},sender:m.sender_id,author:'Operator A'})),error:null}
+ if(name==='im_page_versions')return {data:records.chat_messages.map((m,i)=>({...m,seq:records.chat_messages.length-i,images:[],reactions:{},sender:m.sender_id,author:'person@example.org',staff:admin.role!=='admin',history:m.id==='initial'?[{body:'Original text',edited_at:now}]:[]})),error:null}
  if(name==='set_staff_role')`,
         ) +
       `
@@ -25,18 +25,38 @@ for (const staff of [false, true]) {
  records.chat_conversations=[{id:'thread-1',account_id:parent.id,status:'open',account_name:'Buyer A',account:{account_name:'Buyer A'},assigned:null,assigned_to:'operator'}]
  window.addEventListener('mock-message',e=>{if(!records.chat_messages.some(m=>m.id===e.detail.id))records.chat_messages.unshift(e.detail)})
  window.addEventListener('mock-missed',()=>records.chat_messages.unshift({...records.chat_messages[0],id:'missed',body:'Caught up',created_at:new Date().toISOString()}))
- records.chat_messages=[{id:'initial',conversation_id:'thread-1',sender_id:'other',message_type:'text',message_kind:'text',created_at:now,body:'First message'}]
+ records.chat_messages=[{id:'initial',order_id:'order-1',order_no:'20261217000002',conversation_id:'thread-1',sender_id:'other',message_type:'text',message_kind:'text',created_at:now,body:'First message'}]
  `
     await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
       r.fulfill({ contentType: 'application/javascript', body }),
     )
+    if (staff) await page.addInitScript(() => localStorage.setItem('app:theme', 'dark'))
     await page.goto('/chat')
+    if (staff) await expect(page.locator('html')).toHaveClass(/dark/)
     const name = staff ? 'Tashkent Ceramics' : 'TilePort 客服团队'
     const peer = page.getByText(name, { exact: true }).filter({ visible: true }).first()
     await expect(peer).toBeVisible()
     await peer.click()
     await expect(page.getByText('First message', { exact: true }).last()).toBeVisible()
     await expect(page.locator('[data-chat-composer]')).toBeInViewport()
+    if (staff) {
+      await expect(page.locator('.chat-row').first()).toContainText(name)
+      await expect(page.locator('.chat-row').first()).not.toContainText('person@example.org')
+    }
+    const row = page.locator('.chat-row').first()
+    await expect(row.getByRole('link')).toHaveAttribute('href', '/orders/order-1')
+    await expect(row.getByRole('link')).toContainText('20261217000002')
+    const bounds = await row.boundingBox()
+    await row.getByRole('button', { name: '更多' }).click()
+    const actions = page.locator('[data-message-actions]')
+    await expect(actions).toBeInViewport({ ratio: 0.99 })
+    expect(await row.boundingBox()).toEqual(bounds)
+    await page.keyboard.press('Escape')
+    await expect(actions).toBeHidden()
+    await page.getByText(/^已编辑/).click()
+    await expect(page.getByText('Original text')).toBeVisible()
+    await page.getByText(/^隐藏编辑历史/).click()
+    await expect(page.getByText('Original text')).toHaveCount(0)
     await expect(page.locator('.chat-fab')).toHaveCount(0)
     const first = page.getByText('First message', { exact: true }).last()
     await first.evaluate((el) => el.setAttribute('data-original', 'yes'))
