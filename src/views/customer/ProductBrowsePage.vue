@@ -10,6 +10,7 @@
 import { catalogPainted } from '@/composables/useAuth'
 import { pageRead } from '@/lib/pageCache'
 
+import { tileSpecification } from '@/lib/tileSpecification'
 import { surface } from '@/lib/tileFinish'
 import { supabase } from '@/lib/supabase'
 import CollectionCover from '@/components/product/CollectionCover.vue'
@@ -87,6 +88,10 @@ const previewVisible = computed(
 )
 const categoriesWithCount = computed(() => (previewVisible.value ? initialCategories : fullCategories.value))
 const groups = ref(new Map<string, string>())
+const selectedSpec = computed(() => {
+  const product = selectedModel.value
+  return product && tileSpecification(product.category ?? '', product.model, product.conversion_rate)
+})
 const selectedSurface = computed(() => surface(selectedModel.value?.category ?? '', groups.value))
 function surfaceLabel(category = '') {
   const { finish } = surface(category, groups.value)
@@ -490,6 +495,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             :split="faceSplit"
             :finish="selectedSurface.finish"
             :span="selectedSurface.span"
+            :spec="selectedSpec"
             :url="previewImage"
             :urls="selectedModel.image_urls"
             :model="selectedModel.model"
@@ -564,6 +570,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
       v-model:split="faceSplit"
       :finish="selectedSurface.finish"
       :span="selectedSurface.span"
+      :spec="selectedSpec"
       :url="previewImage"
       :model="selectedModel.model"
       @close="materialPreviewOpen = false"

@@ -3,22 +3,19 @@ import { computed } from 'vue'
 import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
 import PreviewRange from './PreviewRange.vue'
-import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import { ImagePlus } from 'lucide-vue-next'
+import type { TileSpecification } from '@/lib/tileSpecification'
 import { MAX_FACE_AXIS } from '@/lib/tilePreviewFaces'
 const { t } = useI18n()
 defineProps<{
   portalTarget?: HTMLElement
-  sizeValid: boolean
+  spec?: TileSpecification
   fileError: string
   localTexture: boolean
   imageAnalysis: boolean
 }>()
 const emit = defineEmits<{ choose: [event: Event]; restore: [] }>()
-const width = defineModel<number | string>('width', { required: true })
-const height = defineModel<number | string>('height', { required: true })
-const manualSize = defineModel<boolean>('manualSize', { required: true })
 const columns = defineModel<number>('columns', { required: true })
 const rows = defineModel<number>('rows', { required: true })
 const cropX = defineModel<number>('cropX', { required: true })
@@ -31,34 +28,10 @@ const splitOptions = computed(() => [
 </script>
 <template>
   <div class="space-y-4">
-    <p class="text-xs leading-relaxed text-muted-foreground">{{ t('materialPreview.sizeHint') }}</p>
-    <div class="grid grid-cols-2 gap-3">
-      <label class="grid min-w-0 gap-1 text-sm">
-        {{ t('materialPreview.width') }} ({{ t('common.mm') }})
-        <Input
-          v-model="width"
-          type="number"
-          inputmode="numeric"
-          min="50"
-          max="3000"
-          :aria-invalid="!sizeValid"
-          @update:model-value="manualSize = true"
-        />
-      </label>
-      <label class="grid min-w-0 gap-1 text-sm">
-        {{ t('materialPreview.height') }} ({{ t('common.mm') }})
-        <Input
-          v-model="height"
-          type="number"
-          inputmode="numeric"
-          min="50"
-          max="3000"
-          :aria-invalid="!sizeValid"
-          @update:model-value="manualSize = true"
-        />
-      </label>
-    </div>
-    <p v-if="!sizeValid" role="alert" class="text-xs text-destructive">{{ t('materialPreview.sizeError') }}</p>
+    <p v-if="spec" class="text-sm font-semibold text-primary">
+      {{ spec.width }} × {{ spec.height }} {{ t('common.mm') }}
+      <template v-if="spec.pieces">· {{ t('materialPreview.pack', { n: spec.pieces }) }}</template>
+    </p>
     <label
       class="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border text-sm font-medium focus-within:ring-2 focus-within:ring-ring"
     >

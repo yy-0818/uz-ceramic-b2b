@@ -5,6 +5,7 @@ import { Sun, ChevronDown, Loader2, SlidersHorizontal, Box, Grid2X2 } from 'luci
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import PavingControls from './PavingControls.vue'
+import type { TileSpecification } from '@/lib/tileSpecification'
 import PavingSettings from './PavingSettings.vue'
 import { useI18n } from '@/lib/i18n'
 import { productImageUrl } from '@/lib/productImages'
@@ -19,14 +20,14 @@ import { tileFaces, type ShowroomLayout } from '@/lib/tilePreviewFaces'
 import type { createTilePreviewScene } from '@/lib/tilePreviewScene'
 
 import { finishes, type Finish } from '@/lib/tileFinish'
-const props = defineProps<{ finish?: Finish; span: number; url: string; model: string }>()
+const props = defineProps<{ finish?: Finish; spec?: TileSpecification; span: number; url: string; model: string }>()
 const split = defineModel<ShowroomLayout>('split', { required: true })
 const emit = defineEmits<{ close: [] }>()
 // Stage edits locally. Rebuild the showroom once, after the preview is closed.
 const initial = split.value.settings
 let pendingSplit: ShowroomLayout = split.value
 function closePreview() {
-  if (!localTexture.value && imageAnalysis.value && sizeValid.value) {
+  if (!localTexture.value && imageAnalysis.value) {
     const next = {
       columns: pendingSplit.columns,
       rows: pendingSplit.rows,
@@ -35,7 +36,6 @@ function closePreview() {
         grout: grout.value,
         staggered: staggered.value,
         reflection: reflection.value,
-        size: manualSize.value ? size.value : undefined,
         cropX: cropX.value,
         cropY: cropY.value,
         cropZoom: cropZoom.value,
@@ -65,19 +65,9 @@ const flat = ref(false)
 const failed = ref(false)
 const staggered = ref(initial?.staggered ?? false)
 const gap = ref(initial?.gap ?? 4)
-const manualSize = ref(!!initial?.size)
 const grout = ref(initial?.grout ?? '#b4b0a8')
-const width = ref<string | number>(initial?.size?.width ?? 600)
-const height = ref<string | number>(initial?.size?.height ?? 600)
-const size = ref(initial?.size ?? { width: 600, height: 600 })
-const sizeValid = computed(() =>
-  [width.value, height.value].every(
-    (value) => Number.isFinite(Number(value)) && Number(value) >= 50 && Number(value) <= 3000,
-  ),
-)
-watch([width, height], () => {
-  if (sizeValid.value) size.value = { width: Number(width.value), height: Number(height.value) }
-})
+const inferredSize = ref({ width: 600, height: 600 })
+const size = computed(() => props.spec ?? inferredSize.value)
 const layout = computed(() => createTilePreviewLayout(size.value.width, size.value.height, gap.value, staggered.value))
 const original = computed(() => productImageUrl(props.url, 'detail')!)
 const imageSource = ref(original.value)
@@ -232,11 +222,12 @@ function motionChange() {
 }
 watch(imageSource, loadImage)
 watch(faces, ([face]) => {
-  if (!face || manualSize.value || localTexture.value) return
+  if (!face || props.spec || localTexture.value) return
   const ratio = face.width / face.height
-  width.value = Math.max(50, Math.round(Math.min(1, ratio) * props.span))
-  height.value = Math.max(50, Math.round(Math.min(1, 1 / ratio) * props.span))
-  size.value = { width: Number(width.value), height: Number(height.value) }
+  inferredSize.value = {
+    width: Math.max(50, Math.round(Math.min(1, ratio) * props.span)),
+    height: Math.max(50, Math.round(Math.min(1, 1 / ratio) * props.span)),
+  }
 })
 watch([faces, size, cropX, cropY, cropZoom], updateTexture)
 watch(layout, (next) => scene?.setLayout(next))
@@ -274,15 +265,12 @@ onBeforeUnmount(() => {
 <template>
   <DefineSettings>
     <PavingSettings
-      v-model:width="width"
-      v-model:height="height"
-      v-model:manual-size="manualSize"
       v-model:columns="columns"
       v-model:rows="rows"
       v-model:crop-x="cropX"
       v-model:crop-y="cropY"
       v-model:crop-zoom="cropZoom"
-      :size-valid="sizeValid"
+      :spec="spec"
       :file-error="fileError"
       :local-texture="localTexture"
       :image-analysis="!!imageAnalysis"

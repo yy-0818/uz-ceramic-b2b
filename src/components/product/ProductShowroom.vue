@@ -30,12 +30,14 @@ import { productImageUrl } from '@/lib/productImages'
 import { defaultPaving, type ShowroomLayout } from '@/lib/tilePreviewFaces'
 import type { Finish } from '@/lib/tileFinish'
 import type { Setting, createShowroom } from '@/lib/productShowroom'
+import type { TileSpecification } from '@/lib/tileSpecification'
 import PavingSettings from './PavingSettings.vue'
 import PavingControls from './PavingControls.vue'
 import { analyzeTilePreviewImage, sharperPreview } from '@/lib/tilePreviewTexture'
 import ProductImage from './ProductImage.vue'
 const props = defineProps<{
   finish?: Finish
+  spec?: TileSpecification
   span: number
   url: string
   urls?: string[]
@@ -142,14 +144,6 @@ const cropX = ref(initial.cropX),
   cropZoom = ref(initial.cropZoom)
 const columns = ref(props.split.columns),
   rows = ref(props.split.rows)
-const width = ref<string | number>(props.split.settings?.size?.width ?? 600),
-  height = ref<string | number>(props.split.settings?.size?.height ?? 600)
-const manualSize = ref(!!props.split.settings?.size)
-const sizeValid = computed(() => [width.value, height.value].every((n) => Number(n) >= 50 && Number(n) <= 3000))
-const size = ref(props.split.settings?.size)
-watch([width, height, manualSize], () => {
-  if (manualSize.value && sizeValid.value) size.value = { width: Number(width.value), height: Number(height.value) }
-})
 type Analysis = ReturnType<typeof analyzeTilePreviewImage>
 let original: Analysis | undefined, build: typeof createShowroom | undefined
 const imageAnalysis = shallowRef<Analysis>(),
@@ -229,7 +223,7 @@ function redraw() {
           grout: grout.value,
           staggered: staggered.value,
           reflection: reflection.value,
-          size: size.value,
+          size: props.spec,
           cropX: cropX.value,
           cropY: cropY.value,
           cropZoom: cropZoom.value,
@@ -246,10 +240,6 @@ function redraw() {
         ready.value = true
       },
     )
-    if (!manualSize.value) {
-      width.value = Math.max(50, Math.round(Math.min(1, scene.aspect) * props.span))
-      height.value = Math.max(50, Math.round(Math.min(1, 1 / scene.aspect) * props.span))
-    }
     faceCount.value = scene.faceCount
     face.value %= scene.faceCount
     lightTile.value = scene.lightTile
@@ -278,7 +268,7 @@ watch([cropX, cropY, cropZoom], () => {
   cancelAnimationFrame(cropFrame)
   cropFrame = requestAnimationFrame(() => scene?.crop(cropX.value, cropY.value, cropZoom.value))
 })
-watch([imageAnalysis, columns, rows, size], () => {
+watch([imageAnalysis, columns, rows, () => props.spec], () => {
   clearTimeout(timer)
   timer = window.setTimeout(redraw, 90)
 })
@@ -558,7 +548,7 @@ const stageTools = computed(() =>
           <aside
             v-if="toolsOpen"
             @keydown.esc.stop="toolsOpen = false"
-            class="paving-tools space-y-2 bg-card px-3 pb-3 text-foreground"
+            class="paving-tools space-y-1 md:space-y-2 bg-card px-3 pb-3 text-foreground"
             :aria-label="t('studio.settings')"
           >
             <div class="sticky top-0 z-10 flex items-center justify-between bg-card">
@@ -591,19 +581,18 @@ const stageTools = computed(() =>
             </div>
             <PavingControls v-model:staggered="staggered" v-model:gap="gap" v-model:grout="grout" />
             <details class="rounded-xl border bg-muted/20 px-3">
-              <summary class="cursor-pointer py-3 text-sm font-medium">{{ t('materialPreview.settings') }}</summary>
+              <summary class="cursor-pointer py-2 md:py-3 text-sm font-medium">
+                {{ t('materialPreview.settings') }}
+              </summary>
               <div class="pb-3">
                 <PavingSettings
                   :portal-target="expanded ? dialog : undefined"
-                  v-model:width="width"
-                  v-model:height="height"
-                  v-model:manual-size="manualSize"
                   v-model:columns="columns"
                   v-model:rows="rows"
                   v-model:crop-x="cropX"
                   v-model:crop-y="cropY"
                   v-model:crop-zoom="cropZoom"
-                  :size-valid="sizeValid"
+                  :spec="spec"
                   :file-error="fileError"
                   :local-texture="localTexture"
                   :image-analysis="!!imageAnalysis"
@@ -611,8 +600,13 @@ const stageTools = computed(() =>
                   @restore="restoreTexture"
                 />
               </div>
+              <p v-if="mobile" class="pb-3 text-xs leading-relaxed text-muted-foreground">
+                {{ t('materialPreview.notice') }}
+              </p>
             </details>
-            <p class="text-xs leading-relaxed text-muted-foreground">{{ t('materialPreview.notice') }}</p>
+            <p v-if="!mobile" class="text-xs leading-relaxed text-muted-foreground">
+              {{ t('materialPreview.notice') }}
+            </p>
           </aside>
         </Teleport>
       </div>
@@ -718,7 +712,7 @@ const stageTools = computed(() =>
     max-width: none;
     max-height: 44dvh;
     border-radius: 1.25rem 1.25rem 0 0;
-    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
     --slide: translateY(2rem);
   }
 }
