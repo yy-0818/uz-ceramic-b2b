@@ -12,6 +12,7 @@ import {
   PanelLeft,
   Package,
   PackagePlus,
+  Warehouse,
   Tags,
   Filter,
   FileText,
@@ -66,6 +67,7 @@ const navItems = computed<NavItem[]>(() => {
     items.push({ name: t('nav.catalog'), to: '/catalog', icon: Package })
     if (!account.value?.parent_id || account.value.can_view_prices)
       items.push({ name: t('accountPricing.table'), to: '/prices', icon: Tags })
+    items.push({ name: t('inventory.title'), to: '/inventory', icon: Warehouse })
     items.push({ name: t('share.daily'), to: '/receipts', icon: PackagePlus })
     items.push({ name: t('nav.orders'), to: '/orders', icon: FileText })
     if (!isAdmin.value && (!account.value?.parent_id || account.value.can_view_balance))

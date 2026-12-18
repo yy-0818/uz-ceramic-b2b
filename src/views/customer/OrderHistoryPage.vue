@@ -145,6 +145,20 @@ const filteredOrders = computed(() => {
               class="w-full pl-8 pr-3 py-3 text-sm rounded-full bg-card border border-transparent focus:border-primary/40 focus:bg-background outline-none"
             />
           </div>
+          <Button
+            v-if="
+              login.role.value === 'admin' ||
+              (['customer', 'fin_customer'].includes(login.role.value ?? '') &&
+                login.account.value &&
+                !login.account.value.parent_id)
+            "
+            class="self-start"
+            variant="outline"
+            size="sm"
+            @click="router.push({ name: 'inventory', query: { tab: 'reserved', q: keyword.trim() || undefined } })"
+          >
+            {{ t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own') }} →
+          </Button>
           <!-- chips -->
           <div class="flex flex-wrap gap-2 shrink-0">
             <Button

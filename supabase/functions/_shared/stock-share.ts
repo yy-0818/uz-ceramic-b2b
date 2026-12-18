@@ -79,7 +79,15 @@ export function buildShare(rows: Stock[], rules: Rule[], customers: Customer[]) 
     }
     return { rule, parents, models, cats }
   })
-  return { sheets, fold, groups }
+  const owners = new Map<string, string>()
+  // A shared reconciliation name cannot prove which parent owns a reservation.
+  const used = new Map<string, number>()
+  for (const names of categories.values()) for (const name of names) used.set(name, (used.get(name) ?? 0) + 1)
+  for (const [category, names] of categories) {
+    const [owner] = names
+    if (names.size === 1 && owner && used.get(owner) === 1) owners.set(category, owner)
+  }
+  return { sheets, fold, groups, owners }
 }
 export async function readShare(source: any, rows: Stock[]) {
   const [rules, customers] = await Promise.all([

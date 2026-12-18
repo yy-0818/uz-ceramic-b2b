@@ -58,7 +58,7 @@ export async function invokeCustomerService<T>(body: Record<string, unknown>): P
         '价格后台尚未更新：当前服务不支持价格查询或映射。需要应用价格数据库迁移并部署 uzi-erp-customers；刷新页面无法解决。客户资料仍由外部系统读取。',
       )
     }
-    throw new Error(message)
+    throw Object.assign(new Error(message), { code: detail?.code })
   }
   return data as T
 }

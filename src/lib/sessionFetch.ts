@@ -33,7 +33,7 @@ function isRead(url: string, init?: RequestInit) {
   if (!url.endsWith('/functions/v1/uzi-erp-customers') || method !== 'POST' || typeof init?.body !== 'string')
     return false
   try {
-    return ['list', 'prices', 'balances', 'quote', 'price-config', 'stock-share'].includes(
+    return ['list', 'prices', 'balances', 'quote', 'price-config', 'stock-share', 'inventory', 'reservations'].includes(
       JSON.parse(init.body)?.action,
     )
   } catch {

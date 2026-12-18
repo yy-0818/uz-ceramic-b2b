@@ -41,6 +41,8 @@ async function endpoint(name: string) {
       ledger_product_price_links: [],
     } as Record<string, any[]>,
   }
+  const inventoryReservations = vi.fn(async () => [])
+  const warehouseInventory = vi.fn(async () => [])
   const readShareReport = vi.fn(async () => ({ sheets: [] }))
   const quoteOrder = vi.fn(async () => ({ currency: 'USD', price_basis: 'm2', items: [] }))
   const rpc = vi.fn(async (name: string) => {
@@ -135,6 +137,7 @@ async function endpoint(name: string) {
       if (specifier.startsWith('https:')) return { createClient }
       if (specifier.endsWith('cbu-exchange-rate.ts'))
         return { readExchangeRates: async () => [{ currency: 'USD', uzsPerUnit: 12000, effectiveDate: '2026-01-01' }] }
+      if (specifier.endsWith('inventory-report.ts')) return { inventoryReservations, warehouseInventory }
       if (specifier.endsWith('stock-share.ts')) return { validDay, readShareReport }
       if (specifier.endsWith('directory-pricing.ts')) return directoryPricing
       if (specifier.endsWith('ledger-price-service.ts'))
@@ -182,6 +185,8 @@ async function endpoint(name: string) {
       }),
     )
   return {
+    inventoryReservations,
+    warehouseInventory,
     readShareReport,
     call,
     state,
@@ -197,6 +202,23 @@ async function endpoint(name: string) {
 }
 
 describe('live directory and order endpoints', () => {
+  it('restricts physical inventory to admins and scopes reservations by verified identity', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    const body = { action: 'reservations', accountId: 'other', role: 'admin' }
+    expect((await e.call({ action: 'inventory' })).status).toBe(200)
+    expect((await e.call(body)).status).toBe(200)
+    expect(e.inventoryReservations).toHaveBeenLastCalledWith(expect.anything(), e.admin, null)
+    e.state.profile.role = 'customer'
+    expect((await e.call({ action: 'inventory' })).status).toBe(403)
+    expect((await e.call(body)).status).toBe(200)
+    expect(e.inventoryReservations).toHaveBeenLastCalledWith(expect.anything(), e.admin, 'actor')
+    e.state.profile.account_id = sub
+    expect((await e.call(body)).status).toBe(403)
+    e.state.profile.role = 'guest'
+    expect((await e.call(body)).status).toBe(403)
+    expect(e.inventoryReservations).toHaveBeenCalledTimes(2)
+    expect(e.warehouseInventory).toHaveBeenCalledTimes(1)
+  })
   it('binds daily receipts to the verified user and ignores requested account IDs', async () => {
     const e = await endpoint('uzi-erp-customers')
     const body = { action: 'stock-share', day: '2026-12-14', accountId: 'other' }

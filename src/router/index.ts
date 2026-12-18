@@ -50,6 +50,12 @@ const routes: RouteRecordRaw[] = [
 
       // 客户
       {
+        path: 'inventory',
+        name: 'inventory',
+        component: () => import('@/views/InventoryPage.vue'),
+        meta: { title: 'inventory.title', roles: ['customer', 'fin_customer', 'admin'] },
+      },
+      {
         path: 'receipts',
         name: 'receipts',
         component: () => import('@/views/StockSharePage.vue'),

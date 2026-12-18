@@ -1,3 +1,4 @@
+import { warehouseInventory, inventoryReservations } from '../_shared/inventory-report.ts'
 import { MissingShareRules, readShareReport, validDay } from '../_shared/stock-share.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
@@ -42,6 +43,8 @@ Deno.serve(async (req) => {
     day?: string
     action?:
       | 'prices'
+      | 'inventory'
+      | 'reservations'
       | 'stock-share'
       | 'balances'
       | 'list'
@@ -77,6 +80,8 @@ Deno.serve(async (req) => {
     (request.action &&
       ![
         'prices',
+        'inventory',
+        'reservations',
         'stock-share',
         'balances',
         'list',
@@ -253,6 +258,21 @@ Deno.serve(async (req) => {
   if (loginRequest && !familyId) return json({ error: 'Customer login required' }, 403)
   elapsed('identity')
   const hidePrices = !!child && !child.can_view_prices
+  if (request.action === 'inventory' || request.action === 'reservations') {
+    if (!authUserId || (profile.role !== 'admin' && (request.action === 'inventory' || child)))
+      return json({ error: 'Forbidden' }, 403)
+    const caller = profile.role === 'admin' ? null : authUserId
+    try {
+      const rows =
+        request.action === 'inventory'
+          ? await fromLedger(warehouseInventory)
+          : await fromLedger((source) => inventoryReservations(source, admin, caller))
+      return json({ rows })
+    } catch (e) {
+      console.error('[inventory]', String(e))
+      return json({ error: 'Inventory unavailable' }, 502)
+    }
+  }
   if (request.action === 'stock-share') {
     const day = request.day
     if ((!serviceSync && !authUserId) || !day || typeof day !== 'string' || !validDay(day))

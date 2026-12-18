@@ -1,0 +1,384 @@
+<script setup lang="ts">
+import { computed, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { RefreshCw, Search, Warehouse, Bookmark, ArrowUpDown } from 'lucide-vue-next'
+import { useAuth } from '@/composables/useAuth'
+import { supabase } from '@/lib/supabase'
+import type { ProductWithColors } from '@/types/product'
+import { invokeCustomerService } from '@/lib/customerDirectory'
+import { useI18n } from '@/lib/i18n'
+import Button from '@/components/ui/Button.vue'
+import Input from '@/components/ui/Input.vue'
+import Card from '@/components/ui/Card.vue'
+
+type Row = {
+  model: string
+  group?: string
+  series?: string
+  first?: number
+  second?: number
+  other?: number
+  down?: number
+  clearance?: number
+  physical?: number
+  held?: number
+  heldByGrade?: Record<string, number>
+  pending?: number
+  available?: number
+  shades?: { code: string; boxes: number }[]
+  date?: string
+  customer?: string
+  no?: string
+  grade?: string
+  color?: string
+  boxes?: number
+}
+type Field = Exclude<keyof Row, 'shades' | 'heldByGrade'>
+const { t } = useI18n()
+const { appUser, account, isAdmin } = useAuth()
+const route = useRoute(),
+  router = useRouter()
+// The catalog can include shared products outside the account's assigned warehouse groups.
+async function groupProducts(parent: string) {
+  const mapping = await supabase
+    .from('customer_group_mappings')
+    .select('customer_group')
+    .eq('account_id', parent)
+    .eq('is_active', true)
+  if (mapping.error) throw mapping.error
+  const groups = new Set(((mapping.data ?? []) as { customer_group: string }[]).map((m) => m.customer_group))
+  const result: ProductWithColors[] = []
+  if (!groups.size) return result
+  let cursor = '00000000-0000-0000-0000-000000000000'
+  while (true) {
+    const page = await supabase
+      .from('products')
+      .select('id,stock_group')
+      .in('stock_group', [...groups])
+      .gt('id', cursor)
+      .order('id')
+      .limit(500)
+    if (page.error) throw page.error
+    const items = (page.data ?? []) as { id: string; stock_group: string | null }[]
+    const ids = items.filter((p) => p.stock_group && groups.has(p.stock_group)).map((p) => p.id)
+    for (let i = 0; i < ids.length; i += 100) {
+      const batch = ids.slice(i, i + 100)
+      const stock = await supabase
+        .from('v_products_with_colors')
+        .select('*')
+        .in('product_id', batch)
+        .or('total_boxes_level1.gt.0,total_boxes_level2.gt.0')
+      if (stock.error) throw stock.error
+      for (const row of (stock.data ?? []) as unknown as ProductWithColors[]) {
+        if (batch.includes(row.product_id) && row.total_boxes_level1 + row.total_boxes_level2 > 0) result.push(row)
+      }
+    }
+    if (items.length < 500) return result
+    cursor = items[items.length - 1].id
+  }
+}
+const canReserve = computed(() => isAdmin.value || (!!account.value && !account.value.parent_id))
+const reserved = computed(() => canReserve.value && route.query.tab === 'reserved')
+const rows = shallowRef<Row[]>([])
+const loading = ref(false),
+  failure = ref(''),
+  search = ref(''),
+  filter = ref(''),
+  page = ref(1)
+const sort = ref<Field>('model'),
+  desc = ref(false)
+const grid = ref<HTMLElement>()
+let request = 0
+async function load() {
+  const id = ++request
+  rows.value = []
+  failure.value = ''
+  loading.value = true
+  try {
+    let result: Row[]
+    if (isAdmin.value || reserved.value) {
+      const data = await invokeCustomerService<{ rows: Row[] }>({
+        action: reserved.value ? 'reservations' : 'inventory',
+      })
+      if (!Array.isArray(data.rows)) throw Error('Invalid inventory')
+      result = data.rows
+    } else {
+      const parent = account.value?.parent_id || account.value?.id
+      const products = parent ? await groupProducts(parent) : []
+      result = products.map((p) => ({
+        model: p.model,
+        series: p.category,
+        first: p.total_boxes_level1,
+        second: p.total_boxes_level2,
+        available: p.total_boxes_level1 + p.total_boxes_level2,
+        shades: (p.colors ?? [])
+          .filter((c) => c.stock_level === 1 && c.boxes > 0)
+          .map((c) => ({ code: c.color_code, boxes: c.boxes })),
+      }))
+    }
+    if (id === request) rows.value = result
+  } catch (error) {
+    if (id === request)
+      failure.value =
+        error instanceof Error && 'code' in error && error.code === 'UNSUPPORTED_ACTION'
+          ? 'inventory.outdated'
+          : 'inventory.failed'
+  } finally {
+    if (id === request) loading.value = false
+  }
+}
+watch(
+  [() => appUser.value?.id, () => appUser.value?.role, () => account.value?.id, canReserve, reserved],
+  () => {
+    filter.value = ''
+    search.value = reserved.value && typeof route.query.q === 'string' ? route.query.q : ''
+    sort.value = reserved.value ? 'date' : 'model'
+    desc.value = reserved.value
+    page.value = 1
+    if (appUser.value && ['customer', 'fin_customer', 'admin'].includes(appUser.value.role)) void load()
+    else {
+      request++
+      rows.value = []
+    }
+  },
+  { immediate: true, flush: 'sync' },
+)
+const fields = computed<Field[]>(() =>
+  reserved.value
+    ? ['model', ...(isAdmin.value ? (['customer'] as const) : []), 'no', 'grade', 'color', 'date', 'boxes']
+    : isAdmin.value
+      ? [
+          'model',
+          'group',
+          'series',
+          'first',
+          'second',
+          'down',
+          'clearance',
+          'other',
+          'physical',
+          'held',
+          'pending',
+          'available',
+        ]
+      : ['model', 'series', 'first', 'second', 'available'],
+)
+const labels: Partial<Record<Field, string>> = {
+  model: 'share.model',
+  first: 'share.one',
+  second: 'share.two',
+  held: 'share.held',
+  grade: 'share.grade',
+  color: 'share.color',
+  boxes: 'share.boxes',
+}
+const label = (k: Field) =>
+  t(k === 'available' && !isAdmin.value ? 'inventory.orderable' : (labels[k] ?? 'inventory.' + k))
+const numeric = new Set<Field>([
+  'first',
+  'second',
+  'down',
+  'clearance',
+  'other',
+  'physical',
+  'held',
+  'pending',
+  'available',
+  'boxes',
+])
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+const filterKey = computed(() => (reserved.value ? (isAdmin.value ? 'customer' : 'grade') : 'series'))
+const options = computed(() =>
+  [...new Set(rows.value.map((r) => r[filterKey.value]).filter((v): v is string => !!v))].sort(collator.compare),
+)
+const matches = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  const k = sort.value
+  return rows.value
+    .filter(
+      (r) =>
+        (!filter.value || r[filterKey.value] === filter.value) &&
+        (!q ||
+          [r.model, r.series, r.group, r.customer, r.no, r.color, ...(r.shades ?? []).map((s) => s.code)].some((v) =>
+            v?.toLowerCase().includes(q),
+          )),
+    )
+    .sort(
+      (a, b) =>
+        (desc.value ? -1 : 1) *
+          (numeric.has(k)
+            ? Number(a[k] ?? 0) - Number(b[k] ?? 0)
+            : collator.compare(String(a[k] ?? ''), String(b[k] ?? ''))) || collator.compare(a.model, b.model),
+    )
+})
+const total = computed(() => {
+  const sums: Partial<Record<Field, number>> = {}
+  for (const r of matches.value)
+    for (const k of fields.value) if (numeric.has(k)) sums[k] = (sums[k] ?? 0) + Number(r[k] ?? 0)
+  return sums
+})
+const indicators = computed<Field[]>(() =>
+  reserved.value
+    ? ['boxes']
+    : isAdmin.value
+      ? ['physical', 'held', 'pending', 'available']
+      : ['first', 'second', 'available'],
+)
+const shades = computed(() =>
+  [...new Set(matches.value.flatMap((r) => r.shades?.map((s) => s.code) ?? []))].sort(collator.compare),
+)
+const pageCount = computed(() => Math.max(1, Math.ceil(matches.value.length / 60)))
+const visible = computed(() => matches.value.slice((page.value - 1) * 60, page.value * 60))
+watch([search, filter, sort, desc, rows], () => {
+  page.value = 1
+})
+watch([page, matches], () => grid.value?.scrollTo(0, 0))
+function reorder(k: Field) {
+  desc.value = sort.value === k ? !desc.value : numeric.has(k)
+  sort.value = k
+}
+function tab(active: boolean) {
+  void router.replace({ path: '/inventory', query: active ? { tab: 'reserved' } : {} })
+}
+const modelCount = computed(() => new Set(matches.value.map((r) => r.model)).size)
+const format = (n: number) => n.toLocaleString()
+</script>
+<template>
+  <section class="min-w-0 space-y-3">
+    <div class="flex items-center gap-2">
+      <div class="flex flex-1 flex-wrap gap-1 text-sm font-medium">
+        <button
+          v-for="mode in canReserve ? [false, true] : [false]"
+          :key="String(mode)"
+          class="flex min-h-10 items-center gap-2 rounded-xl px-3 text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          :aria-pressed="mode === reserved"
+          @click="tab(mode)"
+        >
+          <component :is="mode ? Bookmark : Warehouse" class="size-4" />
+          {{
+            t(mode ? (isAdmin ? 'inventory.reserved' : 'inventory.own') : isAdmin ? 'inventory.all' : 'inventory.mine')
+          }}
+        </button>
+      </div>
+      <Button variant="outline" size="icon" :aria-label="t('common.refresh')" :disabled="loading" @click="load">
+        <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" />
+      </Button>
+    </div>
+    <Card class="overflow-hidden">
+      <div class="flex flex-wrap gap-2 border-b p-3">
+        <div class="relative min-w-0 flex-[1_1_13rem]">
+          <Search class="absolute left-3 top-3.5 size-4 text-muted-foreground" />
+          <Input
+            v-model="search"
+            type="search"
+            class="pl-9"
+            :placeholder="t(reserved ? 'inventory.searchReserved' : 'inventory.search')"
+            :aria-label="t('common.search')"
+          />
+        </div>
+        <select
+          v-if="options.length"
+          v-model="filter"
+          :aria-label="label(filterKey)"
+          class="field-control h-11 max-w-full px-3 text-sm"
+        >
+          <option value="">{{ label(filterKey) }} · {{ t('child.all') }}</option>
+          <option v-for="o in options" :key="o">{{ o }}</option>
+        </select>
+      </div>
+      <p v-if="loading" role="status" class="p-8 text-center">{{ t('common.loading') }}</p>
+      <p v-else-if="failure" role="alert" class="p-8 text-center text-destructive">{{ t(failure) }}</p>
+      <template v-else>
+        <div class="grid grid-cols-2 gap-y-2 border-b bg-muted/30 py-3 text-xs text-muted-foreground sm:flex">
+          <div class="flex-1 px-3" :class="{ 'col-span-2': indicators.length === 4 }">
+            {{ t('inventory.models') }}
+            <strong class="mt-1 block text-base text-foreground">
+              {{ format(modelCount) }}
+            </strong>
+          </div>
+          <div v-for="k in indicators" :key="k" class="flex-1 border-l px-3">
+            {{ label(k) }}
+            <strong class="mt-1 block text-base tabular-nums text-primary">{{ format(total[k] ?? 0) }}</strong>
+          </div>
+        </div>
+        <p v-if="!matches.length" class="p-8 text-center text-muted-foreground">{{ t('inventory.empty') }}</p>
+        <div v-else ref="grid" class="stock-table overflow-auto">
+          <table class="w-full whitespace-nowrap text-right text-sm tabular-nums">
+            <thead>
+              <tr>
+                <th v-for="k in fields" :key="k" :aria-sort="sort === k ? (desc ? 'descending' : 'ascending') : 'none'">
+                  <button class="inline-flex items-center gap-1 py-3" @click="reorder(k)">
+                    {{ label(k) }}
+                    <ArrowUpDown v-if="sort !== k" class="size-3 opacity-50" />
+                    <span v-else>{{ desc ? '↓' : '↑' }}</span>
+                  </button>
+                </th>
+                <th v-for="code in shades" :key="'c' + code">{{ code }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(row, index) in visible" :key="index">
+                <td
+                  v-for="k in fields"
+                  :key="k"
+                  :class="{
+                    'text-primary font-bold bg-primary/5': k === 'available' || k === 'boxes',
+                    'text-blue-600 dark:text-blue-400': k === 'first',
+                    'text-emerald-600 dark:text-emerald-400': k === 'second',
+                  }"
+                >
+                  <RouterLink
+                    v-if="k === 'model' && !isAdmin && !reserved"
+                    class="text-primary hover:underline"
+                    :to="{ name: 'catalog', query: { model: row.model } }"
+                  >
+                    {{ row.model }}
+                  </RouterLink>
+                  <template v-else>{{ numeric.has(k) ? format(Number(row[k] ?? 0)) : row[k] || '—' }}</template>
+                  <span
+                    v-if="isAdmin && row.heldByGrade?.[k]"
+                    class="mt-1 block rounded-md bg-muted px-1 text-xs text-muted-foreground"
+                  >
+                    {{ t('share.held') }} {{ format(row.heldByGrade[k]!) }}
+                  </span>
+                </td>
+                <td v-for="code in shades" :key="'c' + code">
+                  {{ row.shades?.find((s) => s.code === code)?.boxes?.toLocaleString() ?? '—' }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-if="pageCount > 1" class="flex items-center justify-end gap-3 border-t p-2 text-sm">
+          <Button variant="outline" :disabled="page <= 1" @click="page--">{{ t('inventory.prev') }}</Button>
+          {{ page }} / {{ pageCount }}
+          <Button variant="outline" :disabled="page >= pageCount" @click="page++">{{ t('inventory.next') }}</Button>
+        </div>
+      </template>
+    </Card>
+  </section>
+</template>
+<style scoped>
+.stock-table {
+  max-height: max(15rem, calc(100dvh - 23rem - env(safe-area-inset-bottom)));
+}
+th,
+td {
+  @apply border-b border-r px-3;
+}
+td {
+  @apply py-3;
+}
+th {
+  @apply sticky top-0 z-10 bg-muted text-xs text-muted-foreground;
+}
+tr > :first-child {
+  @apply sticky left-0 bg-card text-left font-semibold;
+}
+thead th:first-child {
+  @apply z-20 bg-muted;
+}
+tbody tr:hover td {
+  @apply bg-accent;
+}
+</style>
