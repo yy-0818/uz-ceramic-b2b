@@ -166,24 +166,40 @@ watch([grade, colorCode], () => {
   addedBoxes.value = 0
 })
 
-const multi = ref(false)
-const drafts = ref(new Map<string, string>())
+type ShadeDraft = { boxes: string; pallets: string }
+const drafts = ref(new Map<string, ShadeDraft>())
+const modeChoice = ref<boolean>()
+const multi = computed(() => modeChoice.value ?? (gradeColors.value.length > 1 || drafts.value.size > 0))
 watch(grade, () => {
-  multi.value = false
+  modeChoice.value = undefined
   drafts.value.clear()
 })
 watch(multi, () => {
   calculatorOpen.value = false
   addedBoxes.value = 0
 })
+function editShade(code: string, field: keyof ShadeDraft, value: string) {
+  const draft = drafts.value.get(code) ?? { boxes: '', pallets: '' }
+  draft[field] = value
+  if (draft.boxes || draft.pallets) drafts.value.set(code, draft)
+  else drafts.value.delete(code)
+}
 const rows = computed(() =>
   gradeColors.value.map((color) => {
-    const raw = drafts.value.get(color.color_code) ?? ''
-    const boxes = Number(raw)
-    const invalid = !/^\d*$/.test(raw) || !Number.isSafeInteger(boxes) || boxes > color.available
-    return { ...color, raw, boxes, invalid }
+    const draft = drafts.value.get(color.color_code) ?? { boxes: '', pallets: '' }
+    const size = color.boxes_per_pallet ?? 0
+    const perPallet = Number.isSafeInteger(size) && size > 0 ? size : 0
+    const boxes = Number(draft.boxes) + Number(draft.pallets) * perPallet
+    const invalid =
+      !/^\d*$/.test(draft.boxes) ||
+      !/^\d*$/.test(draft.pallets) ||
+      (!perPallet && !!Number(draft.pallets)) ||
+      !Number.isSafeInteger(boxes) ||
+      boxes > color.available
+    return { ...color, draft, perPallet, boxes, invalid }
   }),
 )
+const hasPallets = computed(() => rows.value.some((row) => row.perPallet || row.draft.pallets))
 // A stock refresh must never silently drop a filled row.
 const missingCodes = computed(() =>
   [...drafts.value]
@@ -287,7 +303,7 @@ const addSpecification = () => {
           v-if="multi"
           type="button"
           class="self-end h-11 rounded-xl bg-primary/10 px-2 text-xs font-medium text-primary"
-          @click="multi = false"
+          @click="modeChoice = false"
         >
           {{ t('orderingUi.singleShade') }}
         </button>
@@ -326,162 +342,196 @@ const addSpecification = () => {
         </label>
       </div>
       <button
-        v-if="!multi && gradeColors.length > 1"
+        v-if="!multi && (gradeColors.length > 1 || drafts.size)"
         type="button"
         class="flex min-h-9 w-full items-center justify-center gap-2 rounded-xl bg-primary/10 px-2 text-sm font-semibold text-primary"
-        @click="multi = true"
+        @click="modeChoice = true"
       >
         <Boxes class="size-4" aria-hidden="true" />
         {{ t('orderingUi.multiShade') }}
       </button>
       <p v-if="!multi && inCart" class="text-xs text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</p>
     </div>
-    <div v-if="multi" class="space-y-1 text-xs">
-      <div class="flex justify-between gap-2 font-medium text-muted-foreground">
-        <span>{{ t('orderingUi.color') }} · {{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</span>
-        <span>{{ t('customer.cart.qty') }} ({{ t('customer.catalog.box') }})</span>
-      </div>
-      <div class="max-h-[min(35dvh,20rem)] overflow-y-auto rounded-xl border divide-y">
-        <label
-          v-for="row in rows"
-          :key="row.color_code"
-          class="grid grid-cols-[1fr_auto] items-center gap-x-2 px-2 py-1"
-        >
-          <span class="min-w-0 flex flex-wrap items-center gap-x-2">
-            <strong class="break-all text-sm">{{ row.color_code || t('orderingUi.noColor') }}</strong>
-            <span class="text-primary">{{ t('orderingUi.available', { n: row.available.toLocaleString() }) }}</span>
+    <div
+      :key="multi ? 'batch' : 'single'"
+      class="min-w-0"
+      :class="[multi ? 'batch-editor' : 'single-editor', { 'shade-editor': modeChoice !== undefined }]"
+    >
+      <div v-if="multi" class="space-y-1 text-xs" :class="{ 'with-pallets': hasPallets }">
+        <div class="shade-grid px-2 text-center font-medium text-muted-foreground">
+          <span class="text-left">
+            {{ selectableCount > 1 ? t('orderingUi.colorChoices', { n: selectableCount }) : t('orderingUi.color') }} ·
+            {{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}
           </span>
-          <Input
-            :model-value="row.raw"
-            type="text"
-            inputmode="numeric"
-            placeholder="0"
-            autocomplete="off"
-            :aria-label="(row.color_code || t('orderingUi.noColor')) + ' ' + t('customer.catalog.box')"
-            :aria-invalid="row.invalid"
-            :disabled="!row.available && !row.raw"
-            class="w-24 text-center font-semibold aria-[invalid=true]:border-destructive"
-            @focus="selectQuantity"
-            @update:model-value="drafts.set(row.color_code, $event)"
-          />
-          <span v-if="row.invalid" class="col-span-2 text-destructive">
-            {{ row.available ? t('orderingUi.quantityRange', { n: row.available }) : t('share.unavailable') }}
-          </span>
-        </label>
-      </div>
-      <button
-        v-for="code in missingCodes"
-        :key="code"
-        type="button"
-        class="text-destructive underline"
-        @click="drafts.delete(code)"
-      >
-        {{ code }} · {{ t('share.unavailable') }} · {{ t('orderingUi.removeLine') }}
-      </button>
-    </div>
-    <div v-else>
-      <div
-        v-if="palletSize"
-        role="group"
-        :aria-label="t('customer.cart.qty')"
-        class="relative mb-2 grid grid-cols-2 rounded-xl bg-muted/70 p-1"
-      >
-        <span
-          aria-hidden="true"
-          class="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg border border-primary/25 bg-card shadow-sm motion-safe:transition-transform motion-safe:duration-200"
-          :class="{ 'translate-x-full': pallets }"
-        />
-        <button
-          v-for="mode in [false, true]"
-          :key="String(mode)"
-          type="button"
-          :aria-label="mode ? t('orderingUi.pallet') : t('customer.catalog.box')"
-          :aria-pressed="pallets === mode"
-          :disabled="!remaining"
-          class="relative flex min-h-11 items-center justify-center gap-2 rounded-lg px-1 text-muted-foreground transition-colors aria-pressed:text-primary focus-visible:ring-2 focus-visible:ring-primary"
-          @click="switchUnit(mode)"
-        >
-          <component :is="mode ? Boxes : Box" class="size-[18px] shrink-0 max-[360px]:hidden" aria-hidden="true" />
-          <span class="flex flex-col items-start text-left">
-            <span class="text-sm font-semibold">{{ mode ? t('orderingUi.byPallet') : t('orderingUi.byBox') }}</span>
-            <span class="text-xs tabular-nums">
+          <span v-if="hasPallets">{{ t('orderingUi.byPallet') }}</span>
+          <span>{{ t('orderingUi.byBox') }}</span>
+        </div>
+        <div class="max-h-[min(35dvh,20rem)] overflow-y-auto rounded-xl border divide-y">
+          <div v-for="row in rows" :key="row.color_code" class="shade-grid px-2 py-1.5">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-x-2">
+                <strong class="break-all text-sm">{{ row.color_code || t('orderingUi.noColor') }}</strong>
+                <span class="text-primary">{{ t('orderingUi.available', { n: row.available.toLocaleString() }) }}</span>
+              </div>
+              <div class="flex flex-wrap gap-x-1 text-muted-foreground">
+                <span v-if="row.perPallet">
+                  {{ row.perPallet }} {{ t('customer.catalog.box') }}/{{ t('orderingUi.pallet') }}
+                </span>
+                <strong v-if="row.boxes && !row.invalid" class="text-primary">
+                  = {{ row.boxes.toLocaleString() }} {{ t('customer.catalog.box') }}
+                </strong>
+              </div>
+            </div>
+            <Input
+              v-if="hasPallets"
+              :model-value="row.draft.pallets"
+              inputmode="numeric"
+              :placeholder="row.perPallet ? '0' : '—'"
+              autocomplete="off"
+              :aria-label="(row.color_code || t('orderingUi.noColor')) + ' ' + t('orderingUi.pallet')"
+              :aria-invalid="row.invalid"
+              :disabled="(!row.perPallet || row.available < row.perPallet) && !row.draft.pallets"
+              class="px-1 text-center font-semibold aria-[invalid=true]:border-destructive disabled:bg-muted"
+              @focus="selectQuantity"
+              @update:model-value="editShade(row.color_code, 'pallets', $event)"
+            />
+            <Input
+              :model-value="row.draft.boxes"
+              inputmode="numeric"
+              placeholder="0"
+              autocomplete="off"
+              :aria-label="(row.color_code || t('orderingUi.noColor')) + ' ' + t('customer.catalog.box')"
+              :aria-invalid="row.invalid"
+              :disabled="!row.available && !row.draft.boxes"
+              class="px-1 text-center font-semibold aria-[invalid=true]:border-destructive"
+              @focus="selectQuantity"
+              @update:model-value="editShade(row.color_code, 'boxes', $event)"
+            />
+            <span v-if="row.invalid" class="col-span-full text-destructive">
               {{
-                mode
-                  ? palletSize + ' ' + t('customer.catalog.box') + '/' + t('orderingUi.pallet')
-                  : conversionRate + ' ' + t('customer.checkout.m2PerBox')
+                !row.perPallet && Number(row.draft.pallets)
+                  ? t('orderingUi.stockChanged')
+                  : row.available
+                    ? t('orderingUi.quantityRange', { n: row.available })
+                    : t('share.unavailable')
               }}
             </span>
-          </span>
-        </button>
-      </div>
-      <div class="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 text-xs">
-        <label for="catalog-quantity" class="font-medium sm:text-sm">{{ t('customer.cart.qty') }} ({{ unit }})</label>
-        <span
-          v-if="pallets"
-          aria-live="polite"
-          class="tabular-nums"
-          :class="canAdd ? 'text-primary' : 'text-destructive'"
-        >
-          <template v-if="canAdd">{{ enteredBoxes }} {{ t('customer.catalog.box') }} ·</template>
-          {{ t('orderingUi.maxPallets', { n: limit }) }}
-        </span>
-        <span v-else-if="!palletSize" class="text-muted-foreground">
-          {{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}
-        </span>
-        <span v-else class="text-muted-foreground tabular-nums">
-          1 {{ t('orderingUi.pallet') }} = {{ fmtM2(palletSize * conversionRate) }}
-        </span>
-      </div>
-      <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2.5">
-        <div
-          class="grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center overflow-hidden rounded-xl border border-input/80 bg-card focus-within:ring-1 focus-within:ring-primary/40"
-        >
-          <button
-            type="button"
-            class="grid h-11 place-items-center text-primary hover:bg-primary/10 disabled:opacity-35"
-            :aria-label="t('common.decrease')"
-            :disabled="Number(quantity) <= 1 || !limit"
-            @click="changeQuantity(-1)"
-          >
-            <Minus class="h-4 w-4" aria-hidden="true" />
-          </button>
-          <Input
-            id="catalog-quantity"
-            v-model="quantity"
-            type="number"
-            inputmode="numeric"
-            @focus="selectQuantity"
-            :min="limit ? 1 : 0"
-            :max="limit"
-            step="1"
-            :disabled="!limit"
-            class="h-11 min-w-0 appearance-none rounded-none !border-0 !bg-transparent px-0 !shadow-none text-center text-base font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-          />
-          <button
-            type="button"
-            class="grid h-11 place-items-center text-primary hover:bg-primary/10 disabled:opacity-35"
-            :aria-label="t('common.increase')"
-            :disabled="Number(quantity) >= limit || !limit"
-            @click="changeQuantity(1)"
-          >
-            <Plus class="h-4 w-4" aria-hidden="true" />
-          </button>
+          </div>
         </div>
         <button
-          v-for="increment in pallets ? [2, 5] : [10, 50]"
-          :key="increment"
+          v-for="code in missingCodes"
+          :key="code"
           type="button"
-          class="h-11 min-w-11 rounded-xl bg-primary/5 px-2 text-sm font-semibold text-primary hover:bg-primary/15 disabled:opacity-35 sm:min-w-14"
-          :aria-label="'+' + increment + ' ' + unit"
-          :disabled="Number(quantity) >= limit || !limit"
-          @click="changeQuantity(increment)"
+          class="text-destructive underline"
+          @click="drafts.delete(code)"
         >
-          +{{ increment }}
+          {{ code }} · {{ t('share.unavailable') }} · {{ t('orderingUi.removeLine') }}
         </button>
       </div>
-      <p v-if="!pallets && remaining > 0 && !canAdd" class="mt-2 text-xs text-destructive">
-        {{ t('orderingUi.quantityRange', { n: remaining }) }}
-      </p>
+      <div v-else>
+        <div
+          v-if="palletSize"
+          role="group"
+          :aria-label="t('customer.cart.qty')"
+          class="relative mb-2 grid grid-cols-2 rounded-xl bg-muted/70 p-1"
+        >
+          <span
+            aria-hidden="true"
+            class="absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-lg border border-primary/25 bg-card shadow-sm motion-safe:transition-transform motion-safe:duration-200"
+            :class="{ 'translate-x-full': pallets }"
+          />
+          <button
+            v-for="mode in [false, true]"
+            :key="String(mode)"
+            type="button"
+            :aria-label="mode ? t('orderingUi.pallet') : t('customer.catalog.box')"
+            :aria-pressed="pallets === mode"
+            :disabled="!remaining"
+            class="relative flex min-h-11 items-center justify-center gap-2 rounded-lg px-1 text-muted-foreground transition-colors aria-pressed:text-primary focus-visible:ring-2 focus-visible:ring-primary"
+            @click="switchUnit(mode)"
+          >
+            <component :is="mode ? Boxes : Box" class="size-[18px] shrink-0 max-[360px]:hidden" aria-hidden="true" />
+            <span class="flex flex-col items-start text-left">
+              <span class="text-sm font-semibold">{{ mode ? t('orderingUi.byPallet') : t('orderingUi.byBox') }}</span>
+              <span class="text-xs tabular-nums">
+                {{
+                  mode
+                    ? palletSize + ' ' + t('customer.catalog.box') + '/' + t('orderingUi.pallet')
+                    : conversionRate + ' ' + t('customer.checkout.m2PerBox')
+                }}
+              </span>
+            </span>
+          </button>
+        </div>
+        <div class="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 text-xs">
+          <label for="catalog-quantity" class="font-medium sm:text-sm">{{ t('customer.cart.qty') }} ({{ unit }})</label>
+          <span
+            v-if="pallets"
+            aria-live="polite"
+            class="tabular-nums"
+            :class="canAdd ? 'text-primary' : 'text-destructive'"
+          >
+            <template v-if="canAdd">{{ enteredBoxes }} {{ t('customer.catalog.box') }} ·</template>
+            {{ t('orderingUi.maxPallets', { n: limit }) }}
+          </span>
+          <span v-else-if="!palletSize" class="text-muted-foreground">
+            {{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}
+          </span>
+          <span v-else class="text-muted-foreground tabular-nums">
+            1 {{ t('orderingUi.pallet') }} = {{ fmtM2(palletSize * conversionRate) }}
+          </span>
+        </div>
+        <div class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2.5">
+          <div
+            class="grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center overflow-hidden rounded-xl border border-input/80 bg-card focus-within:ring-1 focus-within:ring-primary/40"
+          >
+            <button
+              type="button"
+              class="grid h-11 place-items-center text-primary hover:bg-primary/10 disabled:opacity-35"
+              :aria-label="t('common.decrease')"
+              :disabled="Number(quantity) <= 1 || !limit"
+              @click="changeQuantity(-1)"
+            >
+              <Minus class="h-4 w-4" aria-hidden="true" />
+            </button>
+            <Input
+              id="catalog-quantity"
+              v-model="quantity"
+              type="number"
+              inputmode="numeric"
+              @focus="selectQuantity"
+              :min="limit ? 1 : 0"
+              :max="limit"
+              step="1"
+              :disabled="!limit"
+              class="h-11 min-w-0 appearance-none rounded-none !border-0 !bg-transparent px-0 !shadow-none text-center text-base font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+            <button
+              type="button"
+              class="grid h-11 place-items-center text-primary hover:bg-primary/10 disabled:opacity-35"
+              :aria-label="t('common.increase')"
+              :disabled="Number(quantity) >= limit || !limit"
+              @click="changeQuantity(1)"
+            >
+              <Plus class="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          <button
+            v-for="increment in pallets ? [2, 5] : [10, 50]"
+            :key="increment"
+            type="button"
+            class="h-11 min-w-11 rounded-xl bg-primary/5 px-2 text-sm font-semibold text-primary hover:bg-primary/15 disabled:opacity-35 sm:min-w-14"
+            :aria-label="'+' + increment + ' ' + unit"
+            :disabled="Number(quantity) >= limit || !limit"
+            @click="changeQuantity(increment)"
+          >
+            +{{ increment }}
+          </button>
+        </div>
+        <p v-if="!pallets && remaining > 0 && !canAdd" class="mt-2 text-xs text-destructive">
+          {{ t('orderingUi.quantityRange', { n: remaining }) }}
+        </p>
+      </div>
     </div>
     <div class="order-summary space-y-2 border-t border-border/70 pt-2 sm:space-y-4 sm:pt-5">
       <div v-if="multi" aria-live="polite" class="flex flex-wrap items-center justify-between gap-x-2">
@@ -561,6 +611,32 @@ const addSpecification = () => {
 </template>
 
 <style scoped>
+.shade-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(4rem, 26%);
+  align-items: center;
+  gap: 0.375rem;
+}
+.with-pallets .shade-grid {
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(3rem, 22%));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shade-editor {
+    animation: shade-in 200ms ease-out;
+  }
+  .batch-editor {
+    --offset: 10px;
+  }
+  .single-editor {
+    --offset: -10px;
+  }
+  @keyframes shade-in {
+    from {
+      opacity: 0;
+      transform: translateX(var(--offset));
+    }
+  }
+}
 @media (max-height: 720px) and (max-width: 767px) {
   #catalog-specification {
     gap: 0.25rem;

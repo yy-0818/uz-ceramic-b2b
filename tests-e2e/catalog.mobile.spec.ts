@@ -153,6 +153,7 @@ test('catalog shows model totals and orders shades by available boxes', async ({
   const form = page.locator('#catalog-specification')
   await expect(form).toContainText('可订 1,328 箱')
   await expect(form).toContainText('2 个色号可选')
+  await form.getByText('单色号下单').click()
   const color = form.getByRole('combobox', { name: '色号' })
   await expect(color).toContainText('D3')
   await expect(color).toContainText('102 箱')
@@ -179,7 +180,7 @@ test('multi-shade order validates all rows and merges the whole grade into the c
   )
   await page.goto('/catalog?product=tile-02&level=2')
   const form = page.locator('#catalog-specification')
-  await form.getByText('多色号下单').click()
+  await expect(form.getByText('单色号下单')).toBeVisible()
   const d1 = form.getByLabel('D1 箱')
   const d2 = form.getByLabel('D2 箱')
   const add = form.locator('button[type=submit]')
@@ -207,6 +208,48 @@ test('multi-shade order validates all rows and merges the whole grade into the c
   await form.getByRole('combobox', { name: '等级' }).click()
   await page.getByRole('option', { name: /^L1/ }).click()
   await expect(form.locator('#catalog-quantity')).toBeVisible()
+})
+
+test('multi-shade defaults to mixed pallets and boxes and preserves both drafts', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock
+        .replace('total_boxes_level1: 20', 'total_boxes_level1: 300')
+        .replace(
+          'boxes: 20 }',
+          "boxes: 200, boxes_per_pallet: 70 }, {color_code:'D3', stock_level:1, boxes:100, boxes_per_pallet:33 }",
+        ),
+    }),
+  )
+  await page.goto('/catalog?product=tile-02')
+  const form = page.locator('#catalog-specification')
+  const add = form.locator('button[type=submit]')
+  await form.getByLabel('D1 托').fill('2')
+  await form.getByLabel('D1 箱').fill('5')
+  await form.getByLabel('D3 托').fill('3')
+  await form.getByLabel('D3 箱').fill('2')
+  await expect(add).toBeDisabled()
+  await form.getByLabel('D3 箱').fill('1')
+  await expect(form.locator('.order-summary')).toContainText('245 箱')
+  await expect(form.locator('.order-summary')).toContainText('352.80')
+  await form.getByText('单色号下单').click()
+  await expect(form.locator('#catalog-quantity')).toBeVisible()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await form.getByText('多色号下单').click()
+  await expect(form.locator('.batch-editor')).toHaveCSS('animation-name', 'none')
+  await expect(form.getByLabel('D1 托')).toHaveValue('2')
+  await expect(form.getByLabel('D1 箱')).toHaveValue('5')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await add.click()
+  const items = await page.evaluate(() => JSON.parse(localStorage.getItem('cart:current')!))
+  expect(items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ color_code: 'D1', boxes: 145 }),
+      expect.objectContaining({ color_code: 'D3', boxes: 100 }),
+    ]),
+  )
 })
 
 test('area calculator rounds up by grade and respects available stock', async ({ page }) => {
