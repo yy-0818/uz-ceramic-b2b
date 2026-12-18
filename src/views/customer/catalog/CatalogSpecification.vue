@@ -199,6 +199,19 @@ const rows = computed(() =>
     return { ...color, draft, perPallet, boxes, invalid }
   }),
 )
+const shadeList = ref<HTMLElement>()
+const linkedColor = computed(() => (props.initialLevel === grade.value ? props.initialColor : undefined))
+// Scroll only the shade list, without moving the page or opening the mobile keyboard.
+watch(
+  [shadeList, linkedColor],
+  ([list]) => {
+    const target = list?.querySelector<HTMLElement>('[aria-current="true"]')
+    if (!list || !target) return
+    const offset = target.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom
+    if (offset > 0) list.scrollTop += offset + 1
+  },
+  { flush: 'post' },
+)
 const hasPallets = computed(() => rows.value.some((row) => row.perPallet || row.draft.pallets))
 // A stock refresh must never silently drop a filled row.
 const missingCodes = computed(() =>
@@ -366,8 +379,13 @@ const addSpecification = () => {
           <span v-if="hasPallets">{{ t('orderingUi.byPallet') }}</span>
           <span>{{ t('orderingUi.byBox') }}</span>
         </div>
-        <div class="max-h-[min(35dvh,20rem)] overflow-y-auto rounded-xl border divide-y">
-          <div v-for="row in rows" :key="row.color_code" class="shade-grid px-2 py-1.5">
+        <div ref="shadeList" class="max-h-[min(35dvh,20rem)] overflow-y-auto rounded-xl border divide-y">
+          <div
+            v-for="row in rows"
+            :key="row.color_code"
+            :aria-current="linkedColor === row.color_code ? 'true' : undefined"
+            class="shade-grid px-2 py-1.5 aria-[current=true]:bg-primary/10 aria-[current=true]:shadow-[inset_3px_0_0_hsl(var(--primary))]"
+          >
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-x-2">
                 <strong class="break-all text-sm">{{ row.color_code || t('orderingUi.noColor') }}</strong>

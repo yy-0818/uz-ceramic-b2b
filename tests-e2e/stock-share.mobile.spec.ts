@@ -76,7 +76,13 @@ test('filters complete receipts and opens the matching catalog specification', a
   await expect(page.locator('main tfoot')).toHaveText('合计120')
   await page.getByRole('link', { name: 'A12F005' }).click()
   await expect(page).toHaveURL(/product=product-1/)
-  await expect(page.locator('#catalog-specification [role=combobox]').last()).toHaveText('D1')
+  const form = page.locator('#catalog-specification')
+  await expect(form.getByRole('combobox', { name: '等级' })).toContainText('L1')
+  const linked = form.locator('[aria-current="true"]')
+  await expect(linked.getByLabel('D1 箱', { exact: true })).toBeVisible()
+  await expect(form.getByLabel('C2 箱', { exact: true })).toBeVisible()
+  await form.getByRole('button', { name: '单色号下单' }).click()
+  await expect(form.getByRole('combobox', { name: '色号' })).toHaveText(/^D1\s*50 箱$/)
 })
 
 test('customer receives a live receipt and the bell stops after reading it', async ({ page }) => {
