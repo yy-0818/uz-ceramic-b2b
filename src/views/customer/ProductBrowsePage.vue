@@ -265,7 +265,10 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 </script>
 
 <template>
-  <div class="catalog space-y-4 tabular-nums sm:space-y-5" :class="{ '!space-y-2.5 sm:!space-y-4': view === 'colors' }">
+  <div
+    class="catalog space-y-4 tabular-nums sm:space-y-5"
+    :class="{ '!space-y-2.5 sm:!space-y-4 max-md:flex max-md:flex-col max-md:grow': view === 'colors' }"
+  >
     <CollectionCover v-if="view === 'categories' && !showModels" :title="t('customer.catalog.title')" />
     <header
       class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 space-y-2 rounded-[16px] border border-border/60 bg-card p-3 shadow-sm sm:p-4"
@@ -473,9 +476,12 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     <div
       v-else-if="view === 'colors' && selectedModel"
       ref="productPanel"
-      class="w-full scroll-mt-40 flex flex-col gap-5"
+      class="w-full scroll-mt-40 max-md:grow flex flex-col gap-5"
     >
-      <Card class="grid overflow-hidden rounded-[1.4rem] lg:grid-cols-[minmax(0,1fr)_clamp(22rem,30vw,28rem)]">
+      <Card
+        :class="{ 'max-md:grow max-md:grid-rows-[1fr_auto]': previewImage }"
+        class="grid overflow-hidden rounded-[1.4rem] lg:grid-cols-[minmax(0,1fr)_clamp(22rem,30vw,28rem)]"
+      >
         <div class="flex min-w-0 flex-col justify-center bg-muted/40">
           <ProductShowroom
             v-if="previewImage"

@@ -350,7 +350,10 @@ watch(
       </div>
     </aside>
 
-    <div class="workspace flex-1 flex flex-col min-w-0" :class="{ 'tools-covered': toolsCovered }">
+    <div
+      class="workspace flex-1 flex flex-col min-w-0"
+      :class="{ 'tools-covered': toolsCovered, 'chat-page': route.path === '/chat' }"
+    >
       <header
         ref="appHeader"
         :class="{ 'app-header--scrolled': headerScrolled }"
@@ -419,12 +422,10 @@ watch(
         :class="
           productDetail || isGuest || route.path === '/checkout'
             ? 'max-md:!pb-[calc(0.75rem+env(safe-area-inset-bottom))]'
-            : route.path.startsWith('/admin/accounts')
-              ? 'max-md:!pb-[calc(56px+env(safe-area-inset-bottom))]'
-              : 'max-md:!pb-[calc(64px+env(safe-area-inset-bottom))]'
+            : 'max-md:!pb-[var(--nav-clearance)]'
         "
       >
-        <div ref="pageContent" class="flow-root">
+        <div ref="pageContent" class="flow-root" :class="{ 'fill-page': productDetail || route.path === '/chat' }">
           <RouteContent />
           <p v-if="customerReadError && route.path !== '/admin/accounts'" role="alert" class="form-error mt-4">
             {{ customerReadError }}
@@ -441,7 +442,7 @@ watch(
         :class="{ 'mobile-nav--over-content': mobileNavOverContent }"
       >
         <div
-          class="mobile-nav-tabs relative grid items-center h-[50px] px-1"
+          class="mobile-nav-tabs relative grid items-center h-[var(--nav-height)] px-1"
           :style="{ '--tab-count': primaryItems.length + 1, '--tab-index': Math.max(0, activeMobileIndex) }"
         >
           <div class="pointer-events-none absolute inset-x-1 inset-y-0 flex items-center" aria-hidden="true">
@@ -452,7 +453,7 @@ watch(
             :key="it.to"
             :to="it.to"
             :aria-current="isActive(it.to) ? 'page' : undefined"
-            class="mobile-nav-item relative flex flex-col items-center justify-center gap-0.5 h-11 min-w-0 rounded-2xl text-[11px]"
+            class="mobile-nav-item relative flex flex-col items-center justify-center gap-0 h-11 min-w-0 rounded-2xl text-[11px]"
             :class="isActive(it.to) ? 'mobile-nav-item--active text-primary' : 'text-muted-foreground'"
           >
             <component :is="it.icon" class="h-5 w-5" />
@@ -466,7 +467,7 @@ watch(
           </RouterLink>
           <!-- "更多" 按钮 -->
           <button
-            class="mobile-nav-item relative flex flex-col items-center justify-center gap-0.5 h-11 min-w-0 rounded-2xl text-[11px]"
+            class="mobile-nav-item relative flex flex-col items-center justify-center gap-0 h-11 min-w-0 rounded-2xl text-[11px]"
             :class="moreActive ? 'mobile-nav-item--active text-primary' : 'text-muted-foreground'"
             type="button"
             aria-haspopup="dialog"
@@ -675,9 +676,32 @@ watch(
   width: clamp(13rem, 20vw, 16rem);
 }
 
-/* Keep the floating surface inside the existing 3.5rem footer allowance. */
+@media (max-width: 767px) {
+  .workspace {
+    --nav-height: 46px;
+    --nav-bottom: max(2px, env(safe-area-inset-bottom));
+    /* Two border pixels and a six-pixel gap above the navigation. */
+    --nav-clearance: calc(var(--nav-height) + var(--nav-bottom) + 8px);
+  }
+  .workspace > main:has(> .fill-page),
+  .fill-page {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+  }
+  .workspace.chat-page {
+    flex: none;
+    height: 100dvh;
+  }
+  .chat-page > main,
+  .chat-page .fill-page {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+}
+
 .mobile-nav {
-  bottom: calc(4px + env(safe-area-inset-bottom));
+  bottom: var(--nav-bottom);
   border: 1px solid hsl(var(--border) / 0.7);
   border-radius: 1.5rem;
   background-color: hsl(var(--card));
@@ -687,7 +711,7 @@ watch(
 }
 
 .mobile-nav-tabs {
-  --tab-gap: 0.25rem;
+  --tab-gap: 0.125rem;
   gap: var(--tab-gap);
   grid-template-columns: repeat(var(--tab-count), minmax(0, 1fr));
 }

@@ -473,7 +473,7 @@ const description = (m?: Entry) =>
     </div>
     <ChatComposer
       v-if="!archived"
-      class="pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      :class="route.path === '/chat' ? 'max-md:pb-2' : 'pb-[max(0.75rem,env(safe-area-inset-bottom))]'"
       :draft-key="owner + target"
       @send="send"
       @voice="(file) => send('', file)"

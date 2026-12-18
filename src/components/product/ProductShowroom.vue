@@ -708,11 +708,7 @@ const stageTools = computed(() =>
 }
 @media (max-width: 767px) {
   .showroom-panel {
-    --stage-height: clamp(
-      11rem,
-      min(41svh, calc(100svh - 31.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))),
-      26rem
-    );
+    --stage-height: 11rem;
   }
   .paving-tools {
     position: fixed;

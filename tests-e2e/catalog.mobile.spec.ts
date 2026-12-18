@@ -1372,6 +1372,24 @@ test('catalog sheets match the face counts in the local image archive', async ({
   expect(checked).toBeGreaterThan(0)
 })
 
+test('mobile showroom gives extra viewport height to the preview', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: catalogMock }),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/catalog?product=tile-01')
+  const stage = page.locator('.stage')
+  const form = page.locator('#catalog-specification')
+  await expect(form).toBeVisible()
+  await expect(stage).toBeVisible()
+  const initial = (await stage.boundingBox())!
+  await page.setViewportSize({ width: 390, height: 944 })
+  await expect.poll(async () => (await stage.boundingBox())!.height - initial.height).toBeGreaterThan(95)
+  const bottom = await form.evaluate((el) => el.getBoundingClientRect().bottom)
+  expect(bottom).toBeGreaterThan(920)
+  expect(bottom).toBeLessThanOrEqual(944)
+})
+
 test('narrow showroom and layout controls fit translated labels', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 })
   await page.addInitScript(() => {

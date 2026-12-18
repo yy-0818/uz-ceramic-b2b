@@ -39,6 +39,11 @@ for (const staff of [false, true]) {
     await peer.click()
     await expect(page.getByText('First message', { exact: true }).last()).toBeVisible()
     await expect(page.locator('[data-chat-composer]')).toBeInViewport()
+    if (await page.locator('.mobile-nav').isVisible()) {
+      const nav = (await page.locator('.mobile-nav').boundingBox())!
+      const input = (await page.locator('[data-chat-composer]').boundingBox())!
+      expect(input.y + input.height).toBeLessThan(nav.y)
+    }
     if (staff) {
       await expect(page.locator('.chat-row').first()).toContainText(name)
       await expect(page.locator('.chat-row').first()).not.toContainText('person@example.org')
