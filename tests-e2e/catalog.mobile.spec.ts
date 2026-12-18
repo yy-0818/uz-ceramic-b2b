@@ -134,6 +134,36 @@ test('catalog units follow the language menu without losing the order draft', as
   await expect(page.locator('main')).not.toContainText('м²')
 })
 
+test('catalog shows model totals and orders shades by available boxes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock
+        .replace('total_boxes_level1: 20', 'total_boxes_level1: 1094')
+        .replace(
+          "color_code: 'D1', stock_level: 1, boxes: 20",
+          "color_code: 'D2', stock_level: 1, boxes: 992 }, { color_code: 'D3', stock_level: 1, boxes: 102",
+        )
+        .replace('total_boxes_level2: 5', 'total_boxes_level2: 234')
+        .replace('stock_level: 2, boxes: 5', 'stock_level: 2, boxes: 234'),
+    }),
+  )
+  await page.goto('/catalog?product=tile-02')
+  const form = page.locator('#catalog-specification')
+  await expect(form).toContainText('可订 1,328 箱')
+  await expect(form).toContainText('2 个色号可选')
+  const color = form.getByRole('combobox', { name: '色号' })
+  await expect(color).toContainText('D3')
+  await expect(color).toContainText('102 箱')
+  await color.click()
+  await expect(page.getByRole('option')).toHaveText([/D3.*102 箱/, /D2.*992 箱/])
+  await page.getByRole('option').last().click()
+  await expect(form).toContainText('可订 1,328 箱')
+  await form.getByRole('combobox', { name: '等级' }).click()
+  await expect(page.getByRole('option')).toHaveText([/L1.*1,094 箱/, /L2.*234 箱/])
+})
+
 test('area calculator rounds up by grade and respects available stock', async ({ page }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({ contentType: 'application/javascript', body: catalogMock }),
@@ -148,7 +178,7 @@ test('area calculator rounds up by grade and respects available stock', async ({
   await confirm.click()
   await expect(quantity).toHaveValue('3')
   await page.getByRole('combobox', { name: '等级' }).click()
-  await page.getByRole('option', { name: 'L2', exact: true }).click()
+  await page.getByRole('option', { name: /^L2\b/ }).click()
   await calculator.click()
   await area.fill('6.001')
   await expect(confirm).toBeDisabled()
@@ -237,7 +267,7 @@ test('customer searches across categories, reveals sold-out models and adds a co
   await expect(specificationForm.getByRole('button', { name: '已加入（共 1 箱）' })).toBeVisible()
   await expect(page.locator('main header').getByRole('button', { name: '购物车' })).toContainText('1.44 ㎡')
   await page.getByRole('combobox', { name: '等级' }).click()
-  await page.getByRole('option', { name: 'L2', exact: true }).click()
+  await page.getByRole('option', { name: /^L2\b/ }).click()
   await expect(page.getByRole('combobox', { name: '色号' })).toContainText('D2')
   await quantity.fill('6')
   await expect(addToCart).toBeDisabled()
@@ -953,7 +983,7 @@ test('catalog tab restores the product link and order draft after visiting order
   const grade = page.getByRole('combobox', { name: '等级' })
   const quantity = page.locator('#catalog-quantity')
   await grade.click()
-  await page.getByRole('option', { name: 'L2', exact: true }).click()
+  await page.getByRole('option', { name: /^L2\b/ }).click()
   await quantity.fill('3')
   await page.getByRole('button', { name: '客厅地铺' }).click()
   await page
@@ -1535,7 +1565,7 @@ test('missing receipt variant blocks ordering until a stocked option is selected
   await expect(qty).toBeDisabled()
   await expect(add).toBeDisabled()
   await form.getByRole('combobox', { name: '等级' }).click()
-  await page.getByRole('option', { name: 'L1', exact: true }).click()
+  await page.getByRole('option', { name: /^L1\b/ }).click()
   await expect(qty).toBeEnabled()
   await expect(add).toBeEnabled()
   await page.goto('/catalog?product=tile-03')

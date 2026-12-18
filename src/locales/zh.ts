@@ -288,6 +288,7 @@ export default {
     failed: '操作失败，请稍后重试',
   },
   orderingUi: {
+    colorChoices: '{n} 个色号可选',
     related: '同系列商品',
     addedTotal: '已加入（共 {n} 箱）',
     choose: '选规格',

@@ -5,6 +5,7 @@ import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'radi
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
+import { availableBoxes } from './useCatalogInventory'
 import { useCart } from '@/composables/useCart'
 import type { ProductWithColors } from '@/composables/useProducts'
 import { fmtM2 } from '@/lib/formatters'
@@ -15,14 +16,30 @@ const emit = defineEmits<{ added: [] }>()
 const { t } = useI18n()
 const cart = useCart()
 
-const colorsInModel = computed(() => (props.product.colors ?? []).filter((color) => color.boxes > 0))
+const total = computed(() => availableBoxes(props.product))
+const colorsInModel = computed(() =>
+  (props.product.colors ?? [])
+    .filter((color) => color.boxes > 0)
+    .map((color) => {
+      const inCart = cart.qtyOfColor(props.product.product_id, color.color_code, color.stock_level)
+      return { ...color, inCart, available: Math.max(0, color.boxes - inCart) }
+    }),
+)
 const grades = computed(() => [...new Set(colorsInModel.value.map((color) => color.stock_level))].sort())
 // Preserve the requested variant even when it disappears during a stock refresh.
 const grade = ref(props.initialLevel ?? grades.value[0])
 const gradeOptions = computed(() => {
-  const options = grades.value.map((value) => ({ value, label: `L${value}`, disabled: false }))
+  const options = grades.value.map((value) => ({
+    value,
+    label: `L${value}`,
+    available: colorsInModel.value.reduce(
+      (sum, color) => (color.stock_level === value ? sum + color.available : sum),
+      0,
+    ),
+    disabled: false,
+  }))
   if (grade.value && !grades.value.includes(grade.value))
-    options.unshift({ value: grade.value, label: `L${grade.value}`, disabled: true })
+    options.unshift({ value: grade.value, label: `L${grade.value}`, available: 0, disabled: true })
   return options
 })
 const quantity = ref<number | string>(1)
@@ -33,16 +50,25 @@ onDeactivated(() => {
   clearTimeout(addFeedbackTimer)
   addedBoxes.value = 0
 })
-const gradeColors = computed(() => colorsInModel.value.filter((color) => color.stock_level === grade.value))
-function quantityInCart(option: ProductWithColors['colors'][number]) {
-  return cart.qtyOfColor(props.product.product_id, option.color_code, option.stock_level)
-}
-const colorCode = ref(props.initialColor ?? gradeColors.value[0]?.color_code)
+const gradeColors = computed(() =>
+  colorsInModel.value
+    .filter((color) => color.stock_level === grade.value)
+    .sort(
+      (a, b) =>
+        a.available - b.available ||
+        (a.color_code ?? '').localeCompare(b.color_code ?? '', undefined, { numeric: true }),
+    ),
+)
+const selectableCount = computed(() => gradeColors.value.filter((color) => color.available > 0).length)
+const defaultColor = computed(
+  () => (gradeColors.value.find((color) => color.available > 0) ?? gradeColors.value[0])?.color_code,
+)
+const colorCode = ref(props.initialColor ?? defaultColor.value)
 const colorOptions = computed(() => {
   const options = gradeColors.value.map((option) => ({
     value: option.color_code,
     label: option.color_code || t('orderingUi.noColor'),
-    available: Math.max(0, option.boxes - quantityInCart(option)),
+    available: option.available,
     disabled: false,
   }))
   const code = colorCode.value
@@ -51,8 +77,8 @@ const colorOptions = computed(() => {
   return options
 })
 const specification = computed(() => gradeColors.value.find((color) => color.color_code === colorCode.value))
-const inCart = computed(() => (specification.value ? quantityInCart(specification.value) : 0))
-const remaining = computed(() => Math.max(0, (specification.value?.boxes ?? 0) - inCart.value))
+const inCart = computed(() => specification.value?.inCart ?? 0)
+const remaining = computed(() => specification.value?.available ?? 0)
 const conversionRate = computed(() => {
   if (!specification.value) return 0
   const { conversion_rate, conversion_rate_level2 } = props.product
@@ -118,11 +144,11 @@ function changeQuantity(delta: number) {
 watch(grades, (available) => {
   if (grade.value === undefined) grade.value = available[0]
 })
-watch(gradeColors, (available) => {
-  if (colorCode.value === undefined) colorCode.value = available[0]?.color_code
+watch(gradeColors, () => {
+  if (colorCode.value === undefined) colorCode.value = defaultColor.value
 })
 watch(grade, () => {
-  colorCode.value = gradeColors.value[0]?.color_code
+  colorCode.value = defaultColor.value
 })
 watch(
   limit,
@@ -175,17 +201,17 @@ const addSpecification = () => {
       <h2 class="text-xs font-semibold min-[360px]:text-sm sm:text-lg">{{ t('orderingUi.choose') }}</h2>
       <span
         class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold max-[359px]:px-2"
-        :class="remaining ? 'text-primary' : 'text-muted-foreground'"
+        :class="total ? 'text-primary' : 'text-muted-foreground'"
       >
         <Box class="size-3.5 max-[359px]:hidden" aria-hidden="true" />
-        {{ t('orderingUi.available', { n: remaining }) }}
+        {{ t('orderingUi.available', { n: total.toLocaleString() }) }}
       </span>
     </div>
     <p v-if="!remaining" role="status" class="text-xs text-amber-700">
       {{ t(colorsInModel.length ? 'share.unavailable' : 'customer.catalog.noColors') }}
     </p>
     <div v-if="gradeOptions.length" class="space-y-2">
-      <div class="grid grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] gap-2 sm:gap-3">
+      <div class="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 sm:gap-3">
         <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
           {{ t('orderingUi.grade') }}
           <Select
@@ -193,16 +219,40 @@ const addSpecification = () => {
             :aria-label="t('orderingUi.grade')"
             :options="gradeOptions"
             :disabled="!grades.length"
-          />
+            class="gap-1 px-2"
+          >
+            <template #selected-extra>
+              <span class="text-xs text-primary tabular-nums">
+                {{ gradeOptions.find((o) => o.value === grade)?.available.toLocaleString() }}
+                {{ t('customer.catalog.box') }}
+              </span>
+            </template>
+            <template #option-extra="{ option }">
+              <span class="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary tabular-nums">
+                {{ t('orderingUi.available', { n: option.available.toLocaleString() }) }}
+              </span>
+            </template>
+          </Select>
         </label>
         <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
-          {{ t('orderingUi.color') }}
+          <span class="flex flex-wrap items-center justify-between gap-x-1">
+            {{ t('orderingUi.color') }}
+            <span v-if="selectableCount > 1" class="text-xs text-primary">
+              {{ t('orderingUi.colorChoices', { n: selectableCount }) }}
+            </span>
+          </span>
           <Select
             v-model="colorCode"
             :aria-label="t('orderingUi.color')"
             :options="colorOptions"
             :disabled="!gradeColors.length"
+            class="gap-1 px-2"
           >
+            <template #selected-extra>
+              <span class="text-xs text-primary tabular-nums">
+                {{ remaining.toLocaleString() }} {{ t('customer.catalog.box') }}
+              </span>
+            </template>
             <template #option-extra="{ option }">
               <span
                 class="shrink-0 rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums"
@@ -212,7 +262,7 @@ const addSpecification = () => {
                     : 'bg-primary/10 text-primary'
                 "
               >
-                {{ t('orderingUi.available', { n: option.available }) }}
+                {{ t('orderingUi.available', { n: option.available.toLocaleString() }) }}
               </span>
             </template>
           </Select>
