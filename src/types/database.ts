@@ -468,8 +468,9 @@ export interface Database {
       order_edit_history: {
         Args: { p_id: string }
         Returns: Array<{
-          at: string
+          at: string | null
           actor: string | null
+          actorRole?: 'parent' | 'child' | 'clerk' | 'customer' | 'backOffice' | 'unknown'
           customer?: { name: string | null; inn: string | null; company: string | null }
           action: string
           revision: number

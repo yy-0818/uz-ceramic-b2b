@@ -1,5 +1,16 @@
 export default {
   modify: {
+    declined: 'Operator buyurtmani rad etdi',
+    voided: 'Operator buyurtmani bekor qildi',
+    roles: {
+      parent: 'Asosiy mijoz',
+      child: 'Buyurtma bergan subhisob',
+      clerk: 'Operator',
+      customer: 'Mijoz',
+      backOffice: 'Xodim',
+      unknown: 'Qayd etilmagan',
+    },
+    actor: 'O‘zgartirgan',
     add: 'Mahsulot qoʻshish',
     swap: 'Almashtirish',
     history: 'Oʻzgarishlar tarixi',

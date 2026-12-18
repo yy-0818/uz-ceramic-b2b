@@ -1,6 +1,17 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
   modify: {
+    declined: 'Order declined by clerk',
+    voided: 'Order voided by clerk',
+    roles: {
+      parent: 'Primary customer',
+      child: 'Ordering sub-account',
+      clerk: 'Order clerk',
+      customer: 'Customer',
+      backOffice: 'Staff',
+      unknown: 'Not recorded',
+    },
+    actor: 'Changed by',
     add: 'Add product',
     swap: 'Replace',
     history: 'Change history',

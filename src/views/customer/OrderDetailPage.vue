@@ -6,7 +6,8 @@
 -->
 <script setup lang="ts">
 import PageToolbar from '@/components/ui/PageToolbar.vue'
-import { orderCustomer } from '@/lib/orderCustomer'
+import Skeleton from '@/components/ui/Skeleton.vue'
+import { displayIdentity, orderCustomer } from '@/lib/orderCustomer'
 import LedgerOrderStatus from './LedgerOrderStatus.vue'
 import { invalidatePages } from '@/lib/pageCache'
 
@@ -15,11 +16,11 @@ import { orderMoney, displayMoney, displayTotal } from '@/lib/orderPricing'
 import { reviewShipping } from '@/lib/shippingReview'
 import { confirmAction, notify } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
-import { ref, reactive, computed, watch } from 'vue'
+import { ref, reactive, computed, watch, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { fmtBoxes, fmtM2, formatFileSize } from '@/lib/formatters'
-import { Loader2, User, Box, History, Image as ImageIcon, MessageSquare, Send } from 'lucide-vue-next'
+import { CirclePlay, Loader2, User, Box, History, Image as ImageIcon, MessageSquare, Send } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -95,9 +96,13 @@ function refreshPrices() {
   }
 }
 const dispatchPhase = ref<string | null>(null)
+const OrderEditor = defineAsyncComponent(() => import('./OrderEditor.vue'))
+const showHistory = ref(false)
 const order = ref<OrderRow | null>(null)
 
 let generation = 0
+const filesLoading = ref(false)
+const readyMedia = reactive(new Set<string>())
 const attachmentFailed = ref(false)
 const refresh = async () => {
   const version = ++generation
@@ -106,12 +111,15 @@ const refresh = async () => {
   if (version !== generation || orderId.value !== id) return
   order.value = row
   ledger.value = []
+  filesLoading.value = !!row
+  readyMedia.clear()
   attachments.value = []
   attachmentFailed.value = false
   if (!row) return
   statusCache.setImmediate(row.id, row.status, row.total_amount ?? null, row.order_no, row.currency)
   const [entries, files] = await Promise.allSettled([finance.fetchByOrder(id), fetchOrderAttachments(id)])
   if (version !== generation || orderId.value !== id) return
+  filesLoading.value = false
   if (entries.status === 'fulfilled') ledger.value = entries.value
   if (files.status === 'fulfilled') attachments.value = files.value
   else attachmentFailed.value = true
@@ -121,6 +129,7 @@ watch(
   () => {
     dispatchCancel.value = false
     dispatchPhase.value = null
+    showHistory.value = false
     order.value = null
     void refresh()
   },
@@ -147,7 +156,7 @@ const urlMap = ref<Record<string, string>>({})
 /** 已确认 storage 对象丢失的附件 — UI 显示「附件丢失」占位 */
 const brokenAttachments = reactive(new Set<string>())
 
-const onImgError = async (att: OrderAttachmentRow) => {
+const onMediaError = async (att: OrderAttachmentRow) => {
   // public URL 失败, 试试 signed URL (private bucket / 老路径)
   if (urlMap.value[att.id]) {
     // 已走过 signed 兜底 (或者失败过), 不再尝试
@@ -271,14 +280,40 @@ const progress = computed(() => {
           {{ fmtBoxes(totalBoxes) }}
         </p>
       </template>
+      <Button v-if="order" variant="outline" class="gap-1 text-xs" @click="showHistory = true">
+        <History class="size-4" />
+        {{ t('modify.history') }}
+      </Button>
     </PageToolbar>
+    <OrderEditor
+      v-if="showHistory && order"
+      :order="order"
+      :revision="order.ledger_progress?.revision ?? 0"
+      history
+      :visible="priceVisible"
+      @close="showHistory = false"
+    />
 
     <!-- 加载/未找到态 -->
     <Card v-if="ordersApi.detailLoading.value && !order" class="overflow-hidden">
-      <CardContent class="py-10 text-center text-sm text-muted-foreground">
-        <Loader2 class="inline h-4 w-4 mr-2 animate-spin" />
-        加载中…
-      </CardContent>
+      <div role="status" data-testid="detail-loading" class="divide-y">
+        <span class="sr-only">{{ t('common.loading') }}</span>
+        <div class="grid gap-3 bg-primary/5 p-5 sm:grid-cols-3">
+          <Skeleton v-for="i in 3" :key="i" class="h-12 rounded-xl" />
+        </div>
+        <div class="space-y-4 p-5">
+          <Skeleton class="h-5 w-28" />
+          <div v-for="i in 4" :key="i" class="flex items-center gap-4">
+            <Skeleton class="h-12 w-12" />
+            <Skeleton class="h-4 flex-1 max-w-48" />
+            <Skeleton class="ml-auto h-4 w-16" />
+          </div>
+        </div>
+        <div class="grid gap-4 p-5 md:grid-cols-2">
+          <Skeleton class="h-28" />
+          <Skeleton class="h-28" />
+        </div>
+      </div>
     </Card>
     <Card v-else-if="!order" class="overflow-hidden">
       <CardContent class="py-10 text-center text-sm text-muted-foreground space-y-2">
@@ -440,10 +475,14 @@ const progress = computed(() => {
             </div>
             <div class="space-y-2">
               <div>
-                <p class="text-sm font-semibold">{{ order.account?.account_name }}</p>
+                <p class="text-sm font-semibold">
+                  {{
+                    displayIdentity(order.account?.account_name) || displayIdentity(order.account?.company_name) || '—'
+                  }}
+                </p>
               </div>
               <div class="space-y-1 border-t border-dashed pt-2 text-xs [overflow-wrap:anywhere]">
-                <p v-if="order.sub_account" class="font-semibold">
+                <p v-if="order.sub_account && orderCustomer(order).name" class="font-semibold">
                   {{ t('customer.order.orderSubAccount') }} · {{ orderCustomer(order).name }}
                 </p>
                 <p>
@@ -474,7 +513,11 @@ const progress = computed(() => {
               {{ t('feedback.failed') }}
               <Button variant="outline" @click="refresh">{{ t('common.refresh') }}</Button>
             </p>
-            <section v-if="attachments.length > 0">
+            <div v-if="filesLoading" role="status" class="grid grid-cols-3 gap-2">
+              <span class="sr-only">{{ t('common.loading') }}</span>
+              <Skeleton v-for="i in 3" :key="i" class="aspect-square rounded-lg" />
+            </div>
+            <section v-else-if="attachments.length > 0">
               <div class="flex items-center gap-2 mb-3">
                 <span class="h-5 w-5 rounded-full bg-muted text-muted-foreground flex items-center justify-center">
                   <ImageIcon class="h-3 w-3" />
@@ -492,14 +535,35 @@ const progress = computed(() => {
                     class="group block"
                   >
                     <div
-                      class="aspect-square rounded-lg overflow-hidden border bg-muted/30 hover:ring-2 hover:ring-primary/40 transition"
+                      class="relative aspect-square rounded-lg overflow-hidden border bg-muted/30 hover:ring-2 hover:ring-primary/40 transition"
                     >
+                      <div v-if="!readyMedia.has(att.id)" class="absolute inset-0" role="status">
+                        <span class="sr-only">{{ t('common.loading') }}</span>
+                        <Skeleton class="h-full w-full" />
+                      </div>
+                      <video
+                        v-if="att.mime?.startsWith('video/')"
+                        :src="attUrl(att)"
+                        muted
+                        playsinline
+                        preload="metadata"
+                        class="w-full h-full object-cover"
+                        :aria-label="att.caption || t('orders.detail.attachments')"
+                        @loadedmetadata="readyMedia.add(att.id)"
+                        @error="onMediaError(att)"
+                      />
                       <img
+                        v-else
+                        @load="readyMedia.add(att.id)"
                         :src="attUrl(att)"
                         :alt="att.caption ?? 'attachment'"
                         loading="lazy"
                         class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                        @error="onImgError(att)"
+                        @error="onMediaError(att)"
+                      />
+                      <CirclePlay
+                        v-if="att.mime?.startsWith('video/') && readyMedia.has(att.id)"
+                        class="absolute inset-0 m-auto size-9 rounded-full bg-black/50 text-white"
                       />
                     </div>
                     <p v-if="att.caption" class="mt-1 text-[10px] text-foreground/80 line-clamp-2 leading-snug">

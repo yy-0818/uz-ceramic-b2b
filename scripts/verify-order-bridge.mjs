@@ -140,6 +140,10 @@ insert into ledger.app_users values('${owner}','Staff');
   await run('alter table stock_colors add column if not exists boxes_per_pallet int')
   await run(ledger('20261218_1433_平台订单整单编辑'))
   await run(migration('20261218000010_full_order_edit'))
+  await run('create table order_status_log(order_id uuid,changed_at timestamptz,to_status text,changed_by uuid)')
+  await run(migration('20261218000011_order_history_customer'))
+  await run(migration('20261218000014_order_timeline'))
+  const timeline = (id) => scalar('order_edit_history($1)', [id])
   const row = (n, category) => ({
     id: erp.slice(0, -1) + n,
     ledger_customer_id: n,
@@ -517,11 +521,20 @@ insert into ledger.app_users values('${owner}','Staff');
   await sync()
   assert.equal((await statusOf(draft)).tracking.cancelled_by, 'customer')
   assert.equal(await available(), 140)
+  const actions = await timeline(draft)
+  assert.equal(actions.find((e) => e.action === 'cancel').actorRole, 'parent')
+  assert.equal(actions.find((e) => e.action === 'edit').actorRole, 'child')
+  assert.equal(actions.find((e) => e.action === 'approve').actorRole, 'parent')
+  await actor(buyer)
+  assert.deepEqual(await timeline(created), [])
+  assert.equal((await timeline(draft)).find((e) => e.action === 'cancel').actorRole, 'parent')
+  await actor(owner)
   const rejectedDraft = await createDraft()
   await scalar('ledger.b2b_reject($1,0)', [rejectedDraft])
   await sync()
   assert.equal((await statusOf(rejectedDraft)).tracking.cancelled_by, 'staff')
   assert.equal(await available(), 140)
+  assert.equal((await timeline(rejectedDraft)).find((e) => e.action === 'declined').actorRole, 'clerk')
   const multi = await createDraft(true)
   await sync()
   const counts = await scalar(
@@ -612,7 +625,7 @@ insert into ledger.app_users values('${owner}','Staff');
   await replace(2, 7, false)
   await sync()
   assert.equal(await scalar('(select boxes from order_items where order_id=$1)', [full]), 7)
-  assert.equal((await scalar('order_edit_history($1)', [full])).length, 3)
+  assert.equal((await timeline(full)).filter((e) => e.revision !== undefined).length, 3)
   assert.equal(await scalar('(select count(*)::int from edit_reservations)'), 0)
   assert.equal((await scalar('order_edit_catalog($1)', [full])).find((x) => x.model === 'M2').available, 12)
   const finalQuote = {

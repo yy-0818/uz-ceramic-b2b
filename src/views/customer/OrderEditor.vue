@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { orderCustomer } from '@/lib/orderCustomer'
+import Skeleton from '@/components/ui/Skeleton.vue'
+import { displayIdentity, orderCustomer } from '@/lib/orderCustomer'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Plus, ArrowLeft, X, RefreshCw, Trash2, Undo2 } from 'lucide-vue-next'
 import type { OrderRow } from '@/composables/useOrders'
@@ -19,6 +20,16 @@ type Row = { key: string; spec: Spec; boxes: number; original?: Spec; initial: n
 const dialog = ref<HTMLDialogElement>()
 const catalog = ref<Spec[]>([])
 const records = ref<Awaited<ReturnType<typeof accountRpc<'order_edit_history'>>>>([])
+const eventTitles: Record<string, string> = {
+  submitted: 'orders.submitted',
+  approved: 'child.approved',
+  rejected: 'child.rejected',
+  accounted: 'orders.status.accounted',
+  shipped: 'orders.status.shipped',
+  declined: 'modify.declined',
+  voided: 'modify.voided',
+  replace_items: 'dispatch.edit',
+}
 const rows = ref<Row[]>([])
 const note = ref(props.order.remark ?? '')
 const loading = ref(true),
@@ -34,11 +45,12 @@ const label = (s: Spec) => [s.model, 'L' + s.stock_level, s.color_code].join(' �
 const customer = computed(() => {
   const identity = records.value[0]?.customer
   const saved = orderCustomer(props.order)
-  const sub = props.order.sub_account
+  const company = saved.company || displayIdentity(identity?.company)
+  const name = displayIdentity(identity?.name) || saved.name || company
   return {
-    name: identity?.name || sub?.account_name || props.order.account?.account_name,
-    inn: saved.inn || (identity?.inn !== '-' ? identity?.inn : ''),
-    company: saved.company || identity?.company,
+    name,
+    inn: saved.inn || displayIdentity(identity?.inn),
+    company: company === name ? '' : company,
   }
 })
 const matches = computed(() =>
@@ -230,6 +242,7 @@ async function submit(previewOnly = false) {
 <template>
   <dialog
     ref="dialog"
+    :class="{ 'history-dialog': history }"
     class="editor bg-background text-foreground"
     :aria-label="t(history ? 'modify.history' : 'dispatch.edit')"
     @cancel.prevent="back"
@@ -256,7 +269,7 @@ async function submit(previewOnly = false) {
             }}
           </h2>
           <span class="text-xs text-muted-foreground">
-            {{ order.order_no }} · V{{ order.ledger_progress?.revision ?? 0 }}
+            {{ order.order_no }}
           </span>
         </div>
         <Button
@@ -276,10 +289,17 @@ async function submit(previewOnly = false) {
         <Button @click="emit('close')">{{ t('common.confirm') }}</Button>
       </div>
       <section :key="page" class="min-h-0 overflow-y-auto overscroll-contain p-2 sm:p-3 space-y-2">
-        <p v-if="loading">{{ t('common.loading') }}</p>
+        <div v-if="loading" role="status" class="space-y-2">
+          <span class="sr-only">{{ t('common.loading') }}</span>
+          <Skeleton class="h-12" />
+          <Skeleton v-for="i in 3" :key="i" class="h-20 rounded-xl" />
+        </div>
         <template v-else-if="history">
           <p v-if="!records.length && !error">{{ t('modify.empty') }}</p>
-          <div v-if="records.length" class="rounded-xl bg-primary/5 px-3 py-2 [overflow-wrap:anywhere]">
+          <div
+            v-if="records.length && (customer.name || customer.inn)"
+            class="rounded-xl bg-primary/5 px-3 py-2 [overflow-wrap:anywhere]"
+          >
             <div class="flex flex-wrap items-center gap-x-3">
               <strong class="text-base text-primary">{{ customer.name }}</strong>
               <span v-if="customer.inn" class="font-mono text-xs">
@@ -288,17 +308,32 @@ async function submit(previewOnly = false) {
             </div>
             <p v-if="customer.company" class="text-xs text-muted-foreground">{{ customer.company }}</p>
           </div>
-          <article v-for="h in records" :key="h.at" class="rounded-xl border p-3 space-y-2 [overflow-wrap:anywhere]">
+          <article
+            v-for="(h, eventIndex) in records"
+            :key="eventIndex"
+            class="rounded-xl border p-3 space-y-2 [overflow-wrap:anywhere]"
+          >
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
               <strong>
-                V{{ h.revision }} · {{ t(h.action === 'replace_items' ? 'dispatch.edit' : 'dispatch.' + h.action) }}
+                {{ t(eventTitles[h.action] ?? 'dispatch.' + h.action) }}
               </strong>
               <span class="rounded-full bg-muted px-2 py-0.5 text-xs">
                 {{ t('modify.' + (h.outcome ?? 'pending')) }}
               </span>
-              <time class="ml-auto text-xs text-muted-foreground">{{ new Date(h.at).toLocaleString() }}</time>
+              <time v-if="h.at" class="ml-auto text-xs text-muted-foreground">
+                {{ new Date(h.at).toLocaleString() }}
+              </time>
             </div>
-            <p v-if="h.actor && !h.actor.includes('@')" class="text-xs font-medium">{{ h.actor }}</p>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="text-muted-foreground">{{ t('modify.actor') }}</span>
+              <strong
+                v-if="h.actorRole || !displayIdentity(h.actor)"
+                class="rounded-md bg-primary/10 px-2 py-1 text-primary"
+              >
+                {{ t('modify.roles.' + (h.actorRole || 'unknown')) }}
+              </strong>
+              <span v-if="displayIdentity(h.actor)">{{ displayIdentity(h.actor) }}</span>
+            </div>
             <div v-if="h.action === 'edit' || h.action === 'replace_items'" class="grid gap-2 sm:grid-cols-2">
               <div
                 v-for="part in [
@@ -311,8 +346,11 @@ async function submit(previewOnly = false) {
               >
                 <strong>{{ t(part.title) }}</strong>
                 <div v-for="(line, index) in part.lines" :key="index" class="mt-1 flex justify-between gap-2">
-                  <span>{{ line.model }} · L{{ line.level }} · {{ line.color }}</span>
-                  <b class="tabular-nums">×{{ line.boxes }}</b>
+                  <span>
+                    {{ line.model }} · {{ t('share.grade') }} L{{ line.level }}
+                    <template v-if="line.color">· {{ t('share.color') }} {{ line.color }}</template>
+                  </span>
+                  <b class="tabular-nums whitespace-nowrap">×{{ line.boxes }} {{ t('share.boxes') }}</b>
                 </div>
                 <p v-if="part.note" class="mt-1 whitespace-pre-wrap">{{ part.note }}</p>
               </div>
@@ -502,6 +540,18 @@ async function submit(previewOnly = false) {
   border-radius: 1.4rem;
   padding: 0;
   font-size: 14px;
+}
+.editor.history-dialog {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  width: min(46rem, calc(100vw - 1.5rem));
+  max-height: min(90dvh, calc(100dvh - 2rem));
+  overflow: hidden;
+}
+.history-dialog header {
+  flex-shrink: 0;
 }
 .editor::backdrop {
   background: #071b1966;

@@ -1,5 +1,16 @@
 export default {
   modify: {
+    declined: '开单员驳回订单',
+    voided: '开单员作废订单',
+    roles: {
+      parent: '主客户',
+      child: '下单子账户',
+      clerk: '后台开单员',
+      customer: '客户',
+      backOffice: '后台人员',
+      unknown: '未记录',
+    },
+    actor: '操作人',
     add: '添加商品',
     swap: '换品',
     history: '变更记录',

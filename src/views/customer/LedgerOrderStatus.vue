@@ -15,10 +15,8 @@ const status = ref<Awaited<ReturnType<typeof accountRpc<'ledger_order_status'>>>
 const busy = ref(false)
 const failed = ref(false)
 const edit = ref(false)
-const history = ref(false)
 function closeEditor() {
   edit.value = false
-  history.value = false
 }
 async function submitted() {
   edit.value = false
@@ -179,17 +177,20 @@ onUnmounted(() => {
         }}
       </span>
       <span v-if="status.tracking?.doc" class="font-mono">{{ status.tracking.doc }}</span>
-      <span v-if="status.tracking?.cancelled_by">{{ t('dispatch.by' + status.tracking.cancelled_by) }}</span>
+      <span v-if="status.tracking?.cancelled_by">
+        {{
+          status.tracking.cancelled_by === 'staff'
+            ? t(status.tracking.number ? 'modify.voided' : 'modify.declined')
+            : t('dispatch.bycustomer')
+        }}
+      </span>
       <span v-if="status.conflict" class="text-destructive">{{ t('dispatch.conflict') }}</span>
       <span v-if="status.changing" role="status">{{ t('dispatch.changing') }}</span>
-      <Button v-if="status.tracking?.full_edit" variant="outline" @click="history = true">
-        {{ t('modify.history') }}
-      </Button>
       <OrderEditor
-        v-if="history || (edit && status.tracking?.full_edit)"
+        v-if="edit && status.tracking?.full_edit"
         :order="order"
         :revision="version"
-        :history="history"
+        :history="false"
         :visible="status.visible"
         @close="closeEditor"
         @submitted="submitted"

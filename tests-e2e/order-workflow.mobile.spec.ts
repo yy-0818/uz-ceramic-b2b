@@ -107,7 +107,7 @@ test('order editor replaces and restores, merges stock and sends only the review
       "if (name === 'catalog_compact')",
       `
  if(name==='ledger_order_status')return {data:{editing:true,phase:'received',revision:2,tracking:progress}}
- if(name==='order_edit_history')return {data:[{actor:'主客户甲',customer:{name:'账户乙',inn:'123456789',company:'Example LLC'},at:'2026-12-18T10:00:00Z',action:'replace_items',revision:1,before:[{model:'A12',level:1,color:'D19',boxes:10}],after:[{model:'A12',level:1,color:'D19',boxes:12}]}]}
+ if(name==='order_edit_history')return {data:[{actorRole:'child',actor:'ERP category 972dbaa3-9217-4e5f-abe3-9979d9cbae34',customer:{name:'Ledger customer b2b00000-0000-8000-8000-000000000110',inn:'123456789',company:'Example LLC'},at:'2026-12-18T10:00:00Z',action:'replace_items',revision:1,before:[{model:'A12',level:1,color:'D19',boxes:10}],after:[{model:'A12',level:1,color:'D19',boxes:12}]}]}
  if(name==='order_edit_catalog')return {data:[['tile-1','A12','D19',1.44],['tile-1','A12','D20',1.44,2],['tile-1','A12','D21',1.44,2,0],['tile-2','B12','B1',1.2],['tile-2','B12','B2',1.2]].map(([product_id,model,color_code,area,stock_level=1,available=12])=>({product_id,model,stock_level,color_code,area,available,image:product_id==='tile-1'?'/assets/v1/'+'a'.repeat(64)+'/detail.webp':null}))}
  if(name==='catalog_compact')`,
     )
@@ -132,8 +132,9 @@ test('order editor replaces and restores, merges stock and sends only the review
   await expect(page.getByText(/123456789/)).toBeVisible()
   await page.getByRole('button', { name: '变更记录' }).click()
   const history = page.getByRole('dialog', { name: '变更记录' })
-  for (const value of ['主客户甲', '账户乙', '123456789', 'Example LLC', '×10', '×12'])
+  for (const value of ['下单子账户', '等级 L1', '色号 D19', '账户乙', '123456789', 'Example LLC', '×10', '×12'])
     await expect(history).toContainText(value)
+  await expect(history).not.toContainText(/ERP|Ledger|972dbaa3|b2b00000|V1/)
   expect(await history.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight < innerHeight * 0.85)).toBe(
     true,
   )
@@ -208,4 +209,79 @@ test('order skeleton is replaced by rows and refresh keeps them visible', async 
   const sidebar = await page.locator('.app-sidebar').boundingBox()
   const card = await main.locator('.surface-card').boundingBox()
   expect(Math.abs(sidebar!.y + sidebar!.height - card!.y - card!.height)).toBeLessThan(2)
+})
+
+test('order detail and video thumbnail show skeletons during loading', async ({ page }) => {
+  const mock = workflowMock
+    .replace(
+      'const result = async (single = false) => {',
+      `$&
+      if (table === 'orders' && single) await new Promise(resolve => window.resumeOrder = resolve)
+    `,
+    )
+    .replace(
+      'export const supabase = {',
+      `
+      records.order_attachments = [{id:'video',order_id:'NEW-ORDER',mime:'video/mp4',storage_path:'test.mp4',size_bytes:1024}]
+      $& storage:{from:()=>({getPublicUrl:()=>({data:{publicUrl:'/test.mp4'}})})},
+    `,
+    )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.route('**/test.mp4', () => {})
+  await page.goto('/orders/NEW-ORDER')
+  await expect(page.getByTestId('detail-loading')).toBeVisible()
+  await page.waitForFunction(() => Reflect.has(window, 'resumeOrder'))
+  await page.evaluate(() => Reflect.get(window, 'resumeOrder')())
+  const media = page.locator('a[href="/test.mp4"]')
+  await expect(media.getByRole('status')).toBeVisible()
+  await expect(page.getByTestId('detail-loading')).toBeHidden()
+  await media.locator('video').dispatchEvent('loadedmetadata')
+  await expect(media.getByRole('status')).toBeHidden()
+})
+
+test('cancelled order history separates a failed customer request from a clerk rejection', async ({ page }) => {
+  const mock = workflowMock.replace("makeOrder('NEW-ORDER', 'pending')", "makeOrder('NEW-ORDER', 'cancelled')").replace(
+    "if (name === 'catalog_compact')",
+    `
+      if (name === 'order_edit_history') return {data:[
+        {action:'declined',actorRole:'clerk',outcome:'accepted',at:'2026-12-18T10:10:00Z'},
+        {action:'cancel',actorRole:'parent',outcome:'rejected',at:'2026-12-18T10:09:00Z'},
+        {action:'submitted',actorRole:'child',at:'2026-12-18T10:00:00Z',outcome:'accepted'}
+      ]}
+      $&`,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/orders/NEW-ORDER')
+  await page.getByRole('button', { name: '变更记录' }).click()
+  const entries = page.getByRole('dialog').getByRole('article')
+  await expect(entries.nth(0)).toContainText('开单员驳回订单')
+  await expect(entries.nth(0)).toContainText('后台开单员')
+  await expect(entries.nth(1)).toContainText('主客户')
+  await expect(entries.nth(1)).toContainText('未生效')
+  await expect(entries.nth(2)).toContainText('下单子账户')
+  const dialog = page.getByRole('dialog')
+  for (const size of [page.viewportSize()!, { width: 568, height: 320 }]) {
+    await page.setViewportSize(size)
+    await expect
+      .poll(() =>
+        dialog.evaluate((el) => {
+          const r = el.getBoundingClientRect()
+          return Math.max(
+            Math.abs(r.left + r.width / 2 - innerWidth / 2),
+            Math.abs(r.top + r.height / 2 - innerHeight / 2),
+          )
+        }),
+      )
+      .toBeLessThan(2)
+  }
+  const body = dialog.locator('section')
+  await body.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await expect(dialog.locator('header')).toBeInViewport()
 })
