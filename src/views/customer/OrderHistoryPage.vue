@@ -3,6 +3,7 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import { orderCustomer } from '@/lib/orderCustomer'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
@@ -85,6 +86,9 @@ const filteredOrders = computed(() => {
   return ordersApi.items.value.filter(
     (o) =>
       (o.order_no ?? '').toLowerCase().includes(q) ||
+      (q.replaceAll('-', '') !== '' && o.order_no.replaceAll('-', '').toLowerCase().includes(q.replaceAll('-', ''))) ||
+      orderCustomer(o).company.toLowerCase().includes(q) ||
+      orderCustomer(o).inn.includes(q) ||
       (o.account?.account_name ?? '').toLowerCase().includes(q) ||
       (o.account?.company_name ?? '').toLowerCase().includes(q) ||
       (o.sub_account?.account_name ?? '').toLowerCase().includes(q) ||
@@ -184,7 +188,13 @@ const filteredOrders = computed(() => {
               <Badge :data-order-status="o.status">{{ t('orders.status.' + o.status) }}</Badge>
             </div>
             <p class="text-xs text-muted-foreground">
-              {{ fmtDate(o.created_at) }} · {{ o.sub_account?.account_name || '—' }}
+              {{ fmtDate(o.created_at) }} · {{ orderCustomer(o).name || '—' }}
+              <span class="ml-2 inline-block font-mono text-xs">
+                {{ t('admin.accounts.subInnLabel') }} · {{ orderCustomer(o).inn || '—' }}
+              </span>
+            </p>
+            <p v-if="orderCustomer(o).company" class="break-words text-xs text-muted-foreground">
+              {{ orderCustomer(o).company }}
             </p>
             <div class="flex justify-between text-sm tabular-nums">
               <span>{{ t('orders.colItems') }} · {{ o.items?.length ?? 0 }}</span>
@@ -224,8 +234,15 @@ const filteredOrders = computed(() => {
                 </TableCell>
                 <TableCell class="text-xs text-muted-foreground">{{ fmtDate(o.created_at) }}</TableCell>
                 <TableCell>
-                  <span v-if="o.sub_account" class="font-mono text-xs">{{ o.sub_account.account_name }}</span>
-                  <span v-else class="text-xs text-muted-foreground italic">—</span>
+                  <div class="max-w-xs whitespace-normal text-xs [overflow-wrap:anywhere]">
+                    <strong>{{ orderCustomer(o).name || '—' }}</strong>
+                    <span class="ml-2 inline-block font-mono text-xs text-muted-foreground">
+                      {{ t('admin.accounts.subInnLabel') }} · {{ orderCustomer(o).inn || '—' }}
+                    </span>
+                    <p v-if="orderCustomer(o).company" class="mt-0.5 text-muted-foreground">
+                      {{ orderCustomer(o).company }}
+                    </p>
+                  </div>
                 </TableCell>
                 <TableCell>{{ o.items?.length ?? 0 }}</TableCell>
                 <TableCell>

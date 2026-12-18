@@ -42,6 +42,14 @@ it('isolates child orders, enforces parent review, and rebinds login without los
       '20261216000000_child_order_routing',
     ])
       await db.exec(await readFile(new URL('../supabase/migrations/' + name + '.sql', import.meta.url), 'utf8'))
+    await db.exec('alter table orders add column ledger_progress jsonb')
+    await db.exec(await readFile('supabase/migrations/20261218000012_daily_order_numbers.sql', 'utf8'))
+    const day = await value("to_char(statement_timestamp() at time zone 'Asia/Tashkent','YYYY-MM-DD')")
+    expect(await value('fn_generate_order_no()')).toBe(day + '-001')
+    await db.exec('begin;select fn_generate_order_no();rollback')
+    expect(await value('fn_generate_order_no()')).toBe(day + '-002')
+    await db.exec('update tileport_order_days set last_number=999')
+    expect(await value('fn_generate_order_no()')).toBe(day + '-1000')
     expect(await value('customer_children()')).toMatchObject([
       { id: child, prices: false, balance: false, review: true },
     ])

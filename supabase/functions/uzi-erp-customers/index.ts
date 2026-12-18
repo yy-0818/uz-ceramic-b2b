@@ -363,6 +363,7 @@ Deno.serve(async (req) => {
           sub_account: {
             id: sub.id,
             account_name: customer.customer_name,
+            company_name: customer.account_level === 2 ? null : customer.contract_company?.trim() || null,
             inn: ['', '-', '0', '无'].includes(taxNumber) ? '-' : taxNumber,
             account_type: ['1_public', '2_cash', '3_export'][customer.account_level - 1],
             uzi_erp_customer_id: customer.id,

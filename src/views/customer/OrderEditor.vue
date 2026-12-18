@@ -1,13 +1,15 @@
 <script setup lang="ts">
+import { orderCustomer } from '@/lib/orderCustomer'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { Plus, ArrowLeft, X, RefreshCw, Trash2, Undo2, Package } from 'lucide-vue-next'
+import { Plus, ArrowLeft, X, RefreshCw, Trash2, Undo2 } from 'lucide-vue-next'
 import type { OrderRow } from '@/composables/useOrders'
-import type { EditSnapshot } from '@/types/database'
+
 import { accountRpc } from '@/lib/accountRpc'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 import { invalidatePages } from '@/lib/pageCache'
 import { useI18n } from '@/lib/i18n'
-import { productImageUrl } from '@/lib/productImages'
+import ProductThumbnail from '@/components/product/ProductThumbnail.vue'
+import Select from '@/components/ui/Select.vue'
 import Button from '@/components/ui/Button.vue'
 const props = defineProps<{ order: OrderRow; revision: number; history: boolean; visible: boolean }>()
 const emit = defineEmits<{ close: []; submitted: [] }>()
@@ -29,14 +31,54 @@ const query = ref(''),
   keepArea = ref(false)
 const id = (s: Spec) => JSON.stringify([s.product_id, s.stock_level, s.color_code])
 const label = (s: Spec) => [s.model, 'L' + s.stock_level, s.color_code].join(' · ')
-const describe = (lines: EditSnapshot[]) =>
-  lines.map((l) => [l.model, 'L' + l.level, l.color, l.boxes + ' ' + t('modify.qty')].join(' · ')).join(' / ')
+const customer = computed(() => {
+  const identity = records.value[0]?.customer
+  const saved = orderCustomer(props.order)
+  const sub = props.order.sub_account
+  return {
+    name: identity?.name || sub?.account_name || props.order.account?.account_name,
+    inn: saved.inn || (identity?.inn !== '-' ? identity?.inn : ''),
+    company: saved.company || identity?.company,
+  }
+})
 const matches = computed(() =>
   catalog.value.filter((s) =>
     [s.model, s.category, s.color_code].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()),
   ),
 )
-const options = (r: Row) => catalog.value.filter((s) => s.product_id === r.spec.product_id)
+const byProduct = computed(() => {
+  const groups = new Map<string, Spec[]>()
+  for (const spec of catalog.value) {
+    const group = groups.get(spec.product_id) ?? []
+    group.push(spec)
+    groups.set(spec.product_id, group)
+  }
+  return groups
+})
+const options = (r: Row) => byProduct.value.get(r.spec.product_id) ?? []
+function levels(r: Row) {
+  return [...new Set([r.spec.stock_level, ...options(r).map((s) => s.stock_level)])]
+    .sort((a, b) => a - b)
+    .map((value) => ({
+      value,
+      label: 'L' + value,
+      disabled: !options(r).some((s) => s.stock_level === value && s.available > 0),
+    }))
+}
+function colors(r: Row) {
+  const specs = options(r).filter((s) => s.stock_level === r.spec.stock_level)
+  if (!specs.includes(r.spec)) specs.unshift(r.spec)
+  return specs.map((s) => ({
+    value: s.color_code,
+    label: s.color_code,
+    disabled: s.available < 1,
+    available: s.available,
+  }))
+}
+function changeSpec(r: Row, level: number, color?: string) {
+  const specs = options(r).filter((s) => s.stock_level === level && s.available > 0)
+  r.spec = specs.find((s) => s.color_code === (color ?? r.spec.color_code)) ?? specs[0] ?? r.spec
+}
 const active = computed(() => rows.value.filter((r) => !r.removed))
 const merged = computed(() => {
   const map = new Map<string, { spec: Spec; boxes: number }>()
@@ -192,13 +234,13 @@ async function submit(previewOnly = false) {
     :aria-label="t(history ? 'modify.history' : 'dispatch.edit')"
     @cancel.prevent="back"
   >
-    <div class="flex h-full flex-col">
-      <header class="flex items-center gap-3 border-b p-4">
+    <div class="flex max-h-[inherit] flex-col">
+      <header class="flex items-center gap-2 border-b px-3 py-2">
         <button v-if="page !== 'edit'" :disabled="busy" :aria-label="t('common.cancel')" @click="back">
           <ArrowLeft />
         </button>
-        <div class="flex-1">
-          <h2 class="text-lg font-semibold">
+        <div class="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+          <h2 class="text-base font-semibold">
             {{
               t(
                 history
@@ -217,6 +259,15 @@ async function submit(previewOnly = false) {
             {{ order.order_no }} · V{{ order.ledger_progress?.revision ?? 0 }}
           </span>
         </div>
+        <Button
+          v-if="!history && page === 'edit' && !loading && catalog.length"
+          variant="outline"
+          class="px-3 text-xs"
+          @click="pick()"
+        >
+          <Plus class="size-4" />
+          {{ t('modify.add') }}
+        </Button>
         <button v-if="page === 'edit'" :aria-label="t('common.cancel')" @click="back"><X /></button>
       </header>
       <div v-if="leaving" class="flex flex-wrap items-center justify-between p-3 bg-muted">
@@ -224,20 +275,48 @@ async function submit(previewOnly = false) {
         <Button variant="outline" @click="leaving = false">{{ t('common.cancel') }}</Button>
         <Button @click="emit('close')">{{ t('common.confirm') }}</Button>
       </div>
-      <section :key="page" class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5 space-y-3">
+      <section :key="page" class="min-h-0 overflow-y-auto overscroll-contain p-2 sm:p-3 space-y-2">
         <p v-if="loading">{{ t('common.loading') }}</p>
         <template v-else-if="history">
           <p v-if="!records.length && !error">{{ t('modify.empty') }}</p>
-          <article v-for="h in records" :key="h.at" class="rounded-xl border p-3 space-y-2">
-            <strong>
-              V{{ h.revision }} · {{ t(h.action === 'replace_items' ? 'dispatch.edit' : 'dispatch.' + h.action) }} ·
-              {{ t('modify.' + (h.outcome ?? 'pending')) }}
-            </strong>
-            <p class="text-xs text-muted-foreground">{{ h.actor }} · {{ new Date(h.at).toLocaleString() }}</p>
-            <template v-if="h.action === 'edit' || h.action === 'replace_items'">
-              <p class="text-muted-foreground">{{ t('modify.before') }} · {{ describe(h.before) }} · {{ h.oldNote }}</p>
-              <p>{{ t('modify.after') }} · {{ describe(after(h)) }} · {{ h.note }}</p>
-            </template>
+          <div v-if="records.length" class="rounded-xl bg-primary/5 px-3 py-2 [overflow-wrap:anywhere]">
+            <div class="flex flex-wrap items-center gap-x-3">
+              <strong class="text-base text-primary">{{ customer.name }}</strong>
+              <span v-if="customer.inn" class="font-mono text-xs">
+                {{ t('admin.accounts.subInnLabel') }} · {{ customer.inn }}
+              </span>
+            </div>
+            <p v-if="customer.company" class="text-xs text-muted-foreground">{{ customer.company }}</p>
+          </div>
+          <article v-for="h in records" :key="h.at" class="rounded-xl border p-3 space-y-2 [overflow-wrap:anywhere]">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <strong>
+                V{{ h.revision }} · {{ t(h.action === 'replace_items' ? 'dispatch.edit' : 'dispatch.' + h.action) }}
+              </strong>
+              <span class="rounded-full bg-muted px-2 py-0.5 text-xs">
+                {{ t('modify.' + (h.outcome ?? 'pending')) }}
+              </span>
+              <time class="ml-auto text-xs text-muted-foreground">{{ new Date(h.at).toLocaleString() }}</time>
+            </div>
+            <p v-if="h.actor && !h.actor.includes('@')" class="text-xs font-medium">{{ h.actor }}</p>
+            <div v-if="h.action === 'edit' || h.action === 'replace_items'" class="grid gap-2 sm:grid-cols-2">
+              <div
+                v-for="part in [
+                  { title: 'modify.before', lines: h.before, note: h.oldNote },
+                  { title: 'modify.after', lines: after(h), note: h.note },
+                ]"
+                :key="part.title"
+                class="rounded-lg p-2 text-xs"
+                :class="part.title === 'modify.before' ? 'bg-muted/60 text-muted-foreground' : 'bg-primary/5'"
+              >
+                <strong>{{ t(part.title) }}</strong>
+                <div v-for="(line, index) in part.lines" :key="index" class="mt-1 flex justify-between gap-2">
+                  <span>{{ line.model }} · L{{ line.level }} · {{ line.color }}</span>
+                  <b class="tabular-nums">×{{ line.boxes }}</b>
+                </div>
+                <p v-if="part.note" class="mt-1 whitespace-pre-wrap">{{ part.note }}</p>
+              </div>
+            </div>
           </article>
         </template>
         <template v-else-if="page === 'pick'">
@@ -261,14 +340,7 @@ async function submit(previewOnly = false) {
               :class="{ 'bg-primary/10 border-primary': selection.has(id(s)) }"
               @click="choose(s)"
             >
-              <img
-                v-if="s.image"
-                :src="productImageUrl(s.image, 'list') ?? undefined"
-                alt=""
-                loading="lazy"
-                class="size-14 rounded-lg object-cover"
-              />
-              <Package v-else class="text-muted-foreground" />
+              <ProductThumbnail :url="s.image" class="size-14" />
               <span>
                 <b>{{ label(s) }}</b>
                 <br />
@@ -282,26 +354,15 @@ async function submit(previewOnly = false) {
           <Button v-if="matches.length > limit" variant="outline" @click="limit += 36">{{ t('modify.more') }}</Button>
         </template>
         <template v-else-if="page === 'edit'">
-          <div class="flex justify-end">
-            <Button variant="outline" @click="pick()">
-              <Plus class="size-4" />
-              {{ t('modify.add') }}
-            </Button>
-          </div>
           <article
             v-for="r in rows"
             :key="r.key"
-            class="space-y-2 rounded-2xl border p-3"
+            class="space-y-1 rounded-xl border p-2"
             :class="{ 'bg-muted/40': changed(r) }"
           >
             <div class="flex items-center gap-2">
-              <img
-                v-if="r.spec.image"
-                :src="productImageUrl(r.spec.image, 'list') ?? undefined"
-                alt=""
-                class="size-11 rounded-lg object-cover"
-              />
-              <div class="flex-1">
+              <ProductThumbnail :url="r.spec.image" class="size-9" />
+              <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <strong :class="{ 'line-through': r.removed }">{{ r.spec.model }}</strong>
                 <span v-if="changed(r)" class="ml-2 text-xs text-primary">
                   {{ t(r.removed ? 'modify.remove' : r.original ? 'modify.changed' : 'modify.add') }}
@@ -309,48 +370,60 @@ async function submit(previewOnly = false) {
                 <p v-if="changed(r) && r.original" class="text-xs text-muted-foreground">
                   {{ t('modify.before') }} · {{ label(r.original) }} × {{ r.initial }}
                 </p>
+                <span
+                  v-if="!r.removed"
+                  class="block text-xs"
+                  :class="short(r.spec) ? 'text-destructive' : 'text-muted-foreground'"
+                >
+                  {{ t(short(r.spec) ? 'modify.short' : 'modify.stock') }} · {{ r.spec.available }}
+                </span>
               </div>
-              <button v-if="changed(r)" class="text-primary" @click="undo(r)">
-                <Undo2 class="inline size-4" />
-                {{ t('dispatch.undo') }}
-              </button>
+              <div class="flex flex-wrap items-center justify-end gap-x-2 text-xs">
+                <template v-if="!r.removed">
+                  <button class="text-primary" @click="pick(r)">
+                    <RefreshCw class="inline size-4" />
+                    {{ t('modify.swap') }}
+                  </button>
+                  <button class="text-destructive" @click="r.original ? (r.removed = true) : undo(r)">
+                    <Trash2 class="inline size-4" />
+                    {{ t('dispatch.remove') }}
+                  </button>
+                </template>
+                <button v-if="changed(r)" class="text-primary" @click="undo(r)">
+                  <Undo2 class="inline size-4" />
+                  {{ t('dispatch.undo') }}
+                </button>
+              </div>
             </div>
             <template v-if="!r.removed">
-              <div class="flex flex-wrap items-center gap-2">
-                <select
-                  :value="r.spec.stock_level"
+              <div class="flex flex-wrap items-center gap-1">
+                <Select
+                  :portal-target="dialog"
+                  class="h-9 w-[4.25rem] gap-1 px-2"
+                  :model-value="r.spec.stock_level"
+                  :options="levels(r)"
                   :aria-label="r.spec.model + ' L'"
-                  @change="
-                    r.spec =
-                      options(r).find(
-                        (s) => s.stock_level === Number(($event.target as HTMLSelectElement).value) && s.available > 0,
-                      ) ?? r.spec
-                  "
+                  @update:model-value="changeSpec(r, Number($event))"
+                />
+                <Select
+                  :portal-target="dialog"
+                  class="h-9 w-[5.5rem] gap-1 px-2"
+                  :model-value="r.spec.color_code"
+                  :options="colors(r)"
+                  :aria-label="r.spec.model + ' · ' + r.spec.color_code"
+                  @update:model-value="changeSpec(r, r.spec.stock_level, String($event))"
                 >
-                  <option
-                    v-for="level in new Set(options(r).map((s) => s.stock_level))"
-                    :key="level"
-                    :value="level"
-                    :disabled="!options(r).some((s) => s.stock_level === level && s.available > 0)"
-                  >
-                    L{{ level }}
-                  </option>
-                </select>
-                <select v-model="r.spec" :aria-label="r.spec.model + ' · ' + r.spec.color_code">
-                  <option
-                    v-for="s in options(r).filter((s) => s.stock_level === r.spec.stock_level)"
-                    :key="id(s)"
-                    :value="s"
-                    :disabled="s.available < 1"
-                  >
-                    {{ s.color_code }}
-                  </option>
-                </select>
+                  <template #option-extra="{ option }">
+                    <span class="ml-3 text-xs tabular-nums text-muted-foreground">
+                      {{ t('modify.stock') }} · {{ option.available }}
+                    </span>
+                  </template>
+                </Select>
                 <div class="flex items-center gap-1">
                   <button :disabled="r.boxes <= 1" @click="r.boxes--">−</button>
                   <input
                     v-model.number="r.boxes"
-                    class="w-20 text-center"
+                    class="w-16 text-center"
                     :aria-label="t('modify.qty')"
                     type="number"
                     inputmode="numeric"
@@ -368,26 +441,13 @@ async function submit(previewOnly = false) {
                 </button>
                 <span class="ml-auto font-semibold tabular-nums">{{ (r.boxes * r.spec.area).toFixed(2) }} ㎡</span>
               </div>
-              <div class="flex items-center gap-3 text-sm">
-                <span class="flex-1" :class="short(r.spec) ? 'text-destructive' : 'text-muted-foreground'">
-                  {{ t(short(r.spec) ? 'modify.short' : 'modify.stock') }} · {{ r.spec.available }}
-                </span>
-                <button class="text-primary" @click="pick(r)">
-                  <RefreshCw class="inline size-4" />
-                  {{ t('modify.swap') }}
-                </button>
-                <button class="text-destructive" @click="r.original ? (r.removed = true) : undo(r)">
-                  <Trash2 class="inline size-4" />
-                  {{ t('dispatch.remove') }}
-                </button>
-              </div>
             </template>
           </article>
           <p v-if="!active.length">{{ t('modify.invalid') }}</p>
           <p v-if="active.length !== merged.length">{{ t('modify.merge') }}</p>
           <label class="block">
             {{ t('orders.detail.remark') }}
-            <textarea v-model="note" maxlength="1000" class="mt-2 block w-full" />
+            <textarea v-model="note" maxlength="1000" rows="1" class="mt-1 block w-full" />
           </label>
         </template>
         <template v-else>
@@ -412,10 +472,10 @@ async function submit(previewOnly = false) {
         </template>
       </section>
       <p v-if="error" role="alert" class="p-3 text-destructive">{{ error }}</p>
-      <footer v-if="page === 'pick' && !target" class="flex justify-end border-t p-3">
+      <footer v-if="page === 'pick' && !target" class="flex justify-end shrink-0 border-t p-2">
         <Button :disabled="!selection.size" @click="addSelection">{{ t('modify.add') }} · {{ selection.size }}</Button>
       </footer>
-      <footer v-if="!history && page !== 'pick'" class="border-t p-3">
+      <footer v-if="!history && page !== 'pick'" class="shrink-0 border-t p-2">
         <p
           v-if="['approved', 'pending'].includes(order.parent_review ?? '')"
           class="mb-2 text-xs text-muted-foreground"
@@ -436,9 +496,9 @@ async function submit(previewOnly = false) {
 .editor {
   margin: auto;
   width: min(46rem, 96vw);
-  height: min(48rem, 90dvh);
+  height: fit-content;
   max-width: 100%;
-  max-height: 100dvh;
+  max-height: 90dvh;
   border-radius: 1.4rem;
   padding: 0;
   font-size: 14px;
@@ -447,32 +507,31 @@ async function submit(previewOnly = false) {
   background: #071b1966;
   backdrop-filter: blur(5px);
 }
-.editor :is(select, input:not([type='checkbox']), textarea) {
+.editor :is(input:not([type='checkbox']), textarea) {
   border: 1px solid hsl(var(--border));
   border-radius: 0.75rem;
   background: transparent;
-  padding: 0.55rem;
-  min-height: 40px;
+  padding: 0.35rem;
+  min-height: 36px;
   max-width: 100%;
 }
 .editor button {
-  min-height: 40px;
+  min-height: 36px;
   min-width: 32px;
 }
 .editor button:disabled {
   opacity: 0.45;
 }
 .editor footer {
-  padding-bottom: max(0.85rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 @media (max-width: 640px) {
   .editor {
     width: 100%;
-    height: 100dvh;
-    border-radius: 0;
+    max-height: 100dvh;
+    border-radius: 1rem;
   }
   .editor input,
-  .editor select,
   .editor textarea {
     font-size: 16px;
   }

@@ -100,14 +100,15 @@ test('order editor replaces and restores, merges stock and sends only the review
       'function from(table) {',
       `
  const progress={full_edit:true,revision:2,review:'approved',status:'pending'}
- Object.assign(records.orders[0],{ledger_progress:progress,sub_account_id:'sub-1'})
+ Object.assign(records.orders[0],{ledger_progress:progress,sub_account_id:'sub-1',customer_snapshot:{sub_account:{id:'sub-1',account_name:'账户乙',company_name:'Example LLC',inn:'123456789'}}})
  function from(table) {`,
     )
     .replace(
       "if (name === 'catalog_compact')",
       `
  if(name==='ledger_order_status')return {data:{editing:true,phase:'received',revision:2,tracking:progress}}
- if(name==='order_edit_catalog')return {data:[['tile-1','A12','D19',1.44],['tile-2','B12','B1',1.2],['tile-2','B12','B2',1.2]].map(([product_id,model,color_code,area])=>({product_id,model,stock_level:1,color_code,area,available:12}))}
+ if(name==='order_edit_history')return {data:[{actor:'主客户甲',customer:{name:'账户乙',inn:'123456789',company:'Example LLC'},at:'2026-12-18T10:00:00Z',action:'replace_items',revision:1,before:[{model:'A12',level:1,color:'D19',boxes:10}],after:[{model:'A12',level:1,color:'D19',boxes:12}]}]}
+ if(name==='order_edit_catalog')return {data:[['tile-1','A12','D19',1.44],['tile-1','A12','D20',1.44,2],['tile-1','A12','D21',1.44,2,0],['tile-2','B12','B1',1.2],['tile-2','B12','B2',1.2]].map(([product_id,model,color_code,area,stock_level=1,available=12])=>({product_id,model,stock_level,color_code,area,available,image:product_id==='tile-1'?'/assets/v1/'+'a'.repeat(64)+'/detail.webp':null}))}
  if(name==='catalog_compact')`,
     )
     .replace(
@@ -119,11 +120,40 @@ test('order editor replaces and restores, merges stock and sends only the review
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({ contentType: 'application/javascript', body: mock }),
   )
+  await page.route('**/assets/v1/*/list.webp', (route) => route.fulfill({ status: 404 }))
+  await page.route('**/assets/v1/*/detail.webp', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="180" height="100"><rect width="180" height="100"/></svg>',
+    }),
+  )
   await page.goto('/orders/NEW-ORDER')
+  await expect(page.getByText(/Example LLC/)).toBeVisible()
+  await expect(page.getByText(/123456789/)).toBeVisible()
+  await page.getByRole('button', { name: '变更记录' }).click()
+  const history = page.getByRole('dialog', { name: '变更记录' })
+  for (const value of ['主客户甲', '账户乙', '123456789', 'Example LLC', '×10', '×12'])
+    await expect(history).toContainText(value)
+  expect(await history.evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight < innerHeight * 0.85)).toBe(
+    true,
+  )
+  await page.keyboard.press('Escape')
+  await expect(history).toBeHidden()
   await page.getByRole('button', { name: '修改订单' }).click()
   const editor = page.getByRole('dialog', { name: '修改订单' })
   await expect(editor.getByText('A12', { exact: true })).toBeVisible()
   expect(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const thumbnail = editor.locator('.sample-face img')
+  await expect(thumbnail).toHaveAttribute('src', /detail\.webp$/)
+  await expect(thumbnail).toHaveCSS('--tile-visible', '0.85')
+  const level = editor.getByRole('combobox').first()
+  await level.click()
+  await editor.getByRole('option', { name: 'L2' }).click()
+  await editor.getByRole('combobox').last().click()
+  await expect(editor.getByRole('option', { name: /D21/ })).toBeDisabled()
+  await editor.getByRole('option', { name: /D20/ }).click()
+  await level.click()
+  await editor.getByRole('option', { name: 'L1' }).click()
   await editor.getByText('换品', { exact: true }).click()
   await editor.getByRole('checkbox').check()
   await editor.getByRole('button', { name: /B12.*B1/ }).click()

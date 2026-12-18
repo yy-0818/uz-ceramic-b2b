@@ -45,8 +45,8 @@ export interface OrderRow {
   created_at: string
   accounted_at: string | null
   shipped_at: string | null
-  account?: { account_name: string; company_name: string }
-  sub_account?: { id: string; account_name: string; inn: string }
+  account?: { account_name: string; company_name: string; inn?: string }
+  sub_account?: { id: string; account_name: string; inn: string; company_name?: string | null }
   items?: OrderItemRow[]
   total_amount?: number | null
   currency?: 'USD' | 'UZS'
@@ -88,7 +88,7 @@ export function useOrders(childSession: () => boolean = () => false) {
     supabase
       .from('orders')
       .select(
-        '*, account:accounts!orders_account_id_fkey(account_name, company_name), sub_account:accounts!orders_sub_account_id_fkey(id, account_name, inn), items:order_items(*, product:products(model, category, conversion_rate))',
+        '*, account:accounts!orders_account_id_fkey(account_name, company_name, inn), sub_account:accounts!orders_sub_account_id_fkey(id, account_name, inn), items:order_items(*, product:products(model, category, conversion_rate))',
       )
   const items = ref<OrderRow[]>([])
   const loading = ref(false)
@@ -213,7 +213,7 @@ export function useOrders(childSession: () => boolean = () => false) {
           shipped_at: o.ledger_progress.shipped_at,
         }
       : {}),
-    account: o.customer_snapshot?.account ?? o.account,
+    account: o.customer_snapshot?.account ? { ...o.account, ...o.customer_snapshot.account } : o.account,
     sub_account: o.customer_snapshot?.sub_account ?? o.sub_account,
     total_amount: quotedTotal(o.items),
   })

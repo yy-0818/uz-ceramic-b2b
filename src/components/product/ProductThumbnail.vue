@@ -1,0 +1,50 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue'
+import { ImageOff } from 'lucide-vue-next'
+import { productImageUrl, visibleTileFraction } from '@/lib/productImages'
+import { useI18n } from '@/lib/i18n'
+
+const props = defineProps<{ url: string | null }>()
+const { t } = useI18n()
+const src = ref<string | null>(null)
+const fraction = ref<number>()
+watch(
+  () => props.url,
+  (url) => {
+    fraction.value = undefined
+    src.value = productImageUrl(url, 'list')
+  },
+  { immediate: true },
+)
+function loaded(event: Event) {
+  const img = event.currentTarget as HTMLImageElement
+  fraction.value = visibleTileFraction(img.naturalWidth / img.naturalHeight)
+}
+</script>
+<template>
+  <span
+    class="sample-face relative grid shrink-0 place-items-center overflow-hidden rounded-lg border border-border/60"
+  >
+    <img
+      v-if="src"
+      :key="src"
+      :src="src"
+      alt=""
+      loading="lazy"
+      decoding="async"
+      class="absolute inset-0 size-full"
+      :class="{ 'opacity-0': !fraction }"
+      :style="{ '--tile-visible': fraction }"
+      @load="loaded"
+      @error="src = src === url ? null : url"
+    />
+    <span v-if="src && !fraction" class="absolute inset-0 bg-muted motion-safe:animate-pulse" />
+    <span
+      v-if="!src"
+      class="text-muted-foreground"
+      :title="t(url ? 'productMedia.loadFailed' : 'customer.catalog.noImage')"
+    >
+      <ImageOff class="size-5" />
+    </span>
+  </span>
+</template>

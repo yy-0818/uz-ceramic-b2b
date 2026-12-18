@@ -160,7 +160,13 @@ export interface Database {
           uzi_erp_customer_id: string | null
           customer_snapshot: {
             account: { account_name: string; company_name: string }
-            sub_account: { id: string; account_name: string; inn: string; uzi_erp_customer_id?: string } | null
+            sub_account: {
+              id: string
+              account_name: string
+              inn: string
+              company_name?: string | null
+              uzi_erp_customer_id?: string
+            } | null
             captured_at?: string
           } | null
           created_by: string | null
@@ -463,7 +469,8 @@ export interface Database {
         Args: { p_id: string }
         Returns: Array<{
           at: string
-          actor: string
+          actor: string | null
+          customer?: { name: string | null; inn: string | null; company: string | null }
           action: string
           revision: number
           outcome: string | null

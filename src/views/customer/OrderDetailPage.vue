@@ -5,6 +5,7 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import { orderCustomer } from '@/lib/orderCustomer'
 import LedgerOrderStatus from './LedgerOrderStatus.vue'
 import { invalidatePages } from '@/lib/pageCache'
 
@@ -453,18 +454,17 @@ const progress = computed(() => {
             <div class="space-y-2">
               <div>
                 <p class="text-sm font-semibold">{{ order.account?.account_name }}</p>
-                <p class="text-xs text-muted-foreground">{{ order.account?.company_name }}</p>
               </div>
-              <div v-if="order.sub_account" class="pt-2 border-t border-dashed">
-                <p class="text-[10px] uppercase tracking-wider text-muted-foreground mb-0.5">
-                  {{ t('customer.order.orderSubAccount') }}
+              <div class="space-y-1 border-t border-dashed pt-2 text-xs [overflow-wrap:anywhere]">
+                <p v-if="order.sub_account" class="font-semibold">
+                  {{ t('customer.order.orderSubAccount') }} · {{ orderCustomer(order).name }}
                 </p>
-                <p class="font-mono text-sm font-semibold">{{ order.sub_account.account_name }}</p>
-                <p
-                  v-if="order.sub_account.inn && order.sub_account.inn !== '-'"
-                  class="text-[11px] text-muted-foreground font-mono mt-0.5"
-                >
-                  INN {{ order.sub_account.inn }}
+                <p>
+                  <span class="text-muted-foreground">{{ t('funds.company') }} ·</span>
+                  {{ orderCustomer(order).company || '—' }}
+                </p>
+                <p class="font-mono">
+                  {{ t('admin.accounts.subInnLabel') }} (INN) · {{ orderCustomer(order).inn || '—' }}
                 </p>
               </div>
             </div>
