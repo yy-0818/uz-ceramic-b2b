@@ -57,8 +57,8 @@ test('主账户通过设置管理子账户，无需预填邮箱', async ({ page 
   await panel.getByRole('button', { name: /未激活/ }).click()
   await expect(panel).toContainText('Tashkent · Main showroom')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await expect(identity.locator('.rail-label')).toContainText('主客户')
-  const review = panel.getByRole('switch', { name: /主客户审核/ })
+  await expect(identity.locator('.rail-label')).toContainText('主账户')
+  const review = panel.getByRole('switch', { name: /主账户审核/ })
   await expect(review).toHaveAttribute('aria-checked', 'true')
   await review.click()
   await page.getByRole('button', { name: '关闭审核' }).click()
@@ -80,7 +80,7 @@ test('主账户在订单详情审核，刷新后不再显示操作', async ({ pa
   await expect(approve).toHaveCount(0)
 })
 
-test('主客户确认后重置已激活子账户密码', async ({ page }) => {
+test('主账户确认后重置已激活子账户密码', async ({ page }) => {
   await page.addInitScript(() => (sessionStorage.bound = 'yes'))
   await page.route('**/reset-customer-password', (route) =>
     route.fulfill({ json: { temp_password: 'sample-temporary-password' } }),

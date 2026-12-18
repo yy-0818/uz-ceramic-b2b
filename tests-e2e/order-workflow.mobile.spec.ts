@@ -260,7 +260,7 @@ test('cancelled order history separates a failed customer request from a clerk r
   const entries = page.getByRole('dialog').getByRole('article')
   await expect(entries.nth(0)).toContainText('开单员驳回订单')
   await expect(entries.nth(0)).toContainText('后台开单员')
-  await expect(entries.nth(1)).toContainText('主客户')
+  await expect(entries.nth(1)).toContainText('主账户')
   await expect(entries.nth(1)).toContainText('未生效')
   await expect(entries.nth(2)).toContainText('下单子账户')
   const dialog = page.getByRole('dialog')
