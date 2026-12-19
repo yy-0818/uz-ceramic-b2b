@@ -1519,6 +1519,31 @@ test('catalog sheets match the face counts in the local image archive', async ({
   expect(checked).toBeGreaterThan(0)
 })
 
+test('mobile showroom keeps the preview large while 13 shades scroll independently', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock.replace(
+        "[{ color_code: 'D1', stock_level: 1, boxes: 20 }]",
+        'Array.from({length:13}, (_,i) => ({color_code:"D"+(i+1), stock_level:1, boxes:100+i, boxes_per_pallet:70}))',
+      ),
+    }),
+  )
+  await page.goto('/catalog?product=tile-01')
+  const list = page.locator('.batch-editor .overflow-y-auto')
+  await expect(list).toBeVisible()
+  const stage = page.locator('.stage')
+  await expect(stage).toBeVisible()
+  expect((await stage.boundingBox())!.height).toBeGreaterThanOrEqual(260)
+  const lastShade = page.getByLabel('D13 箱', { exact: true })
+  await lastShade.scrollIntoViewIfNeeded()
+  await lastShade.fill('2')
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await expect(page.locator('.order-summary')).toContainText('2 箱')
+  await expect(page.locator('#catalog-specification button[type=submit]')).toBeInViewport({ ratio: 1 })
+})
+
 test('mobile showroom gives extra viewport height to the preview', async ({ page }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
     r.fulfill({ contentType: 'application/javascript', body: catalogMock }),

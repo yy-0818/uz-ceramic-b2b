@@ -382,7 +382,10 @@ const addSpecification = () => {
           <span v-if="hasPallets">{{ t('orderingUi.byPallet') }}</span>
           <span>{{ t('orderingUi.byBox') }}</span>
         </div>
-        <div ref="shadeList" class="max-h-[min(35dvh,20rem)] overflow-y-auto rounded-xl border divide-y">
+        <div
+          ref="shadeList"
+          class="max-h-[var(--shade-list-limit,min(35dvh,20rem))] overflow-y-auto rounded-xl border divide-y"
+        >
           <div
             v-for="row in rows"
             :key="row.color_code"

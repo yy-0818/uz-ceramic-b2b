@@ -490,7 +490,9 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
       class="w-full scroll-mt-40 max-md:grow flex flex-col gap-5"
     >
       <Card
-        :class="{ 'max-md:grow max-md:grid-rows-[1fr_auto]': previewImage }"
+        :class="{
+          'max-md:grow max-md:grid-rows-[1fr_auto] max-md:[--shade-list-limit:clamp(7rem,17dvh,11rem)]': previewImage,
+        }"
         class="grid overflow-hidden rounded-[1.4rem] lg:grid-cols-[minmax(0,1fr)_clamp(22rem,30vw,28rem)]"
       >
         <div class="flex min-w-0 flex-col justify-center bg-muted/40">
