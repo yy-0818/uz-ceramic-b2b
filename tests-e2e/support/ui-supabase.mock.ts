@@ -15,7 +15,7 @@ const testCustomer = { id: 'test-customer-1', account_id: parent.id, full_name: 
 const records = { users: [admin, guest, testCustomer], accounts: [parent, sub] }
 if (window.__testCustomer) records.users[1] = signedInUser
 if (window.__catalogGuest) records.v_products_with_colors = [
-  { product_id: 'product-1', model: 'GUEST-001', total_boxes_level1:10,total_boxes_level2:0,colors:[{color_code:'D1',stock_level:1,boxes:10}], category: '12F', image_url: null },
+  { product_id: 'product-1', model: 'GUEST-001', ...(window.__catalogGuest ? {total_boxes_level1:10,total_boxes_level2:0,colors:[{color_code:'D1',stock_level:1,boxes:10}]} : {}), category: '12F', image_url: null },
 ]
 function from(table) {
   let filters = [];let ids=null
