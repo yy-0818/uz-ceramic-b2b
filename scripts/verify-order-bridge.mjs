@@ -157,6 +157,7 @@ insert into ledger.app_users values('${owner}','B2B 库存同步');
   await run(migration('20261219000001_order_reservations'))
   await run(migration('20261219095131_reservation_bridge_and_inventory_jwt').split('-- The gateway')[0])
   await run(readFileSync('supabase/ledger/b2b_reserved_orders.sql', 'utf8'))
+  await run(migration('20261219125300_sync_edited_reservation_boxes'))
   const timeline = (id) => scalar('order_edit_history($1)', [id])
   const row = (n, category) => ({
     id: erp.slice(0, -1) + n,
@@ -261,6 +262,52 @@ insert into ledger.app_users values('${owner}','B2B 库存同步');
   assert.equal(await balance(), null)
   await assert.rejects(order(buyer, 1), /STOCK_SHORTAGE/)
   await run('rollback to exclusive')
+  const actor = async (who) => run(`set app.actor='${who}'`)
+  const sync = async () => {
+    await actor(sender)
+    await run('update order_sync_outbox set next_poll=now()')
+    const jobs = await scalar('claim_order_tracking()')
+    for (const j of jobs) {
+      const params = [j.order_id, j.change_request]
+      const data = await scalar('ledger.b2b_exchange($1,$2)', params)
+      assert.deepEqual(await scalar('ledger.b2b_exchange($1,$2)', params), data)
+      await scalar('apply_order_tracking($1,$2,$3)', [j.order_id, j.lease, data])
+    }
+    await actor(owner)
+  }
+  for (const [before, after, expected] of [
+    [2, 1, 1],
+    [15, 12, 10],
+    [15, 6, 6],
+    [2, 4, 2],
+  ]) {
+    await run('savepoint quantity_edit')
+    await actor(owner)
+    if (before === 2 && after === 1) await run('delete from stock_colors')
+    const id = await order(owner, before)
+    const job = await scalar('claim_ledger_order()')
+    await actor(sender)
+    await scalar('ledger.b2b_receive($1)', [job.payload])
+    await scalar('finish_ledger_order($1,$2,null)', [id, job.ticket])
+    await sync()
+    const item = job.payload.items[0].id
+    await scalar("request_order_change($1,0,'edit',$2,'reserved edit')", [id, { [item]: after }])
+    await sync()
+    for (const [table, key] of [
+      ['order_sync_outbox', 'order_id'],
+      ['ledger.b2b_orders', 'id'],
+    ]) {
+      const line = await scalar(`(select payload#>'{items,0}' from ${table} where ${key}=$1)`, [id])
+      assert.equal(line.boxes, after)
+      assert.equal(line.reserved, expected)
+    }
+    assert.equal(await scalar('(select reserved_boxes from order_stock_holds where item_id=$1)', [item]), expected)
+    await scalar("request_order_change($1,1,'cancel','{}','test')", [id])
+    await sync()
+    assert.equal(await scalar('(select boxes from family_available())'), 10)
+    await run('rollback to quantity_edit')
+  }
+  console.log('PASS: reserved quantity edits, Ledger payload parity and cancellation')
   const mixed = await order(buyer, 15)
   assert.equal(await balance(), 95)
   await run(`set app.actor='${owner}'`)
@@ -552,19 +599,6 @@ insert into ledger.app_users values('${owner}','B2B 库存同步');
   await run(`set app.actor='${owner}'`)
   assert.equal((await scalar('ledger_order_status($1)', [manual])).price_pending, false)
   assert.equal(await available(), 140)
-  const actor = async (who) => run(`set app.actor='${who}'`)
-  const sync = async () => {
-    await actor(sender)
-    await run('update order_sync_outbox set next_poll=now()')
-    const jobs = await scalar('claim_order_tracking()')
-    for (const j of jobs) {
-      const params = [j.order_id, j.change_request]
-      const data = await scalar('ledger.b2b_exchange($1,$2)', params)
-      assert.deepEqual(await scalar('ledger.b2b_exchange($1,$2)', params), data)
-      await scalar('apply_order_tracking($1,$2,$3)', [j.order_id, j.lease, data])
-    }
-    await actor(owner)
-  }
   const statusOf = (k) => scalar('ledger_order_status($1)', [k])
   await sync()
   assert.equal((await statusOf(manual)).tracking.actual.length, 2)
