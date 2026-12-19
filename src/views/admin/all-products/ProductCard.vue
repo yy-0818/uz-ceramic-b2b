@@ -32,6 +32,7 @@ export type UploadState = {
 
 const props = defineProps<{
   product: ProductWithColors
+  editable?: boolean
   uploadState: UploadState | undefined
 }>()
 
@@ -230,6 +231,7 @@ const extraColorsCount = () => Math.max(0, (props.product.colors ?? []).length -
 
     <!-- 底部操作行 -->
     <div
+      v-if="editable"
       class="mt-auto border-t bg-muted/20 px-1.5 sm:px-2 py-1 sm:py-1.5 flex items-center gap-1 text-[10px] sm:text-[11px]"
     >
       <template v-if="status() === 'uploading'">

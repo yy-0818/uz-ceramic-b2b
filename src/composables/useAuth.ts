@@ -1,3 +1,4 @@
+import { allows, type Grant } from '@/lib/staffPermissions'
 import { disablePush, markPushLogin } from '@/lib/webPush'
 import { beginLoginTrace, loginMetrics } from '@/lib/loginMetrics'
 import { resetTeamMembers } from './useTeamMembers'
@@ -65,6 +66,7 @@ export interface AppUser {
   id: string
   account_id: string
   role: UserRole
+  staff_permissions?: string[] | null
   is_super_admin?: boolean
   is_main: boolean
   full_name: string | null
@@ -81,6 +83,15 @@ export type Permission =
   | 'account:manage'
   | 'user:manage'
 
+const modules: Record<Exclude<Permission, 'user:manage'>, Grant> = {
+  'order:create': 'checkout',
+  'order:ship': 'warehouse',
+  'invoice:accounting': 'finance',
+  'finance:view': 'finance',
+  'product:import': 'images',
+  'product:assign': 'assign',
+  'account:manage': 'accounts',
+}
 const rolePermissionMap: Record<UserRole, Permission[]> = {
   admin: [
     'order:create',
@@ -428,7 +439,9 @@ export function useAuth() {
     if (!appUser.value) return false
     const list = Array.isArray(perm) ? perm : [perm]
     const granted = rolePermissionMap[appUser.value.role] ?? []
-    return list.every((p) => granted.includes(p) || (p === 'user:manage' && canManageStaff.value))
+    return list.every((p) =>
+      p === 'user:manage' ? canManageStaff.value : granted.includes(p) && allows(appUser.value, modules[p]),
+    )
   }
 
   const isLoggedIn: ComputedRef<boolean> = computed(() => !!authUser.value)

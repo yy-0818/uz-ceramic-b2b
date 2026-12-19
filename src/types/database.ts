@@ -52,6 +52,8 @@ export interface Database {
           id: string
           account_id: string
           role: UserRole
+          staff_permissions?: string[] | null
+          staff_disabled?: boolean
           is_super_admin?: boolean
           is_main: boolean
           full_name: string | null
@@ -63,6 +65,8 @@ export interface Database {
           id: string
           account_id: string
           role: UserRole
+          staff_permissions?: string[] | null
+          staff_disabled?: boolean
           is_super_admin?: boolean
           is_main?: boolean
           full_name?: string | null

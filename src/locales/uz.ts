@@ -1285,6 +1285,13 @@ export default {
     complete: 'Sinov buyurtmasi yakunlandi',
   },
   staff: {
+    permissions: 'Ruxsatlar',
+    images: 'Mahsulot rasmlarini tahrirlash',
+    defaults: 'Rol sozlamalarini tiklash',
+    guestHint: 'Mehmon faqat mahsulot va zaxiralarni koʻradi. Kamida bitta sahifani tanlang.',
+    savePermissions: 'Saqlash',
+    roleReset: 'Rol oʻzgarsa, yangi rolning standart ruxsatlari tiklanadi.',
+
     pageDescription: 'Xodimlar roli va kirish huquqi.',
     directory: 'Jamoa a’zolari',
     memberCount: 'Jami {n} ta xodim',

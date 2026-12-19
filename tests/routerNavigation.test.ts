@@ -43,6 +43,26 @@ describe('role-aware routing', () => {
     expect(router.currentRoute.value.path).toBe(role === 'admin' ? '/settings' : home)
   })
 
+  it('allows guest browsing and blocks sensitive deep links', async () => {
+    auth.role = 'guest'
+    const router = createAppRouter(createMemoryHistory())
+    for (const path of ['/catalog', '/inventory', '/guest/products']) {
+      await router.push(path)
+      expect(router.currentRoute.value.path).toBe(path)
+    }
+    for (const path of [
+      '/orders',
+      '/orders/123',
+      '/checkout',
+      '/prices',
+      '/finance',
+      '/admin/products',
+      '/settings/permissions',
+    ]) {
+      await router.push(path)
+      expect(router.currentRoute.value.path).toBe('/guest/products')
+    }
+  })
   it('allows the super administrator to access staff management', async () => {
     auth.superAdmin = true
     const router = createAppRouter(createMemoryHistory())

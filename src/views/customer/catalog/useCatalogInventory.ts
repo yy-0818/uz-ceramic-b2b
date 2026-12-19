@@ -101,7 +101,7 @@ export function useCatalogInventory() {
     let rows: CatalogRow[]
     if (role.value === 'test_customer') {
       rows = await loadTestProducts()
-    } else if (isAdmin.value || role.value === 'customer' || role.value === 'fin_customer') {
+    } else if (isAdmin.value || role.value === 'guest' || role.value === 'customer' || role.value === 'fin_customer') {
       rows = await fetchCatalogSummary()
     } else {
       const allowed = await allowedProductIds()

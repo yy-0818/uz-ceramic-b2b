@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuth } from '@/composables/useAuth'
+import { allows } from '@/lib/staffPermissions'
 import { invalidatePages } from '@/lib/pageCache'
 
 import CollectionCover from '@/components/product/CollectionCover.vue'
@@ -46,6 +48,8 @@ const error = ref<string | null>(null)
 const search = ref('')
 const categoryFilter = ref<string>('all')
 const onlyWithStock = ref(false)
+const { appUser } = useAuth()
+const editable = computed(() => appUser.value?.role === 'admin' && allows(appUser.value, 'images'))
 const missingImage = ref(false)
 const filtersOpen = ref(false)
 const layout = ref<'list' | 'gallery'>('list')
@@ -250,6 +254,7 @@ const onBulkDone = async () => {
           class="h-10 w-10 shrink-0 px-0 lg:w-auto lg:px-3"
           :aria-label="t('catalogUi.bulkImport')"
           :title="t('catalogUi.bulkImport')"
+          v-if="editable"
           @click="openBulkImport"
         >
           <Upload class="h-4 w-4" aria-hidden="true" />
@@ -482,7 +487,7 @@ const onBulkDone = async () => {
             <span v-else-if="product.image_url" class="text-muted-foreground">
               {{ t('admin.productsAll.withImage') }}
             </span>
-            <Button v-else size="sm" variant="ghost" @click="onPickImage(product.product_id)">
+            <Button v-else-if="editable" size="sm" variant="ghost" @click="onPickImage(product.product_id)">
               {{ t('catalogUi.upload') }}
             </Button>
           </div>
@@ -506,6 +511,7 @@ const onBulkDone = async () => {
     >
       <ProductCard
         v-if="detail"
+        :editable="editable"
         :product="detail"
         :upload-state="statusFor(detail.product_id)"
         @pick="onPickImage(detail.product_id)"
@@ -519,6 +525,7 @@ const onBulkDone = async () => {
 
     <!-- 批量导入 dialog -->
     <BulkImportDialog
+      v-if="editable"
       v-model:open="bulkDialogOpen"
       :model-to-product-id="modelToProductId"
       :existing-image-product-ids="existingImageProductIds"

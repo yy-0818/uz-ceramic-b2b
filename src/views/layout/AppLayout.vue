@@ -3,6 +3,7 @@
   按角色显示导航；移动端底部精简为 4 个主项 + "更多" 抽屉
 -->
 <script setup lang="ts">
+import { allows, accessible } from '@/lib/staffPermissions'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { readCustomerDirectory } from '@/lib/customerDirectory'
 import { useRouter, useRoute } from 'vue-router'
@@ -49,7 +50,9 @@ const route = useRoute()
 const productDetail = computed(() => route.path === '/catalog' && !!(route.query.product || route.query.model))
 const { account, appUser, authUser, isAdmin, signOut } = useAuth()
 const { badge: chatUnread } = provideMessaging(() =>
-  ['admin', 'customer', 'fin_customer'].includes(appUser.value?.role ?? '') ? appUser.value!.id : '',
+  allows(appUser.value, 'chat') && ['admin', 'customer', 'fin_customer'].includes(appUser.value?.role ?? '')
+    ? appUser.value!.id
+    : '',
 )
 
 const sidebarName = computed(() => {
@@ -63,7 +66,12 @@ type NavItem = { name: string; to: string; icon: any }
 
 const navItems = computed<NavItem[]>(() => {
   const items: NavItem[] = []
-  if (appUser.value?.role === 'guest') return items
+  if (appUser.value?.role === 'guest')
+    return [
+      { name: t('nav.allProducts'), to: '/guest/products', icon: Database },
+      { name: t('nav.catalog'), to: '/catalog', icon: Package },
+      { name: t('inventory.title'), to: '/inventory', icon: Warehouse },
+    ].filter((item) => accessible(appUser.value!, item.to))
   if (appUser.value?.role === 'test_customer') return [{ name: t('nav.catalog'), to: '/catalog', icon: Package }]
   if (['customer', 'fin_customer'].includes(appUser.value?.role ?? '') || isAdmin.value) {
     items.push({ name: t('nav.catalog'), to: '/catalog', icon: Package })
@@ -92,12 +100,13 @@ const navItems = computed<NavItem[]>(() => {
   }
   items.push({ name: t('notif.title'), to: '/notifications', icon: Bell })
   items.push({ name: t('nav.settings'), to: '/settings', icon: Settings })
-  return items
+  return items.filter((item) => appUser.value && accessible(appUser.value, item.to))
 })
 
 // 移动端：底部固定 4 项 = catalog/orders + 当前角色最高频入口 + "更多"
 // 这样在 admin 视角下也能露出核心 + 抽屉。
 const MOBILE_PRIMARY: Record<string, string[]> = {
+  guest: ['/guest/products', '/catalog', '/inventory'],
   admin: ['/admin/products', '/admin/accounts', '/chat'],
   customer: ['/catalog', '/orders', '/chat'],
   fin_customer: ['/catalog', '/orders', '/chat'],
@@ -217,7 +226,14 @@ watch(
 
 const customerReadError = ref<string | null>(null)
 const refreshCustomers = async () => {
-  if (!authUser.value || isGuest.value || isTestCustomer.value || document.hidden || route.path === '/admin/accounts')
+  if (
+    !authUser.value ||
+    !allows(appUser.value, 'accounts') ||
+    isGuest.value ||
+    isTestCustomer.value ||
+    document.hidden ||
+    route.path === '/admin/accounts'
+  )
     return
   try {
     await readCustomerDirectory(false, false, true)
@@ -409,7 +425,7 @@ watch(
           </Badge>
         </div>
         <div class="flex shrink-0 items-center gap-1">
-          <NotificationBell v-if="appUser && !isGuest && !isTestCustomer" />
+          <NotificationBell v-if="appUser && allows(appUser, 'notifications') && !isGuest && !isTestCustomer" />
           <LocaleMenu v-if="!isGuest" />
           <ThemeToggle v-if="!isGuest" />
           <Button
@@ -429,7 +445,7 @@ watch(
       <main
         class="flex-1 min-w-0 p-3 sm:p-4 md:p-4 md:pb-8 max-w-[144rem] mx-auto w-full"
         :class="
-          productDetail || isGuest || route.path === '/checkout'
+          productDetail || route.path === '/checkout'
             ? 'max-md:!pb-[calc(0.75rem+env(safe-area-inset-bottom))]'
             : 'max-md:!pb-[var(--nav-clearance)]'
         "
@@ -444,7 +460,7 @@ watch(
 
       <!-- 移动端底部 nav：精简 4 个 + "更多" -->
       <nav
-        v-if="!isGuest && !productDetail && route.path !== '/checkout'"
+        v-if="!productDetail && route.path !== '/checkout'"
         ref="mobileNav"
         aria-label="Mobile navigation"
         class="mobile-nav md:hidden fixed inset-x-2 z-40"
@@ -524,12 +540,12 @@ watch(
 
     <!-- 全局聊天浮窗 (OrderDetailPage / 其他页面右下角悬浮) -->
     <PushWelcome
-      v-if="appUser && ['customer', 'fin_customer', 'admin'].includes(appUser.role)"
+      v-if="appUser && allows(appUser, 'notifications') && ['customer', 'fin_customer', 'admin'].includes(appUser.role)"
       :key="'push-' + appUser.id"
       :owner="appUser.id"
     />
     <ChatWindow
-      v-if="appUser && !isGuest && !isTestCustomer && route.name !== 'chat'"
+      v-if="appUser && allows(appUser, 'chat') && !isGuest && !isTestCustomer && route.name !== 'chat'"
       :key="appUser.id"
       fab-size="sm"
       :hide-mobile-trigger="

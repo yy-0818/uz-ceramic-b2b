@@ -7,7 +7,8 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
-import { catalogPainted } from '@/composables/useAuth'
+import { allows } from '@/lib/staffPermissions'
+import { useAuth, catalogPainted } from '@/composables/useAuth'
 import { pageRead } from '@/lib/pageCache'
 
 import { tileSpecification, type TileSpecification } from '@/lib/tileSpecification'
@@ -49,6 +50,8 @@ defineOptions({ name: 'ProductBrowsePage' })
 const MaterialPreview = defineAsyncComponent(() => import('@/components/product/ProductMaterialPreview.vue'))
 const materialPreviewOpen = ref(false)
 const faceSplit = ref<ShowroomLayout>({ columns: 0, rows: 0 })
+const { appUser } = useAuth()
+const canOrder = computed(() => allows(appUser.value, 'checkout'))
 const cart = useCart()
 const {
   isAdmin,
@@ -311,6 +314,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
         </div>
         <Button
           type="button"
+          v-if="canOrder"
           class="catalog-cart h-auto min-h-11 max-w-[65%] shrink-0 gap-1.5 rounded-full px-3 py-1 shadow-sm sm:gap-2 md:px-4"
           :aria-label="t('common.cart')"
           :aria-expanded="cartDetailOpen"
@@ -510,6 +514,15 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           <Button v-if="detailError" @click="loadSelection">{{ t('common.refresh') }}</Button>
           <span v-else role="status">{{ t('common.loading') }}</span>
         </div>
+        <div v-else-if="!canOrder" class="divide-y p-4 text-sm">
+          <div v-for="(color, i) in selectedModel.colors" :key="i" class="flex justify-between gap-3 py-2">
+            <span>
+              {{ color.color_code }} ·
+              {{ t(color.stock_level === 1 ? 'catalogUi.firstStock' : 'catalogUi.secondStock') }}
+            </span>
+            <strong>{{ color.boxes }} {{ t('customer.catalog.box') }}</strong>
+          </div>
+        </div>
         <CatalogSpecification
           v-else
           :key="JSON.stringify([selectedModel.product_id, route.query.level, route.query.color])"
@@ -551,7 +564,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     </div>
 
     <div
-      v-if="cartHasItems && view !== 'colors'"
+      v-if="canOrder && cartHasItems && view !== 'colors'"
       class="cart-dock sticky z-20 flex items-center justify-between gap-2 p-2"
     >
       <button
@@ -579,7 +592,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
       :model="selectedModel.model"
       @close="materialPreviewOpen = false"
     />
-    <CatalogCartDialog v-model:open="cartDetailOpen" :products="productsById" @checkout="goCheckout" />
+    <CatalogCartDialog v-if="canOrder" v-model:open="cartDetailOpen" :products="productsById" @checkout="goCheckout" />
   </div>
 </template>
 

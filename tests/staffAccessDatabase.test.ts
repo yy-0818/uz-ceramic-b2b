@@ -34,7 +34,11 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
       create table users (id uuid primary key references auth.users, account_id uuid references accounts,
         role varchar check (role in ('admin', 'checker', 'finance', 'warehouse', 'customer')), full_name text,
         is_main boolean, phone text);
-      create table orders (id uuid);
+      create table orders (id uuid,status text);
+      create table notifications(kind text);
+      create table push_jobs(device uuid,kind text);
+      create table push_devices(id uuid,user_id uuid);
+      create function push_category(text) returns text language sql as $$select $1$$;
       create table products (id uuid primary key, stock_group text);
       create table stock_colors (product_id uuid);
       create table chat_conversations (id uuid);
@@ -91,6 +95,12 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
         'utf8',
       ),
     )
+    await db.exec(
+      'create schema storage;create table storage.objects(bucket_id text);alter table storage.objects enable row level security',
+    )
+    await db.exec(
+      await readFile(new URL('../supabase/migrations/20261219140000_staff_permissions.sql', import.meta.url), 'utf8'),
+    )
     const testCustomer = '10000000-0000-0000-0000-000000000008'
     const invitedStaff = '10000000-0000-0000-0000-000000000006'
     const customerInvite = '10000000-0000-0000-0000-000000000007'
@@ -122,7 +132,30 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
 
     await actAs(superAdmin)
     expect((await db.query('select id from users where staff_disabled')).rows).toEqual([{ id: testAccount }])
+    await db.exec(
+      `reset role; insert into push_devices values ('${admin}','${admin}');insert into push_jobs values ('${admin}','order_status')`,
+    )
+    await actAs(superAdmin)
+    await db.query("update users set staff_permissions='{products}' where id=$1", [admin])
+    await db.exec(`reset role; insert into push_jobs values ('${admin}','order_status')`)
+    expect((await db.query('select * from push_jobs')).rows).toHaveLength(0)
+    await actAs(admin)
+    await expect(db.query('update users set staff_permissions=null where id=$1', [admin])).rejects.toThrow(
+      'Super administrator',
+    )
+    expect(
+      (await db.query("select staff_access.permits('{images}') as edit, staff_access.permits('{products}') as view"))
+        .rows,
+    ).toEqual([{ edit: false, view: true }])
+    expect((await db.query("update products set stock_group='B' returning id")).rows).toHaveLength(0)
+    await actAs(superAdmin)
     await db.query("select set_staff_role($1, 'guest')", [legacy])
+    await expect(db.query("update users set staff_permissions='{checkout}' where id=$1", [legacy])).rejects.toThrow()
+    await db.query("update users set staff_permissions='{inventory}' where id=$1", [legacy])
+    await actAs(legacy)
+    expect((await db.query('select id from products')).rows).toHaveLength(0)
+    await actAs(superAdmin)
+    await db.query('update users set staff_permissions=null where id=$1', [legacy])
 
     await actAs(legacy)
     expect((await db.query('select role from users')).rows).toEqual([{ role: 'guest' }])

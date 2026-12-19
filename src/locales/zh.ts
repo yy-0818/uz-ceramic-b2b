@@ -1314,6 +1314,13 @@ export default {
     complete: '模拟下单完成',
   },
   staff: {
+    permissions: '权限模型',
+    images: '修改产品图片',
+    defaults: '恢复角色默认权限',
+    guestHint: '访客只能查看商品和全仓库存，请至少保留一个页面。',
+    savePermissions: '保存权限',
+    roleReset: '修改角色会恢复该角色的默认权限。',
+
     pageDescription: '管理团队成员、角色权限与登录凭据，让每个岗位各司其职。',
     directory: '团队成员',
     memberCount: '共 {n} 位成员',

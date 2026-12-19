@@ -166,6 +166,8 @@ Deno.serve(async (req) => {
     }
     return json({ changed: data, failures })
   }
+  let permissions: string[] | null = null
+  const allowed = (key: string) => permissions === null || permissions.includes(key)
   let authUserId: string | null = null
   const loginRequest = request.action === 'list' && request.loginOnly === true
   const ownFields = 'id,parent_id,status,uzi_erp_archived,legacy_retired_at,can_view_balance,can_view_prices'
@@ -220,9 +222,40 @@ Deno.serve(async (req) => {
     authUserId = auth.user.id
     const { data, error: profileError } = await admin
       .from('users')
-      .select('role,account_id,staff_disabled')
+      .select('role,account_id,staff_disabled,staff_permissions')
       .eq('id', auth.user.id)
-      .single<typeof profile & { staff_disabled: boolean }>()
+      .single<typeof profile & { staff_disabled: boolean; staff_permissions: string[] | null }>()
+    if (
+      !profileError &&
+      data &&
+      !data.staff_disabled &&
+      data.role === 'guest' &&
+      request.action === 'inventory' &&
+      (data.staff_permissions === null || data.staff_permissions?.includes('inventory'))
+    ) {
+      try {
+        return json({ rows: await fromLedger(warehouseInventory) })
+      } catch {
+        return json({ error: 'Inventory unavailable' }, 502)
+      }
+    }
+    if (!profileError && data?.role === 'admin' && data.staff_permissions != null) {
+      permissions = data.staff_permissions
+      const required: Record<string, string[]> = {
+        inventory: ['inventory'],
+        reservations: ['inventory'],
+        'stock-share': ['receipts'],
+        prices: ['prices'],
+        'price-config': ['prices'],
+        balances: ['finance'],
+        sync: ['accounts'],
+        'create-order': ['checkout'],
+        'edit-order': ['orders'],
+        quote: ['checkout', 'orders'],
+        list: ['accounts', 'checkout', 'orders', 'finance', 'prices', 'assign', 'warehouse', 'chat'],
+      }
+      if (!required[request.action ?? 'list']?.some(allowed)) return json({ error: 'Forbidden' }, 403)
+    }
     if (profileError || !data || data.staff_disabled || !['admin', 'customer', 'fin_customer'].includes(data.role)) {
       return json({ error: '无客户资料访问权限' }, 403)
     }
@@ -682,12 +715,24 @@ Deno.serve(async (req) => {
         if (!child.can_view_balance) Object.assign(a, { balance: null, balance_currency: null, balance_as_of: null })
         if (!child.can_view_prices) Object.assign(a, { price_code: null })
       }
+    if (permissions !== null)
+      for (const a of accounts) {
+        if (!allowed('finance'))
+          Object.assign(a, {
+            balance: null,
+            balance_currency: null,
+            balance_as_of: null,
+            category_credit: null,
+            activity: null,
+          })
+        if (!allowed('prices')) Object.assign(a, { price_code: null })
+      }
     const directory = {
       accounts,
       source: 'ledger',
       retrieved_at: !syncing && cachedErp ? cachedErp.observed_at : new Date().toISOString(),
     }
-    if (profile.role !== 'admin' || request.includePricing !== true) return json(directory)
+    if (!allowed('prices') || profile.role !== 'admin' || request.includePricing !== true) return json(directory)
     const ledger = cache.get('ledger')
     const rates = cache.get('rates')
     const [pricing, fx] = await Promise.allSettled([

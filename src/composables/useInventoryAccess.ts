@@ -37,9 +37,11 @@ export function provideInventoryAccess() {
     { immediate: true, flush: 'sync' },
   )
   const access = computed(() =>
-    isAdmin.value || (account.value && !account.value.parent_id)
-      ? { inventory: true, reservations: true }
-      : child.value,
+    appUser.value?.role === 'guest'
+      ? { inventory: true, reservations: false }
+      : isAdmin.value || (account.value && !account.value.parent_id)
+        ? { inventory: true, reservations: true }
+        : child.value,
   )
   provide(accessKey, access)
   return access

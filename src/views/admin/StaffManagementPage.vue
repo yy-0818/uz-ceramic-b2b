@@ -194,7 +194,7 @@ const copyTempPassword = async () => {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="space-y-4">
     <header class="page-heading">
       <div>
         <h2 class="text-xl font-semibold">{{ t('staff.title') }}</h2>
@@ -214,7 +214,7 @@ const copyTempPassword = async () => {
 
     <div v-if="error" role="alert" class="form-error">{{ error }}</div>
 
-    <Card class="flex flex-wrap items-center justify-between gap-3 p-4">
+    <Card class="flex flex-wrap items-center justify-between gap-3 p-3">
       <div class="flex items-center gap-3">
         <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
           <Users class="h-5 w-5" />
@@ -238,11 +238,14 @@ const copyTempPassword = async () => {
 
     <div class="grid items-start gap-4">
       <Card
-        v-for="role in roles.filter((role) => role !== 'pending' || grouped.pending.length)"
+        v-for="role in roles.filter(
+          (role) =>
+            grouped[role].length > 0 || (role === 'admin' && !Object.values(grouped).some((group) => group.length)),
+        )"
         :key="role"
         class="overflow-hidden"
       >
-        <div class="flex items-center gap-3 border-b border-border/60 bg-muted/25 px-5 py-4">
+        <div class="flex items-center gap-3 border-b border-border/60 bg-muted/25 px-4 py-2.5">
           <div
             class="flex h-9 w-9 items-center justify-center rounded-lg border border-primary/10 bg-primary/5 text-primary"
           >
@@ -278,7 +281,7 @@ const copyTempPassword = async () => {
                   {{ member.email || '—' }}
                 </p>
               </div>
-              <div class="flex w-full items-center justify-end gap-2 sm:w-auto">
+              <div class="flex w-full flex-wrap items-center justify-end gap-2 lg:w-auto">
                 <span
                   class="mr-auto inline-flex shrink-0 items-center gap-1.5 text-xs"
                   :class="member.is_active ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'"
@@ -289,6 +292,13 @@ const copyTempPassword = async () => {
                   />
                   {{ member.is_active ? t('staff.active') : t('staff.inactive') }}
                 </span>
+                <RouterLink
+                  v-if="member.role === 'admin' || member.role === 'guest'"
+                  :to="{ path: '/settings/permissions', query: { user: member.id } }"
+                  class="text-sm font-medium text-primary hover:underline"
+                >
+                  {{ t('staff.permissions') }}
+                </RouterLink>
                 <Button
                   v-if="member.role !== 'super_admin'"
                   variant="ghost"
@@ -328,6 +338,7 @@ const copyTempPassword = async () => {
       @update:open="!$event && (roleTarget = null)"
     >
       <form class="space-y-4" @submit.prevent="saveRole">
+        <p class="text-sm text-muted-foreground">{{ t('staff.roleReset') }}</p>
         <p v-if="roleError" role="alert" class="form-error">{{ roleError }}</p>
         <Select
           v-model="selectedRole"

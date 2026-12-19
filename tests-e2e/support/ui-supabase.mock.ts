@@ -15,10 +15,10 @@ const testCustomer = { id: 'test-customer-1', account_id: parent.id, full_name: 
 const records = { users: [admin, guest, testCustomer], accounts: [parent, sub] }
 if (window.__testCustomer) records.users[1] = signedInUser
 if (window.__catalogGuest) records.v_products_with_colors = [
-  { product_id: 'product-1', model: 'GUEST-001', category: '12F', image_url: null },
+  { product_id: 'product-1', model: 'GUEST-001', total_boxes_level1:10,total_boxes_level2:0,colors:[{color_code:'D1',stock_level:1,boxes:10}], category: '12F', image_url: null },
 ]
 function from(table) {
-  let filters = []
+  let filters = [];let ids=null
   let ledgerStatuses = null
   let operation = 'select'
   let patch = null
@@ -28,6 +28,7 @@ function from(table) {
       if (window.__uiFailUpdate) return { data: null, error: { message: '模拟保存失败，请重试' } }
     }
     let rows = (records[table] || []).filter(row => filters.every(([key, value]) => row[key] === value))
+    if(ids)rows=rows.filter(r=>ids.includes(r.id))
     if (ledgerStatuses) rows = rows.filter(row => ledgerStatuses.includes(row.ledger_progress?.status ?? row.status))
     if (patch) rows.forEach(row => Object.assign(row, patch))
     return { data: single ? rows[0] ?? null : rows, error: null, count: rows.length }
@@ -40,7 +41,7 @@ function from(table) {
       if (expression.startsWith(prefix)) ledgerStatuses = expression.slice(prefix.length).split(')')[0].split(',')
       return chain
     },
-    in: () => chain, is: () => chain, not: () => chain, neq: () => chain,
+    in: (k,v) => {if(table==='users'&&k==='id')ids=v;return chain}, is: () => chain, not: () => chain, neq: () => chain,
     order: () => chain, limit: () => chain, range: () => chain, gt: () => chain,
     update: (value) => { operation = 'update'; patch = value; return chain },
     insert: () => { operation = 'insert'; return chain },
@@ -61,6 +62,7 @@ const channel = (topic) => {
 export const supabase = {
   from, channel, removeChannel: async () => {},
   functions: { invoke: async (name, { body }) => {
+    if(window.__catalogGuest && body.action==='inventory')return {data:{rows:[{model:'GUEST-STOCK',group:'West',physical:75,available:50,first:50,held:25}]},error:null}
     window.__directoryCalls = (window.__directoryCalls || 0) + 1
     window.__directoryActions = [...(window.__directoryActions || []), body.action]
     if (window.__directoryGate) await window.__directoryGate

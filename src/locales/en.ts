@@ -1286,6 +1286,13 @@ export default {
     complete: 'Test order placed',
   },
   staff: {
+    permissions: 'Permissions',
+    images: 'Edit product images',
+    defaults: 'Restore role defaults',
+    guestHint: 'Guests can only browse products and inventory. Keep at least one page.',
+    savePermissions: 'Save permissions',
+    roleReset: 'Changing roles restores the new role defaults.',
+
     pageDescription: 'Manage team roles and logins.',
     directory: 'Team',
     memberCount: '{n} members',

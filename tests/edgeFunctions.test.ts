@@ -205,7 +205,28 @@ async function endpoint(name: string) {
 }
 
 describe('live directory and order endpoints', () => {
-  it('restricts physical inventory to admins and scopes reservations by verified identity', async () => {
+  it('allows only full stock for guests and enforces per-user exclusions for employees', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    Object.assign(e.state.profile, { role: 'guest', staff_permissions: null })
+    expect((await e.call({ action: 'inventory' })).status).toBe(200)
+    for (const role of ['guest', 'admin']) {
+      Object.assign(e.state.profile, { role, staff_permissions: ['products', 'catalog'] })
+      for (const action of [
+        'inventory',
+        'reservations',
+        'prices',
+        'balances',
+        'quote',
+        'create-order',
+        'list',
+        'price-config',
+      ]) {
+        expect((await e.call({ action, role: 'admin' })).status).toBe(403)
+      }
+    }
+    expect(e.warehouseInventory).toHaveBeenCalledTimes(1)
+  })
+  it('scopes physical inventory and reservations by verified identity', async () => {
     const e = await endpoint('uzi-erp-customers')
     const body = { action: 'reservations', accountId: 'other', role: 'admin' }
     expect((await e.call({ action: 'inventory' })).status).toBe(200)

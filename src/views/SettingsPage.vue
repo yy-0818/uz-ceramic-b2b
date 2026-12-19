@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { usePageBack } from '@/composables/usePageBack'
-import PageToolbar from '@/components/ui/PageToolbar.vue'
 import { ref, computed, defineAsyncComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Loader2, KeyRound, Eye, EyeOff, UserRound } from 'lucide-vue-next'
@@ -20,7 +18,7 @@ import { useI18n } from '@/lib/i18n'
 
 const { t } = useI18n()
 const route = useRoute()
-const goBack = usePageBack()
+const StaffPermissions = defineAsyncComponent(() => import('./settings/StaffPermissions.vue'))
 const passwordPanel = ref(false)
 const managesChildren = computed(() => appUser.value?.role === 'customer' && account.value && !account.value.parent_id)
 const CustomerChildren = defineAsyncComponent(() => import('./settings/CustomerChildren.vue'))
@@ -33,6 +31,7 @@ const ownCompany = computed(() =>
     : null,
 )
 const panel = computed(() => {
+  if (canManageStaff.value && route.name === 'settings.permissions') return 'permissions'
   if (canManageStaff.value && route.name === 'settings.staff') return 'staff'
   if (canManageStaff.value && route.name === 'settings.testCustomers') return 'testCustomers'
   return 'profile'
@@ -143,11 +142,7 @@ const onSubmit = async () => {
 </script>
 
 <template>
-  <div
-    class="mx-auto w-full min-w-0 space-y-4"
-    :class="managesChildren ? 'max-w-none' : canManageStaff ? 'max-w-6xl' : 'max-w-2xl'"
-  >
-    <PageToolbar :title="t('nav.settings')" :back="goBack" />
+  <div class="mx-auto w-full min-w-0 space-y-4" :class="managesChildren || canManageStaff ? 'max-w-none' : 'max-w-2xl'">
     <div v-if="managesChildren" class="grid grid-cols-2 rounded-xl border bg-muted p-1 sm:max-w-md">
       <button
         v-for="password in [false, true]"
@@ -161,16 +156,21 @@ const onSubmit = async () => {
         {{ t(password ? 'child.password' : 'child.title') }}
       </button>
     </div>
-    <nav v-if="canManageStaff" :aria-label="t('nav.settings')" class="glass segmented-control">
+    <nav
+      v-if="canManageStaff"
+      :aria-label="t('nav.settings')"
+      class="grid grid-cols-2 gap-1 rounded-xl border bg-card p-1 shadow-sm md:flex md:flex-wrap"
+    >
       <RouterLink
         v-for="tab in [
           { to: '/settings', label: t('staff.profileTitle') },
           { to: '/settings/staff', label: t('staff.title') },
+          { to: '/settings/permissions', label: t('staff.permissions') },
           { to: '/settings/test-customers', label: t('testCustomer.title') },
         ]"
         :key="tab.to"
         :to="tab.to"
-        class="segmented-item motion-reduce:transition-none"
+        class="rounded-lg px-3 py-2.5 text-center text-sm font-medium text-muted-foreground hover:bg-muted aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"
         :aria-current="route.path === tab.to ? 'page' : undefined"
       >
         {{ tab.label }}
@@ -178,8 +178,9 @@ const onSubmit = async () => {
     </nav>
 
     <Transition name="settings-panel" mode="out-in" appear>
-      <div :key="panel" :class="managesChildren ? 'min-w-0' : ['space-y-4', { 'max-w-2xl': panel !== 'staff' }]">
+      <div :key="panel" :class="managesChildren ? 'min-w-0' : ['space-y-4', { 'max-w-2xl': panel === 'profile' }]">
         <StaffManagementPage v-if="panel === 'staff'" />
+        <StaffPermissions v-else-if="panel === 'permissions'" />
         <TestCustomerAccounts v-else-if="panel === 'testCustomers'" />
         <template v-else>
           <CustomerChildren

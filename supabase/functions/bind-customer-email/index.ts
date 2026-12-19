@@ -110,10 +110,14 @@ async function requireAdmin(req: Request): Promise<{ ok: true } | { ok: false; r
   }
   const { data: profile } = await supabaseAdmin
     .from('users')
-    .select('role,staff_disabled')
+    .select('role,staff_permissions,staff_disabled')
     .eq('id', data.user.id)
     .single()
-  if (profile?.role !== 'admin' || profile.staff_disabled) {
+  if (
+    profile?.role !== 'admin' ||
+    profile.staff_disabled ||
+    (profile.role === 'admin' && profile.staff_permissions != null && !profile.staff_permissions.includes('accounts'))
+  ) {
     return { ok: false, response: json({ error: 'admin only' }, 403) }
   }
   return { ok: true }

@@ -38,7 +38,8 @@ type Row = {
 }
 type Field = Exclude<keyof Row, 'shades' | 'heldByGrade'>
 const { t } = useI18n()
-const { appUser, account, isAdmin } = useAuth()
+const { appUser, account, isAdmin: admin } = useAuth()
+const fullWarehouse = computed(() => admin.value || appUser.value?.role === 'guest')
 const route = useRoute(),
   router = useRouter()
 // The catalog can include shared products outside the account's assigned warehouse groups.
@@ -114,7 +115,7 @@ async function groupProducts(parent: string, child: boolean) {
 }
 const access = useInventoryAccess()
 const orderingEnabled = ref(false)
-const includeReservations = computed(() => orderingEnabled.value && access.value?.reservations && !isAdmin.value)
+const includeReservations = computed(() => orderingEnabled.value && access.value?.reservations && !fullWarehouse.value)
 const modes = computed(() =>
   [false, true].filter((mode) => (mode ? access.value?.reservations : access.value?.inventory)),
 )
@@ -177,13 +178,13 @@ async function load() {
   failure.value = ''
   loading.value = true
   try {
-    if (access.value?.reservations && !isAdmin.value) {
+    if (access.value?.reservations && !fullWarehouse.value) {
       const { data } = await supabase.rpc('reservation_ordering_enabled' as never)
       if (id !== request) return
       orderingEnabled.value = data === true
     }
     let result: Row[]
-    if (isAdmin.value || reserved.value) {
+    if (fullWarehouse.value || reserved.value) {
       const data = await invokeCustomerService<{ rows: Row[] }>({
         action: reserved.value ? 'reservations' : 'inventory',
       })
@@ -228,7 +229,11 @@ watch(
     desc.value = reserved.value
     page.value = 1
     if (access.value && !modes.value.length) void router.replace('/catalog')
-    if (modes.value.length && appUser.value && ['customer', 'fin_customer', 'admin'].includes(appUser.value.role))
+    if (
+      modes.value.length &&
+      appUser.value &&
+      ['customer', 'fin_customer', 'admin', 'guest'].includes(appUser.value.role)
+    )
       void load()
     else {
       request++
@@ -239,8 +244,8 @@ watch(
 )
 const fields = computed<Field[]>(() =>
   reserved.value
-    ? ['model', ...(isAdmin.value ? (['customer'] as const) : []), 'no', 'grade', 'color', 'date', 'boxes']
-    : isAdmin.value
+    ? ['model', ...(fullWarehouse.value ? (['customer'] as const) : []), 'no', 'grade', 'color', 'date', 'boxes']
+    : fullWarehouse.value
       ? [
           'model',
           'group',
@@ -267,7 +272,7 @@ const labels: Partial<Record<Field, string>> = {
   boxes: 'share.boxes',
 }
 const label = (k: Field) =>
-  t(k === 'available' && !isAdmin.value ? 'inventory.orderable' : (labels[k] ?? 'inventory.' + k))
+  t(k === 'available' && !fullWarehouse.value ? 'inventory.orderable' : (labels[k] ?? 'inventory.' + k))
 const numeric = new Set<Field>([
   'first',
   'second',
@@ -281,7 +286,7 @@ const numeric = new Set<Field>([
   'boxes',
 ])
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-const filterKey = computed(() => (reserved.value ? (isAdmin.value ? 'customer' : 'grade') : 'series'))
+const filterKey = computed(() => (reserved.value ? (fullWarehouse.value ? 'customer' : 'grade') : 'series'))
 const options = computed(() =>
   [...new Set(rows.value.map((r) => r[filterKey.value]).filter((v): v is string => !!v))].sort(collator.compare),
 )
@@ -314,7 +319,7 @@ const total = computed(() => {
 const indicators = computed<Field[]>(() =>
   reserved.value
     ? ['boxes']
-    : isAdmin.value
+    : fullWarehouse.value
       ? ['physical', 'held', 'pending', 'available']
       : ['first', 'second', ...(includeReservations.value ? (['held'] as const) : []), 'available'],
 )
@@ -350,7 +355,15 @@ const format = (n: number) => n.toLocaleString()
         >
           <component :is="mode ? Bookmark : Warehouse" class="size-4" />
           {{
-            t(mode ? (isAdmin ? 'inventory.reserved' : 'inventory.own') : isAdmin ? 'inventory.all' : 'inventory.mine')
+            t(
+              mode
+                ? fullWarehouse
+                  ? 'inventory.reserved'
+                  : 'inventory.own'
+                : fullWarehouse
+                  ? 'inventory.all'
+                  : 'inventory.mine',
+            )
           }}
         </button>
       </div>
@@ -450,7 +463,7 @@ const format = (n: number) => n.toLocaleString()
                   }"
                 >
                   <RouterLink
-                    v-if="k === 'model' && !isAdmin && (!reserved || includeReservations)"
+                    v-if="k === 'model' && !fullWarehouse && (!reserved || includeReservations)"
                     class="text-primary hover:underline"
                     :to="{
                       name: 'catalog',
@@ -466,7 +479,7 @@ const format = (n: number) => n.toLocaleString()
                   </RouterLink>
                   <template v-else>{{ numeric.has(k) ? format(Number(row[k] ?? 0)) : row[k] || '—' }}</template>
                   <span
-                    v-if="isAdmin && row.heldByGrade?.[k]"
+                    v-if="fullWarehouse && row.heldByGrade?.[k]"
                     class="mt-1 block rounded-md bg-muted px-1 text-xs text-muted-foreground"
                   >
                     {{ t('share.held') }} {{ format(row.heldByGrade[k]!) }}

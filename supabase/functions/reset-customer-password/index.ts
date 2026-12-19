@@ -106,10 +106,15 @@ async function requireOperator(req: Request) {
   }
   const { data: profile } = await supabaseAdmin
     .from('users')
-    .select('role,staff_disabled,account_id')
+    .select('role,staff_permissions,staff_disabled,account_id')
     .eq('id', data.user.id)
     .single()
-  if (!profile || !['admin', 'customer'].includes(profile.role) || profile.staff_disabled) {
+  if (
+    !profile ||
+    !['admin', 'customer'].includes(profile.role) ||
+    profile.staff_disabled ||
+    (profile.role === 'admin' && profile.staff_permissions != null && !profile.staff_permissions.includes('accounts'))
+  ) {
     return { ok: false, response: json({ error: 'forbidden' }, 403) }
   }
   return { ok: true, profile, uid: data.user.id }

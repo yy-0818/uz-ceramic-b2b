@@ -1,3 +1,4 @@
+import { accessible, permittedHome } from '@/lib/staffPermissions'
 /**
  * 路由配置 —— Phase 3
  */
@@ -53,7 +54,7 @@ const routes: RouteRecordRaw[] = [
         path: 'inventory',
         name: 'inventory',
         component: () => import('@/views/InventoryPage.vue'),
-        meta: { title: 'inventory.title', roles: ['customer', 'fin_customer', 'admin'] },
+        meta: { title: 'inventory.title', roles: ['guest', 'customer', 'fin_customer', 'admin'] },
       },
       {
         path: 'receipts',
@@ -65,7 +66,7 @@ const routes: RouteRecordRaw[] = [
         path: 'catalog',
         name: 'catalog',
         component: () => import('@/views/customer/ProductBrowsePage.vue'),
-        meta: { title: 'nav.catalog', roles: ['customer', 'fin_customer', 'test_customer', 'admin'] },
+        meta: { title: 'nav.catalog', roles: ['guest', 'customer', 'fin_customer', 'test_customer', 'admin'] },
       },
       {
         path: 'prices',
@@ -113,7 +114,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'guest/products',
         name: 'guest.products',
-        component: () => import('@/views/admin/GuestProductsPage.vue'),
+        component: () => import('@/views/admin/AllProductsPage.vue'),
         meta: { title: 'nav.allProducts', roles: ['guest'] },
       },
 
@@ -208,6 +209,12 @@ const routes: RouteRecordRaw[] = [
         },
       },
       {
+        path: 'settings/permissions',
+        name: 'settings.permissions',
+        component: () => import('@/views/SettingsPage.vue'),
+        meta: { title: 'staff.permissions', roles: ['admin'], requiresSuperAdmin: true },
+      },
+      {
         path: 'settings/staff',
         name: 'settings.staff',
         component: () => import('@/views/SettingsPage.vue'),
@@ -245,7 +252,8 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     if (!authUser.value || !appUser.value) {
       return { path: '/login', query: { redirect: to.fullPath } }
     }
-    const home = homeByRole(appUser.value.role)
+    const home = permittedHome(appUser.value, homeByRole(appUser.value.role))
+    if (!accessible(appUser.value, to.path)) return { path: home, replace: true }
     if (to.path === '/') return { path: home, replace: true }
     if (to.meta.roles && !to.meta.roles.includes(appUser.value.role)) {
       return { path: home, replace: true }
