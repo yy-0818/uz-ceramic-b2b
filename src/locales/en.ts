@@ -1,5 +1,17 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
+  workspace: {
+    quick: 'Quick order',
+    gallery: 'Gallery',
+    submitted: 'Submitted',
+    factory: 'Awaiting factory',
+    recent: 'Recent orders',
+    profile: 'Customer profile',
+    quote: 'Quote',
+    estimate: 'Estimated total',
+    final: 'Final sales total',
+    product: 'View product',
+  },
   modify: {
     declined: 'Order declined by clerk',
     voided: 'Order voided by clerk',

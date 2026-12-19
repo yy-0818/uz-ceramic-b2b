@@ -22,6 +22,7 @@ for (const staff of [false, true]) {
         ) +
       `
  ${staff ? '' : "admin.role='customer';admin.is_super_admin=false"}
+ records.orders=[{id:'order-1',account_id:parent.id,order_no:'20261217000002',status:'pending',parent_review:'approved'}]
  records.chat_conversations=[{id:'thread-1',account_id:parent.id,status:'open',account_name:'Buyer A',account:{account_name:'Buyer A'},assigned:null,assigned_to:'operator'}]
  window.addEventListener('mock-message',e=>{if(!records.chat_messages.some(m=>m.id===e.detail.id))records.chat_messages.unshift(e.detail)})
  window.addEventListener('mock-missed',()=>records.chat_messages.unshift({...records.chat_messages[0],id:'missed',body:'Caught up',created_at:new Date().toISOString()}))
@@ -48,6 +49,11 @@ for (const staff of [false, true]) {
       await expect(page.locator('.chat-row').first()).toContainText(name)
       await expect(page.locator('.chat-row').first()).not.toContainText('person@example.org')
     }
+    const context = page.getByRole('complementary', { name: '客户资料' })
+    if (staff && page.viewportSize()!.width >= 1280) {
+      await expect(context).toContainText('123456789')
+      await expect(context.getByRole('link').first()).toHaveAttribute('href', '/orders/order-1')
+    } else await expect(context).toHaveCount(0)
     const row = page.locator('.chat-row').first()
     await expect(row.getByRole('link')).toHaveAttribute('href', '/orders/order-1')
     await expect(row.getByRole('link')).toContainText('20261217000002')
@@ -116,3 +122,47 @@ for (const staff of [false, true]) {
     await expect(panel).toContainText(name)
   })
 }
+
+test('staff switches customer context and opens a product link without sending a message', async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  const body =
+    uiSupabaseModule.replace(
+      "if (name === 'set_staff_role')",
+      `
+ if(name==='im_inbox')return {data:[parent,sub].map(a=>({room:'s:'+a.id,category:'support',title:a.account_name,aliases:[],latest:1,unread:0}))}
+ if(name==='im_page_versions')return {data:[{id:'demo',seq:1,images:[],reactions:{},sender:'other',staff:false,body:'/catalog?model=A12F000&color=D57',created_at:now}]}
+ if(name==='set_staff_role')`,
+    ) +
+    `
+ parent.account_name='ERP category ba081903-9e00-45db-b654-1ff4a9008c8f'
+ parent.uzi_erp_category_key='Tashkent Group'
+ Object.assign(sub,{inn:'987654321',ledger_customer_id:535,contract_company:'Example LLC'})
+ records.accounts.push({...sub,id:'cash',account_name:'Cash buyer',account_type:'2_cash',inn:'555555555',contract_company:'Hidden LLC',ledger_customer_id:536},
+ {...sub,id:'other',parent_id:'elsewhere',account_name:'Unrelated buyer'})
+ records.orders=[{id:'o1',order_no:'PARENT-ORDER',account_id:parent.id,sub_account_id:'cash',status:'pending',parent_review:'approved'}]`
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  await page.goto('/chat?room=s:parent-1')
+  const context = page.getByRole('complementary', { name: '客户资料' })
+  await expect(context).toContainText('PARENT-ORDER')
+  await expect(context).toContainText('Tashkent Group')
+  await expect(context).toContainText('#535')
+  await expect(context).toContainText('#536')
+  await expect(context).toContainText('Example LLC')
+  await expect(context).not.toContainText(/ERP category|parent-1|123456789|555555555|Hidden LLC|Unrelated buyer/)
+  await expect(context.getByText('Cash buyer', { exact: true })).toHaveCount(2)
+  await expect(page.getByRole('link', { name: /查看商品 A12F000/ })).toHaveAttribute(
+    'href',
+    '/catalog?model=A12F000&color=D57',
+  )
+  await page.getByRole('button', { name: /Main showroom/ }).click()
+  await expect(context).toContainText('987654321')
+  await expect(context).not.toContainText(/PARENT-ORDER|Cash buyer|#536/)
+  await expect(context).not.toContainText('123456789')
+})

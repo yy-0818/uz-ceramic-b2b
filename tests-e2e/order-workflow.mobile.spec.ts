@@ -74,7 +74,9 @@ test('order detail offers accounting directly and has no review action', async (
 test('order columns align on desktop and become labeled fields on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/orders')
-  await expect(page.locator('thead > tr > th')).toHaveCount(7)
+  await expect(page.locator('thead > tr > th')).toHaveCount(8)
+  await expect(page.getByRole('columnheader', { name: '预估金额' })).toBeVisible()
+  await expect(page.getByRole('row').filter({ hasText: 'NEW-ORDER' })).toContainText('72.00 USD')
   await expect(page.locator('tr > tr')).toHaveCount(0)
   await page.setViewportSize({ width: 320, height: 740 })
   await page.locator('main a[href="/orders/NEW-ORDER"]').click()
@@ -286,4 +288,36 @@ test('cancelled order history separates a failed customer request from a clerk r
   })
   expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   await expect(dialog.locator('header')).toBeInViewport()
+})
+
+test('order history hides amounts for a child without price access', async ({ page }) => {
+  const body = workflowMock
+    .replace("role: 'admin'", "role: 'customer'")
+    .replace('account_id: parent.id, full_name', 'account_id: sub.id, full_name')
+    .replace('function from(table) {', 'records.child_orders=records.orders; function from(table) {')
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  await page.goto('/orders')
+  await expect(page.locator('main')).toContainText('NEW-ORDER')
+  await expect(page.locator('main')).not.toContainText('72.00 USD')
+  await expect(page.locator('main')).not.toContainText('预估金额')
+})
+
+test('final total requires a converted sale, visible prices and complete sales lines', async ({ page }) => {
+  const body = workflowMock.replace(
+    "if (name === 'catalog_compact')",
+    `
+ if(name==='ledger_order_status')return {data:{phase:'converted',visible:args.p_id!=='OLD-REVIEW',tracking:{actual:[{model:'A12',grade:'1',boxes:10,sqm:14.4,usd:args.p_id==='NO-PRICE'?null:89.65}]}}}
+ if(name==='catalog_compact')`,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  for (const id of ['NEW-ORDER', 'NO-PRICE', 'OLD-REVIEW']) {
+    await page.goto('/orders/' + id)
+    await expect(page.getByText('实际开单明细')).toBeVisible()
+    if (id === 'NEW-ORDER') await expect(page.getByText('实际成交金额 · 89.65 USD')).toBeVisible()
+    else await expect(page.getByText(/实际成交金额/)).toHaveCount(0)
+  }
 })

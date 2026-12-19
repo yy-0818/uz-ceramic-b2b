@@ -5,11 +5,14 @@ import { Headphones, MessageCircle, Search, ChevronLeft, Users, LockKeyhole } fr
 import { useI18n } from '@/lib/i18n'
 import { useAuth } from '@/composables/useAuth'
 import { useMessaging, type Room } from '@/composables/chat/messaging'
+import CustomerContext from './CustomerContext.vue'
+import { useMediaQuery } from '@vueuse/core'
 import ThreadView from './ThreadView.vue'
 const props = defineProps<{ compact?: boolean }>()
 const emit = defineEmits<{ selected: [room: string] }>()
 const { t } = useI18n()
 const { appUser } = useAuth()
+const wide = useMediaQuery('(min-width: 1280px)')
 const staff = computed(() => appUser.value?.role === 'admin')
 const { rooms, failed, busy, refresh, owner } = useMessaging()
 const route = useRoute(),
@@ -190,5 +193,10 @@ watch(selected, (id) => emit('selected', id), { immediate: true })
         <button v-if="selected" class="block p-3 mx-auto" @click="choose('')">{{ t('common.back') }}</button>
       </div>
     </div>
+    <CustomerContext
+      v-if="wide && !compact && staff && active?.category === 'support' && active.room.startsWith('s:')"
+      :key="owner + active.room"
+      :room="active.room"
+    />
   </section>
 </template>

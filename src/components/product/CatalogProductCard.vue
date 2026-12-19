@@ -32,7 +32,7 @@ const { t, numberLocale } = useI18n()
         </Badge>
       </template>
       <template #caption>
-        <p class="min-w-[7ch] flex-1 text-sm sm:text-base font-bold tracking-tight leading-tight" :title="p.model">
+        <p class="min-w-[7ch] flex-1 text-base sm:text-lg font-semibold tracking-tight leading-tight" :title="p.model">
           <button
             type="button"
             class="block w-full truncate text-left focus-visible:outline-primary"
@@ -56,7 +56,7 @@ const { t, numberLocale } = useI18n()
         </span>
         <span
           class="inline-flex items-center gap-1 rounded-full px-2 py-1 font-semibold tabular-nums"
-          :class="availableBoxes > 0 ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'"
+          :class="availableBoxes > 0 ? 'bg-accent text-accent-foreground' : 'bg-muted text-muted-foreground'"
         >
           <Box class="h-3 w-3" />
           {{

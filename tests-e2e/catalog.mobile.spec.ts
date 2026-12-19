@@ -1755,3 +1755,38 @@ test('reservation-only model opens from inventory and can be added to cart', asy
     /购物车.*1 箱/,
   )
 })
+
+test('quick order returns to the same filtered list for continuous ordering', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: catalogMock }),
+  )
+  await page.goto('/catalog')
+  await page.getByRole('searchbox').fill('A12F004')
+  const toolbar = page.locator('.catalog-search')
+  const mode = toolbar.getByRole('button', { name: '快速采购' })
+  await expect(mode).toBeVisible()
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    const input = (await toolbar.getByRole('searchbox').boundingBox())!
+    const toggle = (await mode.boundingBox())!
+    expect(Math.abs(input.y - toggle.y)).toBeLessThan(2)
+    expect(input.width).toBeGreaterThan(110)
+    expect(input.x + input.width).toBeLessThanOrEqual(toggle.x)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mode.click()
+  for (const boxes of [1, 2]) {
+    await page
+      .getByRole('button', { name: /^A12F004/ })
+      .first()
+      .click()
+    await expect(page.locator('.showroom-panel')).toHaveCount(0)
+    await page.locator('#catalog-quantity').fill('1')
+    await page.locator('#catalog-specification button[type=submit]').click()
+    await expect(page.getByRole('button', { name: '快速采购' })).toHaveAttribute('aria-pressed', 'true')
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cart:current')!)[0].boxes)).toBe(boxes)
+  }
+  await page.getByRole('button', { name: '商品图册' }).click()
+  await expect(page.locator('.tile-card')).toHaveCount(1)
+})

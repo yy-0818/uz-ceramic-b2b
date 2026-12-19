@@ -398,8 +398,8 @@ const progress = computed(() => {
                   <TableHead>{{ t('orders.colModel') }}</TableHead>
                   <TableHead>{{ t('orders.colBoxes') }}</TableHead>
                   <TableHead>{{ t('orders.colM2') }}</TableHead>
-                  <TableHead v-if="priceVisible">{{ t('orders.colUnitPrice') }}</TableHead>
-                  <TableHead v-if="priceVisible">{{ t('orders.colLineTotal') }}</TableHead>
+                  <TableHead v-if="priceVisible" class="text-right">{{ t('orders.colUnitPrice') }}</TableHead>
+                  <TableHead v-if="priceVisible" class="text-right">{{ t('orders.colLineTotal') }}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -415,7 +415,7 @@ const progress = computed(() => {
                   <TableCell :data-label="t('orders.colM2')" class="tabular-nums">
                     {{ fixedNumber(Number(i.m2_total)) }}
                   </TableCell>
-                  <TableCell v-if="priceVisible" :data-label="t('orders.colUnitPrice')">
+                  <TableCell v-if="priceVisible" class="md:text-right" :data-label="t('orders.colUnitPrice')">
                     <p v-if="isAdmin && i.price_snapshot" class="text-xs text-muted-foreground">
                       {{ i.price_snapshot.table_no || '—' }} · {{ i.price_snapshot.product_code || '—' }} ·
                       {{ i.price_snapshot.pricing_date }}
@@ -433,7 +433,7 @@ const progress = computed(() => {
                   <TableCell
                     v-if="priceVisible"
                     :data-label="t('orders.colLineTotal')"
-                    class="font-medium tabular-nums"
+                    class="font-medium tabular-nums md:text-right"
                   >
                     {{ i.line_total === null ? t('pricing.pending') : fmt(Number(i.line_total)) }}
                   </TableCell>
@@ -453,7 +453,12 @@ const progress = computed(() => {
               <span class="tabular-nums font-medium">{{ fmtM2(totalM2) }}</span>
             </div>
             <div v-if="priceVisible" class="flex justify-between text-sm font-semibold pt-1.5 border-t">
-              <span>{{ t('orders.detail.totalAmount') }}</span>
+              <div>
+                {{ t('workspace.estimate') }}
+                <p v-if="salesRate" class="text-xs font-normal text-muted-foreground">
+                  {{ salesRate.eff_date }} · 1 USD = {{ salesRate.per_usd }} UZS
+                </p>
+              </div>
               <span class="tabular-nums">
                 {{
                   total === null

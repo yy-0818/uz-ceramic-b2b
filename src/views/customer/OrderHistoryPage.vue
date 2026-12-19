@@ -25,7 +25,8 @@ import TableCell from '@/components/ui/TableCell.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 
 import { useAuth } from '@/composables/useAuth'
-import { useOrders } from '@/composables/useOrders'
+import { displayTotal, orderMoney } from '@/lib/orderPricing'
+import { type OrderRow, useOrders } from '@/composables/useOrders'
 
 const { t, locale } = useI18n()
 const inventoryAccess = useInventoryAccess()
@@ -34,6 +35,33 @@ const login = useAuth()
 const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
 const statusFilter = ref<'all' | 'pending' | 'accounted' | 'shipped' | 'cancelled'>('all')
 const STATUSES = ['all', 'pending', 'accounted', 'shipped', 'cancelled'] as const
+const priceVisible = computed(() => {
+  const { role, account } = login
+  return (
+    role.value === 'admin' ||
+    (['customer', 'fin_customer'].includes(role.value ?? '') &&
+      !!account.value &&
+      (!account.value.parent_id || account.value.can_view_prices === true))
+  )
+})
+function estimate(o: OrderRow) {
+  const rate = o.currency === 'USD' ? o.items?.[0]?.price_snapshot?.sales_rate : undefined
+  const total = displayTotal(o.items, rate)
+  return total == null || !o.currency ? t('pricing.pending') : orderMoney(total, rate ? 'UZS' : o.currency)
+}
+function nextStep(o: OrderRow) {
+  if (!['pending', 'audited'].includes(o.status)) return ''
+  if (o.parent_review === 'pending' || o.ledger_progress?.review === 'pending') return t('child.pending')
+  if (o.parent_review === 'rejected' || o.parent_review === 'cancelled') return ''
+  return t('workspace.factory')
+}
+function chatTarget(o: OrderRow) {
+  const id = login.isAdmin.value ? (o.sub_account_id ?? o.account_id) : login.account.value?.id
+  if (!id) return
+  const attach = o.parent_review === 'not_required' || o.parent_review === 'approved'
+  return { path: '/chat', query: { room: 's:' + id, ...(attach ? { order: o.id, no: o.order_no } : {}) } }
+}
+const steps = ['workspace.submitted', 'orders.status.accounted', 'orders.status.shipped']
 const keyword = ref('')
 
 const delayed = ref(false)
@@ -141,7 +169,7 @@ const filteredOrders = computed(() => {
           <span class="hidden sm:inline ml-1">{{ t('common.refresh') }}</span>
         </Button>
         <!-- chips -->
-        <div class="flex basis-full min-w-0 gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1 xl:basis-auto">
+        <div class="flex basis-full min-w-0 gap-1 flex-wrap rounded-xl bg-muted/60 p-1 xl:basis-auto">
           <Button
             v-for="s in STATUSES"
             :key="s"
@@ -190,35 +218,78 @@ const filteredOrders = computed(() => {
       </p>
       <template v-else-if="filteredOrders.length">
         <div class="divide-y md:min-h-0 md:flex-1 md:overflow-y-auto lg:hidden">
-          <RouterLink
-            v-for="o in filteredOrders"
-            :key="o.id"
-            :to="'/orders/' + o.id"
-            class="block p-3 sm:p-4 space-y-2 hover:bg-accent [overflow-wrap:anywhere]"
-          >
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <strong>
-                {{ o.order_no }}
-                <Badge v-if="o.parent_review && ['pending', 'approved', 'rejected'].includes(o.parent_review)">
-                  {{ t('child.' + o.parent_review) }}
-                </Badge>
-              </strong>
-              <Badge :data-order-status="o.status">{{ t('orders.status.' + o.status) }}</Badge>
-            </div>
-            <p class="text-xs text-muted-foreground">
-              {{ fmtDate(o.created_at) }} · {{ orderCustomer(o).name || '—' }}
-              <span class="ml-2 inline-block font-mono text-xs">
-                {{ t('admin.accounts.subInnLabel') }} · {{ orderCustomer(o).inn || '—' }}
-              </span>
-            </p>
-            <p v-if="orderCustomer(o).company" class="break-words text-xs text-muted-foreground">
-              {{ orderCustomer(o).company }}
-            </p>
-            <div class="flex justify-between text-sm tabular-nums">
-              <span>{{ t('orders.colItems') }} · {{ o.items?.length ?? 0 }}</span>
-              <strong>{{ fmtM2((o.items ?? []).reduce((sum, i) => sum + Number(i.m2_total ?? 0), 0)) }} ›</strong>
-            </div>
-          </RouterLink>
+          <article v-for="o in filteredOrders" :key="o.id" class="relative">
+            <RouterLink
+              :to="'/orders/' + o.id"
+              :class="['cancelled', 'shipped'].includes(o.status) ? 'bg-muted/30 text-muted-foreground' : ''"
+              class="block p-4 space-y-2 hover:bg-accent [overflow-wrap:anywhere]"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <strong class="text-base tabular-nums">
+                  {{ o.order_no }}
+                </strong>
+                <Badge :data-order-status="o.status">{{ t('orders.status.' + o.status) }}</Badge>
+              </div>
+              <p class="text-xs text-muted-foreground">
+                <strong class="block text-sm text-foreground">{{ orderCustomer(o).name || '—' }}</strong>
+                {{ fmtDate(o.created_at) }}
+                <span class="ml-2 inline-block font-mono text-xs">
+                  {{ t('admin.accounts.subInnLabel') }} · {{ orderCustomer(o).inn || '—' }}
+                </span>
+              </p>
+              <p v-if="orderCustomer(o).company" class="break-words text-xs text-muted-foreground">
+                {{ orderCustomer(o).company }}
+              </p>
+              <div class="flex justify-between text-sm tabular-nums">
+                <span>
+                  {{ new Set(o.items?.map((i) => i.product_id)).size }} {{ t('customer.catalog.modelsUnit') }} ·
+                  {{ (o.items ?? []).reduce((s, i) => s + Number(i.boxes), 0) }} {{ t('customer.catalog.box') }}
+                </span>
+                <strong>{{ fmtM2((o.items ?? []).reduce((sum, i) => sum + Number(i.m2_total ?? 0), 0)) }} ›</strong>
+              </div>
+              <div
+                v-if="o.parent_review === 'approved' || o.parent_review === 'rejected'"
+                class="text-xs"
+                :class="o.parent_review === 'rejected' ? 'text-destructive' : 'text-primary'"
+              >
+                {{ t('child.' + o.parent_review) }}
+              </div>
+              <ol
+                v-if="!['cancelled', 'shipped'].includes(o.status) && o.parent_review !== 'rejected'"
+                class="flex gap-1 text-xs"
+              >
+                <li
+                  v-for="(step, index) in steps"
+                  :key="step"
+                  class="flex-1 border-t-2 pt-1"
+                  :class="
+                    index === 0 || o.status === 'shipped' || (index === 1 && o.status === 'accounted')
+                      ? 'border-primary text-primary'
+                      : 'text-muted-foreground'
+                  "
+                >
+                  {{ t(step) }}
+                </li>
+              </ol>
+              <div v-if="nextStep(o)" class="text-xs font-semibold text-amber-800 dark:text-amber-300">
+                {{ nextStep(o) }}
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm">
+                <span class="text-primary inline-flex items-center min-h-11">{{ t('chat.viewOrder') }} ›</span>
+                <span v-if="priceVisible" class="ml-auto text-right tabular-nums">
+                  <small class="block text-muted-foreground">{{ t('workspace.estimate') }}</small>
+                  <strong>{{ estimate(o) }}</strong>
+                </span>
+              </div>
+            </RouterLink>
+            <RouterLink
+              v-if="chatTarget(o)"
+              :to="chatTarget(o)!"
+              class="flex min-h-11 items-center justify-center border-t bg-accent/50 text-sm font-semibold text-accent-foreground"
+            >
+              {{ t('chat.openChat') }}
+            </RouterLink>
+          </article>
         </div>
         <div class="hidden min-h-0 flex-1 lg:flex [&>div]:min-h-0">
           <Table>
@@ -229,6 +300,7 @@ const filteredOrders = computed(() => {
               <col style="width: 70px" />
               <col style="width: 90px" />
               <col style="width: 90px" />
+              <col v-if="priceVisible" style="width: 124px" />
               <col style="width: 60px" />
             </colgroup>
             <TableHeader class="sticky top-0 z-10 bg-muted">
@@ -239,11 +311,16 @@ const filteredOrders = computed(() => {
                 <TableHead>{{ t('orders.colItems') }}</TableHead>
                 <TableHead>{{ t('orders.colM2') }}</TableHead>
                 <TableHead>{{ t('orders.colStatus') }}</TableHead>
+                <TableHead v-if="priceVisible" class="text-right">{{ t('workspace.estimate') }}</TableHead>
                 <TableHead class="text-right">{{ t('orders.colAction') }}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TableRow v-for="o in filteredOrders" :key="o.id">
+              <TableRow
+                v-for="o in filteredOrders"
+                :key="o.id"
+                :class="['cancelled', 'shipped'].includes(o.status) ? 'bg-muted/30 text-muted-foreground' : ''"
+              >
                 <TableCell class="font-mono text-sm">
                   {{ o.order_no }}
                   <Badge v-if="o.parent_review && ['pending', 'approved', 'rejected'].includes(o.parent_review)">
@@ -270,6 +347,15 @@ const filteredOrders = computed(() => {
                   <Badge :data-order-status="o.status">
                     {{ t(`orders.status.${o.status}`) }}
                   </Badge>
+                  <p
+                    v-if="nextStep(o) && o.parent_review !== 'pending'"
+                    class="text-xs whitespace-normal text-amber-800 dark:text-amber-300"
+                  >
+                    {{ nextStep(o) }}
+                  </p>
+                </TableCell>
+                <TableCell v-if="priceVisible" class="text-right font-semibold tabular-nums whitespace-normal">
+                  {{ estimate(o) }}
                 </TableCell>
                 <TableCell class="text-right">
                   <Button size="sm" variant="ghost" @click="router.push(`/orders/${o.id}`)">

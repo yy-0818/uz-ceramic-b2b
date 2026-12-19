@@ -2,6 +2,7 @@
 import type { OrderRow } from '@/composables/useOrders'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { accountRpc } from '@/lib/accountRpc'
+import { orderMoney } from '@/lib/orderPricing'
 import { fmtQuantity } from '@/lib/formatters'
 import { useI18n } from '@/lib/i18n'
 import { confirmAction } from '@/composables/useFeedback'
@@ -64,6 +65,19 @@ async function change(action: 'approve' | 'edit' | 'cancel') {
   }
   await refresh()
 }
+const actualTotal = computed(() => {
+  const lines = status.value?.tracking?.actual
+  if (
+    !status.value?.visible ||
+    status.value.phase !== 'converted' ||
+    props.order.status === 'cancelled' ||
+    status.value.tracking?.cancelled_by ||
+    !lines?.length ||
+    !lines.every((l) => Number.isFinite(l.usd))
+  )
+    return null
+  return lines.reduce((sum, l) => sum + Math.round(l.usd! * 100), 0) / 100
+})
 const mismatch = computed(() => {
   const actual = status.value?.tracking?.actual
   if (!Array.isArray(actual)) return !!status.value?.tracking?.number && !status.value.tracking.cancelled_by
@@ -236,6 +250,9 @@ onUnmounted(() => {
         </form>
       </template>
       <p v-if="mismatch" class="w-full text-amber-700 dark:text-amber-300">{{ t('dispatch.delta') }}</p>
+      <strong v-if="actualTotal !== null" class="w-full text-right tabular-nums">
+        {{ t('workspace.final') }} · {{ orderMoney(actualTotal, 'USD') }}
+      </strong>
       <details v-if="status.tracking?.actual?.length" class="w-full" :open="mismatch">
         <summary class="cursor-pointer font-medium">{{ t('dispatch.actual') }}</summary>
         <div

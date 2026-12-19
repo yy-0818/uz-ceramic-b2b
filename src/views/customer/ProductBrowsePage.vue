@@ -16,8 +16,9 @@ import { surface } from '@/lib/tileFinish'
 import { supabase } from '@/lib/supabase'
 import CollectionCover from '@/components/product/CollectionCover.vue'
 import type { ShowroomLayout } from '@/lib/tilePreviewFaces'
+import { useLocalStorage } from '@vueuse/core'
 import { ref, computed, onActivated, onDeactivated, watch, defineAsyncComponent } from 'vue'
-import { Search, ChevronLeft, Box, ShoppingCart, SlidersHorizontal } from 'lucide-vue-next'
+import { List, LayoutGrid, Search, ChevronLeft, Box, ShoppingCart, SlidersHorizontal } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { fmtQuantity, fmtM2 } from '@/lib/formatters'
 import { useRouter, useRoute } from 'vue-router'
@@ -169,6 +170,13 @@ const stockFilterLabel = computed(() => {
 function resetStockFilter() {
   stockFilter.value = defaultStockFilter()
 }
+const quick = useLocalStorage('catalog:quick', false)
+const quickProduct = ref('')
+const quickOrder = computed(() => canOrder.value && quickProduct.value === selectedModel.value?.product_id)
+function added() {
+  cartPulse.value++
+  if (quickOrder.value) back()
+}
 const filtersOpen = ref(false)
 const showModels = computed(
   () => view.value === 'models' || (view.value === 'categories' && products.value.length > 0 && Boolean(query.value)),
@@ -244,7 +252,8 @@ watch(
   },
 )
 
-function openModel(p: ProductWithColors) {
+function openModel(p: ProductWithColors, fast = false) {
+  quickProduct.value = fast ? p.product_id : ''
   setProductLink(p.product_id, view.value === 'colors')
   selectedProductId.value = p.product_id
 }
@@ -256,6 +265,7 @@ function openRelated(item: ProductWithColors) {
 
 const back = () => {
   if (view.value === 'colors') {
+    quickProduct.value = ''
     selectedProductId.value = undefined
     if (route.query.product !== undefined) setProductLink()
   } else if (view.value === 'models') {
@@ -344,25 +354,61 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
         </Button>
       </div>
       <div v-if="view !== 'colors'" class="catalog-search flex items-center gap-2">
-        <div class="relative min-w-0 flex-1">
-          <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            v-model="search"
-            type="search"
-            :aria-label="t('catalogUi.searchAll')"
-            :placeholder="t('catalogUi.searchAll')"
-            class="h-11 rounded-full border-border/50 bg-card/80 pl-9 text-base sm:text-sm"
-          />
+        <div
+          class="flex min-w-0 flex-1 items-center rounded-full bg-card/80 ring-1 ring-inset ring-border focus-within:ring-2 focus-within:ring-primary/40"
+        >
+          <div class="relative min-w-0 flex-1">
+            <Search
+              class="max-[359px]:hidden pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              v-model="search"
+              type="search"
+              :aria-label="t('catalogUi.searchAll')"
+              :placeholder="t('catalogUi.searchAll')"
+              class="h-11 rounded-full border-0 bg-transparent pl-9 max-[359px]:pl-3 pr-2 text-base sm:text-sm focus-visible:ring-0"
+            />
+          </div>
+          <div
+            v-if="canOrder && showModels"
+            class="flex shrink-0 items-center pr-1 before:h-5 before:w-px before:bg-border"
+          >
+            <button
+              v-for="mode in ['quick', 'gallery']"
+              :key="mode"
+              type="button"
+              :aria-label="t('workspace.' + mode)"
+              :title="t('workspace.' + mode)"
+              :aria-pressed="quick === (mode === 'quick')"
+              @click="quick = mode === 'quick'"
+              class="group flex size-11 items-center justify-center text-muted-foreground hover:text-primary aria-pressed:text-accent-foreground xl:w-auto"
+            >
+              <span
+                class="flex h-9 w-10 items-center justify-center gap-1.5 rounded-full group-aria-pressed:bg-accent xl:h-8 xl:w-auto xl:px-3"
+              >
+                <component :is="mode === 'quick' ? List : LayoutGrid" class="size-4" aria-hidden="true" />
+                <span class="hidden whitespace-nowrap text-sm font-semibold xl:inline">
+                  {{ t('workspace.' + mode) }}
+                </span>
+              </span>
+            </button>
+          </div>
         </div>
         <Button
           variant="outline"
-          class="h-11 shrink-0 gap-1.5"
+          class="relative h-11 shrink-0 gap-1.5 max-lg:w-11 max-lg:px-0"
+          :title="t('catalogUi.filters')"
           :aria-expanded="filtersOpen"
           @click="filtersOpen = true"
         >
           <SlidersHorizontal class="h-4 w-4" />
-          {{ t('catalogUi.filters') }}
-          <span v-if="stockFilterActive" class="rounded-full bg-primary/10 px-1.5 text-primary">1</span>
+          <span class="max-lg:sr-only">{{ t('catalogUi.filters') }}</span>
+          <span
+            v-if="stockFilterActive"
+            class="rounded-full bg-accent px-1.5 text-primary max-lg:absolute max-lg:right-0 max-lg:top-0 max-lg:text-[10px]"
+          >
+            1
+          </span>
         </Button>
       </div>
       <div v-if="view !== 'colors'" class="catalog-stock flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -455,7 +501,6 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 
     <!-- 第 2 级：型号卡片网格（含图片） -->
     <div v-else-if="showModels">
-      <!-- 空状态：搜索无果 -->
       <div v-if="matchingModels.length === 0" class="py-12 text-center">
         <div class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
           <Search class="h-5 w-5" />
@@ -471,6 +516,31 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           {{ t('catalogUi.stock.all') }}
         </Button>
       </div>
+      <Card v-else-if="quick && canOrder" class="divide-y">
+        <div v-for="p in pagedModels" :key="p.product_id" class="flex items-center gap-3 p-3">
+          <button class="w-14 shrink-0" :aria-label="t('workspace.product') + ' ' + p.model" @click="openModel(p)">
+            <img v-if="p.image_url" :src="p.image_url" alt="" loading="lazy" class="size-14 rounded-lg object-cover" />
+            <span v-else class="grid size-14 place-items-center rounded-lg bg-muted text-xs">{{ p.category }}</span>
+          </button>
+          <button
+            class="flex min-h-12 flex-1 min-w-0 flex-wrap items-center justify-between gap-2 text-left"
+            @click="openModel(p, true)"
+          >
+            <span class="min-w-0">
+              <strong class="block break-all text-base font-semibold">{{ p.model }}</strong>
+              <span class="text-xs text-muted-foreground">
+                {{ p.category }} · {{ p.conversion_rate }} {{ t('customer.checkout.m2PerBox') }}
+              </span>
+            </span>
+            <span
+              class="text-sm tabular-nums font-semibold"
+              :class="availableBoxes(p) > 0 ? 'text-primary' : 'text-amber-700 dark:text-amber-300'"
+            >
+              {{ availableBoxes(p).toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }} ›
+            </span>
+          </button>
+        </div>
+      </Card>
       <div v-else class="tile-grid grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
         <CatalogProductCard
           v-for="p in pagedModels"
@@ -491,11 +561,14 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     >
       <Card
         :class="{
-          'max-md:grow max-md:grid-rows-[1fr_auto] max-md:[--shade-list-limit:clamp(7rem,17dvh,11rem)]': previewImage,
+          'max-md:grow max-md:grid-rows-[1fr_auto] max-md:[--shade-list-limit:clamp(7rem,17dvh,11rem)]':
+            previewImage && !quickOrder,
+          'mx-auto w-full max-w-xl': quickOrder,
+          'lg:grid-cols-[minmax(0,1fr)_clamp(22rem,30vw,28rem)]': !quickOrder,
         }"
-        class="grid overflow-hidden rounded-[1.4rem] lg:grid-cols-[minmax(0,1fr)_clamp(22rem,30vw,28rem)]"
+        class="grid overflow-hidden"
       >
-        <div class="flex min-w-0 flex-col justify-center bg-muted/40">
+        <div v-if="!quickOrder" class="flex min-w-0 flex-col justify-center bg-muted/40">
           <ProductShowroom
             v-if="previewImage"
             :key="selectedModel.product_id + previewImage"
@@ -531,7 +604,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           :product="selectedModel"
           :initial-level="Number(route.query.level) || undefined"
           :initial-color="typeof route.query.color === 'string' ? route.query.color : undefined"
-          @added="cartPulse++"
+          @added="added"
         />
       </Card>
       <p v-if="selectedModel.remark" class="px-1 text-sm leading-relaxed text-muted-foreground">

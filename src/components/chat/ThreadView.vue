@@ -149,6 +149,22 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', visible)
 })
 void load('first')
+function productLink(body: string) {
+  if (!body.startsWith('/catalog?') && !body.startsWith(location.origin + '/catalog?')) return
+  const url = new URL(body, location.origin)
+  const model = url.searchParams.get('model')
+  const product = url.searchParams.get('product')
+  if (/\s/.test(body) || !(model || product)) return
+  return {
+    path: '/catalog',
+    query: {
+      model: model ?? undefined,
+      product: product ?? undefined,
+      level: url.searchParams.get('level') ?? undefined,
+      color: url.searchParams.get('color') ?? undefined,
+    },
+  }
+}
 function unpinOrder() {
   void router.replace({ path: '/chat', query: { room: target } })
 }
@@ -317,7 +333,18 @@ const description = (m?: Entry) =>
             <button v-for="p in m.images.filter((p) => !isVoice(p))" :key="p" class="block" @click="picture = links[p]">
               <img :src="links[p]" class="max-h-56 rounded-lg" :alt="t('chat.replyImage')" @load="pinned && bottom()" />
             </button>
-            <p v-if="m.body || m.removed" class="whitespace-pre-wrap [overflow-wrap:anywhere]">{{ description(m) }}</p>
+            <RouterLink
+              v-if="!m.removed && m.body && productLink(m.body)"
+              :to="productLink(m.body)!"
+              class="my-1 flex items-center gap-2 rounded-xl bg-card text-primary p-3 font-semibold"
+            >
+              <Package class="size-5" />
+              <span class="min-w-0 break-all">{{ t('workspace.product') }} {{ productLink(m.body)?.query.model }}</span>
+              <ChevronRight class="size-4" />
+            </RouterLink>
+            <p v-else-if="m.body || m.removed" class="whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {{ description(m) }}
+            </p>
             <div class="flex items-center justify-end gap-1 text-[11px] mt-0.5">
               <span v-for="(count, emoji) in m.reactions" :key="emoji">{{ emoji }} {{ count }}</span>
               <time>{{ time(m) }}</time>
@@ -468,7 +495,7 @@ const description = (m?: Entry) =>
     </div>
     <div v-if="order" class="flex p-2 gap-2 items-center">
       <Package class="size-4" />
-      {{ t('chat.discussApproval') }} #{{ route.query.no }}
+      {{ t(room.category === 'family' ? 'chat.discussApproval' : 'chat.orderBadge') }} #{{ route.query.no }}
       <button class="ml-auto" @click="unpinOrder"><X class="size-4" /></button>
     </div>
     <ChatComposer

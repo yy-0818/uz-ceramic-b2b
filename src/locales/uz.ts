@@ -1,4 +1,16 @@
 export default {
+  workspace: {
+    quick: 'Tez buyurtma',
+    gallery: 'Katalog',
+    submitted: 'Yuborildi',
+    factory: 'Zavod javobi kutilmoqda',
+    recent: 'Oxirgi buyurtmalar',
+    profile: 'Mijoz ma’lumotlari',
+    quote: 'Taklif narxi',
+    estimate: 'Taxminiy summa',
+    final: 'Savdo summasi',
+    product: 'Mahsulotni ko‘rish',
+  },
   modify: {
     declined: 'Operator buyurtmani rad etdi',
     voided: 'Operator buyurtmani bekor qildi',

@@ -1,4 +1,16 @@
 export default {
+  workspace: {
+    quick: '快速采购',
+    gallery: '商品图册',
+    submitted: '已提交',
+    factory: '待工厂处理',
+    recent: '最近订单',
+    profile: '客户资料',
+    quote: '报价',
+    estimate: '预估金额',
+    final: '实际成交金额',
+    product: '查看商品',
+  },
   modify: {
     declined: '开单员驳回订单',
     voided: '开单员作废订单',

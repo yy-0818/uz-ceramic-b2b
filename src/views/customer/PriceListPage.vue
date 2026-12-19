@@ -59,7 +59,14 @@ const sheetOptions = computed(
     })) ?? [],
 )
 const money = computed(
-  () => new Intl.NumberFormat(numberLocale.value, { minimumFractionDigits: 2, maximumFractionDigits: 4 }),
+  () =>
+    new Intl.NumberFormat(numberLocale.value, {
+      minimumFractionDigits: isPublic.value ? 2 : 4,
+      maximumFractionDigits: isPublic.value ? 2 : 4,
+    }),
+)
+const trendMoney = computed(
+  () => new Intl.NumberFormat(numberLocale.value, { minimumFractionDigits: 4, maximumFractionDigits: 4 }),
 )
 const rows = computed(() => {
   const result = new Map<string, Map<string, number>>()
@@ -235,14 +242,14 @@ onBeforeUnmount(() => {
           class="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground"
         >
           <span v-if="account" class="rounded-lg bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
-            {{ isPublic ? 'UZS' : 'USD' }} / {{ t('common.m2') }}
+            {{ t('workspace.quote') }} · {{ isPublic ? 'UZS' : 'USD' }} / {{ t('common.m2') }}
           </span>
           <span>
             {{ t('accountPricing.series') }} ·
             <strong class="tabular-nums text-primary">{{ visibleRows.length }}</strong>
           </span>
           <span v-if="sheet">{{ t('accountPricing.effectiveDate') }} · {{ sheet.from }}</span>
-          <span v-if="isPublic && data.salesRate" class="sm:ml-auto tabular-nums">
+          <span v-if="isPublic && data.salesRate" class="sm:ml-auto text-right tabular-nums font-semibold">
             {{ t('pricing.salesRate') }} · {{ data.salesRate.eff_date }} · 1 USD = {{ data.salesRate.per_usd }} UZS
           </span>
         </div>
@@ -257,7 +264,7 @@ onBeforeUnmount(() => {
             <span>{{ t('accountPricing.series') }}</span>
             {{ t('accountPricing.total') }}
           </div>
-          <ul class="price-grid grid text-[13px] sm:text-sm tabular-nums">
+          <ul class="price-grid grid text-sm tabular-nums">
             <li v-for="r in visibleRows" :key="r.code" class="flex items-center bg-card border-b border-r">
               <component
                 :is="trends.has(r.code) ? 'button' : 'div'"
@@ -268,7 +275,7 @@ onBeforeUnmount(() => {
               >
                 <strong class="font-mono [overflow-wrap:anywhere]">{{ r.code }}</strong>
                 <ChartLine v-if="trends.has(r.code)" class="size-4 text-muted-foreground" />
-                <strong class="ml-auto text-primary [overflow-wrap:anywhere]">
+                <strong class="ml-auto text-right text-primary [overflow-wrap:anywhere]">
                   {{ money.format(isPublic ? displayValue(r.total!, data.salesRate!, true) : r.total!) }}
                 </strong>
               </component>
@@ -335,7 +342,7 @@ onBeforeUnmount(() => {
       <dl class="mt-3 divide-y text-sm tabular-nums">
         <div v-for="p in points" :key="p.from" class="flex justify-between py-2">
           <dt>{{ p.from }}</dt>
-          <dd class="font-semibold">{{ money.format(p.value) }}</dd>
+          <dd class="font-semibold">{{ trendMoney.format(p.value) }}</dd>
         </div>
       </dl>
     </Dialog>

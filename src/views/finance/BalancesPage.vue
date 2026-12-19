@@ -193,7 +193,7 @@ function turn(step: number) {
       </div>
 
       <div v-if="summaries.length" class="border-t bg-muted/30">
-        <div class="funds-summary grid">
+        <div class="funds-summary grid tabular-nums">
           <article
             v-for="s in summaries"
             :key="s.code"
@@ -247,7 +247,7 @@ function turn(step: number) {
                   :class="balanceColor(r.balance)"
                 >
                   <span class="text-xs">{{ t('funds.' + kind(r.balance)) }}</span>
-                  <strong class="ml-auto text-right text-base font-semibold">
+                  <strong class="ml-auto text-right tabular-nums text-base font-semibold">
                     {{ orderMoney(r.balance, r.currency) }}
                   </strong>
                 </div>
@@ -269,7 +269,10 @@ function turn(step: number) {
             </details>
           </li>
         </ul>
-        <table v-else class="funds-table hidden md:table w-full text-left text-sm border-separate border-spacing-0">
+        <table
+          v-else
+          class="funds-table tabular-nums hidden md:table w-full text-left text-sm border-separate border-spacing-0"
+        >
           <thead class="sticky top-0 z-10 bg-card text-xs text-muted-foreground">
             <tr>
               <th scope="col">{{ t('funds.account') }}</th>

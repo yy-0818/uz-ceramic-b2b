@@ -573,7 +573,7 @@ const addSpecification = () => {
             <Button
               variant="ghost"
               size="sm"
-              class="gap-1.5 px-1 text-xs text-[#165B43] dark:text-primary sm:text-sm"
+              class="gap-1.5 px-1 text-xs text-[#095643] dark:text-primary sm:text-sm"
               :aria-label="t('orderingUi.targetArea')"
               :disabled="!limit || !(conversionRate > 0)"
             >
@@ -626,7 +626,7 @@ const addSpecification = () => {
       <Button
         type="submit"
         :disabled="multi ? !validBatch : !canAdd"
-        class="h-11 w-full gap-2 rounded-xl disabled:!bg-none disabled:!bg-muted disabled:!text-muted-foreground disabled:!opacity-100 disabled:shadow-none bg-[#165B43] text-sm font-semibold text-white sm:h-12 max-md:scroll-mb-[calc(1rem+env(safe-area-inset-bottom))]"
+        class="h-11 w-full gap-2 rounded-xl disabled:!bg-none disabled:!bg-muted disabled:!text-muted-foreground disabled:!opacity-100 disabled:shadow-none bg-[#095643] text-sm font-semibold text-white sm:h-12 max-md:scroll-mb-[calc(1rem+env(safe-area-inset-bottom))]"
       >
         <Check v-if="addedBoxes" class="h-4 w-4" aria-hidden="true" />
         <ShoppingCart v-else class="h-4 w-4" aria-hidden="true" />

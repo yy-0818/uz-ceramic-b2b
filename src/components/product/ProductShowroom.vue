@@ -472,7 +472,7 @@ const stageTools = computed(() =>
                     side="bottom"
                     :side-offset="8"
                     :collision-padding="12"
-                    class="z-[90] max-w-60 rounded-xl bg-[#165B43] px-3 py-2 text-center text-xs font-medium leading-5 text-white shadow-lg"
+                    class="z-[90] max-w-60 rounded-xl bg-[#095643] px-3 py-2 text-center text-xs font-medium leading-5 text-white shadow-lg"
                   >
                     {{ tool.hint ?? tool.label }}
                   </TooltipContent>
@@ -731,7 +731,7 @@ const stageTools = computed(() =>
 }
 .stage button[data-light]:not([data-light='0']),
 .stage button[aria-expanded='true'] {
-  background: #165b43;
+  background: #095643;
   color: white;
 }
 
@@ -762,7 +762,7 @@ const stageTools = computed(() =>
 .tile-loader i {
   height: 17px;
   border-radius: 3px;
-  background: #165b43;
+  background: #095643;
 }
 @media (prefers-reduced-motion: no-preference) {
   .tile-loader i {
@@ -818,7 +818,7 @@ const stageTools = computed(() =>
   position: absolute;
   inset: 0 2px;
   border-radius: 11px;
-  background: #165b43;
+  background: #095643;
 }
 @media (max-width: 767px) {
   .modes button[aria-pressed] {
@@ -846,7 +846,7 @@ const stageTools = computed(() =>
   }
 }
 .modes button {
-  @apply flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[11px] font-medium leading-tight text-muted-foreground md:hover:bg-muted md:aria-pressed:bg-[#165B43] aria-pressed:text-white sm:text-xs xl:flex-row xl:gap-1.5;
+  @apply flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 text-[11px] font-medium leading-tight text-muted-foreground md:hover:bg-muted md:aria-pressed:bg-[#095643] aria-pressed:text-white sm:text-xs xl:flex-row xl:gap-1.5;
   overflow-wrap: anywhere;
 }
 .modes button.preview {
@@ -939,7 +939,7 @@ const stageTools = computed(() =>
 .zoom button:nth-child(2)::before,
 .zoom button:nth-child(2)::after {
   content: '';
-  @apply absolute inset-y-3 left-0 w-px bg-[#165B43]/20;
+  @apply absolute inset-y-3 left-0 w-px bg-[#095643]/20;
 }
 .zoom button:nth-child(2)::after {
   left: auto;
@@ -950,12 +950,12 @@ const stageTools = computed(() =>
 }
 @media (hover: hover) {
   .stage button:hover {
-    background: #165b43;
+    background: #095643;
     color: white;
   }
 }
 .stage button[aria-pressed='true'] {
-  background: #165b43;
+  background: #095643;
   color: white;
 }
 .stage svg {
