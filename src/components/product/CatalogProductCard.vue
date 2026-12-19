@@ -9,7 +9,7 @@ import ProductImage from './ProductImage.vue'
 
 defineProps<{ p: ProductWithColors; availableBoxes: number }>()
 const emit = defineEmits<{ open: [] }>()
-const { t } = useI18n()
+const { t, numberLocale } = useI18n()
 </script>
 
 <template>
@@ -45,7 +45,7 @@ const { t } = useI18n()
     </ProductImage>
     <CardContent class="space-y-2 px-3 pb-3 pt-2 sm:px-4 sm:pb-4">
       <p v-if="p.reserved_boxes" class="text-xs font-medium tabular-nums text-primary">
-        {{ t('inventory.included', { n: p.reserved_boxes.toLocaleString() }) }}
+        {{ t('inventory.included', { n: p.reserved_boxes.toLocaleString(numberLocale) }) }}
       </p>
       <p v-if="p.remark" class="line-clamp-1 text-xs text-muted-foreground" :title="p.remark">
         {{ p.remark }}
@@ -61,7 +61,7 @@ const { t } = useI18n()
           <Box class="h-3 w-3" />
           {{
             availableBoxes > 0
-              ? `${availableBoxes.toLocaleString()} ${t('customer.catalog.box')}`
+              ? `${availableBoxes.toLocaleString(numberLocale)} ${t('customer.catalog.box')}`
               : t('catalogUi.unavailable')
           }}
         </span>

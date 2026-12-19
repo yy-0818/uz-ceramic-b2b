@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
-import { RefreshCw, Search, Warehouse, Bookmark, ArrowUpDown } from 'lucide-vue-next'
+import { RefreshCw, Search, Warehouse, Bookmark, ArrowUpDown, ChevronDown } from 'lucide-vue-next'
 import { useInventoryAccess } from '@/composables/useInventoryAccess'
 import { useAuth } from '@/composables/useAuth'
 import { supabase } from '@/lib/supabase'
@@ -37,7 +38,7 @@ type Row = {
   boxes?: number
 }
 type Field = Exclude<keyof Row, 'shades' | 'heldByGrade'>
-const { t } = useI18n()
+const { t, numberLocale } = useI18n()
 const { appUser, account, isAdmin: admin } = useAuth()
 const fullWarehouse = computed(() => admin.value || appUser.value?.role === 'guest')
 const route = useRoute(),
@@ -170,6 +171,19 @@ const loading = ref(false),
 const sort = ref<Field>('model'),
   desc = ref(false)
 const grid = ref<HTMLElement>()
+const desktop = useMediaQuery('(min-width: 768px)')
+const canOpenModel = computed(() => !fullWarehouse.value && (!reserved.value || includeReservations.value))
+function catalogLink(row: Row) {
+  return {
+    name: 'catalog',
+    query: {
+      model: row.model,
+      ...(reserved.value ? { level: row.grade?.startsWith('2') ? '2' : '1', color: row.color || '无色号' } : {}),
+    },
+  }
+}
+const grades = ['first', 'second', 'down', 'clearance', 'other'] as const
+
 let request = 0
 async function load() {
   const id = ++request
@@ -323,6 +337,24 @@ const indicators = computed<Field[]>(() =>
       ? ['physical', 'held', 'pending', 'available']
       : ['first', 'second', ...(includeReservations.value ? (['held'] as const) : []), 'available'],
 )
+const mobileQuantity = computed<Field>(() => (reserved.value ? 'boxes' : 'available'))
+const mobileColumns = computed<Field[]>(() => {
+  const secondary = reserved.value ? 'date' : fields.value.includes('held') ? 'held' : 'first'
+  return [
+    'model',
+    sort.value === 'model' || sort.value === mobileQuantity.value ? secondary : sort.value,
+    mobileQuantity.value,
+  ]
+})
+const expanded = shallowRef<Row>()
+const detailFields = computed(() =>
+  fields.value.filter(
+    (k) => !mobileColumns.value.includes(k) && !(fullWarehouse.value && grades.some((grade) => grade === k)),
+  ),
+)
+function cell(row: Row, k: Field) {
+  return numeric.has(k) ? format(Number(row[k] ?? 0)) : row[k] || '—'
+}
 const shades = computed(() =>
   [...new Set(matches.value.flatMap((r) => r.shades?.map((s) => s.code) ?? []))].sort(collator.compare),
 )
@@ -331,7 +363,14 @@ const visible = computed(() => matches.value.slice((page.value - 1) * 60, page.v
 watch([search, filter, sort, desc, rows], () => {
   page.value = 1
 })
-watch([page, matches], () => grid.value?.scrollTo(0, 0))
+watch([page, matches, desktop], () => {
+  expanded.value = undefined
+  grid.value?.scrollTo(0, 0)
+})
+function turnPage(step: number) {
+  page.value += step
+  if (!desktop.value) grid.value?.scrollIntoView({ block: 'start' })
+}
 function reorder(k: Field) {
   desc.value = sort.value === k ? !desc.value : numeric.has(k)
   sort.value = k
@@ -340,7 +379,7 @@ function tab(active: boolean) {
   void router.replace({ path: '/inventory', query: active ? { tab: 'reserved' } : {} })
 }
 const modelCount = computed(() => new Set(matches.value.map((r) => r.model)).size)
-const format = (n: number) => n.toLocaleString()
+const format = (n: number) => n.toLocaleString(numberLocale.value)
 </script>
 <template>
   <section v-if="modes.length" class="min-w-0 space-y-2 sm:space-y-3 md:flex md:min-h-[22rem] md:flex-1 md:flex-col">
@@ -419,10 +458,19 @@ const format = (n: number) => n.toLocaleString()
             <Skeleton class="h-4 w-14 max-w-full sm:h-5 sm:w-20" />
           </div>
         </div>
-        <div v-for="i in 9" :key="i" class="grid grid-cols-[2fr_1fr_1fr] items-center gap-5 px-3 py-4 sm:grid-cols-6">
-          <Skeleton class="h-4" :class="i % 2 ? 'w-3/4' : 'w-full'" />
-          <Skeleton v-for="j in 5" :key="j" class="ml-auto h-4 w-2/3" :class="j > 2 ? 'hidden sm:block' : ''" />
+        <div v-if="!desktop" class="divide-y">
+          <div v-for="i in 8" :key="i" class="stock-line h-12 items-center">
+            <Skeleton class="h-4 w-3/4" />
+            <Skeleton class="ml-auto h-4 w-2/3" />
+            <Skeleton class="ml-auto h-4 w-3/4" />
+          </div>
         </div>
+        <template v-else>
+          <div v-for="i in 9" :key="i" class="grid grid-cols-6 items-center gap-5 px-3 py-4">
+            <Skeleton class="h-4" :class="i % 2 ? 'w-3/4' : 'w-full'" />
+            <Skeleton v-for="j in 5" :key="j" class="ml-auto h-4 w-2/3" />
+          </div>
+        </template>
       </div>
       <p v-else-if="failure" role="alert" class="p-8 text-center text-destructive">{{ t(failure) }}</p>
       <template v-else>
@@ -437,7 +485,93 @@ const format = (n: number) => n.toLocaleString()
           </div>
         </div>
         <p v-if="!matches.length" class="p-8 text-center text-muted-foreground">{{ t('inventory.empty') }}</p>
-        <div v-else ref="grid" class="stock-table overflow-auto">
+        <div v-else-if="!desktop" ref="grid" class="scroll-mt-24 md:hidden">
+          <div class="stock-line border-b text-xs text-muted-foreground">
+            <button
+              v-for="k in mobileColumns"
+              :key="k"
+              type="button"
+              class="min-h-10 text-right first:text-left"
+              :class="sort === k && 'text-primary font-semibold'"
+              @click="reorder(k)"
+            >
+              {{ label(k) }}
+              <span v-if="sort === k" aria-hidden="true">{{ desc ? ' ↓' : ' ↑' }}</span>
+              <span v-if="sort === k" class="sr-only">
+                {{ t(desc ? 'inventory.descending' : 'inventory.ascending') }}
+              </span>
+            </button>
+            <label class="relative flex items-center justify-center focus-within:ring-2 focus-within:ring-primary">
+              <ArrowUpDown class="size-4" aria-hidden="true" />
+              <select
+                class="absolute inset-0 h-full w-full opacity-0"
+                :aria-label="t('inventory.sort')"
+                :value="sort"
+                @change="reorder(($event.target as HTMLSelectElement).value as Field)"
+              >
+                <option v-for="k in fields" :key="k" :value="k">{{ label(k) }}</option>
+              </select>
+            </label>
+          </div>
+          <ul class="stock-list divide-y tabular-nums">
+            <li v-for="(row, index) in visible" :key="index">
+              <div class="stock-line items-center text-sm" :class="expanded === row && 'bg-muted/40'">
+                <RouterLink
+                  v-if="canOpenModel"
+                  :to="catalogLink(row)"
+                  class="flex min-h-12 items-center font-semibold text-primary"
+                >
+                  {{ row.model }}
+                </RouterLink>
+                <button
+                  type="button"
+                  class="grid min-h-12 grid-cols-subgrid items-center text-right"
+                  :class="canOpenModel ? 'col-span-3' : 'col-span-4'"
+                  :aria-expanded="expanded === row"
+                  :aria-label="row.model + ' · ' + label(mobileQuantity) + ' ' + cell(row, mobileQuantity)"
+                  @click="expanded = expanded === row ? undefined : row"
+                >
+                  <strong v-if="!canOpenModel" class="text-left font-semibold">{{ row.model }}</strong>
+                  <span class="text-xs text-muted-foreground">{{ cell(row, mobileColumns[1]!) }}</span>
+                  <strong class="font-semibold text-primary">{{ cell(row, mobileQuantity) }}</strong>
+                  <ChevronDown
+                    class="size-4 justify-self-center text-muted-foreground"
+                    :class="expanded === row && 'rotate-180'"
+                  />
+                </button>
+              </div>
+              <div v-if="expanded === row" class="space-y-2 bg-muted/40 px-3 pb-3 text-xs [overflow-wrap:anywhere]">
+                <dl class="grid grid-cols-2 gap-x-4 gap-y-2">
+                  <div v-for="k in detailFields" :key="k" class="flex flex-wrap justify-between gap-x-1">
+                    <dt class="text-muted-foreground">{{ label(k) }}</dt>
+                    <dd class="font-medium">{{ cell(row, k) }}</dd>
+                  </div>
+                </dl>
+                <dl v-if="fullWarehouse && !reserved" class="border-t pt-1">
+                  <div
+                    v-for="k in grades.filter((g) => g !== mobileColumns[1] || row.heldByGrade?.[g])"
+                    :key="k"
+                    class="flex items-center gap-2 py-1"
+                  >
+                    <dt>{{ label(k) }}</dt>
+                    <dd v-if="row.heldByGrade?.[k]" class="text-muted-foreground">
+                      {{ label('held') }} {{ format(row.heldByGrade[k]!) }}
+                    </dd>
+                    <dd class="ml-auto font-medium">{{ cell(row, k) }}</dd>
+                  </div>
+                </dl>
+                <div v-if="row.shades?.length" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2">
+                  <span class="text-muted-foreground">{{ label('color') }}</span>
+                  <span v-for="shade in row.shades" :key="shade.code">
+                    {{ shade.code }}
+                    <b class="ml-1 text-primary">{{ format(shade.boxes) }}</b>
+                  </span>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </div>
+        <div v-else ref="grid" class="stock-table hidden overflow-auto md:block">
           <table class="w-full whitespace-nowrap text-right text-sm tabular-nums">
             <thead>
               <tr>
@@ -463,21 +597,13 @@ const format = (n: number) => n.toLocaleString()
                   }"
                 >
                   <RouterLink
-                    v-if="k === 'model' && !fullWarehouse && (!reserved || includeReservations)"
+                    v-if="k === 'model' && canOpenModel"
                     class="text-primary hover:underline"
-                    :to="{
-                      name: 'catalog',
-                      query: {
-                        model: row.model,
-                        ...(reserved
-                          ? { level: row.grade?.startsWith('2') ? '2' : '1', color: row.color || '无色号' }
-                          : {}),
-                      },
-                    }"
+                    :to="catalogLink(row)"
                   >
                     {{ row.model }}
                   </RouterLink>
-                  <template v-else>{{ numeric.has(k) ? format(Number(row[k] ?? 0)) : row[k] || '—' }}</template>
+                  <template v-else>{{ cell(row, k) }}</template>
                   <span
                     v-if="fullWarehouse && row.heldByGrade?.[k]"
                     class="mt-1 block rounded-md bg-muted px-1 text-xs text-muted-foreground"
@@ -486,47 +612,47 @@ const format = (n: number) => n.toLocaleString()
                   </span>
                 </td>
                 <td v-for="code in shades" :key="'c' + code">
-                  {{ row.shades?.find((s) => s.code === code)?.boxes?.toLocaleString() ?? '—' }}
+                  {{ row.shades?.find((s) => s.code === code)?.boxes?.toLocaleString(numberLocale) ?? '—' }}
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
         <div v-if="pageCount > 1" class="flex items-center justify-end gap-3 border-t p-2 text-sm">
-          <Button variant="outline" :disabled="page <= 1" @click="page--">{{ t('inventory.prev') }}</Button>
+          <Button variant="outline" :disabled="page <= 1" @click="turnPage(-1)">{{ t('inventory.prev') }}</Button>
           {{ page }} / {{ pageCount }}
-          <Button variant="outline" :disabled="page >= pageCount" @click="page++">{{ t('inventory.next') }}</Button>
+          <Button variant="outline" :disabled="page >= pageCount" @click="turnPage(1)">
+            {{ t('inventory.next') }}
+          </Button>
         </div>
       </template>
     </Card>
   </section>
 </template>
 <style scoped>
+.stock-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 2.25rem;
+  padding-left: 0.75rem;
+  column-gap: 0.25rem;
+  overflow-wrap: anywhere;
+}
 .stock-summary {
   @apply flex overflow-x-auto divide-x border-b bg-muted/30 py-1.5 text-center text-[11px] leading-4 text-muted-foreground sm:text-xs;
 }
 .stock-summary > div {
-  @apply flex flex-1 flex-col items-center justify-between gap-0.5 px-0.5 sm:flex-row sm:justify-center sm:gap-2 sm:px-2;
+  @apply flex flex-1 flex-col items-center justify-between gap-0.5 px-0.5 md:flex-row md:justify-center md:gap-2 md:px-2;
 }
 .stock-summary strong {
   @apply whitespace-nowrap text-[clamp(10px,3.3vw,14px)] tabular-nums sm:text-sm;
 }
 .stock-table {
-  max-height: max(15rem, calc(100dvh - 23rem - env(safe-area-inset-bottom)));
+  flex: 1;
+  min-height: 0;
 }
-@media (min-width: 768px) {
-  .stock-table {
-    flex: 1;
-    min-height: 0;
-    max-height: none;
-  }
-}
-@media (max-width: 639px) {
+@media (max-width: 767px) {
   .stock-summary--reserved > div {
     @apply flex-row justify-center gap-2;
-  }
-  .stock-table {
-    max-height: max(15rem, calc(100dvh - 19rem - env(safe-area-inset-bottom)));
   }
 }
 th,

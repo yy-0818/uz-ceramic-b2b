@@ -14,7 +14,7 @@ import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 
 const props = defineProps<{ rules?: boolean }>()
-const { t, locale } = useI18n()
+const { t, numberLocale } = useI18n()
 type Item = { model: string; level: number; color: string; boxes: number }
 type Sheet = {
   receiptOnly?: boolean
@@ -99,7 +99,7 @@ const rows = computed(() =>
       boxes: s.items.reduce((sum, x) => sum + x.boxes, 0),
     })),
 )
-const fmt = (value = 0) => value.toLocaleString(locale.value)
+const fmt = (value = 0) => value.toLocaleString(numberLocale.value)
 const total = computed(() => rows.value.reduce((sum, row) => sum + row.boxes, 0))
 const filter = ref('')
 const term = computed(() => filter.value.trim().toLowerCase())

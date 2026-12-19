@@ -8,7 +8,8 @@ import type { OrderRow } from '@/composables/useOrders'
 import { accountRpc } from '@/lib/accountRpc'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 import { invalidatePages } from '@/lib/pageCache'
-import { useI18n } from '@/lib/i18n'
+import { fmtQuantity } from '@/lib/formatters'
+import { fixedNumber, useI18n } from '@/lib/i18n'
 import ProductThumbnail from '@/components/product/ProductThumbnail.vue'
 import Select from '@/components/ui/Select.vue'
 import Button from '@/components/ui/Button.vue'
@@ -350,7 +351,7 @@ async function submit(previewOnly = false) {
                     {{ line.model }} · {{ t('share.grade') }} L{{ line.level }}
                     <template v-if="line.color">· {{ t('share.color') }} {{ line.color }}</template>
                   </span>
-                  <b class="tabular-nums whitespace-nowrap">×{{ line.boxes }} {{ t('share.boxes') }}</b>
+                  <b class="tabular-nums whitespace-nowrap">×{{ fmtQuantity(line.boxes) }} {{ t('share.boxes') }}</b>
                 </div>
                 <p v-if="part.note" class="mt-1 whitespace-pre-wrap">{{ part.note }}</p>
               </div>
@@ -360,10 +361,10 @@ async function submit(previewOnly = false) {
         <template v-else-if="page === 'pick'">
           <div class="sticky top-0 z-10 bg-background pb-2 space-y-2">
             <template v-if="target">
-              <p>{{ t('modify.current') }} · {{ label(target.spec) }} × {{ target.boxes }}</p>
+              <p>{{ t('modify.current') }} · {{ label(target.spec) }} × {{ fmtQuantity(target.boxes) }}</p>
               <label>
                 <input v-model="keepArea" type="checkbox" />
-                {{ t('modify.keepArea') }} · {{ (target.boxes * target.spec.area).toFixed(2) }} ㎡
+                {{ t('modify.keepArea') }} · {{ fixedNumber(target.boxes * target.spec.area) }} ㎡
               </label>
             </template>
             <input v-model="query" class="w-full" type="search" :placeholder="t('modify.search')" @input="limit = 36" />
@@ -382,7 +383,7 @@ async function submit(previewOnly = false) {
               <span>
                 <b>{{ label(s) }}</b>
                 <br />
-                {{ t('modify.stock') }} {{ s.available }} · {{ s.area }} ㎡
+                {{ t('modify.stock') }} {{ fmtQuantity(s.available) }} · {{ s.area }} ㎡
                 <span v-if="target && keepArea">
                   → {{ Math.ceil((target.boxes * target.spec.area) / s.area - 1e-9) }} {{ t('modify.qty') }}
                 </span>
@@ -413,7 +414,7 @@ async function submit(previewOnly = false) {
                   class="block text-xs"
                   :class="short(r.spec) ? 'text-destructive' : 'text-muted-foreground'"
                 >
-                  {{ t(short(r.spec) ? 'modify.short' : 'modify.stock') }} · {{ r.spec.available }}
+                  {{ t(short(r.spec) ? 'modify.short' : 'modify.stock') }} · {{ fmtQuantity(r.spec.available) }}
                 </span>
               </div>
               <div class="flex flex-wrap items-center justify-end gap-x-2 text-xs">
@@ -453,7 +454,7 @@ async function submit(previewOnly = false) {
                 >
                   <template #option-extra="{ option }">
                     <span class="ml-3 text-xs tabular-nums text-muted-foreground">
-                      {{ t('modify.stock') }} · {{ option.available }}
+                      {{ t('modify.stock') }} · {{ fmtQuantity(option.available) }}
                     </span>
                   </template>
                 </Select>
@@ -477,7 +478,7 @@ async function submit(previewOnly = false) {
                 >
                   +{{ r.spec.pallet }} · {{ t('modify.pallet') }}
                 </button>
-                <span class="ml-auto font-semibold tabular-nums">{{ (r.boxes * r.spec.area).toFixed(2) }} ㎡</span>
+                <span class="ml-auto font-semibold tabular-nums">{{ fixedNumber(r.boxes * r.spec.area) }} ㎡</span>
               </div>
             </template>
           </article>
@@ -494,17 +495,17 @@ async function submit(previewOnly = false) {
             <p v-for="r in rows.filter((x) => x.original)" :key="r.key">{{ label(r.original!) }} × {{ r.initial }}</p>
             <p>{{ order.remark }}</p>
             <p v-if="visible && order.total_amount != null && order.currency === 'USD'">
-              USD {{ Number(order.total_amount).toFixed(2) }}
+              USD {{ fixedNumber(Number(order.total_amount)) }}
             </p>
           </div>
           <h3>{{ t('modify.after') }}</h3>
           <div class="rounded-xl bg-primary/10 p-3">
             <p v-for="m in merged" :key="id(m.spec)">
-              {{ label(m.spec) }} × {{ m.boxes }} · {{ (m.boxes * m.spec.area).toFixed(2) }} ㎡
+              {{ label(m.spec) }} × {{ fmtQuantity(m.boxes) }} · {{ fixedNumber(m.boxes * m.spec.area) }} ㎡
             </p>
             <p>{{ note }}</p>
             <p v-if="visible">
-              {{ busy ? t('common.loading') : amount == null ? t('pricing.pending') : '≈ USD ' + amount.toFixed(2) }}
+              {{ busy ? t('common.loading') : amount == null ? t('pricing.pending') : '≈ USD ' + fixedNumber(amount) }}
             </p>
           </div>
         </template>
@@ -521,7 +522,7 @@ async function submit(previewOnly = false) {
           {{ t('dispatch.again') }}
         </p>
         <div class="flex items-center justify-between gap-2">
-          <strong>{{ total }} {{ t('modify.qty') }} · {{ sqm.toFixed(2) }} ㎡</strong>
+          <strong>{{ fmtQuantity(total) }} {{ t('modify.qty') }} · {{ fixedNumber(sqm) }} ㎡</strong>
           <Button :disabled="busy || !valid" @click="submit(page === 'edit')">
             {{ t(page === 'edit' ? 'modify.confirm' : 'dispatch.save') }}
           </Button>

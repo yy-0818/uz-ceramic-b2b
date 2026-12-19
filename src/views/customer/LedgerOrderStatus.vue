@@ -2,6 +2,7 @@
 import type { OrderRow } from '@/composables/useOrders'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { accountRpc } from '@/lib/accountRpc'
+import { fmtQuantity } from '@/lib/formatters'
 import { useI18n } from '@/lib/i18n'
 import { confirmAction } from '@/composables/useFeedback'
 import { defineAsyncComponent } from 'vue'
@@ -243,7 +244,7 @@ onUnmounted(() => {
           class="flex flex-wrap justify-between gap-2 border-t py-2 tabular-nums"
         >
           <span>{{ l.model }} · {{ l.grade }} · {{ l.color }} · {{ l.bin }}</span>
-          <span>{{ t('orders.colBoxes') }} {{ l.boxes }} · {{ l.sqm }} ㎡</span>
+          <span>{{ t('orders.colBoxes') }} {{ fmtQuantity(l.boxes) }} · {{ fmtQuantity(l.sqm) }} ㎡</span>
           <span v-if="status.visible">{{ l.price }} USD/㎡ · {{ l.usd }} USD</span>
         </div>
       </details>

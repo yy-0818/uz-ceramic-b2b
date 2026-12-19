@@ -18,6 +18,7 @@ import Badge from '@/components/ui/Badge.vue'
 import ProductImage from '@/components/product/ProductImage.vue'
 import Card from '@/components/ui/Card.vue'
 
+import { fmtQuantity } from '@/lib/formatters'
 import { useI18n } from '@/lib/i18n'
 import type { ProductWithColors } from '@/composables/useProducts'
 
@@ -43,9 +44,9 @@ const emit = defineEmits<{
   (e: 'remove'): void
 }>()
 
-const { t } = useI18n()
+const { t, numberLocale } = useI18n()
 
-const fmtBoxes = (n: number) => n.toLocaleString()
+const fmtBoxes = (n: number) => n.toLocaleString(numberLocale.value)
 const fmtFileSize = (bytes: number) => {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -181,7 +182,7 @@ const extraColorsCount = () => Math.max(0, (props.product.colors ?? []).length -
           class="font-mono text-[9px] sm:text-[10px] h-4 sm:h-5 px-1 sm:px-1.5"
         >
           {{ c.color_code }}
-          <span class="tabular-nums text-muted-foreground">{{ c.boxes }}</span>
+          <span class="tabular-nums text-muted-foreground">{{ fmtQuantity(c.boxes) }}</span>
         </Badge>
         <Badge
           v-if="extraColorsCount() > 0"

@@ -38,7 +38,7 @@ import CatalogProductCard from '@/components/product/CatalogProductCard.vue'
 import ProductCard, { type UploadState } from './all-products/ProductCard.vue'
 import BulkImportDialog from './all-products/BulkImportDialog.vue'
 
-const { t } = useI18n()
+const { t, numberLocale } = useI18n()
 const productsApi = useProducts()
 
 const items = ref<ProductWithColors[]>([])
@@ -245,7 +245,9 @@ const onBulkDone = async () => {
               <Skeleton class="h-2.5 w-16" />
               <span class="sr-only">{{ t('common.loading') }}</span>
             </span>
-            <template v-else>{{ filtered.length.toLocaleString() }} / {{ items.length.toLocaleString() }}</template>
+            <template v-else>
+              {{ filtered.length.toLocaleString(numberLocale) }} / {{ items.length.toLocaleString(numberLocale) }}
+            </template>
           </p>
         </div>
         <Button
@@ -467,14 +469,14 @@ const onBulkDone = async () => {
               :class="product.total_boxes_level1 ? 'font-semibold' : 'text-muted-foreground'"
             >
               <span class="sr-only">{{ t('catalogUi.firstStock') }}</span>
-              {{ product.total_boxes_level1.toLocaleString() }}
+              {{ product.total_boxes_level1.toLocaleString(numberLocale) }}
             </span>
             <span
               class="text-right text-xs tabular-nums lg:text-sm"
               :class="product.total_boxes_level2 ? 'font-semibold' : 'text-muted-foreground'"
             >
               <span class="sr-only">{{ t('catalogUi.secondStock') }}</span>
-              {{ product.total_boxes_level2.toLocaleString() }}
+              {{ product.total_boxes_level2.toLocaleString(numberLocale) }}
             </span>
             <ChevronRight aria-hidden="true" class="h-3.5 w-3.5 text-muted-foreground" />
           </button>

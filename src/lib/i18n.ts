@@ -68,6 +68,12 @@ function storedLocale(): Locale {
 }
 
 const currentLocale = ref<Locale>(storedLocale())
+// Keep date and message localization independent of numeric grouping.
+const numberLocale = computed(() => (currentLocale.value === 'zh' ? 'zh-CN' : 'en-US'))
+export function fixedNumber(value: number, digits = 2) {
+  if (currentLocale.value === 'zh') return value.toFixed(digits)
+  return value.toLocaleString(numberLocale.value, { minimumFractionDigits: digits, maximumFractionDigits: digits })
+}
 
 function syncDocumentLanguage(lang: Locale) {
   if (typeof document !== 'undefined') {
@@ -142,6 +148,7 @@ function translate(key: string, values?: Record<string, any>): string {
 export function useI18n() {
   return {
     locale: readonly(currentLocale),
+    numberLocale,
     t: translate,
     tForLocale,
     d: (value: Date | number | string) => {
@@ -153,7 +160,7 @@ export function useI18n() {
     },
     n: (value: number) => {
       try {
-        return new Intl.NumberFormat(currentLocale.value).format(value)
+        return new Intl.NumberFormat(numberLocale.value).format(value)
       } catch {
         return String(value)
       }

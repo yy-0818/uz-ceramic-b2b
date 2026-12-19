@@ -1,3 +1,4 @@
+import { useI18n } from './i18n'
 import type { PriceSnapshot } from '../../supabase/functions/_shared/ledger-pricing'
 export type { PriceSnapshot }
 
@@ -25,7 +26,12 @@ export function quotedTotal(items: { unit_price: number | null; line_total: numb
 
 export function orderMoney(value: number | null | undefined, currency = 'UZS', decimals = 2): string {
   if (value == null) return '—'
-  return `${new Intl.NumberFormat('en-US', { minimumFractionDigits: Math.min(2, decimals), maximumFractionDigits: decimals }).format(value).replaceAll(',', '\u00a0')} ${currency}`
+  const formatted = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: Math.min(2, decimals),
+    maximumFractionDigits: decimals,
+  }).format(value)
+  const amount = useI18n().locale.value === 'zh' ? formatted.replaceAll(',', '\u00a0') : formatted
+  return `${amount} ${currency}`
 }
 
 // Stored prices and rounded line totals are USD. Convert each line before summing.

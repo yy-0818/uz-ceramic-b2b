@@ -139,14 +139,15 @@ it('scopes funds by the authenticated root, excludes unrelated or moved accounts
 it('matches funds to directory companies by identity even for same-name accounts', () => {
   const customers = directory.convert([
     { ...row, company: 'Hidden' },
-    { ...row, id: 9, account: '开票公账', company: 'Factory A' },
-    { ...row, id: 10, account: '出口美金', company: 'Factory B' },
+    { ...row, id: 9, account: '开票公账', company: 'Factory A', tax_no: ' 001234567 ' },
+    { ...row, id: 10, account: '出口美金', company: 'Factory B', tax_no: '0' },
   ])
   const accounts = customers.map((c) => ({ parent_id: 'p', uzi_erp_customer_id: c.id })).reverse() as Parameters<
     typeof attachLedger
   >[0]
   attachLedger(accounts, customers, null, new Map())
   const funds = balanceRows(customers, [], accounts, { role: 'admin', account_id: 'root' })
+  expect(funds.map((r) => r.tax_number)).toEqual([null, '001234567', null])
   expect(funds.map((r) => r.company)).toEqual([null, 'Factory A', 'Factory B'])
   for (const account of accounts) {
     expect(account).toMatchObject({ contract_company: funds.find((r) => r.id === account.ledger_customer_id)?.company })

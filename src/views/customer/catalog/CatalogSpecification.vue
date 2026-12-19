@@ -8,12 +8,12 @@ import Select from '@/components/ui/Select.vue'
 import { availableBoxes } from './useCatalogInventory'
 import { useCart } from '@/composables/useCart'
 import type { ProductWithColors } from '@/composables/useProducts'
-import { fmtM2 } from '@/lib/formatters'
+import { fmtQuantity, fmtM2 } from '@/lib/formatters'
 import { useI18n } from '@/lib/i18n'
 
 const props = defineProps<{ product: ProductWithColors; initialLevel?: number; initialColor?: string }>()
 const emit = defineEmits<{ added: [] }>()
-const { t } = useI18n()
+const { t, numberLocale } = useI18n()
 const cart = useCart()
 
 const total = computed(() => availableBoxes(props.product))
@@ -282,11 +282,11 @@ const addSpecification = () => {
         :class="total ? 'text-primary' : 'text-muted-foreground'"
       >
         <Box class="size-3.5 max-[359px]:hidden" aria-hidden="true" />
-        {{ t('orderingUi.available', { n: total.toLocaleString() }) }}
+        {{ t('orderingUi.available', { n: total.toLocaleString(numberLocale) }) }}
       </span>
     </div>
     <p v-if="product.reserved_boxes" class="text-right text-xs font-medium text-primary">
-      {{ t('inventory.included', { n: product.reserved_boxes.toLocaleString() }) }}
+      {{ t('inventory.included', { n: product.reserved_boxes.toLocaleString(numberLocale) }) }}
     </p>
     <p v-if="!multi && !remaining" role="status" class="text-xs text-amber-700">
       {{ t(colorsInModel.length ? 'share.unavailable' : 'customer.catalog.noColors') }}
@@ -304,13 +304,13 @@ const addSpecification = () => {
           >
             <template #selected-extra>
               <span class="text-xs text-primary tabular-nums">
-                {{ gradeOptions.find((o) => o.value === grade)?.available.toLocaleString() }}
+                {{ gradeOptions.find((o) => o.value === grade)?.available.toLocaleString(numberLocale) }}
                 {{ t('customer.catalog.box') }}
               </span>
             </template>
             <template #option-extra="{ option }">
               <span class="rounded-md bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary tabular-nums">
-                {{ t('orderingUi.available', { n: option.available.toLocaleString() }) }}
+                {{ t('orderingUi.available', { n: option.available.toLocaleString(numberLocale) }) }}
               </span>
             </template>
           </Select>
@@ -339,7 +339,7 @@ const addSpecification = () => {
           >
             <template #selected-extra>
               <span class="text-xs text-primary tabular-nums">
-                {{ remaining.toLocaleString() }} {{ t('customer.catalog.box') }}
+                {{ remaining.toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }}
               </span>
             </template>
             <template #option-extra="{ option }">
@@ -351,7 +351,7 @@ const addSpecification = () => {
                     : 'bg-primary/10 text-primary'
                 "
               >
-                {{ t('orderingUi.available', { n: option.available.toLocaleString() }) }}
+                {{ t('orderingUi.available', { n: option.available.toLocaleString(numberLocale) }) }}
               </span>
             </template>
           </Select>
@@ -392,14 +392,16 @@ const addSpecification = () => {
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-x-2">
                 <strong class="break-all text-sm">{{ row.color_code || t('orderingUi.noColor') }}</strong>
-                <span class="text-primary">{{ t('orderingUi.available', { n: row.available.toLocaleString() }) }}</span>
+                <span class="text-primary">
+                  {{ t('orderingUi.available', { n: row.available.toLocaleString(numberLocale) }) }}
+                </span>
               </div>
               <div class="flex flex-wrap gap-x-1 text-muted-foreground">
                 <span v-if="row.perPallet">
                   {{ row.perPallet }} {{ t('customer.catalog.box') }}/{{ t('orderingUi.pallet') }}
                 </span>
                 <strong v-if="row.boxes && !row.invalid" class="text-primary">
-                  = {{ row.boxes.toLocaleString() }} {{ t('customer.catalog.box') }}
+                  = {{ row.boxes.toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }}
                 </strong>
               </div>
             </div>
@@ -492,7 +494,7 @@ const addSpecification = () => {
             class="tabular-nums"
             :class="canAdd ? 'text-primary' : 'text-destructive'"
           >
-            <template v-if="canAdd">{{ enteredBoxes }} {{ t('customer.catalog.box') }} ·</template>
+            <template v-if="canAdd">{{ fmtQuantity(enteredBoxes) }} {{ t('customer.catalog.box') }} ·</template>
             {{ t('orderingUi.maxPallets', { n: limit }) }}
           </span>
           <span v-else-if="!palletSize" class="text-muted-foreground">
@@ -557,7 +559,7 @@ const addSpecification = () => {
     <div class="order-summary space-y-2 border-t border-border/70 pt-2 sm:space-y-4 sm:pt-5">
       <div v-if="multi" aria-live="polite" class="flex flex-wrap items-center justify-between gap-x-2">
         <span class="text-xs font-medium">
-          {{ t('orderingUi.total') }} · {{ validBatch ? batchBoxes.toLocaleString() : 0 }}
+          {{ t('orderingUi.total') }} · {{ validBatch ? batchBoxes.toLocaleString(numberLocale) : 0 }}
           {{ t('customer.catalog.box') }}
         </span>
         <strong class="text-lg text-primary">{{ fmtM2(validBatch ? batchBoxes * conversionRate : 0) }}</strong>
@@ -598,7 +600,8 @@ const addSpecification = () => {
                 <div aria-live="polite" class="text-xs text-muted-foreground">
                   <p v-if="requiredBoxes" class="font-semibold text-primary">
                     <template v-if="pallets">{{ requiredBoxes / unitSize }} {{ unit }} ·</template>
-                    {{ requiredBoxes }} {{ t('customer.catalog.box') }} · {{ fmtM2(requiredBoxes * conversionRate) }}
+                    {{ fmtQuantity(requiredBoxes) }} {{ t('customer.catalog.box') }} ·
+                    {{ fmtM2(requiredBoxes * conversionRate) }}
                   </p>
                   <p v-else-if="targetArea" class="text-destructive">{{ t('orderingUi.invalidArea') }}</p>
                   <p v-else>{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</p>

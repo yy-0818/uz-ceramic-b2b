@@ -42,7 +42,7 @@ import Dialog from '@/components/ui/Dialog.vue'
 import AccountPriceDetails from './accounts-admin/AccountPriceDetails.vue'
 import ResetPasswordDialog from './accounts-admin/ResetPasswordDialog.vue'
 
-const { t, locale } = useI18n()
+const { t, locale, numberLocale } = useI18n()
 const accounts = useAccounts()
 const stocks = useStockGroups()
 const customerAuth = useCustomerAuth()
@@ -55,11 +55,11 @@ const ratesOpen = ref(false)
 const exchangeRates = ref<ExchangeRate[]>([])
 const currencyName = (code: string) => t(`accountPricing.${code.toLowerCase()}`)
 const fxFormat = computed(
-  () => new Intl.NumberFormat(locale.value, { minimumFractionDigits: 2, maximumFractionDigits: 6 }),
+  () => new Intl.NumberFormat(numberLocale.value, { minimumFractionDigits: 2, maximumFractionDigits: 6 }),
 )
 const signedFx = computed(
   () =>
-    new Intl.NumberFormat(locale.value, {
+    new Intl.NumberFormat(numberLocale.value, {
       signDisplay: 'exceptZero',
       minimumFractionDigits: 2,
       maximumFractionDigits: 6,
@@ -499,8 +499,8 @@ onBeforeUnmount(() => {
             </div>
             <div v-if="currentStats && ranked" class="flex flex-wrap gap-x-5 gap-y-1 text-xs tabular-nums">
               <span>{{ t('activity.days') }} · {{ currentStats.sale_days }}</span>
-              <span>{{ t('activity.sales') }} · {{ currentStats.sales_usd.toLocaleString() }} USD</span>
-              <span>{{ t('activity.paid') }} · {{ currentStats.receipts_usd.toLocaleString() }} USD</span>
+              <span>{{ t('activity.sales') }} · {{ currentStats.sales_usd.toLocaleString(numberLocale) }} USD</span>
+              <span>{{ t('activity.paid') }} · {{ currentStats.receipts_usd.toLocaleString(numberLocale) }} USD</span>
               <span>{{ t('activity.recent') }} · {{ currentStats.last_sale ?? '—' }}</span>
             </div>
             <label class="flex min-h-10 items-center gap-2 text-xs text-muted-foreground sm:ml-auto">

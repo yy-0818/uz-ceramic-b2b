@@ -23,7 +23,7 @@ import { useOrders, resetOrders } from '@/composables/useOrders'
 import { useAuth } from '@/composables/useAuth'
 import { orderMoney, displayMoney, displayTotal, type PricingQuote } from '@/lib/orderPricing'
 import { useI18n } from '@/lib/i18n'
-import { fmtM2 } from '@/lib/formatters'
+import { fmtQuantity, fmtM2 } from '@/lib/formatters'
 import ProductImage from '@/components/product/ProductImage.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -532,7 +532,7 @@ const onSubmit = async () => {
                     {{ fmtM2(i.boxes * areaPerBox) }}
                   </p>
                   <p class="text-[10px] text-muted-foreground tabular-nums leading-tight mt-0.5">
-                    {{ i.boxes }} ×
+                    {{ fmtQuantity(i.boxes) }} ×
                     {{ areaPerBox }}
                   </p>
                 </div>

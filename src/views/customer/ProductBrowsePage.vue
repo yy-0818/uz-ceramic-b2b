@@ -19,7 +19,7 @@ import type { ShowroomLayout } from '@/lib/tilePreviewFaces'
 import { ref, computed, onActivated, onDeactivated, watch, defineAsyncComponent } from 'vue'
 import { Search, ChevronLeft, Box, ShoppingCart, SlidersHorizontal } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
-import { fmtM2 } from '@/lib/formatters'
+import { fmtQuantity, fmtM2 } from '@/lib/formatters'
 import { useRouter, useRoute } from 'vue-router'
 
 import Button from '@/components/ui/Button.vue'
@@ -40,7 +40,7 @@ import { availableBoxes, useCatalogInventory } from './catalog/useCatalogInvento
 import CatalogSpecification from './catalog/CatalogSpecification.vue'
 import CatalogCartDialog from './catalog/CatalogCartDialog.vue'
 
-const { t } = useI18n()
+const { t, numberLocale } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const fetched = ref(false)
@@ -336,7 +336,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           <span
             class="cart-count flex shrink-0 flex-col items-center gap-0.5 rounded-lg bg-primary-foreground/15 px-2 py-1 text-xs leading-[14px] tabular-nums"
           >
-            <span>{{ cartTotalBoxes }} {{ t('customer.catalog.box') }}</span>
+            <span>{{ fmtQuantity(cartTotalBoxes) }} {{ t('customer.catalog.box') }}</span>
             <span v-if="view === 'colors'" class="text-[10px] font-medium leading-3">
               {{ fmtM2(cartTotalM2) }}
             </span>
@@ -443,7 +443,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             </p>
             <p class="flex flex-wrap items-center gap-1.5 text-sm font-semibold tabular-nums text-primary">
               <Box class="h-3.5 w-3.5 shrink-0" />
-              {{ boxes.toLocaleString() }} {{ t('customer.catalog.box') }}
+              {{ boxes.toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }}
             </p>
           </div>
           <ChevronLeft
@@ -520,7 +520,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
               {{ color.color_code }} ·
               {{ t(color.stock_level === 1 ? 'catalogUi.firstStock' : 'catalogUi.secondStock') }}
             </span>
-            <strong>{{ color.boxes }} {{ t('customer.catalog.box') }}</strong>
+            <strong>{{ fmtQuantity(color.boxes) }} {{ t('customer.catalog.box') }}</strong>
           </div>
         </div>
         <CatalogSpecification
@@ -574,7 +574,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
         @click="openCart"
       >
         <ShoppingCart class="hidden sm:block w-5 h-5" />
-        <span>{{ cartTotalBoxes }} {{ t('customer.catalog.box') }}</span>
+        <span>{{ fmtQuantity(cartTotalBoxes) }} {{ t('customer.catalog.box') }}</span>
         <span class="text-emerald-100">{{ fmtM2(cartTotalM2) }}</span>
       </button>
       <Button class="min-h-11 h-auto whitespace-normal max-w-[55%]" @click="goCheckout">

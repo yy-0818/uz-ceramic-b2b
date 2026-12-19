@@ -7,7 +7,7 @@ import { reviewShipping } from '@/lib/shippingReview'
 import { notify } from '@/composables/useFeedback'
 import { ref, onMounted } from 'vue'
 import { useI18n } from '@/lib/i18n'
-import { fmtM2 } from '@/lib/formatters'
+import { fmtQuantity, fmtM2 } from '@/lib/formatters'
 import { RefreshCw, Loader2, Truck, Package } from 'lucide-vue-next'
 
 import Badge from '@/components/ui/Badge.vue'
@@ -100,7 +100,8 @@ const totalM2 = (o: OrderRow) => (o.items ?? []).reduce((s, i) => s + Number(i.m
               <TableCell :data-label="t('orders.colItems')" class="tabular-nums">
                 <p v-for="line in o.items" :key="line.id" class="whitespace-normal break-words">
                   {{ line.product?.model || line.product_id }} · {{ t('share.grade') }} {{ line.stock_level }} ·
-                  {{ t('share.color') }} {{ line.color_code || '—' }} · {{ line.boxes }} {{ t('share.boxes') }}
+                  {{ t('share.color') }} {{ line.color_code || '—' }} · {{ fmtQuantity(line.boxes) }}
+                  {{ t('share.boxes') }}
                 </p>
               </TableCell>
               <TableCell :data-label="t('orders.colM2')" class="tabular-nums">{{ fmtM2(totalM2(o)) }}</TableCell>

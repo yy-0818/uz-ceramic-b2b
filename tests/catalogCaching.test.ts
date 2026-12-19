@@ -20,11 +20,16 @@ vi.mock('@/composables/useAuth', async () => {
     useAuth: () => ({ isAdmin: ref(true), role: ref('admin'), appUser: ref({ role: 'admin' }) }),
   }
 })
-vi.mock('@/lib/i18n', () => ({
-  useI18n: () => ({
-    t: (key: string, values?: Record<string, unknown>) => [key, ...Object.values(values ?? {})].join(' '),
-  }),
-}))
+vi.mock('@/lib/i18n', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/i18n')>()
+  return {
+    ...actual,
+    useI18n: () => ({
+      ...actual.useI18n(),
+      t: (key: string, values?: Record<string, unknown>) => [key, ...Object.values(values ?? {})].join(' '),
+    }),
+  }
+})
 vi.mock('@/lib/supabase', () => ({ supabase: {} }))
 
 const product = (boxes: number) => ({

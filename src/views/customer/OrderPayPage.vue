@@ -29,8 +29,8 @@ import TableRow from '@/components/ui/TableRow.vue'
 import TableHead from '@/components/ui/TableHead.vue'
 import TableCell from '@/components/ui/TableCell.vue'
 
-import { useI18n } from '@/lib/i18n'
-import { fmtBoxes, fmtM2 } from '@/lib/formatters'
+import { fixedNumber, useI18n } from '@/lib/i18n'
+import { fmtQuantity, fmtBoxes, fmtM2 } from '@/lib/formatters'
 import { useOrders, type OrderRow } from '@/composables/useOrders'
 import { useAuth } from '@/composables/useAuth'
 
@@ -186,8 +186,8 @@ const statusVariant = (s?: string) => {
                   <p class="font-mono text-sm">{{ i.product?.model }}</p>
                   <p class="text-xs text-muted-foreground">{{ i.product?.category }}</p>
                 </TableCell>
-                <TableCell class="text-right font-mono tabular-nums">{{ i.boxes }}</TableCell>
-                <TableCell class="text-right font-mono tabular-nums">{{ Number(i.m2_total).toFixed(2) }}</TableCell>
+                <TableCell class="text-right font-mono tabular-nums">{{ fmtQuantity(i.boxes) }}</TableCell>
+                <TableCell class="text-right font-mono tabular-nums">{{ fixedNumber(Number(i.m2_total)) }}</TableCell>
               </TableRow>
             </TableBody>
           </Table>

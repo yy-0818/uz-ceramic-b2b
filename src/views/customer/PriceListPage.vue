@@ -30,7 +30,7 @@ interface PriceList {
   prices: { table: number; code: string; kind: string; value: number }[]
 }
 const { appUser, account: identity } = useAuth()
-const { t, locale } = useI18n()
+const { t, numberLocale } = useI18n()
 const data = ref<PriceList>()
 const accountId = ref('')
 const sheetIndex = ref(0)
@@ -59,7 +59,7 @@ const sheetOptions = computed(
     })) ?? [],
 )
 const money = computed(
-  () => new Intl.NumberFormat(locale.value, { minimumFractionDigits: 2, maximumFractionDigits: 4 }),
+  () => new Intl.NumberFormat(numberLocale.value, { minimumFractionDigits: 2, maximumFractionDigits: 4 }),
 )
 const rows = computed(() => {
   const result = new Map<string, Map<string, number>>()

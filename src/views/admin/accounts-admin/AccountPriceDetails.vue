@@ -10,7 +10,7 @@ const { data, accountId, exchangeRate } = defineProps<{
   accountId: string
   exchangeRate: UsdExchangeRate | null
 }>()
-const { t, locale } = useI18n()
+const { t, numberLocale } = useI18n()
 const groupKeys: Record<string, string> = {
   '12亮面': 'glossy12',
   '12哑光': 'matte12',
@@ -65,7 +65,7 @@ const priceIndex = computed(
       data?.prices.map(({ table_id, product, kind, value }) => [`${table_id}|${product}|${kind}`, Number(value)]),
     ),
 )
-const formatter = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }))
+const formatter = computed(() => new Intl.NumberFormat(numberLocale.value, { maximumFractionDigits: 2 }))
 function displayPrice(tableId: number, code: string) {
   if (!exchangeRate) return '—'
   const key = `${tableId}|${code}|`

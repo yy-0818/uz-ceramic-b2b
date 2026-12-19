@@ -14,12 +14,12 @@ function from(table) {`,
   )
   .replace(
     'window.__directoryCalls =',
-    `if(body.action==='balances')return {data:{retrieved_at:now,rows:Array.from({length:24},(_,i)=>({id:i+1,category:'Tashkent Ceramics',name:'Showroom '+(i+1),level:i%2?2:1,company:i%2?'Hidden Company':'Public Factory',currency:i%2?'USD':'UZS',balance:i%2?-20:10000000000,active:true,as_of:'2026-12-01'}))},error:null}
+    `if(body.action==='balances')return {data:{retrieved_at:now,rows:Array.from({length:24},(_,i)=>({id:i===0?98765:i+1,tax_number:i===0?'001234567':null,category:'Tashkent Ceramics',name:'Showroom '+(i+1),level:i%2?2:1,company:i%2?'Hidden Company':'Public Factory',currency:i%2?'USD':'UZS',balance:i%2?-20:10000000000,active:true,as_of:'2026-12-01'}))},error:null}
 window.__directoryCalls =`,
   )
 test.beforeEach(async ({ page, baseURL }) => {
   test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local only')
-  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  await page.addInitScript(() => localStorage.setItem('app:locale', localStorage.getItem('app:locale') || 'zh'))
 })
 test('finance opens all balances and accounts hide cash contracts', async ({ page }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
@@ -48,6 +48,18 @@ test('customer has read-only funds, search and paging at 320px', async ({ page }
   await page.goto('/finance/balances')
   await expect(page.getByText('12 个账户')).toHaveCount(2)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  const panel = page.locator('.funds-details')
+  await expect(panel.locator('table')).toHaveCount(0)
+  const first = panel.locator('details').first()
+  await expect(first.locator('summary')).toContainText('10 000 000 000.00 UZS')
+  await expect(first.locator('dl')).toBeHidden()
+  await first.locator('summary').click()
+  await expect(first.locator('dl')).toContainText('Public Factory')
+  await expect(first.locator('dl')).toContainText('001234567')
+  await expect(first.locator('dl')).toBeVisible()
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await first.locator('summary').click()
+  await expect(first.locator('dl')).toBeHidden()
   await page.getByRole('button', { name: '下一页' }).click()
   await expect(page.getByText('2 / 2', { exact: false }).first()).toBeVisible()
   await page.getByRole('searchbox').fill('Showroom 24')
@@ -137,21 +149,37 @@ test('balance list aligns with sidebar and scrolls independently', async ({ page
     const card = await panel.boundingBox()
     expect(Math.abs(sidebar!.y + sidebar!.height - card!.y - card!.height)).toBeLessThan(2)
   }
-  await expect(rows.locator('article')).toHaveCount(20)
+  await expect(rows.locator('tbody tr')).toHaveCount(20)
   await aligned()
-  await expect(rows.locator('article').nth(0)).toContainText('Public Factory')
+  await expect(rows.getByRole('columnheader')).toHaveText([
+    '账户',
+    '余额',
+    '状态',
+    '公司名称',
+    '税号',
+    '最后发货',
+    '截至',
+  ])
+  await expect(page.locator('.funds-panel')).not.toContainText('UTC+5')
+  await expect(rows.locator('tbody tr').nth(0)).toContainText('Public Factory')
   await expect(rows).not.toContainText('Hidden Company')
-  await expect(rows.locator('article').filter({ hasText: /Showroom 10\b/ })).toContainText(/公司名称\s*—/)
+  await expect(
+    rows
+      .locator('tbody tr')
+      .filter({ has: page.getByText('Showroom 10', { exact: true }) })
+      .locator('td')
+      .nth(2),
+  ).toHaveText('—')
   await rows.evaluate((el) => {
     el.scrollTop = el.scrollHeight
   })
   expect(await rows.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   await panel.getByRole('button', { name: '下一页' }).click()
-  await expect(rows.locator('article')).toHaveCount(4)
+  await expect(rows.locator('tbody tr')).toHaveCount(4)
   expect(await rows.evaluate((el) => el.scrollTop)).toBe(0)
   await page.setViewportSize({ width: 1024, height: 700 })
   await page.getByRole('searchbox').fill('Showroom 24')
-  await expect(rows.locator('article')).toHaveCount(1)
+  await expect(rows.locator('tbody tr')).toHaveCount(1)
   await aligned()
 })
 
@@ -161,11 +189,35 @@ test('company search filters totals and excludes cash company names', async ({ p
   )
   await page.goto('/finance/balances')
   const search = page.getByRole('searchbox', { name: /公司名称/ })
-  await expect(page.locator('.funds-details article')).toHaveCount(20)
+  await expect(page.locator('.funds-details :is(tbody tr, details)')).toHaveCount(20)
+  await expect(search).toHaveAttribute('placeholder', '搜索账户、公司名称或税号')
+  await search.fill('98765')
+  await expect(page.locator('.funds-details :is(tbody tr, details)')).toHaveCount(0)
+  await search.fill(' 001234567 ')
+  await expect(page.locator('.funds-details :is(tbody tr, details)')).toHaveCount(1)
+  await expect(page.getByText('Showroom 1', { exact: true })).toBeVisible()
+  await expect(page.locator('.funds-summary dd')).toHaveText(['10 000 000 000.00', '0.00'])
   await search.fill('  LiC Fac  ')
-  await expect(page.locator('.funds-details article')).toHaveCount(12)
+  await expect(page.locator('.funds-details :is(tbody tr, details)')).toHaveCount(12)
   await expect(page.locator('.funds-summary dd')).toHaveText(['120 000 000 000.00', '0.00'])
   await search.fill('Hidden Company')
-  await expect(page.locator('.funds-details article')).toHaveCount(0)
+  await expect(page.locator('.funds-details :is(tbody tr, details)')).toHaveCount(0)
   await expect(page.locator('.funds-summary')).toHaveCount(0)
+})
+
+test('finance groups non-Chinese balances with commas in the summary and table', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/finance')
+  await expect(page.locator('.funds-details :is(tbody tr, details)')).toHaveCount(20)
+  for (const lang of ['ru', 'uz', 'en']) {
+    await page.evaluate((code) => localStorage.setItem('app:locale', code), lang)
+    await page.reload()
+    await expect(page.locator('.funds-summary dd').first()).toHaveText('120,000,000,000.00')
+    await expect(page.locator('.funds-details :is(tbody td, summary strong)').first()).toHaveText(
+      '10,000,000,000.00 UZS',
+    )
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width)
+  }
 })

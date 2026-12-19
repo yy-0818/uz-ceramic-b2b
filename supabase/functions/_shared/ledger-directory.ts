@@ -214,6 +214,7 @@ export function balanceRows(
   if (amounts.size !== balances.length) throw Error('余额记录重复')
   return visible.map((c) => {
     const b = amounts.get(c.ledger_customer_id)
+    const taxNumber = String(c.tax_number ?? '').trim()
     const currency = c.account_level === 1 ? 'UZS' : 'USD'
     const valid =
       b?.currency === currency &&
@@ -225,6 +226,7 @@ export function balanceRows(
       category: c.category,
       name: c.customer_name,
       company: accountCompany(c),
+      tax_number: ['', '-', '0', '无'].includes(taxNumber) ? null : taxNumber,
       level: c.account_level,
       currency,
       balance: valid ? Number(b.balance) : null,

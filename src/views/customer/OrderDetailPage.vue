@@ -18,8 +18,8 @@ import { confirmAction, notify } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
 import { ref, reactive, computed, watch, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useI18n } from '@/lib/i18n'
-import { fmtBoxes, fmtM2, formatFileSize } from '@/lib/formatters'
+import { fixedNumber, useI18n } from '@/lib/i18n'
+import { fmtQuantity, fmtBoxes, fmtM2, formatFileSize } from '@/lib/formatters'
 import { CirclePlay, Loader2, User, Box, History, Image as ImageIcon, MessageSquare, Send } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
@@ -409,9 +409,11 @@ const progress = computed(() => {
                     <p>{{ t('share.grade') }} {{ i.stock_level }} · {{ t('share.color') }} {{ i.color_code || '—' }}</p>
                     <p class="text-xs text-muted-foreground">{{ i.product?.category }}</p>
                   </TableCell>
-                  <TableCell :data-label="t('orders.colBoxes')" class="tabular-nums">{{ i.boxes }}</TableCell>
+                  <TableCell :data-label="t('orders.colBoxes')" class="tabular-nums">
+                    {{ fmtQuantity(i.boxes) }}
+                  </TableCell>
                   <TableCell :data-label="t('orders.colM2')" class="tabular-nums">
-                    {{ Number(i.m2_total).toFixed(2) }}
+                    {{ fixedNumber(Number(i.m2_total)) }}
                   </TableCell>
                   <TableCell v-if="priceVisible" :data-label="t('orders.colUnitPrice')">
                     <p v-if="isAdmin && i.price_snapshot" class="text-xs text-muted-foreground">

@@ -3,7 +3,8 @@ import Select from '@/components/ui/Select.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 
 import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
-import { RefreshCw, Wallet } from 'lucide-vue-next'
+import { useMediaQuery } from '@vueuse/core'
+import { ChevronDown, RefreshCw, Wallet } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import { useAuth } from '@/composables/useAuth'
@@ -17,6 +18,7 @@ interface Row {
   category: string
   name: string
   company: string | null
+  tax_number: string | null
   level: number
   currency: 'USD' | 'UZS'
   balance: number | null
@@ -24,10 +26,9 @@ interface Row {
   last_ship: string | null
   active: boolean
 }
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const { appUser, account: identity } = useAuth()
 const rows = ref<Row[]>([])
-const retrieved = ref('')
 const busy = ref(false)
 const failed = ref(false)
 const search = ref('')
@@ -35,6 +36,10 @@ const currency = ref('')
 const state = ref('')
 const page = ref(1)
 const size = 20
+const desktop = useMediaQuery('(min-width: 768px)')
+function balanceColor(value: Row['balance']) {
+  return !value ? 'text-muted-foreground' : value < 0 ? 'text-destructive' : 'text-primary'
+}
 let revision = 0
 async function load(force = false) {
   if (busy.value || !appUser.value) return
@@ -45,7 +50,7 @@ async function load(force = false) {
       ['balances', appUser.value.id, appUser.value.account_id, appUser.value.role].join(':'),
       60000,
       async () => {
-        const value = await invokeCustomerService<{ rows: Row[]; retrieved_at: string }>({ action: 'balances' })
+        const value = await invokeCustomerService<{ rows: Row[] }>({ action: 'balances' })
         if (!Array.isArray(value.rows)) throw Error('Missing balances')
         return value
       },
@@ -55,10 +60,6 @@ async function load(force = false) {
     rows.value = result.rows
       .slice()
       .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name))
-    retrieved.value = new Date(result.retrieved_at).toLocaleString(locale.value, {
-      timeZone: 'Asia/Tashkent',
-      hour12: false,
-    })
     failed.value = false
   } catch {
     if (ticket === revision) failed.value = true
@@ -81,7 +82,6 @@ watch(
     revision++
     busy.value = false
     rows.value = []
-    retrieved.value = ''
     search.value = currency.value = state.value = ''
     void load()
   },
@@ -109,7 +109,7 @@ const filtered = computed(() => {
     (r) =>
       (!currency.value || r.currency === currency.value) &&
       (!state.value || kind(r.balance) === state.value) &&
-      (!q || [r.category, r.name, companyName(r), String(r.id)].some((s) => s.toLowerCase().includes(q))),
+      (!q || [r.category, r.name, companyName(r), r.tax_number ?? ''].some((s) => s.toLowerCase().includes(q))),
   )
 })
 const summaries = computed(() =>
@@ -146,7 +146,7 @@ watch([page, search, currency, state], () => {
 })
 function turn(step: number) {
   page.value += step
-  if (!window.matchMedia('(min-width: 768px)').matches) list.value?.scrollIntoView({ block: 'start' })
+  if (!desktop.value) list.value?.scrollIntoView({ block: 'start' })
 }
 </script>
 <template>
@@ -192,9 +192,6 @@ function turn(step: number) {
         />
       </div>
 
-      <p v-if="retrieved" class="px-3 pb-2 text-xs text-muted-foreground leading-4">
-        {{ t('funds.updated') }} {{ retrieved }} · UTC+5
-      </p>
       <div v-if="summaries.length" class="border-t bg-muted/30">
         <div class="funds-summary grid">
           <article
@@ -231,51 +228,79 @@ function turn(step: number) {
       </div>
     </div>
     <div class="glass funds-details md:flex md:flex-col md:min-h-32 md:flex-1 md:overflow-hidden">
-      <div ref="details" class="px-3 sm:px-4 divide-y md:min-h-0 md:flex-1 md:overflow-y-auto">
+      <div ref="details" class="rounded-t-[inherit] md:overflow-auto md:min-h-0 md:flex-1">
         <DataLoading v-if="busy && !rows.length" />
         <p v-else-if="!shown.length" class="py-10 text-center text-muted-foreground">
           {{ busy ? t('common.loading') : failed ? '—' : t('externalCustomers.noResults') }}
         </p>
-        <article
-          v-for="r in shown"
-          :key="r.id"
-          class="grid gap-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-4 items-center lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(13rem,0.7fr)]"
-        >
-          <div class="min-w-0 break-words flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-            <p class="text-xs text-muted-foreground">
-              {{ r.category }} · {{ t('funds.level' + r.level) }} · #{{ r.id }}
-              <span v-if="!r.active">· {{ t('admin.accounts.inactive') }}</span>
-            </p>
-            <h2 class="order-first w-full text-sm font-semibold">{{ r.name }}</h2>
-            <p class="text-xs text-muted-foreground">{{ t('funds.ship') }} {{ r.last_ship || '—' }}</p>
-          </div>
-          <p
-            class="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere] sm:col-start-1 sm:row-start-2 lg:col-auto lg:row-auto"
-          >
-            {{ t('funds.company') }}
-            <span class="text-foreground lg:block lg:text-sm">{{ companyName(r) || '—' }}</span>
-          </p>
-          <div
-            class="flex flex-wrap items-baseline justify-between gap-x-2 sm:block sm:text-right sm:col-start-2 sm:row-start-1 sm:row-span-2 lg:col-start-3 lg:row-span-1"
-          >
-            <p
-              class="text-sm font-semibold break-words sm:text-base"
-              :class="
-                r.balance === null || r.balance === 0
-                  ? 'text-muted-foreground'
-                  : r.balance < 0
-                    ? 'text-destructive'
-                    : 'text-primary'
-              "
-            >
-              {{ orderMoney(r.balance, r.currency) }}
-            </p>
-            <p class="text-xs text-muted-foreground">
-              {{ t('funds.' + kind(r.balance)) }}
-              <span v-if="r.as_of">· {{ t('funds.asOf') }} {{ r.as_of }}</span>
-            </p>
-          </div>
-        </article>
+        <ul v-else-if="!desktop" class="divide-y px-3 [overflow-wrap:anywhere]">
+          <li v-for="r in shown" :key="r.id">
+            <details class="group">
+              <summary class="cursor-pointer list-none py-3 [&::-webkit-details-marker]:hidden">
+                <div class="flex items-center gap-2">
+                  <span class="min-w-0 flex-1 text-sm font-semibold">{{ r.name }}</span>
+                  <span class="text-xs text-muted-foreground">#{{ r.id }}</span>
+                  <ChevronDown aria-hidden="true" class="size-4 shrink-0 text-muted-foreground group-open:rotate-180" />
+                </div>
+                <div
+                  class="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1"
+                  :class="balanceColor(r.balance)"
+                >
+                  <span class="text-xs">{{ t('funds.' + kind(r.balance)) }}</span>
+                  <strong class="ml-auto text-right text-base font-semibold">
+                    {{ orderMoney(r.balance, r.currency) }}
+                  </strong>
+                </div>
+                <span v-if="!r.active" class="text-xs text-muted-foreground">{{ t('admin.accounts.inactive') }}</span>
+              </summary>
+              <div class="mb-3 rounded-xl bg-muted/50 p-3 text-xs">
+                <p class="mb-2 font-medium">{{ r.category }} · {{ t('funds.level' + r.level) }}</p>
+                <dl class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
+                  <dt class="text-muted-foreground">{{ t('funds.company') }}</dt>
+                  <dd class="text-right">{{ companyName(r) || '—' }}</dd>
+                  <dt class="text-muted-foreground">{{ t('admin.accounts.subInnLabel') }}</dt>
+                  <dd class="text-right">{{ r.tax_number || '—' }}</dd>
+                  <dt class="text-muted-foreground">{{ t('funds.ship') }}</dt>
+                  <dd class="text-right">{{ r.last_ship || '—' }}</dd>
+                  <dt class="text-muted-foreground">{{ t('funds.asOf') }}</dt>
+                  <dd class="text-right">{{ r.as_of || '—' }}</dd>
+                </dl>
+              </div>
+            </details>
+          </li>
+        </ul>
+        <table v-else class="funds-table hidden md:table w-full text-left text-sm border-separate border-spacing-0">
+          <thead class="sticky top-0 z-10 bg-card text-xs text-muted-foreground">
+            <tr>
+              <th scope="col">{{ t('funds.account') }}</th>
+              <th scope="col" class="text-right">{{ t('funds.balance') }}</th>
+              <th scope="col">{{ t('funds.status') }}</th>
+              <th scope="col">{{ t('funds.company') }}</th>
+              <th scope="col">{{ t('admin.accounts.subInnLabel') }}</th>
+              <th scope="col">{{ t('funds.ship') }}</th>
+              <th scope="col">{{ t('funds.asOf') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in shown" :key="r.id" class="hover:bg-muted/40">
+              <th scope="row" class="font-semibold min-w-36 [overflow-wrap:anywhere]">
+                <span>{{ r.name }}</span>
+                <div class="mt-0.5 text-xs font-normal text-muted-foreground">
+                  {{ r.category }} · {{ t('funds.level' + r.level) }} · #{{ r.id }}
+                  <span v-if="!r.active">· {{ t('admin.accounts.inactive') }}</span>
+                </div>
+              </th>
+              <td class="text-right whitespace-nowrap font-semibold" :class="balanceColor(r.balance)">
+                {{ orderMoney(r.balance, r.currency) }}
+              </td>
+              <td class="text-xs text-muted-foreground">{{ t('funds.' + kind(r.balance)) }}</td>
+              <td class="min-w-48 [overflow-wrap:anywhere]">{{ companyName(r) || '—' }}</td>
+              <td class="whitespace-nowrap">{{ r.tax_number || '—' }}</td>
+              <td class="whitespace-nowrap">{{ r.last_ship || '—' }}</td>
+              <td class="whitespace-nowrap">{{ r.as_of || '—' }}</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
       <nav v-if="pages > 1" class="flex shrink-0 flex-wrap justify-center items-center gap-3 text-sm border-t py-2">
         <Button variant="outline" size="sm" :disabled="page === 1" @click="turn(-1)">
@@ -291,6 +316,17 @@ function turn(step: number) {
 </template>
 
 <style scoped>
+.funds-table :is(th, td) {
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.funds-table thead th {
+  white-space: nowrap;
+  font-weight: 500;
+}
+.funds-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
 .funds-panel {
   container-type: inline-size;
 }

@@ -65,7 +65,7 @@ describe('价格服务的外部读取边界', () => {
     expect(line).toMatchObject({ unit_price: 5.5, line_total: 403.92 })
     expect(e.queries.find((q) => q.table === 'sales_rates')?.eff_date).toBe('2026-12-09')
     const rate = line.price_snapshot.sales_rate
-    expect(displayMoney(line.unit_price, rate, true)).toMatch(/66\s000\.00 UZS/)
+    expect(displayMoney(line.unit_price, rate, true)).toBe('66,000.00 UZS')
     expect(displayTotal(result.items, rate)).toBe(4847040)
     expect(confirmedLines({ ...result, currency: 'USD', price_basis: 'm2' })[0]).toMatchObject({
       sales_rate: rate,

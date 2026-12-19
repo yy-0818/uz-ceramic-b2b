@@ -20,7 +20,7 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
       .replace(
         'window.__directoryCalls =',
         `
- if(body.action==='inventory')return {data:{rows:[{model:'A12F',series:'12F',group:'West',physical:100,held:45,pending:5,available:50,first:50,shades:[{code:'D1',boxes:50}]},{model:'B60F',series:'60F',available:8,physical:8}]},error:null}
+ if(body.action==='inventory')return {data:{rows:[{model:'A12F',series:'12F',group:'West',physical:100,held:45,pending:5,available:50,first:50,heldByGrade:{first:45},shades:[{code:'D1',boxes:50}]},{model:'B60F',series:'60F',available:8,physical:8}]},error:null}
  if(body.action==='reservations')await new Promise(resolve=>setTimeout(resolve,600))
  if(body.action==='reservations')return {data:{rows:[{model:'A12F',grade:'1级',color:'D1',date:'2026-12-18',boxes:21115,customer:'Private',no:'R01'}]},error:null}
  window.__directoryCalls =`,
@@ -34,8 +34,26 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
     )
     await page.goto('/inventory' + (role === 'child' ? '?tab=reserved' : ''))
     const main = page.locator('main')
-    await expect(main.locator('tbody tr')).toHaveCount(role === 'admin' ? 2 : 1)
-    await expect(main.locator('thead')).toContainText('D1')
+    await expect(main.locator('.stock-list > li')).toHaveCount(role === 'admin' ? 2 : 1)
+    const list = main.locator('.stock-list')
+    const toggle = list.locator('button').first()
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(list).not.toContainText('D1')
+    expect((await list.locator('li').first().boundingBox())!.height).toBeLessThanOrEqual(52)
+    await toggle.click()
+    await expect(list).toContainText('D1')
+    await expect(main.locator('table')).toHaveCount(0)
+    if (role === 'admin') {
+      await expect(list).toContainText('预留箱 45')
+      await list.locator('button').last().click()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await main.getByRole('combobox', { name: '排序' }).selectOption('available')
+      await expect(list.locator('li').first()).toContainText('A12F')
+      await main.getByRole('button', { name: /降序/ }).click()
+      await expect(list.locator('li').first()).toContainText('B60F')
+    } else {
+      await expect(main.locator('.stock-list a')).toHaveAttribute('href', /model=A12F/)
+    }
     async function checkCompactSummary() {
       for (const [width, height] of [
         [1024, 640],
@@ -54,8 +72,10 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
       }
       for (const width of [320, 390, 360]) {
         await page.setViewportSize({ width, height: 740 })
+        await expect(main.locator('.stock-list')).toBeVisible()
+        expect(await main.locator('.stock-list').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
         const search = await main.getByRole('searchbox').boundingBox()
-        const menu = await main.getByRole('combobox').boundingBox()
+        const menu = await main.getByRole('combobox').first().boundingBox()
         expect(Math.abs(search!.y - menu!.y)).toBeLessThan(2)
         const summary = main.locator('.stock-summary')
         const stats = await summary
@@ -75,13 +95,13 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
       await priority.uncheck()
       await checkCompactSummary()
     }
-    if (role === 'child') await expect(main.locator('thead')).not.toContainText('预留箱')
-    await main.getByRole('combobox').click()
+    if (role === 'child') await expect(main.locator('.stock-list')).not.toContainText('预留箱')
+    await main.getByRole('combobox').first().click()
     await page.getByRole('option', { name: '12F', exact: true }).click()
-    await expect(main.locator('tbody tr')).toHaveCount(1)
+    await expect(main.locator('.stock-list > li')).toHaveCount(1)
     await main.getByRole('searchbox').fill('D1')
-    await expect(main.locator('tbody tr')).toHaveCount(1)
-    await expect(main.locator('tbody')).toContainText(role === 'admin' ? '50' : (28474).toLocaleString())
+    await expect(main.locator('.stock-list > li')).toHaveCount(1)
+    await expect(main.locator('.stock-list')).toContainText(role === 'admin' ? '50' : (28474).toLocaleString())
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
     if (role !== 'admin') await expect(main).not.toContainText('实物')
     if (role === 'child') {
@@ -90,10 +110,11 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
     }
     await main.getByRole('button', { name: role === 'admin' ? '预留库存' : '我的预留' }).click()
     await expect(main.getByRole('status').locator('[aria-hidden=true]').first()).toBeVisible()
-    await expect(main.locator('tbody')).toContainText((21115).toLocaleString())
+    await expect(main.locator('.stock-list')).toContainText((21115).toLocaleString())
     if (role === 'customer') await checkCompactSummary()
     await main.getByRole('searchbox').fill('R01')
-    await expect(main.locator('tbody')).toContainText('R01')
+    await toggle.click()
+    await expect(list).toContainText('R01')
     if (role === 'admin') await expect(main).toContainText('Private')
     else await expect(main).not.toContainText('Private')
   })
@@ -159,7 +180,8 @@ for (const reservations of [false, true]) {
     )
     await page.goto('/inventory?tab=reserved')
     if (reservations) {
-      await expect(page.locator('main tbody')).toContainText('YL-1')
+      if (page.viewportSize()!.width < 768) await page.locator('.stock-list button').first().click()
+      await expect(page.locator('main :is(tbody,.stock-list)')).toContainText('YL-1')
       await expect(page.locator('main')).not.toContainText('可订库存')
     } else {
       await expect(page).toHaveURL(/\/catalog/)
