@@ -35,7 +35,7 @@ function refresh() {
   turns.value++
   emit('reload')
 }
-const control = 'rounded-[10px] border-[#E5EAE8] bg-[#F6F8F7] hover:border-[#165B43]/40 hover:bg-[#F0F7F4]'
+const control = 'rounded-[10px] border-border bg-muted/60 hover:border-primary/40 hover:bg-accent'
 function choose(date?: DateValue | DateValue[]) {
   if (Array.isArray(date)) return
   day.value = date?.toString() ?? ''
@@ -44,7 +44,7 @@ function choose(date?: DateValue | DateValue[]) {
 </script>
 
 <template>
-  <div class="flex items-center gap-1 text-[#165B43] sm:gap-2" @focusin="current = today('Asia/Tashkent')">
+  <div class="flex items-center gap-1 text-primary sm:gap-2" @focusin="current = today('Asia/Tashkent')">
     <Button
       variant="ghost"
       size="icon"
@@ -69,7 +69,7 @@ function choose(date?: DateValue | DateValue[]) {
         <PopoverContent
           :collision-padding="16"
           :side-offset="8"
-          class="z-[100] max-h-[var(--radix-popover-content-available-height)] w-[calc(100vw-2rem)] max-w-[320px] overflow-auto rounded-2xl border border-[#E5EAE8] bg-white p-3.5 text-sm text-[#243B32] shadow-[0_12px_32px_-4px_rgba(15,40,30,0.12),0_4px_12px_-2px_rgba(0,0,0,0.05)]"
+          class="z-[100] max-h-[var(--radix-popover-content-available-height)] w-[calc(100vw-2rem)] max-w-[320px] overflow-auto rounded-2xl border border-border bg-popover p-3.5 text-sm text-popover-foreground shadow-[var(--shadow-float)]"
         >
           <CalendarRoot
             v-slot="{ grid, weekDays }"
@@ -82,12 +82,12 @@ function choose(date?: DateValue | DateValue[]) {
             initial-focus
             @update:model-value="choose"
           >
-            <CalendarHeader class="flex items-center justify-between font-bold tabular-nums text-[#165B43]">
-              <CalendarPrev class="rounded-lg p-2 hover:bg-[#F0F7F4] disabled:opacity-30">
+            <CalendarHeader class="flex items-center justify-between font-bold tabular-nums text-primary">
+              <CalendarPrev class="rounded-lg p-2 hover:bg-accent disabled:opacity-30">
                 <ChevronLeft class="size-5" />
               </CalendarPrev>
               <CalendarHeading />
-              <CalendarNext class="rounded-lg p-2 hover:bg-[#F0F7F4] disabled:opacity-30">
+              <CalendarNext class="rounded-lg p-2 hover:bg-accent disabled:opacity-30">
                 <ChevronRight class="size-5" />
               </CalendarNext>
             </CalendarHeader>
@@ -101,7 +101,7 @@ function choose(date?: DateValue | DateValue[]) {
                   <CalendarHeadCell
                     v-for="(label, index) in weekDays"
                     :key="index"
-                    class="h-8 text-xs font-normal text-slate-500"
+                    class="h-8 text-xs font-normal text-muted-foreground"
                   >
                     {{ label }}
                   </CalendarHeadCell>
@@ -114,16 +114,18 @@ function choose(date?: DateValue | DateValue[]) {
                       :day="date"
                       :month="month.value"
                       :class="{ 'today-dot': date.compare(current) === 0 }"
-                      class="relative grid h-9 w-full cursor-pointer place-items-center rounded-[8px] hover:bg-[#F0F7F4] focus-visible:ring-2 focus-visible:ring-[#165B43]/40 data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[outside-month]:text-[#C4CCC8] data-[selected]:bg-[#165B43] data-[selected]:font-semibold data-[selected]:text-white"
+                      class="relative grid h-9 w-full cursor-pointer place-items-center rounded-[8px] hover:bg-accent focus-visible:ring-2 focus-visible:ring-primary/40 data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[outside-month]:text-muted-foreground/60 data-[selected]:bg-primary data-[selected]:font-semibold data-[selected]:text-primary-foreground"
                     />
                   </CalendarCell>
                 </CalendarGridRow>
               </CalendarGridBody>
             </CalendarGrid>
           </CalendarRoot>
-          <div class="mt-2 flex justify-between border-t border-[#EEF2F0] pt-2">
-            <Button size="sm" variant="ghost" class="text-slate-500" @click="choose()">{{ t('share.clear') }}</Button>
-            <Button size="sm" variant="ghost" class="rounded-lg bg-[#F0F7F4] text-[#165B43]" @click="choose(current)">
+          <div class="mt-2 flex justify-between border-t border-border/70 pt-2">
+            <Button size="sm" variant="ghost" class="text-muted-foreground" @click="choose()">
+              {{ t('share.clear') }}
+            </Button>
+            <Button size="sm" variant="ghost" class="rounded-lg bg-primary/10 text-primary" @click="choose(current)">
               {{ t('chat.today') }}
             </Button>
           </div>
@@ -159,6 +161,6 @@ function choose(date?: DateValue | DateValue[]) {
 <style scoped>
 .today-dot:not([data-selected])::after {
   content: '';
-  @apply absolute bottom-1 size-1 rounded-full bg-[#165B43];
+  @apply absolute bottom-1 size-1 rounded-full bg-primary;
 }
 </style>

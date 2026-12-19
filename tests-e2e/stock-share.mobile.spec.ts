@@ -36,10 +36,40 @@ for (const role of ['admin', 'customer', 'fin_customer']) {
       await expect(page.locator('main tbody')).toContainText('次品')
       await expect(page.locator('main tbody a')).toHaveCount(0)
     }
-    await page.getByRole('button', { name: '选择日期' }).click()
+    const picker = page.getByRole('button', { name: '选择日期' })
+    const darkSurface = async (selector: string | typeof picker) => {
+      const surface = typeof selector === 'string' ? page.locator(selector).first() : selector
+      await expect(surface).toBeVisible()
+      await expect
+        .poll(() =>
+          surface.evaluate((el) => {
+            const rgb =
+              getComputedStyle(el)
+                .backgroundColor.match(/[\d.]+/g)
+                ?.map(Number) ?? []
+            return (rgb[3] ?? 1) > 0 && (Math.max(...rgb.slice(0, 3)) < 100 || rgb[3] <= 0.15)
+          }),
+        )
+        .toBe(true)
+    }
+    await page.evaluate(() => document.documentElement.classList.add('dark'))
+    await darkSurface('main .surface-card > p')
+    await darkSurface('main [aria-live="polite"]')
+    await darkSurface('main .receipt thead')
+    await darkSurface('main .receipt tfoot')
+    await darkSurface(picker)
+    await picker.click()
     await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 })
+    await darkSurface('[role="dialog"]')
     await page.getByRole('dialog').getByText('1', { exact: true }).first().click()
     await expect(page.getByText('当天暂无匹配的入库')).toBeVisible()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await darkSurface(picker)
+    const hint = page.locator('main .surface-card > p').first()
+    await darkSurface(hint)
+    const darkBackground = await hint.evaluate((el) => getComputedStyle(el).backgroundColor)
+    await page.evaluate(() => document.documentElement.classList.remove('dark'))
+    await expect(hint).not.toHaveCSS('background-color', darkBackground)
   })
 }
 

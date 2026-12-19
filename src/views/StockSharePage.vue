@@ -190,23 +190,23 @@ function printSheet(el: HTMLElement) {
     <Card class="space-y-3 p-3 sm:p-5">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 class="flex items-center gap-2 text-lg font-semibold">
-          <PackagePlus class="size-5 shrink-0 text-[#165B43]" />
+          <PackagePlus class="size-5 shrink-0 text-primary" />
           {{ t('share.daily') }}
         </h2>
         <ReceiptDatePicker v-model="day" :loading="loading" @reload="load(true)" />
       </div>
-      <p class="flex gap-2 rounded-[10px] bg-[#F6F8F7] p-2.5 text-xs leading-5 text-muted-foreground">
-        <Info class="mt-0.5 size-4 shrink-0 text-[#165B43]" />
+      <p class="flex gap-2 rounded-[10px] bg-muted/60 p-2.5 text-xs leading-5 text-foreground/80">
+        <Info class="mt-0.5 size-4 shrink-0 text-primary" />
         {{ t('share.hint') }}
       </p>
       <div class="flex flex-wrap items-center gap-2">
         <div
           v-if="day && !loading && !error"
-          class="flex flex-wrap items-center gap-2 rounded-full bg-[#F0F7F4] px-3 py-2 text-sm font-semibold tabular-nums text-[#165B43]"
+          class="flex flex-wrap items-center gap-2 rounded-full bg-primary/10 px-3 py-2 text-sm font-semibold tabular-nums text-primary"
           aria-live="polite"
         >
           {{ t('share.count', { n: fmt(rows.length) }) }}
-          <span class="h-3 border-l border-[#165B43]/25"></span>
+          <span class="h-3 border-l border-primary/25"></span>
           {{ fmt(total) }} {{ t('share.boxes') }}
         </div>
         <label class="relative order-last w-full sm:order-none sm:ml-auto sm:w-60">
@@ -222,7 +222,7 @@ function printSheet(el: HTMLElement) {
         <Button
           variant="ghost"
           size="sm"
-          class="ml-auto px-2 text-[#165B43] sm:ml-0"
+          class="ml-auto px-2 text-primary disabled:text-muted-foreground disabled:opacity-80 sm:ml-0"
           :disabled="!visible.length"
           @click="toggleAll"
         >
@@ -238,22 +238,22 @@ function printSheet(el: HTMLElement) {
     <Card
       v-for="sheet in visible"
       :key="sheet.index"
-      class="receipt overflow-hidden rounded-xl border-[#E5EAE8]"
+      class="receipt overflow-hidden rounded-xl border-border"
       :data-name="sheet.title"
     >
       <button
         type="button"
-        class="flex w-full items-center gap-2 px-3 py-4 text-left text-sm font-semibold hover:bg-[#F2F7F5] focus-visible:ring-2 focus-visible:ring-inset sm:px-5"
-        :class="{ 'bg-[#F0F7F4] shadow-[inset_3px_0_#165B43]': expanded.has(sheet.index) }"
+        class="flex w-full items-center gap-2 px-3 py-4 text-left text-sm font-semibold hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset sm:px-5"
+        :class="{ 'bg-primary/10 shadow-[inset_3px_0_hsl(var(--primary))]': expanded.has(sheet.index) }"
         :aria-expanded="expanded.has(sheet.index)"
         @click="toggle(sheet.index)"
       >
         <ChevronRight
-          class="size-4 shrink-0 text-[#165B43] transition-transform"
+          class="size-4 shrink-0 text-primary transition-transform"
           :class="{ 'rotate-90': expanded.has(sheet.index) }"
         />
         <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{{ sheet.title }}</span>
-        <strong class="tabular-nums text-[#165B43] sm:text-base">{{ fmt(sheet.boxes) }} {{ t('share.boxes') }}</strong>
+        <strong class="tabular-nums text-primary sm:text-base">{{ fmt(sheet.boxes) }} {{ t('share.boxes') }}</strong>
       </button>
       <div v-if="expanded.has(sheet.index)" class="px-3 pb-3 sm:px-5">
         <div class="flex justify-end py-2">
@@ -274,7 +274,7 @@ function printSheet(el: HTMLElement) {
             <col class="w-[21%]" />
             <col class="w-[26%]" />
           </colgroup>
-          <thead class="bg-[#F6F8F7] text-muted-foreground">
+          <thead class="bg-muted/60 text-muted-foreground">
             <tr>
               <th class="text-left">{{ t('share.model') }}</th>
               <th>{{ t('share.grade') }}</th>
@@ -286,14 +286,14 @@ function printSheet(el: HTMLElement) {
             <tr
               v-for="(item, index) in sheet.items"
               :key="index"
-              class="border-b border-[#EEF2F0] hover:bg-[#F2F7F5]"
-              :class="{ 'bg-[#F0F7F4]': term && matches(item) }"
+              class="border-b border-border/70 hover:bg-accent"
+              :class="{ 'bg-primary/10': term && matches(item) }"
             >
               <td class="text-left">
                 <strong v-if="sheet.receiptOnly">{{ item.model }}</strong>
                 <RouterLink
                   v-else
-                  class="font-semibold text-[#165B43] underline decoration-[#165B43]/30 underline-offset-4 hover:decoration-current"
+                  class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-current"
                   :to="{ name: 'catalog', query: { model: item.model, color: item.color, level: item.level } }"
                 >
                   {{ item.model }}
@@ -304,7 +304,7 @@ function printSheet(el: HTMLElement) {
               <td class="text-right font-bold">{{ fmt(item.boxes) }}</td>
             </tr>
           </tbody>
-          <tfoot class="bg-[#F0F7F4] text-[#165B43]">
+          <tfoot class="bg-primary/10 text-primary">
             <tr>
               <th colspan="3" class="text-left">{{ t('share.total') }}</th>
               <th class="text-right">{{ fmt(sheet.boxes) }}</th>
