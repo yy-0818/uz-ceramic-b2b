@@ -601,6 +601,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
   width: clamp(4.5rem, 9vw, 9rem);
 }
 .browse-tools {
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   align-items: center;
   gap: 0.25rem 0.5rem;
