@@ -273,15 +273,15 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 
 <template>
   <div
-    class="catalog space-y-4 tabular-nums sm:space-y-5"
+    class="catalog space-y-3 tabular-nums"
     :class="{ '!space-y-2.5 sm:!space-y-4 max-md:flex max-md:flex-col max-md:grow': view === 'colors' }"
   >
     <CollectionCover v-if="view === 'categories' && !showModels" :title="t('customer.catalog.title')" />
     <header
-      class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 space-y-2 rounded-[16px] border border-border/60 bg-card p-3 shadow-sm sm:p-4"
-      :class="{ '!p-1.5 sm:!px-3 sm:!py-2': view === 'colors' }"
+      class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 rounded-[16px] border border-border/60 bg-card shadow-sm"
+      :class="view === 'colors' ? 'space-y-2 p-1.5 sm:px-3 sm:py-2' : 'browse-tools'"
     >
-      <div class="flex items-center gap-2">
+      <div class="catalog-heading flex items-center gap-2">
         <Button
           v-if="view !== 'categories'"
           size="icon"
@@ -311,7 +311,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
         </div>
         <Button
           type="button"
-          class="h-auto min-h-11 max-w-[65%] shrink-0 gap-1.5 rounded-full px-3 py-1 shadow-sm sm:gap-2 md:px-4"
+          class="catalog-cart h-auto min-h-11 max-w-[65%] shrink-0 gap-1.5 rounded-full px-3 py-1 shadow-sm sm:gap-2 md:px-4"
           :aria-label="t('common.cart')"
           :aria-expanded="cartDetailOpen"
           :class="cartHasItems ? 'cart-filled' : ''"
@@ -339,7 +339,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           </span>
         </Button>
       </div>
-      <div v-if="view !== 'colors'" class="flex items-center gap-2">
+      <div v-if="view !== 'colors'" class="catalog-search flex items-center gap-2">
         <div class="relative min-w-0 flex-1">
           <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -361,7 +361,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           <span v-if="stockFilterActive" class="rounded-full bg-primary/10 px-1.5 text-primary">1</span>
         </Button>
       </div>
-      <div v-if="view !== 'colors'" class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+      <div v-if="view !== 'colors'" class="catalog-stock flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <button type="button" class="min-h-9 min-w-0 break-words text-left text-primary" @click="filtersOpen = true">
           {{ t('catalogUi.stockFilter') }}: {{ stockFilterLabel }}
         </button>
@@ -584,6 +584,78 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 </template>
 
 <style scoped>
+.catalog .collection-cover {
+  padding: 0.75rem clamp(1rem, 2vw, 2rem);
+  border-radius: 1.125rem;
+}
+.catalog :deep(.collection-mark) {
+  display: block;
+  font-size: 0.6rem;
+  letter-spacing: 0.18em;
+}
+.catalog :deep(.collection-cover h1) {
+  font-size: clamp(1.5rem, 2vw, 2.125rem);
+  margin-top: 0.2rem;
+}
+.catalog :deep(.sample-stack) {
+  width: clamp(4.5rem, 9vw, 9rem);
+}
+.browse-tools {
+  display: grid;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+@media (min-width: 640px) {
+  .browse-tools {
+    grid-template-columns: auto minmax(0, 1fr) fit-content(42%);
+  }
+  .browse-tools .catalog-heading {
+    display: contents;
+  }
+  .browse-tools .catalog-heading > div {
+    grid-row: 2;
+    grid-column: 1 / 3;
+    display: flex;
+    align-items: baseline;
+    gap: 0.625rem;
+  }
+  .browse-tools .catalog-heading h1 {
+    font-size: 1rem;
+    line-height: 1.5rem;
+  }
+  .browse-tools .catalog-heading p {
+    flex-shrink: 0;
+  }
+  .browse-tools .catalog-cart {
+    grid-column: 3;
+    grid-row: 1;
+    max-width: none;
+    min-height: 2.5rem;
+  }
+  .catalog-search {
+    grid-column: 1 / 3;
+    grid-row: 1;
+  }
+  .browse-tools .catalog-heading > button:first-child {
+    grid-area: 1 / 1;
+  }
+  .catalog-heading:has(> button:first-child) + .catalog-search {
+    grid-column: 2;
+  }
+  .catalog-search :is(input, button) {
+    height: 2.5rem;
+  }
+  .catalog-stock {
+    grid-row: 2;
+    grid-column: 3;
+    justify-content: flex-end;
+  }
+  .catalog-stock button {
+    min-height: 1.75rem;
+  }
+}
+
 .pressable.cart-filled,
 .cart-dock {
   background: linear-gradient(160deg, #17674f, #094838);

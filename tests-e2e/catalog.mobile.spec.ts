@@ -1689,3 +1689,25 @@ test('missing receipt variant blocks ordering until a stocked option is selected
   await expect(qty).toBeDisabled()
   await expect(add).toBeDisabled()
 })
+
+test('customer catalog keeps cover and tools compact', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: stockRangeMock }),
+  )
+  await page.goto('/catalog')
+  await expect(page.locator('.collection-cover')).toBeVisible()
+  for (const width of [1680, 1024, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const cover = await page.locator('.collection-cover').boundingBox()
+    const tools = await page.locator('.catalog-tools').boundingBox()
+    expect(cover!.height).toBeLessThanOrEqual(90)
+    expect(tools!.height).toBeLessThanOrEqual(width === 320 ? 158 : 96)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    if (width > 320) {
+      const cart = await page.locator('.catalog-cart').boundingBox()
+      const search = await page.locator('.catalog-search').boundingBox()
+      expect(Math.abs(cart!.y - search!.y)).toBeLessThan(4)
+      expect(search!.x + search!.width).toBeLessThan(cart!.x)
+    }
+  }
+})
