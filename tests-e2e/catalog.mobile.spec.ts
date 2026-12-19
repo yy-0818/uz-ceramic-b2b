@@ -1711,3 +1711,22 @@ test('customer catalog keeps cover and tools compact', async ({ page }) => {
     }
   }
 })
+
+test('reservation-only model opens from inventory and can be added to cart', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  const mock = catalogMock
+    .replace("role: 'admin'", "role: 'customer'")
+    .replace('total_boxes_level1: 20', 'reserved_boxes: 20, total_boxes_level1: 20')
+    .replace('stock_level: 1, boxes: 20', 'stock_level: 1, boxes: 20, reserved_boxes: 20')
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/catalog?model=A12F004&level=1&color=D1')
+  const form = page.locator('#catalog-specification')
+  await expect(form).toContainText('含预留 20 箱')
+  await expect(form).toContainText('可订 20 箱')
+  await form.getByRole('button', { name: '加入购物车' }).click()
+  await expect(page.locator('main header').getByRole('button', { name: '购物车', exact: true })).toHaveText(
+    /购物车.*1 箱/,
+  )
+})

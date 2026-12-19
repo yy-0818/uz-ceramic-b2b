@@ -452,6 +452,9 @@ export default {
     backToLogin: 'Kirish',
   },
   inventory: {
+    priority: 'Avval zaxiradan',
+    included: 'Shundan {n} quti zaxirada',
+    priorityError: 'Ustuvorlikni saqlab boʻlmadi',
     searchReserved: 'Band raqami, model yoki rang',
     outdated: 'Ombor xizmatini yangilash kerak. Administratorga murojaat qiling.',
     title: 'Ombor',

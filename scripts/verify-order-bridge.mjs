@@ -35,7 +35,7 @@ try {
  create table orders(id uuid primary key,customer_snapshot jsonb,order_no text,account_id uuid,sub_account_id uuid,created_by uuid,status text default 'pending',created_at timestamptz default now(),remark text);
  create table order_items(id uuid primary key default gen_random_uuid(),order_id uuid,product_id uuid,unit_price numeric,price_snapshot jsonb,boxes int,m2_per_box numeric,stock_level smallint,color_code text);
  create table products(id uuid primary key default gen_random_uuid(),model text unique,category text,conversion_rate numeric,conversion_rate_level2 numeric,stock_group text);
- create table stock_colors(product_id uuid,stock_level smallint,color_code text,boxes int,primary key(product_id,stock_level,color_code));
+ create table stock_colors(product_id uuid,stock_level smallint,color_code varchar(16),boxes int,primary key(product_id,stock_level,color_code));
  create table ledger_inventory_sync_state(singleton boolean primary key,fetched_at timestamptz);
  insert into auth.users values('${owner}'),('${buyer}'),('${sender}');
  insert into accounts(id,user_id,uzi_erp_category_key) values('${parent}','${owner}','A');
@@ -143,6 +143,19 @@ insert into ledger.app_users values('${owner}','Staff');
   await run('create table order_status_log(order_id uuid,changed_at timestamptz,to_status text,changed_by uuid)')
   await run(migration('20261218000011_order_history_customer'))
   await run(migration('20261218000014_order_timeline'))
+  await run(`alter table products add column remark text,add column image_url text,add column image_urls text[],add column display_order int;
+  alter table ledger.customers add column recon_category text;
+  alter table ledger.stock_reservations add column customer text default 'A',add column id bigint default 1,add column doc_date date default current_date;`)
+  await run(migration('20261218000013_child_inventory').split('-- Keep product')[0])
+  const oldCatalog = migration('20261216230000_catalog_read_path')
+  await run(
+    oldCatalog.slice(
+      oldCatalog.indexOf('create view public.catalog_available_colors'),
+      oldCatalog.indexOf('-- Same ten-minute'),
+    ),
+  )
+  await run(migration('20261219000001_order_reservations'))
+  await run(readFileSync('supabase/ledger/b2b_reserved_orders.sql', 'utf8'))
   const timeline = (id) => scalar('order_edit_history($1)', [id])
   const row = (n, category) => ({
     id: erp.slice(0, -1) + n,
@@ -194,6 +207,72 @@ insert into ledger.app_users values('${owner}','Staff');
   assert.equal(await scalar('(select count(*)::int from order_sync_outbox)'), 0)
   await run(`update orders set status='cancelled' where id='${excludedOrder}'`)
   await policy('selected')
+  await run('begin')
+  const snapshot = await scalar('ledger.b2b_stock_snapshot()')
+  assert.equal(snapshot.reservations[0].customer, 'A')
+  const stockWithReservations = normalizeInventory(snapshot).map((p) => ({
+    ...p,
+    reservations: [
+      { category: 'A', owner: 'A', stock_level: 1, color_code: 'D1', boxes: snapshot.reservations[0].boxes },
+    ],
+  }))
+  await scalar('sync_order_inventory(clock_timestamp(),$1,null,$2)', [
+    JSON.stringify(stockWithReservations),
+    snapshot.receipts,
+  ])
+  const balance = () => scalar("(select boxes from catalog_available_colors where color_code='D1')")
+  assert.equal(await balance(), 100)
+  assert.equal(await scalar('reservation_priority(true)'), null)
+  await run('update reservation_rollout set enabled=true')
+  assert.equal(await balance(), 110)
+  assert.equal(await scalar('reservation_priority()'), false)
+  await run(`set app.actor='${buyer}'`)
+  assert.equal(await balance(), 100)
+  await run('savepoint denied')
+  await assert.rejects(scalar('reservation_priority(true)'), /no rows/)
+  await run('rollback to denied')
+  await assert.rejects(order(buyer, 101), /STOCK_SHORTAGE/)
+  await run('rollback to denied')
+  await run(`set app.actor='${owner}'`)
+  await run('savepoint ordinary')
+  await order(owner, 103)
+  assert.equal(await scalar('(select boxes from family_available())'), 7)
+  await run('rollback to ordinary')
+  assert.equal(await scalar('reservation_priority(true)'), true)
+  await run(`insert into child_inventory_grants values('${child}','${parent}',true,true); set app.actor='${buyer}'`)
+  assert.equal(await balance(), 110)
+  await run('savepoint exclusive')
+  await run('delete from stock_colors')
+  assert.equal(await balance(), 10)
+  assert.equal(await scalar('catalog_compact()->0->>11'), '10')
+  const exclusive = await order(buyer, 10)
+  assert.equal(await balance(), null)
+  await run(`update orders set status='cancelled' where id='${exclusive}'`)
+  assert.equal(await balance(), 10)
+  await run('update child_inventory_grants set reservations=false')
+  assert.equal(await balance(), null)
+  await assert.rejects(order(buyer, 1), /STOCK_SHORTAGE/)
+  await run('rollback to exclusive')
+  const mixed = await order(buyer, 15)
+  assert.equal(await balance(), 95)
+  await run(`set app.actor='${owner}'`)
+  await scalar('review_child_order($1,true)', [mixed])
+  const dispatch = await scalar('claim_ledger_order()')
+  assert.equal(dispatch.payload.items[0].reserved, 10)
+  await run(`set app.actor='${sender}'`)
+  await scalar('ledger.b2b_receive($1)', [dispatch.payload])
+  await run(`set app.actor='${owner}'`)
+  const mixedPlan = await scalar('ledger.b2b_plan($1)', [mixed])
+  assert.equal(mixedPlan.head.resv[0].boxes, 10)
+  await run(`alter table ledger.stock_reservations add column parent_id bigint,add column sales_doc_no text,add column close_note text,add column doc_no text;
+  create table ledger.stock_resv_owed(resv_id bigint);`)
+  for (const fn of ['stock_resv_take', 'stock_resv_borrow']) {
+    const start = free.indexOf('CREATE OR REPLACE FUNCTION ledger.' + fn + '(')
+    await run(free.slice(start, free.indexOf('$function$', free.indexOf('AS $function$', start) + 13) + 10))
+  }
+  const doc = await scalar('ledger.b2b_confirm($1,$2)', [mixed, mixedPlan])
+  assert.equal(await scalar('(select sales_doc_no from ledger.stock_reservations where closed_at is not null)'), doc)
+  await run('rollback')
   const id = await order(buyer, 70)
   assert.equal(await scalar('claim_ledger_order()'), null)
   assert.equal(await scalar('(select count(*)::int from wakes)'), 0)

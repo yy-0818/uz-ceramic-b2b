@@ -13,7 +13,7 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
  admin.account_id=${role === 'child' ? 'sub' : 'parent'}.id
  records.customer_group_mappings=[{account_id:parent.id,is_active:true,customer_group:'G'}]
  records.products=[{id:'1',stock_group:'G'},{id:'2',stock_group:'G'},{id:'3',stock_group:'I'}]
- records.v_products_with_colors=[{product_id:'3',model:'I36E406',total_boxes_level1:71,total_boxes_level2:0},{product_id:'1',model:'A12F',category:'12F',total_boxes_level1:25791,total_boxes_level2:2683,colors:[{color_code:'D1',stock_level:1,boxes:25791}]},{product_id:'2',model:'B60F',category:'60F',total_boxes_level1:0,total_boxes_level2:0,colors:null}]
+ records.v_products_with_colors=[{product_id:'3',model:'I36E406',total_boxes_level1:71,total_boxes_level2:0},{product_id:'1',model:'A12F',category:'12F',total_boxes_level1:25791,total_boxes_level2:2683,colors:[{color_code:'D1',stock_level:1,boxes:25791,reserved_boxes:${role === 'child' ? 0 : 21115}}]},{product_id:'2',model:'B60F',category:'60F',total_boxes_level1:0,total_boxes_level2:0,colors:null}]
  records.child_orderable_inventory=records.v_products_with_colors
  function from(table)`,
       )
@@ -27,7 +27,7 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
       )
     const scoped = mock.replace(
       'rpc: async (name, args) => {',
-      "rpc: async (name,args)=>{if(name==='child_inventory_access')return {data:{parent:parent.id,child:sub.id,inventory:true,reservations:false}}",
+      "rpc: async (name,args)=>{if(name==='reservation_ordering_enabled')return {data:true};if(name==='reservation_priority')return {data:args.p_first??false};if(name==='child_inventory_access')return {data:{parent:parent.id,child:sub.id,inventory:true,reservations:false}}",
     )
     await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
       r.fulfill({ contentType: 'application/javascript', body: scoped }),
@@ -67,7 +67,15 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
       }
     }
-    if (role === 'customer') await checkCompactSummary()
+    if (role === 'customer') {
+      await expect(main.locator('.stock-summary strong')).toHaveText(['1', '4,676', '2,683', '21,115', '28,474'])
+      const priority = main.getByRole('checkbox', { name: '优先使用预留' })
+      await priority.check()
+      await expect(priority).toBeChecked()
+      await priority.uncheck()
+      await checkCompactSummary()
+    }
+    if (role === 'child') await expect(main.locator('thead')).not.toContainText('预留箱')
     await main.getByRole('combobox').click()
     await page.getByRole('option', { name: '12F', exact: true }).click()
     await expect(main.locator('tbody tr')).toHaveCount(1)
@@ -140,7 +148,7 @@ for (const reservations of [false, true]) {
       .replace('function from(table)', "admin.role='customer';admin.account_id=sub.id;function from(table)")
       .replace(
         'rpc: async (name, args) => {',
-        `rpc: async (name,args)=>{if(name==='child_inventory_access') return {data:{child:sub.id,parent:parent.id,inventory:false,reservations:${reservations}}}`,
+        `rpc: async (name,args)=>{if(name==='reservation_priority')return {data:args.p_first??false};if(name==='child_inventory_access') return {data:{child:sub.id,parent:parent.id,inventory:false,reservations:${reservations}}}`,
       )
       .replace(
         'window.__directoryCalls =',

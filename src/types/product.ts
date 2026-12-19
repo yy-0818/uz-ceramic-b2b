@@ -16,7 +16,11 @@ export interface ProductColor extends Omit<ColorRow, 'created_at' | 'updated_at'
 export interface ProductWithColors extends Omit<Product, 'id' | 'stock_group'> {
   product_id: ProductRow['id']
   conversion_rate_level2?: number | null
+  reserved_boxes?: number
   total_boxes_level1: number
   total_boxes_level2: number
-  colors: (Pick<ColorRow, 'color_code' | 'stock_level' | 'boxes'> & { boxes_per_pallet?: number | null })[]
+  colors: (Pick<ColorRow, 'color_code' | 'stock_level' | 'boxes'> & {
+    reserved_boxes?: number
+    boxes_per_pallet?: number | null
+  })[]
 }

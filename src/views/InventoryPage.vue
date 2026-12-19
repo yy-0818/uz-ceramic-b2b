@@ -51,7 +51,36 @@ async function groupProducts(parent: string, child: boolean) {
   if (mapping.error) throw mapping.error
   const groups = new Set(((mapping.data ?? []) as { customer_group: string }[]).map((m) => m.customer_group))
   const result: ProductWithColors[] = []
-  if (!groups.size) return result
+  // The reservation sheet may include models outside the ordinary warehouse groups.
+  const extra = new Map<string, ProductWithColors>()
+  if (includeReservations.value) {
+    let after = '00000000-0000-0000-0000-000000000000'
+    while (true) {
+      const { data, error } = await supabase
+        .from('v_products_with_colors')
+        .select('*')
+        .gt('reserved_boxes', 0)
+        .gt('product_id', after)
+        .order('product_id')
+        .limit(500)
+      if (error) throw error
+      const page = (data ?? []) as unknown as ProductWithColors[]
+      for (const p of page) {
+        if (!p.reserved_boxes) continue
+        const colors = (p.colors ?? []).filter((c) => c.reserved_boxes).map((c) => ({ ...c, boxes: c.reserved_boxes! }))
+        const first = colors.reduce((n, c) => n + (c.stock_level === 1 ? c.boxes : 0), 0)
+        extra.set(p.product_id, {
+          ...p,
+          colors,
+          total_boxes_level1: first,
+          total_boxes_level2: p.reserved_boxes - first,
+        })
+      }
+      if (page.length < 500) break
+      after = page[page.length - 1].product_id
+    }
+  }
+  if (!groups.size) return [...extra.values()]
   let cursor = '00000000-0000-0000-0000-000000000000'
   while (true) {
     const page = await supabase
@@ -73,19 +102,61 @@ async function groupProducts(parent: string, child: boolean) {
         .or('total_boxes_level1.gt.0,total_boxes_level2.gt.0')
       if (stock.error) throw stock.error
       for (const row of (stock.data ?? []) as unknown as ProductWithColors[]) {
-        if (batch.includes(row.product_id) && row.total_boxes_level1 + row.total_boxes_level2 > 0) result.push(row)
+        if (batch.includes(row.product_id) && row.total_boxes_level1 + row.total_boxes_level2 > 0) {
+          extra.delete(row.product_id)
+          result.push(row)
+        }
       }
     }
-    if (items.length < 500) return result
+    if (items.length < 500) return result.concat([...extra.values()])
     cursor = items[items.length - 1].id
   }
 }
 const access = useInventoryAccess()
+const orderingEnabled = ref(false)
+const includeReservations = computed(() => orderingEnabled.value && access.value?.reservations && !isAdmin.value)
 const modes = computed(() =>
   [false, true].filter((mode) => (mode ? access.value?.reservations : access.value?.inventory)),
 )
 const reserved = computed(
   () => !!access.value?.reservations && (!access.value.inventory || route.query.tab === 'reserved'),
+)
+const priorityOwner = computed(() =>
+  includeReservations.value && appUser.value?.role === 'customer' && !account.value?.parent_id
+    ? account.value?.id
+    : undefined,
+)
+const priority = ref(false),
+  saving = ref(false),
+  priorityError = ref(false)
+let priorityRequest = 0
+async function updatePriority(first?: boolean) {
+  const previous = priority.value
+  if (first !== undefined) priority.value = first
+  const id = ++priorityRequest
+  priorityError.value = false
+  saving.value = true
+  try {
+    const { data, error } = await supabase.rpc('reservation_priority' as never, { p_first: first ?? null } as never)
+    if (error) throw error
+    if (id === priorityRequest) priority.value = data === true
+  } catch {
+    if (id === priorityRequest) {
+      priority.value = previous
+      priorityError.value = true
+    }
+  } finally {
+    if (id === priorityRequest) saving.value = false
+  }
+}
+watch(
+  priorityOwner,
+  (id) => {
+    priorityRequest++
+    priority.value = false
+    if (id) void updatePriority()
+  },
+  { immediate: true },
 )
 const rows = shallowRef<Row[]>([])
 const loading = ref(false),
@@ -103,6 +174,11 @@ async function load() {
   failure.value = ''
   loading.value = true
   try {
+    if (access.value?.reservations && !isAdmin.value) {
+      const { data } = await supabase.rpc('reservation_ordering_enabled' as never)
+      if (id !== request) return
+      orderingEnabled.value = data === true
+    }
     let result: Row[]
     if (isAdmin.value || reserved.value) {
       const data = await invokeCustomerService<{ rows: Row[] }>({
@@ -116,8 +192,13 @@ async function load() {
       result = products.map((p) => ({
         model: p.model,
         series: p.category,
-        first: p.total_boxes_level1,
-        second: p.total_boxes_level2,
+        held: (p.colors ?? []).reduce((n, c) => n + (c.reserved_boxes ?? 0), 0),
+        first:
+          p.total_boxes_level1 -
+          (p.colors ?? []).reduce((n, c) => n + (c.stock_level === 1 ? (c.reserved_boxes ?? 0) : 0), 0),
+        second:
+          p.total_boxes_level2 -
+          (p.colors ?? []).reduce((n, c) => n + (c.stock_level === 2 ? (c.reserved_boxes ?? 0) : 0), 0),
         available: p.total_boxes_level1 + p.total_boxes_level2,
         shades: (p.colors ?? [])
           .filter((c) => c.stock_level === 1 && c.boxes > 0)
@@ -171,7 +252,7 @@ const fields = computed<Field[]>(() =>
           'pending',
           'available',
         ]
-      : ['model', 'series', 'first', 'second', 'available'],
+      : ['model', 'series', 'first', 'second', ...(includeReservations.value ? (['held'] as const) : []), 'available'],
 )
 const labels: Partial<Record<Field, string>> = {
   model: 'share.model',
@@ -232,7 +313,7 @@ const indicators = computed<Field[]>(() =>
     ? ['boxes']
     : isAdmin.value
       ? ['physical', 'held', 'pending', 'available']
-      : ['first', 'second', 'available'],
+      : ['first', 'second', ...(includeReservations.value ? (['held'] as const) : []), 'available'],
 )
 const shades = computed(() =>
   [...new Set(matches.value.flatMap((r) => r.shades?.map((s) => s.code) ?? []))].sort(collator.compare),
@@ -255,8 +336,8 @@ const format = (n: number) => n.toLocaleString()
 </script>
 <template>
   <section v-if="modes.length" class="min-w-0 space-y-2 sm:space-y-3 md:flex md:min-h-[22rem] md:flex-1 md:flex-col">
-    <div class="flex items-center gap-2">
-      <div class="flex flex-1 flex-wrap gap-1 text-sm font-medium">
+    <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-1 basis-max flex-wrap gap-1 text-sm font-medium">
         <button
           v-for="mode in modes"
           :key="String(mode)"
@@ -270,6 +351,20 @@ const format = (n: number) => n.toLocaleString()
           }}
         </button>
       </div>
+      <label
+        v-if="priorityOwner"
+        class="order-last flex min-h-8 w-full cursor-pointer items-center gap-2 text-xs font-medium sm:order-none sm:w-auto"
+      >
+        <input
+          type="checkbox"
+          class="size-4 accent-primary"
+          :checked="priority"
+          :disabled="saving"
+          @change="updatePriority(!priority)"
+        />
+        {{ t('inventory.priority') }}
+        <span v-if="priorityError" role="alert" class="text-destructive">{{ t('inventory.priorityError') }}</span>
+      </label>
       <Button variant="outline" size="icon" :aria-label="t('common.refresh')" :disabled="loading" @click="load">
         <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" />
       </Button>
@@ -352,9 +447,17 @@ const format = (n: number) => n.toLocaleString()
                   }"
                 >
                   <RouterLink
-                    v-if="k === 'model' && !isAdmin && !reserved"
+                    v-if="k === 'model' && !isAdmin && (!reserved || includeReservations)"
                     class="text-primary hover:underline"
-                    :to="{ name: 'catalog', query: { model: row.model } }"
+                    :to="{
+                      name: 'catalog',
+                      query: {
+                        model: row.model,
+                        ...(reserved
+                          ? { level: row.grade?.startsWith('2') ? '2' : '1', color: row.color || '无色号' }
+                          : {}),
+                      },
+                    }"
                   >
                     {{ row.model }}
                   </RouterLink>
@@ -384,13 +487,13 @@ const format = (n: number) => n.toLocaleString()
 </template>
 <style scoped>
 .stock-summary {
-  @apply flex flex-wrap gap-y-2 divide-x border-b bg-muted/30 py-2 text-center text-[11px] leading-4 text-muted-foreground sm:py-3 sm:text-left sm:text-xs;
+  @apply flex overflow-x-auto divide-x border-b bg-muted/30 py-1.5 text-center text-[11px] leading-4 text-muted-foreground sm:text-xs;
 }
 .stock-summary > div {
-  @apply flex flex-1 flex-col items-center justify-between gap-0.5 px-1 sm:items-start sm:gap-1 sm:px-3;
+  @apply flex flex-1 flex-col items-center justify-between gap-0.5 px-0.5 sm:flex-row sm:justify-center sm:gap-2 sm:px-2;
 }
 .stock-summary strong {
-  @apply whitespace-nowrap text-sm tabular-nums sm:text-base;
+  @apply whitespace-nowrap text-[clamp(10px,3.3vw,14px)] tabular-nums sm:text-sm;
 }
 .stock-table {
   max-height: max(15rem, calc(100dvh - 23rem - env(safe-area-inset-bottom)));

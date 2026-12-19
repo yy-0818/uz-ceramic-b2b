@@ -450,6 +450,9 @@ export default {
     backToLogin: 'Back to login',
   },
   inventory: {
+    priority: 'Use reservations first',
+    included: 'Includes {n} reserved boxes',
+    priorityError: 'Could not update priority. Try again.',
     searchReserved: 'Reservation number, model or shade',
     outdated: 'The inventory service needs an update. Contact your administrator.',
     title: 'Inventory',

@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest'
 import {
+  reservedColors,
   MissingShareRules,
   notifyReceipts,
   buildShare,
@@ -158,4 +159,20 @@ it('shows sellable stock separately and caps holds by shade and grade across ove
   )
   expect(result[0]).toMatchObject({ first: 10, second: 0, held: 110, count: 1 })
   expect(result[1]).toMatchObject({ first: 10, second: 0, held: 0, count: 1, parents: [] })
+})
+
+it('keeps only the assigned owner, grade and model and counts overlapping sheets once', () => {
+  const rules = buildShare(rows, [rule, rule], [customer])
+  const own = { ...held, customer: ' W 客户 ', color: ' d1 ' }
+  const result = reservedColors(rules, [
+    held,
+    own,
+    { ...own, model: 'A' },
+    { ...own, model: 'C' },
+    { ...own, model: 'A', grade: '2级' },
+  ])
+  expect([...result]).toEqual([
+    ['B', [{ category: 'W1', owner: 'W客户', stock_level: 1, color_code: 'D1', boxes: 6 }]],
+    ['A', [{ category: 'W1', owner: 'W客户', stock_level: 2, color_code: '无色号', boxes: 6 }]],
+  ])
 })

@@ -1,4 +1,4 @@
-import { MissingShareRules, notifyReceipts, readShare, shareGrants } from '../_shared/stock-share.ts'
+import { MissingShareRules, notifyReceipts, readShare, reservedColors, shareGrants } from '../_shared/stock-share.ts'
 import { timingSafeEqual } from 'node:crypto'
 import { createClient } from 'npm:@supabase/supabase-js@2.110.8'
 import { applyPalletSizes, normalizeInventory, readPacking, readStock } from '../_shared/ledger-inventory.mjs'
@@ -45,15 +45,21 @@ Deno.serve(async (request) => {
         return null
       })
       const products = normalizeInventory(snapshot, share?.fold)
+      const reservations =
+        share && Array.isArray(snapshot.reservations) ? reservedColors(share, snapshot.reservations) : new Map()
       // Packing is optional. A missing source RPC must not interrupt stock updates.
       const packing = await readPacking(source).catch(() => null)
       if (!packing) console.warn('Pallet sizes unavailable')
       applyPalletSizes(products, packing)
+      applyPalletSizes(
+        Array.from(reservations, ([model, colors]) => ({ model, colors })),
+        packing,
+      )
       const { data, error: writeError } = await target.rpc('sync_order_inventory', {
         p_sheets: share ? shareGrants(share) : null,
         p_receipts: snapshot.receipts,
         p_fetched_at: fetchedAt,
-        p_products: products,
+        p_products: products.map((p: { model: string }) => ({ ...p, reservations: reservations.get(p.model) ?? [] })),
       })
       if (writeError) throw new Error(`B2B stock write failed: ${writeError.message}`)
       // Inventory is already committed. Retry failed deliveries on the next sync.

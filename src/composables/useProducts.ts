@@ -57,6 +57,7 @@ function decodeCatalog(rows: unknown[][]) {
       total_boxes_level1,
       total_boxes_level2,
       codes,
+      reserved_boxes = 0,
     ]) =>
       ({
         product_id,
@@ -69,6 +70,7 @@ function decodeCatalog(rows: unknown[][]) {
         display_order,
         total_boxes_level1,
         total_boxes_level2,
+        reserved_boxes,
         color_codes: Array.isArray(codes) ? codes : [],
         colors: [],
       }) as ProductWithColors & { color_codes: string[] },

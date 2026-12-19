@@ -285,6 +285,9 @@ const addSpecification = () => {
         {{ t('orderingUi.available', { n: total.toLocaleString() }) }}
       </span>
     </div>
+    <p v-if="product.reserved_boxes" class="text-right text-xs font-medium text-primary">
+      {{ t('inventory.included', { n: product.reserved_boxes.toLocaleString() }) }}
+    </p>
     <p v-if="!multi && !remaining" role="status" class="text-xs text-amber-700">
       {{ t(colorsInModel.length ? 'share.unavailable' : 'customer.catalog.noColors') }}
     </p>

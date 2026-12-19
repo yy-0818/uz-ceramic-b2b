@@ -44,6 +44,9 @@ const { t } = useI18n()
       </template>
     </ProductImage>
     <CardContent class="space-y-2 px-3 pb-3 pt-2 sm:px-4 sm:pb-4">
+      <p v-if="p.reserved_boxes" class="text-xs font-medium tabular-nums text-primary">
+        {{ t('inventory.included', { n: p.reserved_boxes.toLocaleString() }) }}
+      </p>
       <p v-if="p.remark" class="line-clamp-1 text-xs text-muted-foreground" :title="p.remark">
         {{ p.remark }}
       </p>

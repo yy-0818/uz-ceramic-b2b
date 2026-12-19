@@ -449,6 +449,9 @@ export default {
     backToLogin: '返回登录',
   },
   inventory: {
+    priority: '优先使用预留',
+    included: '含预留 {n} 箱',
+    priorityError: '优先顺序更新失败，请重试',
     searchReserved: '搜索预留单号、型号或色号',
     outdated: '库存服务尚未更新，请联系管理员。',
     title: '库存查询',

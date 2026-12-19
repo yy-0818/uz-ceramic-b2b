@@ -360,3 +360,40 @@ export async function readShareReport(source: any, admin: any, day: string, call
   }
   return { day, sheets: report(share, snapshot.rows, moves, reservations, day, scope, snapshot.colors) }
 }
+
+// Map a reservation to exactly one authorized parent even with overlapping sheets.
+export function reservedColors(
+  share: ReturnType<typeof buildShare>,
+  rows: Pick<Reservation, 'model' | 'grade' | 'customer' | 'color' | 'boxes'>[],
+) {
+  const owners = new Map([...share.owners].map(([category, owner]) => [owner, category]))
+  const byModel = new Map<
+    string,
+    { category: string; owner: string; stock_level: number; color_code: string; boxes: number }[]
+  >()
+  for (const r of rows) {
+    const owner = key(r.customer)
+    const category = owners.get(owner)
+    const level = grade(r.grade)
+    if (
+      !category ||
+      !level ||
+      !share.sheets.some(
+        (s) => s.parents.includes(category) && s.cats.has(owner) && (s.models.get(r.model) ?? 0) & level,
+      )
+    )
+      continue
+    const boxes = Number(r.boxes)
+    if (!Number.isSafeInteger(boxes) || boxes <= 0) throw Error('Invalid reservation boxes')
+    const colors = byModel.get(r.model) ?? []
+    colors.push({
+      category,
+      owner,
+      stock_level: level,
+      color_code: level === 1 && key(r.color) !== '0' ? r.color?.trim().toUpperCase() || '无色号' : '无色号',
+      boxes,
+    })
+    byModel.set(r.model, colors)
+  }
+  return byModel
+}
