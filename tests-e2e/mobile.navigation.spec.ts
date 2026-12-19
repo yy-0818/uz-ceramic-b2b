@@ -181,7 +181,7 @@ test('bottom tab selection slides to the current route and follows Back', async 
   await page.goto('/admin/accounts')
   const toolbar = page.getByRole('navigation', { name: 'Mobile navigation' })
   const accounts = toolbar.getByRole('link', { name: '账号', exact: true })
-  const products = toolbar.getByRole('link', { name: '所有商品', exact: true })
+  const products = toolbar.getByRole('link', { name: '产品大全', exact: true })
   const selection = toolbar.locator('.mobile-nav-selection')
   const selectionOffset = async (tab: typeof accounts) =>
     (await selection.boundingBox())!.x - (await tab.boundingBox())!.x

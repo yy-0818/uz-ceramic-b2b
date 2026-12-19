@@ -419,7 +419,13 @@ watch(
           </template>
           <Badge
             variant="secondary"
-            :class="parentNavTo ? 'hidden sm:inline-flex shrink-0 text-[10px]' : 'inline-flex shrink-0 text-[10px]'"
+            :class="
+              route.meta.title === 'nav.allProducts'
+                ? 'hidden min-[380px]:inline-flex shrink-0 text-[10px]'
+                : parentNavTo
+                  ? 'hidden sm:inline-flex shrink-0 text-[10px]'
+                  : 'inline-flex shrink-0 text-[10px]'
+            "
           >
             {{ roleLabel }}
           </Badge>

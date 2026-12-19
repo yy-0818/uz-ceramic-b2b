@@ -597,22 +597,6 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 </template>
 
 <style scoped>
-.catalog .collection-cover {
-  padding: 0.75rem clamp(1rem, 2vw, 2rem);
-  border-radius: 1.125rem;
-}
-.catalog :deep(.collection-mark) {
-  display: block;
-  font-size: 0.6rem;
-  letter-spacing: 0.18em;
-}
-.catalog :deep(.collection-cover h1) {
-  font-size: clamp(1.5rem, 2vw, 2.125rem);
-  margin-top: 0.2rem;
-}
-.catalog :deep(.sample-stack) {
-  width: clamp(4.5rem, 9vw, 9rem);
-}
 .browse-tools {
   grid-template-columns: minmax(0, 1fr);
   display: grid;

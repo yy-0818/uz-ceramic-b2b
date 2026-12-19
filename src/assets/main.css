@@ -724,26 +724,27 @@ html.theme-transition::view-transition-new(root) {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: clamp(1rem, 2.1vw, 2.6rem) clamp(1.25rem, 3vw, 4rem);
+  padding: 0.75rem clamp(1rem, 2vw, 2rem);
   overflow: clip;
-  border-radius: 1.5rem;
+  border-radius: 1.125rem;
   background: #073e30 url('./graph-paper.svg');
   background-size: 64px;
   color: #fffdf4;
 }
 .collection-mark {
-  font-size: 0.66rem;
-  letter-spacing: 0.23em;
+  display: block;
+  font-size: 0.6rem;
+  letter-spacing: 0.18em;
   color: #abdbc1;
   font-weight: 600;
 }
 .collection-cover h1 {
   font:
-    500 clamp(1.65rem, 3.2vw, 4.5rem)/1.12 Georgia,
+    500 clamp(1.5rem, 2vw, 2.125rem)/1.12 Georgia,
     'Songti SC',
     serif;
   letter-spacing: -0.025em;
-  margin-top: 0.45rem;
+  margin-top: 0.2rem;
   overflow-wrap: anywhere;
 }
 .collection-cover::before {
@@ -755,7 +756,7 @@ html.theme-transition::view-transition-new(root) {
 .sample-stack {
   order: 2;
   position: relative;
-  width: clamp(5rem, 14vw, 16rem);
+  width: clamp(4.5rem, 9vw, 9rem);
   aspect-ratio: 2.6;
   flex: none;
   perspective: 700px;
@@ -787,12 +788,6 @@ html.theme-transition::view-transition-new(root) {
   }
   .collection-cover:hover i:first-child {
     transform: translateY(28%) rotateX(57deg) rotateZ(-40deg);
-  }
-}
-@media (min-width: 1440px) {
-  .collection .catalog-tools {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 1.5rem;
   }
 }
 @media (max-width: 639px) {

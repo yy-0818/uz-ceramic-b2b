@@ -322,3 +322,28 @@ test('clicking the product image opens a larger preview above the product dialog
     await page.locator('.dialog-overlay').evaluate((element, original) => element === original, detailBackdrop),
   ).toBe(true)
 })
+
+test('product directory crops list thumbnails and keeps its header compact', async ({ page }) => {
+  await page.goto('/admin/products')
+  await expect(page.locator('.collection-cover h1')).toHaveText('产品大全')
+  const image = page.locator('.catalog-list-cells img').first()
+  await expect(image).toHaveAttribute('src', base + '/list.webp')
+  await expect(image).toHaveCSS('object-fit', 'cover')
+  await expect(image).toHaveCSS('object-position', '50% 0%')
+  await expect.poll(() => image.evaluate((el) => el.style.getPropertyValue('--tile-visible'))).toBeTruthy()
+  for (const width of [1680, 1280, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    const cover = await page.locator('.collection-cover').boundingBox()
+    const tools = await page.locator('.catalog-tools').boundingBox()
+    expect(cover!.height).toBeLessThanOrEqual(90)
+    expect(tools!.height).toBeLessThanOrEqual(width >= 1024 ? 68 : 114)
+    expect(await page.locator('.catalog-tools').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    expect(
+      await page
+        .locator('.app-header')
+        .getByText('产品大全', { exact: true })
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true)
+  }
+})

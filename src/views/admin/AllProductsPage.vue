@@ -26,7 +26,7 @@ import Card from '@/components/ui/Card.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 import Input from '@/components/ui/Input.vue'
 import Dialog from '@/components/ui/Dialog.vue'
-import ProductImage from '@/components/product/ProductImage.vue'
+import ProductThumbnail from '@/components/product/ProductThumbnail.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import ProductCardSkeleton from '@/components/ui/ProductCardSkeleton.vue'
 
@@ -230,12 +230,12 @@ const onBulkDone = async () => {
 </script>
 
 <template>
-  <div class="collection space-y-4 md:space-y-6">
-    <CollectionCover :title="t('admin.products.title')" />
+  <div class="collection space-y-3">
+    <CollectionCover :title="t('nav.allProducts')" />
     <header
-      class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 grid gap-3 p-3 lg:p-4"
+      class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 grid items-center gap-x-2 gap-y-1 rounded-[16px] border border-border/60 bg-card px-3 py-2 shadow-sm"
     >
-      <div class="flex items-center gap-1 sm:gap-3">
+      <div class="flex min-w-0 items-center gap-1 sm:gap-2">
         <Button size="icon" variant="ghost" :aria-label="t('catalogUi.back')" class="shrink-0" @click="goBack">
           <ArrowLeft class="h-4 w-4" />
         </Button>
@@ -251,14 +251,14 @@ const onBulkDone = async () => {
         <Button
           size="sm"
           variant="outline"
-          class="h-10 w-10 shrink-0 px-0 lg:w-auto lg:px-3"
+          class="h-10 w-10 shrink-0 px-0 xl:w-auto xl:px-3"
           :aria-label="t('catalogUi.bulkImport')"
           :title="t('catalogUi.bulkImport')"
           v-if="editable"
           @click="openBulkImport"
         >
           <Upload class="h-4 w-4" aria-hidden="true" />
-          <span class="hidden lg:inline">{{ t('catalogUi.bulkImport') }}</span>
+          <span class="hidden xl:inline">{{ t('catalogUi.bulkImport') }}</span>
         </Button>
         <div class="flex rounded-lg border bg-muted/40 p-0.5">
           <Button
@@ -270,7 +270,7 @@ const onBulkDone = async () => {
             @click="layout = 'list'"
           >
             <List class="h-4 w-4" />
-            <span class="hidden lg:inline">{{ t('catalogUi.list') }}</span>
+            <span class="hidden xl:inline">{{ t('catalogUi.list') }}</span>
           </Button>
           <Button
             size="sm"
@@ -281,7 +281,7 @@ const onBulkDone = async () => {
             @click="layout = 'gallery'"
           >
             <LayoutGrid class="h-4 w-4" />
-            <span class="hidden lg:inline">{{ t('catalogUi.gallery') }}</span>
+            <span class="hidden xl:inline">{{ t('catalogUi.gallery') }}</span>
           </Button>
         </div>
         <Button
@@ -294,7 +294,7 @@ const onBulkDone = async () => {
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
         </Button>
       </div>
-      <div class="flex flex-wrap items-center gap-2 lg:gap-3">
+      <div class="flex min-w-0 items-center gap-2">
         <div class="relative min-w-0 flex-1">
           <Search class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -307,7 +307,7 @@ const onBulkDone = async () => {
         </div>
         <Button
           variant="outline"
-          class="h-11 gap-1.5 lg:hidden"
+          class="h-11 gap-1.5 xl:hidden"
           :aria-expanded="filtersOpen"
           @click="filtersOpen = true"
         >
@@ -315,7 +315,7 @@ const onBulkDone = async () => {
           {{ t('catalogUi.filters') }}
           <span v-if="filterCount">{{ filterCount }}</span>
         </Button>
-        <div class="hidden items-center gap-2 lg:flex">
+        <div class="hidden items-center gap-2 xl:flex">
           <Select
             v-model="categoryFilter"
             :aria-label="t('customer.catalog.classification')"
@@ -417,7 +417,7 @@ const onBulkDone = async () => {
     >
       <div aria-hidden="true" class="catalog-list-row border-b bg-muted/50 text-xs font-medium text-muted-foreground">
         <div class="catalog-list-cells px-2.5 py-2 lg:px-3">
-          <span class="truncate">{{ t('admin.products.title') }}</span>
+          <span class="truncate">{{ t('nav.allProducts') }}</span>
           <span class="text-right leading-tight">{{ t('catalogUi.firstStock') }}</span>
           <span class="text-right leading-tight">{{ t('catalogUi.secondStock') }}</span>
           <span></span>
@@ -453,9 +453,10 @@ const onBulkDone = async () => {
             @click="detailId = product.product_id"
           >
             <span class="flex min-w-0 items-center gap-2 lg:gap-3">
-              <span class="h-10 w-10 shrink-0 overflow-hidden rounded-md border bg-muted lg:h-11 lg:w-11">
-                <ProductImage :url="product.image_url ?? product.image_urls?.[0]" :model="product.model" compact />
-              </span>
+              <ProductThumbnail
+                :url="product.image_url || product.image_urls?.[0] || null"
+                class="size-10 lg:size-11"
+              />
               <span class="min-w-0">
                 <span class="block break-words font-mono text-sm font-semibold leading-tight">{{ product.model }}</span>
                 <span class="mt-0.5 block truncate text-xs text-muted-foreground">{{ product.category }}</span>
@@ -535,6 +536,15 @@ const onBulkDone = async () => {
 </template>
 
 <style scoped>
+.collection {
+  container-type: inline-size;
+}
+@container (min-width: 36rem) {
+  .catalog-tools {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+
 .catalog-list-cells {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(2, clamp(3rem, 15vw, 3.75rem)) 0.875rem;

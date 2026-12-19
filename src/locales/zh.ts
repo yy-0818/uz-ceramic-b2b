@@ -527,7 +527,7 @@ export default {
     catalog: '商品',
     cart: '购物车',
     orders: '订单',
-    allProducts: '所有商品',
+    allProducts: '产品大全',
     assign: '分配',
     customerGroups: '客户组映射',
     accounts: '账号',
@@ -627,7 +627,7 @@ export default {
     },
     products: {
       refresh: '刷新',
-      title: '所有商品',
+      title: '产品大全',
       desc: '从 v_products_with_colors 视图拉取，包括 1 级 + 2 级总库存和每个色号分布。',
       statTotal: '商品: {n}',
       statL1: '1级总: {n}',
