@@ -139,7 +139,9 @@ async function updatePriority(first?: boolean) {
   try {
     const { data, error } = await supabase.rpc('reservation_priority' as never, { p_first: first ?? null } as never)
     if (error) throw error
-    if (id === priorityRequest) priority.value = data === true
+    if (id !== priorityRequest) return
+    if (data === null) orderingEnabled.value = false
+    priority.value = data === true
   } catch {
     if (id === priorityRequest) {
       priority.value = previous
@@ -170,6 +172,7 @@ const grid = ref<HTMLElement>()
 let request = 0
 async function load() {
   const id = ++request
+  orderingEnabled.value = false
   rows.value = []
   failure.value = ''
   loading.value = true

@@ -155,6 +155,7 @@ insert into ledger.app_users values('${owner}','Staff');
     ),
   )
   await run(migration('20261219000001_order_reservations'))
+  await run(migration('20261219095131_reservation_bridge_and_inventory_jwt').split('-- The gateway')[0])
   await run(readFileSync('supabase/ledger/b2b_reserved_orders.sql', 'utf8'))
   const timeline = (id) => scalar('order_edit_history($1)', [id])
   const row = (n, category) => ({
@@ -224,12 +225,14 @@ insert into ledger.app_users values('${owner}','Staff');
   assert.equal(await balance(), 100)
   assert.equal(await scalar('reservation_priority(true)'), null)
   await run('update reservation_rollout set enabled=true')
+  assert.equal(await balance(), 100)
+  await run(`update reservation_rollout set allowed_parents=array['${parent}'::uuid]`)
   assert.equal(await balance(), 110)
   assert.equal(await scalar('reservation_priority()'), false)
   await run(`set app.actor='${buyer}'`)
   assert.equal(await balance(), 100)
   await run('savepoint denied')
-  await assert.rejects(scalar('reservation_priority(true)'), /no rows/)
+  assert.equal(await scalar('reservation_priority(true)'), null)
   await run('rollback to denied')
   await assert.rejects(order(buyer, 101), /STOCK_SHORTAGE/)
   await run('rollback to denied')

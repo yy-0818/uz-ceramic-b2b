@@ -74,6 +74,8 @@ Deno.serve(async (request) => {
         fetched_at: fetchedAt,
         cutoff: snapshot.cutoff,
         shares_updated: !!share,
+        // Distinguish a missing Ledger contract from a valid empty reservation list.
+        reservation_rows: Array.isArray(snapshot.reservations) ? snapshot.reservations.length : null,
         ...data,
       })
     } finally {
