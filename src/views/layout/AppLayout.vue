@@ -376,7 +376,9 @@ watch(
       :class="{
         'tools-covered': toolsCovered,
         'chat-page': route.path === '/chat',
-        'bounded-page': ['inventory', 'notifications', 'orders', 'prices', 'balances'].includes(String(route.name)),
+        'bounded-page': ['inventory', 'notifications', 'orders', 'prices', 'balances', 'finance'].includes(
+          String(route.name),
+        ),
       }"
     >
       <header

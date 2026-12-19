@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import StaffPermissionsSkeleton from './settings/StaffPermissionsSkeleton.vue'
-import { usePageBack } from '@/composables/usePageBack'
-import PageToolbar from '@/components/ui/PageToolbar.vue'
 import { ref, computed, defineAsyncComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Loader2, KeyRound, Eye, EyeOff, UserRound } from 'lucide-vue-next'
@@ -21,7 +19,6 @@ import { useI18n } from '@/lib/i18n'
 
 const { t } = useI18n()
 const route = useRoute()
-const goBack = usePageBack()
 const StaffPermissions = defineAsyncComponent({
   loader: () => import('./settings/StaffPermissions.vue'),
   loadingComponent: StaffPermissionsSkeleton,
@@ -151,7 +148,6 @@ const onSubmit = async () => {
 
 <template>
   <div class="mx-auto w-full min-w-0 space-y-4" :class="managesChildren || canManageStaff ? 'max-w-none' : 'max-w-2xl'">
-    <PageToolbar v-if="!isAdmin" :title="t('nav.settings')" :back="goBack" />
     <div v-if="managesChildren" class="grid grid-cols-2 rounded-xl border bg-muted p-1 sm:max-w-md">
       <button
         v-for="password in [false, true]"

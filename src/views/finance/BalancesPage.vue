@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import PageToolbar from '@/components/ui/PageToolbar.vue'
 import Select from '@/components/ui/Select.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 
@@ -8,7 +7,6 @@ import { RefreshCw, Wallet } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import { useAuth } from '@/composables/useAuth'
-import { usePageBack } from '@/composables/usePageBack'
 import { useI18n } from '@/lib/i18n'
 import { pageRead } from '@/lib/pageCache'
 import { invokeCustomerService } from '@/lib/customerDirectory'
@@ -27,8 +25,7 @@ interface Row {
   active: boolean
 }
 const { t, locale } = useI18n()
-const { isAdmin, appUser, account: identity } = useAuth()
-const back = usePageBack(() => (isAdmin.value ? '/finance' : '/catalog'))
+const { appUser, account: identity } = useAuth()
 const rows = ref<Row[]>([])
 const retrieved = ref('')
 const busy = ref(false)
@@ -154,20 +151,9 @@ function turn(step: number) {
 </script>
 <template>
   <section class="space-y-3 min-w-0 tabular-nums md:flex md:flex-col md:flex-1 md:min-h-0">
-    <PageToolbar :title="t(isAdmin ? 'funds.all' : 'funds.title')" :back="back">
-      <template #meta>
-        <p v-if="retrieved" class="text-xs text-muted-foreground leading-4">
-          {{ t('funds.updated') }} {{ retrieved }} · UTC+5
-        </p>
-      </template>
-      <Button variant="outline" size="sm" :aria-label="t('common.refresh')" :disabled="busy" @click="load(true)">
-        <RefreshCw class="size-4 sm:mr-2" :class="{ 'animate-spin': busy }" />
-        <span class="hidden sm:inline">{{ t('common.refresh') }}</span>
-      </Button>
-    </PageToolbar>
     <p v-if="failed" role="alert" class="text-destructive text-sm">{{ t('funds.failed') }}</p>
     <div ref="list" class="glass scroll-mt-28 funds-panel shrink-0">
-      <div class="grid grid-cols-2 gap-2 p-2 sm:grid-cols-[1fr_auto_auto] sm:px-3">
+      <div class="grid grid-cols-[1fr_1fr_auto] gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:px-3">
         <Input
           v-model="search"
           type="search"
@@ -175,6 +161,18 @@ function turn(step: number) {
           :aria-label="t('funds.search')"
           class="col-span-2 h-10 sm:col-span-1 sm:h-9"
         />
+
+        <Button
+          variant="outline"
+          size="sm"
+          class="col-start-3 row-start-1 size-10 p-0 sm:col-start-4 sm:h-9 sm:w-auto sm:px-3"
+          :aria-label="t('common.refresh')"
+          :disabled="busy"
+          @click="load(true)"
+        >
+          <RefreshCw class="size-4 sm:mr-2" :class="{ 'animate-spin': busy }" />
+          <span class="hidden sm:inline">{{ t('common.refresh') }}</span>
+        </Button>
         <Select
           v-model="currency"
           class="h-10 px-2 sm:h-9 sm:px-3"
@@ -183,7 +181,7 @@ function turn(step: number) {
         />
         <Select
           v-model="state"
-          class="h-10 px-2 sm:h-9 sm:px-3"
+          class="col-span-2 sm:col-span-1 h-10 px-2 sm:h-9 sm:px-3"
           :aria-label="t('funds.states')"
           :options="
             ['', 'deposit', 'debt', 'zero', 'missing'].map((value) => ({
@@ -193,6 +191,10 @@ function turn(step: number) {
           "
         />
       </div>
+
+      <p v-if="retrieved" class="px-3 pb-2 text-xs text-muted-foreground leading-4">
+        {{ t('funds.updated') }} {{ retrieved }} · UTC+5
+      </p>
       <div v-if="summaries.length" class="border-t bg-muted/30">
         <div class="funds-summary grid">
           <article

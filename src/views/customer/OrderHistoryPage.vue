@@ -3,9 +3,7 @@
   客户订单历史
 -->
 <script setup lang="ts">
-import PageToolbar from '@/components/ui/PageToolbar.vue'
 import { orderCustomer } from '@/lib/orderCustomer'
-import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useInventoryAccess } from '@/composables/useInventoryAccess'
 import { useRouter } from 'vue-router'
@@ -75,8 +73,6 @@ const selectStatus = (status: (typeof STATUSES)[number]) => {
 const fmtDate = (s: string | null) =>
   s ? new Date(s).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
 
-const goBack = usePageBack()
-
 // 各状态计数 — 仅展示"全部"总数；其他 chip 不再计数
 // 因为 items 是按 statusFilter 过滤后的，过滤后统计"待审核有几条"等于 items.length，
 // 没有信息量。要展示各状态真实数量需要再发一次全量查询，权衡后只保留「全部」总数。
@@ -103,27 +99,12 @@ const filteredOrders = computed(() => {
 
 <template>
   <div class="flex min-w-0 flex-col gap-3 md:min-h-[24rem] md:flex-1 md:gap-4">
-    <PageToolbar :title="t('orders.title')" :back="goBack">
-      <Button
-        size="sm"
-        variant="outline"
-        class="shrink-0"
-        :disabled="ordersApi.loading.value && !delayed"
-        :aria-label="t('common.refresh')"
-        @click="refresh(false, true)"
-      >
-        <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
-        <RefreshCw v-else class="h-4 w-4" />
-        <span class="hidden sm:inline ml-1">{{ t('common.refresh') }}</span>
-      </Button>
-    </PageToolbar>
-
     <!-- ===================== 主区：单一卡片 ===================== -->
     <Card class="flex min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1" :aria-busy="ordersApi.loading.value">
       <!-- 搜索 + 状态过滤 -->
       <div class="flex shrink-0 flex-wrap items-center gap-2 border-b p-2 sm:p-3">
         <!-- 搜索 -->
-        <div class="relative min-w-0 flex-1 xl:min-w-48">
+        <div class="relative min-w-0 flex-1 basis-24 xl:min-w-48">
           <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             v-model="keyword"
@@ -146,6 +127,18 @@ const filteredOrders = computed(() => {
           @click="router.push({ name: 'inventory', query: { tab: 'reserved', q: keyword.trim() || undefined } })"
         >
           {{ t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own') }} →
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          class="size-10 shrink-0 p-0 sm:w-auto sm:px-3"
+          :disabled="ordersApi.loading.value && !delayed"
+          :aria-label="t('common.refresh')"
+          @click="refresh(false, true)"
+        >
+          <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
+          <RefreshCw v-else class="h-4 w-4" />
+          <span class="hidden sm:inline ml-1">{{ t('common.refresh') }}</span>
         </Button>
         <!-- chips -->
         <div class="flex basis-full min-w-0 gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1 xl:basis-auto">

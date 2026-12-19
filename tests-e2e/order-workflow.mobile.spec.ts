@@ -31,21 +31,23 @@ test.beforeEach(async ({ page, baseURL }) => {
   )
 })
 
-test('finance receives new and historical orders directly, and blocks unpriced orders', async ({ page }) => {
-  await page.goto('/finance')
-  const newRow = page.getByRole('row').filter({ hasText: 'NEW-ORDER' })
-  const legacyRow = page.getByRole('row').filter({ hasText: 'OLD-REVIEW' })
-  const unpriced = page.getByRole('row').filter({ hasText: 'NO-PRICE' })
-  await expect(newRow).toBeVisible()
-  await expect(legacyRow).toBeVisible()
-  await expect(page.getByText('BOOKED', { exact: true })).toHaveCount(0)
-  await expect(unpriced.getByRole('button', { name: '记账', exact: true })).toBeDisabled()
-  await expect(unpriced).toContainText('价格尚未就绪')
-  await newRow.getByRole('button', { name: '记账', exact: true }).click()
-  await expect(newRow).toHaveCount(0)
+test('pending orders include historical orders and block accounting without prices', async ({ page }) => {
+  await page.goto('/orders')
+  await page.getByRole('button', { name: '待记账', exact: true }).click()
+  const link = (id: string) =>
+    page
+      .getByRole('link', { name: new RegExp(id) })
+      .or(page.getByRole('row').filter({ hasText: id }).getByRole('button'))
+  await expect(link('NEW-ORDER')).toBeVisible()
+  await expect(link('OLD-REVIEW')).toBeVisible()
+  await expect(link('BOOKED')).toHaveCount(0)
+  await link('NO-PRICE').click()
+  const account = page.getByRole('button', { name: '记账', exact: true })
+  await expect(account).toBeDisabled()
+  await page.goto('/orders/OLD-REVIEW')
+  await account.click()
+  await expect(account).toHaveCount(0)
   expect(await page.evaluate(() => Reflect.get(window, '__lastOrderUpdate'))).toMatchObject({ status: 'accounted' })
-  await legacyRow.getByRole('button', { name: '记账', exact: true }).click()
-  await expect(legacyRow).toHaveCount(0)
 })
 
 test('retired review URL opens orders and offers no review status or navigation', async ({ page }) => {

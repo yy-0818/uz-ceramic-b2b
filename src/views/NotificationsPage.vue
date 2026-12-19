@@ -8,10 +8,8 @@
   - 全部已读
 -->
 <script setup lang="ts">
-import PageToolbar from '@/components/ui/PageToolbar.vue'
 import PushSettings from '@/components/chat/PushSettings.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
-import { usePageBack } from '@/composables/usePageBack'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Check, Filter } from 'lucide-vue-next'
@@ -20,7 +18,6 @@ import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
 
 const router = useRouter()
-const goBack = usePageBack()
 const { t } = useI18n()
 const notif = useNotifications()
 
@@ -117,18 +114,6 @@ onMounted(async () => {
 
 <template>
   <div class="w-full min-w-0 md:flex md:min-h-[24rem] md:flex-1 md:flex-col">
-    <PageToolbar :title="t('notif.pageTitle')" :back="goBack" class="mb-4">
-      <span
-        v-if="notif.unread.value > 0"
-        class="inline-flex items-center gap-1 px-2 h-7 rounded-full bg-destructive/10 text-destructive text-xs font-medium"
-      >
-        {{ t('notif.unread') }}: {{ notif.unread.value }}
-      </span>
-      <Button v-if="notif.unread.value > 0" size="sm" variant="outline" @click="onMarkAll">
-        <Check class="h-4 w-4 mr-1" />
-        {{ t('notif.markAllRead') }}
-      </Button>
-    </PageToolbar>
     <div
       class="grid min-w-0 gap-4 md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_clamp(15rem,30%,26rem)]"
     >
@@ -136,44 +121,61 @@ onMounted(async () => {
         class="min-w-0 md:!mb-0 md:col-start-2 md:row-start-1 md:min-h-0 md:overflow-y-auto md:overscroll-contain"
       />
       <section class="min-w-0 md:col-start-1 md:row-start-1 md:flex md:min-h-0 md:flex-col">
-        <!-- 筛选 -->
-        <div class="flex shrink-0 items-center gap-2 mb-3 flex-wrap">
-          <div class="inline-flex rounded-md border bg-muted/30 p-0.5 text-xs">
-            <button
-              class="h-7 px-3 rounded"
-              :class="filter === 'all' ? 'bg-background shadow-sm' : 'text-muted-foreground'"
-              @click="filter = 'all'"
-            >
-              {{ t('notif.allTab') }}
-            </button>
-            <button
-              class="h-7 px-3 rounded"
-              :class="filter === 'unread' ? 'bg-background shadow-sm' : 'text-muted-foreground'"
-              @click="filter = 'unread'"
-            >
-              {{ t('notif.unreadTab') }}
-            </button>
-          </div>
-          <div class="flex items-center gap-1 flex-wrap">
-            <Filter class="h-3.5 w-3.5 text-muted-foreground" />
-            <button
-              v-for="k in kindOptions"
-              :key="k.id ?? 'all'"
-              class="h-7 px-2.5 rounded-full text-xs border transition"
-              :class="
-                kindFilter === k.id
-                  ? 'bg-primary text-primary-foreground border-primary'
-                  : 'border-border hover:bg-muted'
-              "
-              @click="kindFilter = k.id"
-            >
-              {{ k.label }}
-            </button>
-          </div>
-        </div>
-
         <!-- 列表 -->
         <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card">
+          <!-- 筛选 -->
+          <div class="flex shrink-0 items-center gap-2 border-b p-2 sm:p-3 flex-wrap">
+            <div class="inline-flex rounded-md border bg-muted/30 p-0.5 text-xs">
+              <button
+                class="h-7 px-3 rounded"
+                :class="filter === 'all' ? 'bg-background shadow-sm' : 'text-muted-foreground'"
+                @click="filter = 'all'"
+              >
+                {{ t('notif.allTab') }}
+              </button>
+              <button
+                class="h-7 px-3 rounded"
+                :class="filter === 'unread' ? 'bg-background shadow-sm' : 'text-muted-foreground'"
+                @click="filter = 'unread'"
+              >
+                {{ t('notif.unreadTab') }}
+                <span
+                  v-if="notif.unread.value > 0"
+                  class="ml-1 inline-flex min-w-4 justify-center rounded-full bg-destructive/10 px-1 text-xs font-medium tabular-nums text-destructive"
+                  aria-hidden="true"
+                >
+                  {{ notif.unread.value }}
+                </span>
+              </button>
+            </div>
+            <Button
+              class="ml-auto shrink-0 xl:order-last"
+              v-if="notif.unread.value > 0"
+              size="sm"
+              variant="outline"
+              @click="onMarkAll"
+            >
+              <Check class="h-4 w-4 mr-1" />
+              {{ t('notif.markAllRead') }}
+            </Button>
+            <div class="flex min-w-0 items-center gap-1 flex-wrap order-last basis-full xl:order-none xl:basis-auto">
+              <Filter class="h-3.5 w-3.5 text-muted-foreground" />
+              <button
+                v-for="k in kindOptions"
+                :key="k.id ?? 'all'"
+                class="h-7 px-2.5 rounded-full text-xs border transition"
+                :class="
+                  kindFilter === k.id
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'border-border hover:bg-muted'
+                "
+                @click="kindFilter = k.id"
+              >
+                {{ k.label }}
+              </button>
+            </div>
+          </div>
+
           <DataLoading v-if="notif.loading.value && notif.list.value.length === 0" class="overflow-hidden" />
           <div v-else-if="filtered.length === 0" class="text-center text-sm text-muted-foreground py-12">
             {{ t('notif.empty') }}

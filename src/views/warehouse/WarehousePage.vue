@@ -3,15 +3,14 @@
   仓库：对 accounted 订单进行发货（点击后状态机转移至 shipped，整单校验预占）
 -->
 <script setup lang="ts">
-import PageToolbar from '@/components/ui/PageToolbar.vue'
 import { reviewShipping } from '@/lib/shippingReview'
 import { notify } from '@/composables/useFeedback'
-import { usePageBack } from '@/composables/usePageBack'
 import { ref, onMounted } from 'vue'
 import { useI18n } from '@/lib/i18n'
 import { fmtM2 } from '@/lib/formatters'
-import { Loader2, Truck, Package } from 'lucide-vue-next'
+import { RefreshCw, Loader2, Truck, Package } from 'lucide-vue-next'
 
+import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import CardContent from '@/components/ui/CardContent.vue'
@@ -55,40 +54,33 @@ const onShip = async (o: OrderRow) => {
 }
 
 const totalM2 = (o: OrderRow) => (o.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0)
-
-const goBack = usePageBack()
 </script>
 
 <template>
   <div class="space-y-4">
-    <PageToolbar :title="t('warehouse.title')" :back="goBack">
-      <template #meta>
-        <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">Warehouse</span>
-        <p class="text-xs text-muted-foreground leading-4 max-w-xl">
-          {{ t('warehouse.hint') }}
-        </p>
-      </template>
-      <Button size="sm" variant="outline" class="shrink-0" :disabled="ordersApi.loading.value" @click="refresh()">
-        <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
-        <Truck v-else class="h-4 w-4" />
-        <span class="hidden sm:inline ml-1">{{ t('common.refresh') }}</span>
-      </Button>
-    </PageToolbar>
-
     <!-- ===================== 主区：单一卡片 ===================== -->
     <Card class="overflow-hidden">
       <CardContent class="p-0">
-        <!-- 顶部 mini header -->
-        <div class="px-5 sm:px-6 py-4 border-b bg-muted/20 flex items-center gap-3">
-          <div class="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-            <Truck class="h-4 w-4 text-primary" />
+        <div class="flex flex-wrap items-center gap-2 border-b bg-muted/20 p-2 sm:px-4 sm:py-3">
+          <div class="flex min-w-0 flex-1 items-center gap-2">
+            <Truck class="hidden size-5 shrink-0 text-primary sm:block" />
+            <h1 class="text-sm font-semibold">{{ t('warehouse.ready') }}</h1>
+            <Badge v-if="ordersApi.items.value.length" variant="secondary" class="tabular-nums">
+              {{ ordersApi.items.value.length }}
+            </Badge>
           </div>
-          <div class="min-w-0 flex-1">
-            <p class="text-sm font-semibold leading-tight">{{ t('warehouse.ready') }}</p>
-            <p class="text-[11px] text-muted-foreground leading-snug">
-              {{ t('warehouse.review') }}
-            </p>
-          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            class="size-10 shrink-0 p-0 sm:w-auto sm:px-3"
+            :aria-label="t('common.refresh')"
+            :disabled="ordersApi.loading.value"
+            @click="refresh()"
+          >
+            <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
+            <RefreshCw v-else class="h-4 w-4" />
+            <span class="hidden sm:inline">{{ t('common.refresh') }}</span>
+          </Button>
         </div>
 
         <Table class="order-lines">

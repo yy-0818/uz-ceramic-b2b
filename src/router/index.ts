@@ -166,7 +166,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'finance',
         name: 'finance',
-        component: () => import('@/views/finance/FinancePage.vue'),
+        component: () => import('@/views/finance/BalancesPage.vue'),
         meta: { title: 'nav.finance', roles: ['admin'] },
       },
 
@@ -251,6 +251,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     const { authUser, appUser } = getAuthState()
     if (!authUser.value || !appUser.value) {
       return { path: '/login', query: { redirect: to.fullPath } }
+    }
+    if (to.name === 'balances' && appUser.value.role === 'admin') {
+      return { name: 'finance', query: to.query, hash: to.hash, replace: true }
     }
     const home = permittedHome(appUser.value, homeByRole(appUser.value.role))
     if (!accessible(appUser.value, to.path)) return { path: home, replace: true }

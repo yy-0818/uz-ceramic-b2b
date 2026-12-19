@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import PageToolbar from '@/components/ui/PageToolbar.vue'
 import Card from '@/components/ui/Card.vue'
-import { usePageBack } from '@/composables/usePageBack'
 import Dialog from '@/components/ui/Dialog.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
@@ -31,7 +29,6 @@ interface PriceList {
   accounts: { id: string; category: string; name: string; level: number; sheets: Sheet[] }[]
   prices: { table: number; code: string; kind: string; value: number }[]
 }
-const goBack = usePageBack()
 const { appUser, account: identity } = useAuth()
 const { t, locale } = useI18n()
 const data = ref<PriceList>()
@@ -186,13 +183,6 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section class="flex min-w-0 flex-col gap-3 md:min-h-[25rem] md:flex-1 md:gap-4">
-    <PageToolbar :title="t('accountPricing.table')" :back="goBack">
-      <template #meta>
-        <span v-if="account" class="rounded-lg bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
-          {{ isPublic ? 'UZS' : 'USD' }} / {{ t('common.m2') }}
-        </span>
-      </template>
-    </PageToolbar>
     <Card class="flex min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1" :aria-busy="busy">
       <div
         class="grid shrink-0 border-b p-2 sm:p-3 grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_2.75rem] items-center gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-2"
@@ -244,6 +234,9 @@ onBeforeUnmount(() => {
         <div
           class="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground"
         >
+          <span v-if="account" class="rounded-lg bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
+            {{ isPublic ? 'UZS' : 'USD' }} / {{ t('common.m2') }}
+          </span>
           <span>
             {{ t('accountPricing.series') }} ·
             <strong class="tabular-nums text-primary">{{ visibleRows.length }}</strong>

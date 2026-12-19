@@ -26,12 +26,14 @@ test('finance opens all balances and accounts hide cash contracts', async ({ pag
     r.fulfill({ contentType: 'application/javascript', body: mock }),
   )
   await page.goto('/finance')
-  await page.getByRole('button', { name: '客户余额' }).click()
   await expect(page.getByText('12 个账户')).toHaveCount(2)
   await page.getByRole('combobox', { name: '全部币种' }).click()
   await page.getByRole('option', { name: 'USD', exact: true }).click()
   await expect(page.getByText('Showroom 1', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Showroom 2', { exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '记账', exact: true })).toHaveCount(0)
+  await page.goto('/finance/balances')
+  await expect(page).toHaveURL(/\/finance$/)
   await page.goto('/admin/accounts')
   await page.getByRole('button', { name: /Tashkent Ceramics.*子账号/ }).click()
   await expect(page.getByText(/Atlas Ceramics/)).toBeVisible()
@@ -82,20 +84,22 @@ test('activity ranks categories and reveals the selected group totals', async ({
   await expect.poll(color).not.toBe(light)
 })
 
-test('customer page toolbars share compact sizing and stay within the viewport', async ({ page }) => {
+test('customer pages keep actions in content without duplicate toolbars', async ({ page }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
     r.fulfill({ contentType: 'application/javascript', body: mock.replace("role: 'admin'", "role: 'customer'") }),
   )
   for (const path of ['/settings', '/finance/balances', '/orders', '/notifications']) {
     await page.goto(path)
-    const toolbar = page.locator('main .page-toolbar')
-    await expect(toolbar.getByRole('heading')).toBeVisible()
+    await expect(page.locator('header.app-header')).toBeVisible()
+    await expect(page.locator('main .page-toolbar')).toHaveCount(0)
     for (const width of [1440, 360, 320]) {
       await page.setViewportSize({ width, height: 760 })
-      const rect = await toolbar.boundingBox()
-      expect(rect!.height, path).toBeLessThanOrEqual(width === 1440 ? 57 : 92)
-      expect(await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth), path).toBe(true)
-      expect(await toolbar.locator('h1').evaluate((el) => getComputedStyle(el).lineHeight)).toBe('24px')
+      if (path === '/orders' || path === '/finance/balances') {
+        const refresh = page.getByRole('button', { name: '刷新', exact: true })
+        await expect(refresh).toBeInViewport()
+        await expect(refresh.locator('..').getByRole('searchbox')).toBeVisible()
+      }
+      expect(await page.locator('main').evaluate((el) => el.scrollWidth <= el.clientWidth), path).toBe(true)
     }
   }
 })
