@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import StaffPermissionsSkeleton from './settings/StaffPermissionsSkeleton.vue'
 import { usePageBack } from '@/composables/usePageBack'
 import PageToolbar from '@/components/ui/PageToolbar.vue'
 import { ref, computed, defineAsyncComponent, watch } from 'vue'
@@ -21,7 +22,11 @@ import { useI18n } from '@/lib/i18n'
 const { t } = useI18n()
 const route = useRoute()
 const goBack = usePageBack()
-const StaffPermissions = defineAsyncComponent(() => import('./settings/StaffPermissions.vue'))
+const StaffPermissions = defineAsyncComponent({
+  loader: () => import('./settings/StaffPermissions.vue'),
+  loadingComponent: StaffPermissionsSkeleton,
+  delay: 0,
+})
 const passwordPanel = ref(false)
 const managesChildren = computed(() => appUser.value?.role === 'customer' && account.value && !account.value.parent_id)
 const CustomerChildren = defineAsyncComponent(() => import('./settings/CustomerChildren.vue'))

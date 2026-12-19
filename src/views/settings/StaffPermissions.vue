@@ -4,12 +4,21 @@ import { useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import { grants, visitor, labels, type Grant } from '@/lib/staffPermissions'
+import StaffPermissionsSkeleton from './StaffPermissionsSkeleton.vue'
+import Select from '@/components/ui/Select.vue'
 import Button from '@/components/ui/Button.vue'
 import { useStaffManagement } from '@/composables/useStaffManagement'
 const { t } = useI18n()
 const route = useRoute()
-const { members, fetchMembers, error, loading } = useStaffManagement()
+const { members, fetchMembers, error } = useStaffManagement()
 const staff = computed(() => members.value.filter((m) => m.role === 'admin' || m.role === 'guest'))
+const loading = ref(true)
+const options = computed(() =>
+  staff.value.map((m) => ({
+    value: m.id,
+    label: [m.full_name || m.email || m.id, t('staff.role.' + m.role)].join(' · '),
+  })),
+)
 const selected = ref('')
 const member = computed(() => staff.value.find((m) => m.id === selected.value))
 const guest = computed(() => member.value?.role === 'guest')
@@ -28,26 +37,32 @@ function choose(id: string) {
   saved.value = failed.value = false
 }
 onMounted(async () => {
-  await fetchMembers()
-  if (error.value || !staff.value.length) return
-  const result = await supabase
-    .from('users')
-    .select('id,staff_permissions')
-    .in(
-      'id',
-      staff.value.map((m) => m.id),
+  try {
+    await fetchMembers()
+    if (error.value || !staff.value.length) return
+    const result = await supabase
+      .from('users')
+      .select('id,staff_permissions')
+      .in(
+        'id',
+        staff.value.map((m) => m.id),
+      )
+    if (result.error || result.data.length !== staff.value.length) {
+      error.value = t('feedback.failed')
+      return
+    }
+    stored.value = Object.fromEntries(
+      (result.data as unknown as { id: string; staff_permissions: Grant[] | null }[]).map((row) => [
+        row.id,
+        row.staff_permissions,
+      ]),
     )
-  if (result.error || result.data.length !== staff.value.length) {
+    choose(staff.value.find((m) => m.id === route.query.user)?.id ?? staff.value[0]!.id)
+  } catch {
     error.value = t('feedback.failed')
-    return
+  } finally {
+    loading.value = false
   }
-  stored.value = Object.fromEntries(
-    (result.data as unknown as { id: string; staff_permissions: Grant[] | null }[]).map((row) => [
-      row.id,
-      row.staff_permissions,
-    ]),
-  )
-  choose(staff.value.find((m) => m.id === route.query.user)?.id ?? staff.value[0]!.id)
 })
 function toggle(key: Grant) {
   const next = new Set(draft.value)
@@ -97,26 +112,24 @@ async function save() {
 }
 </script>
 <template>
-  <p v-if="error" class="form-error" role="alert">{{ error }}</p>
-  <p v-else-if="loading || !member" class="p-4 text-muted-foreground">
-    {{ t(loading || staff.length ? 'common.loading' : 'staff.empty') }}
-  </p>
+  <StaffPermissionsSkeleton v-if="loading" />
+  <p v-else-if="error" class="form-error" role="alert">{{ error }}</p>
+  <p v-else-if="!member" class="p-4 text-muted-foreground">{{ t('staff.empty') }}</p>
   <section v-else class="rounded-xl border bg-card shadow-sm">
     <header class="flex flex-wrap items-center justify-between gap-3 border-b p-4">
-      <label class="flex min-w-0 flex-wrap items-center gap-3 text-sm font-semibold">
-        {{ t('staff.directory') }}
-        <select
-          class="min-h-10 max-w-full rounded-lg border bg-background px-3"
-          :value="selected"
+      <div class="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
+        <label for="permission-member" class="shrink-0 text-sm font-semibold">{{ t('staff.directory') }}</label>
+        <Select
+          id="permission-member"
+          class="w-full sm:w-72"
+          :aria-label="t('staff.directory')"
+          :model-value="selected"
+          :options="options"
           :disabled="busy"
-          @change="choose(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="m in staff" :key="m.id" :value="m.id">
-            {{ m.full_name || m.email }} · {{ t('staff.role.' + m.role) }}
-          </option>
-        </select>
-      </label>
-      <span class="text-sm text-muted-foreground">{{ member.email }}</span>
+          @update:model-value="$event && choose($event)"
+        />
+      </div>
+      <span class="min-w-0 break-all text-sm text-muted-foreground">{{ member.email }}</span>
     </header>
     <div class="space-y-4 p-4">
       <p class="text-sm text-muted-foreground">{{ t(guest ? 'staff.guestHint' : 'staff.roleReset') }}</p>

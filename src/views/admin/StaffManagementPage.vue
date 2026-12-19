@@ -195,23 +195,6 @@ const copyTempPassword = async () => {
 
 <template>
   <div class="space-y-4">
-    <header class="page-heading">
-      <div>
-        <h2 class="text-xl font-semibold">{{ t('staff.title') }}</h2>
-        <p class="page-description">{{ t('staff.pageDescription') }}</p>
-      </div>
-      <div class="flex items-center gap-2">
-        <Button variant="outline" :disabled="loading" @click="fetchMembers()">
-          <RefreshCcw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
-          {{ t('common.refresh') }}
-        </Button>
-        <Button @click="onOpenDialog">
-          <Plus class="h-4 w-4" />
-          {{ t('staff.createBtn') }}
-        </Button>
-      </div>
-    </header>
-
     <div v-if="error" role="alert" class="form-error">{{ error }}</div>
 
     <Card class="flex flex-wrap items-center justify-between gap-3 p-3">
@@ -224,7 +207,7 @@ const copyTempPassword = async () => {
           <p class="mt-0.5 text-xs text-muted-foreground">{{ t('staff.memberCount', { n: members.length }) }}</p>
         </div>
       </div>
-      <div class="relative w-full sm:w-72">
+      <div class="relative order-last w-full lg:order-none lg:ml-auto lg:w-72">
         <Search class="pointer-events-none absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
         <Input
           v-model="search"
@@ -233,6 +216,22 @@ const copyTempPassword = async () => {
           :placeholder="t('staff.searchPlaceholder')"
           :aria-label="t('common.search')"
         />
+      </div>
+      <div class="ml-auto lg:ml-0 flex flex-wrap items-center justify-end gap-2">
+        <Button
+          class="max-sm:w-10 max-sm:px-0"
+          :aria-label="t('common.refresh')"
+          variant="outline"
+          :disabled="loading"
+          @click="fetchMembers()"
+        >
+          <RefreshCcw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
+          <span class="hidden sm:inline">{{ t('common.refresh') }}</span>
+        </Button>
+        <Button @click="onOpenDialog">
+          <Plus class="h-4 w-4" />
+          {{ t('staff.createBtn') }}
+        </Button>
       </div>
     </Card>
 

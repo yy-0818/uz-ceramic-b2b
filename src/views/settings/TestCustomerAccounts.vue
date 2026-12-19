@@ -11,7 +11,6 @@ import Card from '@/components/ui/Card.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Input from '@/components/ui/Input.vue'
 import Label from '@/components/ui/Label.vue'
-import Badge from '@/components/ui/Badge.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import { notify } from '@/composables/useFeedback'
 
@@ -151,32 +150,17 @@ onMounted(fetchAccounts)
 </script>
 
 <template>
-  <div class="space-y-6">
-    <header class="page-heading">
-      <div>
-        <h2 class="text-xl font-semibold">{{ t('testCustomer.title') }}</h2>
-        <p class="page-description">{{ t('testCustomer.description') }}</p>
-      </div>
-      <Button variant="outline" :disabled="accountsLoading" @click="fetchAccounts()">
-        <RefreshCcw class="h-4 w-4" :class="{ 'animate-spin': accountsLoading }" />
-        {{ t('common.refresh') }}
-      </Button>
-    </header>
-
+  <div class="space-y-4">
     <Card class="overflow-hidden">
-      <div class="flex items-center gap-3 border-b border-border/60 bg-muted/25 px-5 py-4">
-        <div
-          class="flex h-9 w-9 items-center justify-center rounded-lg border border-primary/10 bg-primary/5 text-primary"
-        >
-          <Users class="h-4 w-4" />
+      <div class="flex flex-wrap items-center gap-3 border-b p-3">
+        <div class="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <Users class="size-5" />
         </div>
-        <div class="flex-1">
-          <p class="text-sm font-semibold">{{ t('testCustomer.directory') }}</p>
-          <p class="mt-0.5 text-xs text-muted-foreground">
-            {{ t('testCustomer.memberCount', { n: accounts.length }) }}
-          </p>
-        </div>
-        <Badge variant="secondary" class="tabular-nums">{{ accounts.length }}</Badge>
+        <p class="flex-1 text-sm font-medium">{{ t('testCustomer.memberCount', { n: accounts.length }) }}</p>
+        <Button variant="outline" :disabled="accountsLoading" @click="fetchAccounts()">
+          <RefreshCcw class="h-4 w-4" :class="{ 'animate-spin': accountsLoading }" />
+          {{ t('common.refresh') }}
+        </Button>
       </div>
       <div class="px-5">
         <p v-if="accountsError" role="alert" class="form-error my-4">{{ accountsError }}</p>

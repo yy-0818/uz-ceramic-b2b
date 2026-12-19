@@ -307,3 +307,41 @@ test('admin loses management and then switches to guest live', async ({ page }) 
   await expect(page.getByRole('button', { name: /购物车/ })).toHaveCount(0)
   await expect(page).toHaveURL(/\/catalog$/)
 })
+
+test('staff permission skeleton and member selector fit settings tabs', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 })
+  const mock = uiSupabaseModule
+    .replace(
+      'if(ids)rows=',
+      `
+    if (ids) await new Promise(resolve=>{window.__finishStaffRead=resolve})
+    if(ids)rows=`,
+    )
+    .replace(
+      'users: [admin, guest, testCustomer]',
+      "users: [admin, guest, testCustomer, {...guest,id:'admin-2',role:'admin',full_name:'Test Admin'}]",
+    )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/settings/permissions')
+  await page.waitForFunction(() => Reflect.has(window, '__finishStaffRead'))
+  const main = page.locator('main')
+  await expect(main.locator('section[aria-busy=true]')).toBeVisible()
+  await expect(main.getByRole('checkbox')).toHaveCount(0)
+  await page.evaluate(() => Reflect.get(window, '__finishStaffRead')())
+  const picker = main.getByRole('combobox', { name: '团队成员' })
+  await expect(picker).toContainText('Dilshod')
+  await picker.click()
+  await expect(page.getByRole('listbox')).toBeInViewport({ ratio: 1 })
+  await page.getByRole('option', { name: /Test Admin/ }).click()
+  await expect(picker).toContainText('Test Admin')
+  await expect(page.getByRole('checkbox', { name: '修改产品图片' })).toBeEnabled()
+  for (const label of ['员工账号管理', '测试客户账户']) {
+    await main.getByRole('link', { name: label, exact: true }).click()
+    await expect(main.getByRole('button', { name: '刷新' })).toBeVisible()
+    await expect(main.getByText(label, { exact: true })).toHaveCount(1)
+    await expect(main.locator('.page-description')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  }
+})
