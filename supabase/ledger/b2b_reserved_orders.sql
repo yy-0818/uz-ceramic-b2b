@@ -2,12 +2,15 @@
 begin;
 create or replace function ledger.b2b_stock_snapshot() returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
- if not ledger.perm_any('b2b:stock') then raise exception '无库存同步权限'; end if;
+ if ledger.perm_any('b2b:stock') is not true or not exists (
+   select from ledger.app_users a where a.id=auth.uid() and a.active and a.name='B2B 库存同步'
+     and 'b2b:stock'=any(a.perms)
+ ) then raise insufficient_privilege using message='缺少 B2B 专用库存同步权限'; end if;
  return ledger.stock_summary() || jsonb_build_object('receipts',
     coalesce((select jsonb_object_agg(id,order_no) from ledger.b2b_orders where order_no is not null),'{}'::jsonb),
-    'reservations',case when ledger.perm_any('stock:view') then coalesce((select jsonb_agg(jsonb_build_object('model',trim(model),'grade',ledger.bin_grade(grade),
+    'reservations',coalesce((select jsonb_agg(jsonb_build_object('model',trim(model),'grade',ledger.bin_grade(grade),
      'color',ledger.bin_color(model,grade,color),'customer',customer,'boxes',floor(boxes)))
-     from ledger.stock_reservations where closed_at is null and deleted_at is null and boxes>=1),'[]'::jsonb) else '[]'::jsonb end);
+     from ledger.stock_reservations where closed_at is null and deleted_at is null and boxes>=1),'[]'::jsonb));
 end $$;
 
 -- Keep installed quotation, approval and attachment checks. b2b_confirm replans
@@ -47,7 +50,7 @@ begin
        end if;
        lines:=lines||jsonb_build_array(jsonb_build_object('model',m,'grade',g,'color',shade,'bin',k.bin,
         'item_id',l->>'id','remaining',need,'spec',spec,'series',code,'boxes',take_n,'sqm',area*take_n,'price',price,
-        'usd',round(price*area*need,2)-round(price*area*(need-take_n),2),'line_note','平台预留 '||(l->>'id')));
+        'usd',round(price*area*need,2)-round(price*area*(need-take_n),2),'line_note','平台明细 '||(l->>'id')));
        need:=need-take_n;
        exit when reserve_need=0;
      end loop;
@@ -60,5 +63,12 @@ begin
  if position($old$x||jsonb_build_object('boxes',$old$ in s)=0 then raise exception 'Check b2b_exchange';end if;
  execute replace(s,$old$x||jsonb_build_object('boxes',$old$,
  $new$x||jsonb_build_object('reserved',least(coalesce((x->>'reserved')::int,0),(p_change->'boxes'->>(x->>'id'))::int),'boxes',$new$);
+ -- Keep all existing quantity, amount, sender and order checks. Normalize only NULL and empty.
+ s:=pg_get_functiondef('ledger.b2b_price_receipt(uuid,text)'::regprocedure);
+ if position($old$color is not distinct from ledger.bin_color(trim(i->>'model'),(i->>'level')||'级',nullif(i->>'color','无色号'))$old$ in s)=0
+ then raise exception 'Check installed b2b_price_receipt';end if;
+ execute replace(s,
+ $old$color is not distinct from ledger.bin_color(trim(i->>'model'),(i->>'level')||'级',nullif(i->>'color','无色号'))$old$,
+ $new$coalesce(color,'')=coalesce(ledger.bin_color(trim(i->>'model'),(i->>'level')||'级',nullif(i->>'color','无色号')),'')$new$);
 end $install$;
 commit;

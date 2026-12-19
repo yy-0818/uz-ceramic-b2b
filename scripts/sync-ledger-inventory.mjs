@@ -1,4 +1,4 @@
-import { readShare, shareGrants } from '../supabase/functions/_shared/stock-share.ts'
+import { readShare, reservedColors, shareGrants } from '../supabase/functions/_shared/stock-share.ts'
 import { pathToFileURL } from 'node:url'
 import { createClient } from '@supabase/supabase-js'
 
@@ -39,6 +39,11 @@ async function main() {
     await ledger.auth.signOut({ scope: 'local' })
   }
   const products = normalizeInventory(data, share.fold)
+  const reservations = reservedColors(share, data.reservations)
+  applyPalletSizes(
+    Array.from(reservations, ([model, colors]) => ({ model, colors })),
+    packing,
+  )
   applyPalletSizes(products, packing)
   if (!packing) console.warn('Pallet sizes unavailable')
   console.log(
@@ -57,7 +62,7 @@ async function main() {
       p_receipts: data.receipts,
       p_sheets: shareGrants(share),
       p_fetched_at: fetchedAt,
-      p_products: products,
+      p_products: products.map((p) => ({ ...p, reservations: reservations.get(p.model) ?? [] })),
     })
     if (syncError) throw new Error(`写入 B2B 库存失败：${syncError.message}`)
     console.log(JSON.stringify(result))

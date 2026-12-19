@@ -176,3 +176,11 @@ it('keeps only the assigned owner, grade and model and counts overlapping sheets
     ['A', [{ category: 'W1', owner: 'W客户', stock_level: 2, color_code: '无色号', boxes: 6 }]],
   ])
 })
+
+it('rejects missing reservation snapshots before replacement but accepts a confirmed empty list', () => {
+  const rules = buildShare(rows, [rule], [customer])
+  for (const invalid of [undefined, null, {}]) {
+    expect(() => reservedColors(rules, invalid as never)).toThrow('Missing Ledger reservations array')
+  }
+  expect(reservedColors(rules, []).size).toBe(0)
+})

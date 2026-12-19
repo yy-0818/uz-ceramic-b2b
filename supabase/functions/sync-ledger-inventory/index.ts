@@ -1,4 +1,4 @@
-import { MissingShareRules, notifyReceipts, readShare, reservedColors, shareGrants } from '../_shared/stock-share.ts'
+import { notifyReceipts, readShare, reservedColors, shareGrants } from '../_shared/stock-share.ts'
 import { timingSafeEqual } from 'node:crypto'
 import { createClient } from 'npm:@supabase/supabase-js@2.110.8'
 import { applyPalletSizes, normalizeInventory, readPacking, readStock } from '../_shared/ledger-inventory.mjs'
@@ -39,14 +39,9 @@ Deno.serve(async (request) => {
         email: required('B2B_LEDGER_INVENTORY_EMAIL'),
         password: required('B2B_LEDGER_INVENTORY_PASSWORD'),
       })
-      const share = await readShare(source, snapshot.rows).catch((error) => {
-        if (!(error instanceof MissingShareRules)) throw error
-        console.error(error.message)
-        return null
-      })
-      const products = normalizeInventory(snapshot, share?.fold)
-      const reservations =
-        share && Array.isArray(snapshot.reservations) ? reservedColors(share, snapshot.reservations) : new Map()
+      const share = await readShare(source, snapshot.rows)
+      const products = normalizeInventory(snapshot, share.fold)
+      const reservations = reservedColors(share, snapshot.reservations)
       // Packing is optional. A missing source RPC must not interrupt stock updates.
       const packing = await readPacking(source).catch(() => null)
       if (!packing) console.warn('Pallet sizes unavailable')
@@ -56,26 +51,24 @@ Deno.serve(async (request) => {
         packing,
       )
       const { data, error: writeError } = await target.rpc('sync_order_inventory', {
-        p_sheets: share ? shareGrants(share) : null,
+        p_sheets: shareGrants(share),
         p_receipts: snapshot.receipts,
         p_fetched_at: fetchedAt,
         p_products: products.map((p: { model: string }) => ({ ...p, reservations: reservations.get(p.model) ?? [] })),
       })
       if (writeError) throw new Error(`B2B stock write failed: ${writeError.message}`)
       // Inventory is already committed. Retry failed deliveries on the next sync.
-      const notifications = share
-        ? await notifyReceipts(source, target, share, fetchedAt).catch((error) => {
-            console.error('Receipt notification failed', error.message)
-            return null
-          })
-        : null
+      const notifications = await notifyReceipts(source, target, share, fetchedAt).catch((error) => {
+        console.error('Receipt notification failed', error.message)
+        return null
+      })
       return Response.json({
         notifications,
         fetched_at: fetchedAt,
         cutoff: snapshot.cutoff,
-        shares_updated: !!share,
+        shares_updated: true,
         // Distinguish a missing Ledger contract from a valid empty reservation list.
-        reservation_rows: Array.isArray(snapshot.reservations) ? snapshot.reservations.length : null,
+        reservation_rows: snapshot.reservations.length,
         ...data,
       })
     } finally {

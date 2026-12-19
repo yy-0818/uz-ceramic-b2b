@@ -64,9 +64,9 @@ create table wakes(url text);
 create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds integer) returns void language sql as $$insert into public.wakes values($1)$$;
 insert into vault.decrypted_secrets values('ledger_order_url','test'),('ledger_order_token','token');`)
   await run(migration('20261218000001_order_dispatch'))
-  await run(`create table ledger.app_users(id uuid,name text);
+  await run(`create table ledger.app_users(id uuid,name text,active boolean default true,perms text[] default array['b2b:stock']);
 create function ledger.perm(text,text) returns boolean language sql as $$select auth.uid()='${owner}'$$;
-create function ledger.perm_any(variadic text[]) returns boolean language sql as $$select auth.uid()='${owner}'$$;
+create function ledger.perm_any(variadic text[]) returns boolean language sql as $$select auth.uid()='${owner}' and $1<>array['stock:view']::text[]$$;
 create table ledger.customers(id bigint,name text,category text,account text,check_mode text,deleted_at timestamp,use_status text default '在用');
 create table ledger.products(model text,kd_cat text,confirmed boolean);
 create table ledger.customer_ptables(customer_id bigint,grade text,country text,table_id bigint,valid_from date,deleted_at timestamp);
@@ -91,7 +91,7 @@ insert into ledger.customers values(1,'Shop','A','现金美金','核价',null);
 insert into ledger.products values('M','G',true);
 insert into ledger.customer_ptables values(1,'1级','',3,'2026-01-01',null);
 insert into ledger.ptable_prices values(3,'12F','标准',5);
-insert into ledger.app_users values('${owner}','Staff');
+insert into ledger.app_users values('${owner}','B2B 库存同步');
 `)
   const free = ledger('20261211_0941_预留加仓位')
   await run(
@@ -209,7 +209,12 @@ insert into ledger.app_users values('${owner}','Staff');
   await run(`update orders set status='cancelled' where id='${excludedOrder}'`)
   await policy('selected')
   await run('begin')
+  await run("savepoint denied_sync;update ledger.app_users set perms='{}'")
+  await assert.rejects(scalar('ledger.b2b_stock_snapshot()'), /专用库存同步权限/)
+  await run('rollback to denied_sync')
+  assert.equal(await scalar("ledger.perm_any('stock:view')"), false)
   const snapshot = await scalar('ledger.b2b_stock_snapshot()')
+  assert.deepEqual(Object.keys(snapshot.reservations[0]).sort(), ['boxes', 'color', 'customer', 'grade', 'model'])
   assert.equal(snapshot.reservations[0].customer, 'A')
   const stockWithReservations = normalizeInventory(snapshot).map((p) => ({
     ...p,
@@ -275,6 +280,19 @@ insert into ledger.app_users values('${owner}','Staff');
   }
   const doc = await scalar('ledger.b2b_confirm($1,$2)', [mixed, mixedPlan])
   assert.equal(await scalar('(select sales_doc_no from ledger.stock_reservations where closed_at is not null)'), doc)
+  await run(`set app.actor='${sender}'`)
+  const mixedReceipt = () => scalar('ledger.b2b_price_receipt($1,$2)', [mixed, doc])
+  assert.equal(Number((await mixedReceipt()).prices[dispatch.payload.items[0].id]), 5)
+  await run(
+    "savepoint grade2;update ledger.sales_order_lines set color=null,grade='2级';update ledger.b2b_orders set payload=jsonb_set(jsonb_set(payload,'{items,0,level}','2'),'{items,0,color}',to_jsonb('无色号'::text))",
+  )
+  assert.equal(Number((await mixedReceipt()).prices[dispatch.payload.items[0].id]), 5)
+  await run(
+    'savepoint mismatch;update ledger.sales_order_lines set usd=usd+0.01 where id=(select min(id) from ledger.sales_order_lines)',
+  )
+  await assert.rejects(mixedReceipt(), /不符/)
+  await run("rollback to grade2;update ledger.sales_order_lines set color='D2'")
+  await assert.rejects(mixedReceipt(), /不符/)
   await run('rollback')
   const id = await order(buyer, 70)
   assert.equal(await scalar('claim_ledger_order()'), null)

@@ -366,6 +366,7 @@ export function reservedColors(
   share: ReturnType<typeof buildShare>,
   rows: Pick<Reservation, 'model' | 'grade' | 'customer' | 'color' | 'boxes'>[],
 ) {
+  if (!Array.isArray(rows)) throw Error('Missing Ledger reservations array')
   const owners = new Map([...share.owners].map(([category, owner]) => [owner, category]))
   const byModel = new Map<
     string,
