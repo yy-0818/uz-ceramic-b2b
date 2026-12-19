@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { cancelConfirmations } from '@/composables/useFeedback'
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
+import { useLiveStaffAccess } from '@/composables/useLiveStaffAccess'
+import { accessible, permittedHome } from '@/lib/staffPermissions'
 import { useRoute, useRouter } from 'vue-router'
 import FeedbackHost from '@/components/ui/FeedbackHost.vue'
 import { useAppUpdate } from '@/composables/useAppUpdate'
 import PageTransition from '@/components/ui/PageTransition.vue'
 import { homeByRole } from '@/router/navigation'
-import { useAuth } from '@/composables/useAuth'
+import { useAuth, accessRevision } from '@/composables/useAuth'
 
 useAppUpdate()
+useLiveStaffAccess()
 
 const { authUser, appUser } = useAuth()
 const route = useRoute()
@@ -20,18 +23,28 @@ watch(authUser, (user, previous) => {
     void router.replace({ path: '/login', query: { redirect: route.fullPath } })
   }
 })
-watch(appUser, (profile) => {
-  if (profile && !route.meta.public && route.meta.roles && !route.meta.roles.includes(profile.role)) {
-    void router.replace(homeByRole(profile.role))
+const allowed = computed(() => {
+  const user = appUser.value
+  return (
+    route.meta.public ||
+    !!(
+      user &&
+      user.id === authUser.value?.id &&
+      (!route.meta.roles || route.meta.roles.includes(user.role)) &&
+      (!route.meta.requiresSuperAdmin || user.is_super_admin) &&
+      accessible(user, route.path)
+    )
+  )
+})
+watch(accessRevision, () => cancelConfirmations())
+watch([appUser, () => route.fullPath], ([user]) => {
+  if (route.matched.length && user && !allowed.value && user.id === authUser.value?.id) {
+    void router.replace(permittedHome(user, homeByRole(user.role)))
   }
 })
 </script>
 
 <template>
-  <!-- Clear private page caches on identity changes; keep public auth flows mounted. -->
-  <PageTransition
-    v-if="route.meta.public || (appUser && appUser.id === authUser?.id)"
-    :key="route.meta.public ? 'public' : (authUser?.id ?? 'anonymous')"
-  />
+  <PageTransition v-if="allowed" :key="route.meta.public ? 'public' : authUser?.id + '-' + accessRevision" />
   <FeedbackHost />
 </template>

@@ -34,6 +34,7 @@ function from(table) {
     return { data: single ? rows[0] ?? null : rows, error: null, count: rows.length }
   }
   const chain = {
+    abortSignal: () => chain,
     select: () => chain,
     eq: (key, value) => { filters.push([key, value]); return chain },
     or: (expression) => {
@@ -54,6 +55,13 @@ function from(table) {
 }
 const channel = (topic) => {
   const chain = { on: (_kind, _filter, callback) => {
+    if (_filter?.table==='staff_access_revision' && _filter.filter==='user_id=eq.'+signedInUser.id) {
+      window.__accessChange=(changes,signal=true)=>{
+        const i=records.users.findIndex(u=>u.id===signedInUser.id)
+        records.users[i]={...records.users[i],...changes}
+        if(signal)callback({})
+      }
+    }
     if (topic === 'account-directory-revision') window.__updateDirectory = callback
     return chain
   }, subscribe: () => chain, unsubscribe: async () => {}, track: async () => {}, untrack: async () => {}, send: async () => {}, presenceState: () => ({}) }

@@ -101,6 +101,10 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
     await db.exec(
       await readFile(new URL('../supabase/migrations/20261219140000_staff_permissions.sql', import.meta.url), 'utf8'),
     )
+    await db.exec('create publication supabase_realtime')
+    await db.exec(
+      await readFile(new URL('../supabase/migrations/20261219160000_live_staff_access.sql', import.meta.url), 'utf8'),
+    )
     const testCustomer = '10000000-0000-0000-0000-000000000008'
     const invitedStaff = '10000000-0000-0000-0000-000000000006'
     const customerInvite = '10000000-0000-0000-0000-000000000007'
@@ -140,6 +144,10 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
     await db.exec(`reset role; insert into push_jobs values ('${admin}','order_status')`)
     expect((await db.query('select * from push_jobs')).rows).toHaveLength(0)
     await actAs(admin)
+    expect((await db.query('select user_id,revision::int from staff_access_revision')).rows).toEqual([
+      { user_id: admin, revision: 1 },
+    ])
+    await expect(db.query('update staff_access_revision set revision=100')).rejects.toThrow()
     await expect(db.query('update users set staff_permissions=null where id=$1', [admin])).rejects.toThrow(
       'Super administrator',
     )
@@ -153,6 +161,9 @@ it('isolates staff management, disables test logins, and reassigns legacy staff 
     await expect(db.query("update users set staff_permissions='{checkout}' where id=$1", [legacy])).rejects.toThrow()
     await db.query("update users set staff_permissions='{inventory}' where id=$1", [legacy])
     await actAs(legacy)
+    expect((await db.query('select user_id,revision::int from staff_access_revision')).rows).toEqual([
+      { user_id: legacy, revision: 2 },
+    ])
     expect((await db.query('select id from products')).rows).toHaveLength(0)
     await actAs(superAdmin)
     await db.query('update users set staff_permissions=null where id=$1', [legacy])

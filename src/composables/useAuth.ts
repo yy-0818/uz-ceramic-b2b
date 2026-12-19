@@ -1,4 +1,4 @@
-import { allows, type Grant } from '@/lib/staffPermissions'
+import { allows, grants, type Grant } from '@/lib/staffPermissions'
 import { disablePush, markPushLogin } from '@/lib/webPush'
 import { beginLoginTrace, loginMetrics } from '@/lib/loginMetrics'
 import { resetTeamMembers } from './useTeamMembers'
@@ -27,7 +27,7 @@ import { setUserContext, reportError } from '@/lib/sentry'
  * 切换账号时，清空所有 composable 模块级单例缓存。
  * 所有身份变化（包括跨标签页登出）都通过同一个入口清理。
  */
-function clearAllCaches() {
+function clearAllCaches(keepCart = false) {
   invalidatePages()
   resetTeamMembers()
   resetOrders()
@@ -35,7 +35,7 @@ function clearAllCaches() {
   resetAccountProducts()
   resetAccounts()
   resetFinance()
-  resetCart()
+  if (!keepCart) resetCart()
   resetChat()
   resetOrderStatusCache()
   isCartPanelOpen.value = false
@@ -305,6 +305,52 @@ async function loadProfile(uid: string, revision: number) {
     error.value = e instanceof Error ? e.message : 'profile load failed'
     reportError(e, { phase: 'loadProfile', uid })
   }
+}
+
+export const accessRevision = ref(0)
+export async function refreshStaffAccess(id: string, signal: AbortSignal) {
+  const revision = authRevision
+  const current = () =>
+    !signal.aborted && revision === authRevision && authUser.value?.id === id && appUser.value?.id === id
+  if (!current()) return
+  const request = supabase
+    .from('users')
+    .select('id,role,is_super_admin,staff_permissions,staff_disabled,account_id')
+    .eq('id', id)
+  const { data, error: readError } = await request.abortSignal(signal).maybeSingle()
+  if (!current()) return
+  if (readError) throw readError
+  const row = data as
+    | (Pick<AppUser, 'id' | 'role' | 'is_super_admin' | 'staff_permissions' | 'account_id'> & {
+        staff_disabled?: boolean
+      })
+    | null
+  if (!row || row.staff_disabled || !['admin', 'guest'].includes(row.role)) {
+    await syncSession(null)
+    await supabase.auth.signOut({ scope: 'local' })
+    return
+  }
+  const old = appUser.value!
+  if (row.id !== id) return
+  const next = { ...old, ...row }
+  const roleChanged = old.role !== next.role || !!old.is_super_admin !== !!next.is_super_admin
+  const reduced = roleChanged || grants.some((k) => allows(old, k) && !allows(next, k))
+  if (!reduced && !grants.some((k) => allows(old, k) !== allows(next, k))) return
+  let nextAccount = account.value
+  if (next.role === 'guest') nextAccount = null
+  else if (old.role === 'guest') {
+    const result = await supabase.from('accounts').select('*').eq('id', row.account_id).abortSignal(signal).single()
+    if (!current()) return
+    if (result.error) throw result.error
+    nextAccount = result.data as Account
+  }
+  if (reduced) {
+    clearAllCaches(allows(next, 'checkout'))
+    accessRevision.value++
+  }
+  account.value = nextAccount
+  appUser.value = next
+  setUserContext({ id, role: next.role })
 }
 
 function syncSession(next: Session | null): Promise<void> {
