@@ -339,6 +339,7 @@ describe('live directory and order endpoints', () => {
     const e = await endpoint('uzi-erp-customers')
     const response = await e.call({
       action: 'create-order',
+      truckNo: ' 10f002aw ',
       accountId: root,
       subAccountId: sub,
       items: [{ product_id: 'product', boxes: 1 }],
@@ -351,10 +352,26 @@ describe('live directory and order endpoints', () => {
       expect.objectContaining({
         p_sub: sub,
         p_snapshot: expect.objectContaining({
+          truck_no: '10F002AW',
           sub_account: expect.objectContaining({ inn: '-', uzi_erp_customer_id: erp }),
         }),
       }),
     )
+  })
+  it('requires a valid plate before persisting an order', async () => {
+    const e = await endpoint('uzi-erp-customers')
+    for (const truckNo of [undefined, '  ', '---', 'ABC<>', 'X'.repeat(33)]) {
+      const result = await e.call({
+        action: 'create-order',
+        accountId: root,
+        subAccountId: sub,
+        truckNo,
+        items: [{ product_id: 'product', boxes: 1 }],
+      })
+      expect(result.status).toBe(400)
+      expect(await result.json()).toMatchObject({ error: '请填写有效车牌号' })
+    }
+    expect(e.rpc).not.toHaveBeenCalled()
   })
   it('rejects checkout for another login scope before querying ERP', async () => {
     const e = await endpoint('uzi-erp-customers')
@@ -440,7 +457,7 @@ describe('price quote endpoint', () => {
     expect((await e.call({ ...input, action: 'quote' })).status).toBe(200)
     expect(e.rpc).not.toHaveBeenCalled()
     expect(e.quoteOrder).toHaveBeenCalledTimes(1)
-    expect((await e.call({ ...input, action: 'create-order' })).status).toBe(200)
+    expect((await e.call({ ...input, action: 'create-order', truckNo: '85864DBA' })).status).toBe(200)
     expect(e.quoteOrder).toHaveBeenCalledTimes(2)
     expect(e.rpc).toHaveBeenCalledWith(
       'create_live_customer_order',
