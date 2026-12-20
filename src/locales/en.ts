@@ -1,6 +1,12 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
   workspace: {
+    plate: 'License plate',
+    requiredPlate: 'Enter the vehicle plate',
+    invoicing: 'Sale may change during Didox invoicing',
+    signing: 'Didox awaiting signature',
+    signed: 'Didox signed',
+
     quick: 'Quick order',
     gallery: 'Gallery',
     submitted: 'Submitted',

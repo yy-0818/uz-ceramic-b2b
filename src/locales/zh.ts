@@ -1,5 +1,11 @@
 export default {
   workspace: {
+    plate: '车牌号',
+    requiredPlate: '请填写车牌号',
+    invoicing: 'Didox 开票期间，销售单仍可能调整',
+    signing: 'Didox 等待签署',
+    signed: 'Didox 已签署',
+
     quick: '快速采购',
     gallery: '商品图册',
     submitted: '已提交',

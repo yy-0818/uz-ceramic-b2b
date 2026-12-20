@@ -27,6 +27,8 @@ export function resetOrders() {
 export interface OrderRow {
   id: string
   parent_review?: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'not_required'
+  truck_no?: string | null
+  customer_snapshot?: { truck_no?: string }
   order_no: string
   account_id: string
   sub_account_id: string | null
@@ -36,6 +38,7 @@ export interface OrderRow {
     review?: string
     number?: string
     doc?: string
+    invoice?: 'invoicing' | 'signing' | 'signed'
     accounted_at?: string
     shipped_at?: string
     cancelled_by?: string
@@ -225,7 +228,7 @@ export function useOrders(childSession: () => boolean = () => false) {
     remark: string | null = null,
     subAccountId: string | null = null,
     country = '',
-    confirmation?: { operationId: string; expected: unknown[]; sitePrice?: boolean },
+    confirmation?: { truckNo: string; operationId: string; expected: unknown[]; sitePrice?: boolean },
   ): Promise<OrderRow> => {
     if (cartItems.length === 0) throw new Error('购物车为空')
 

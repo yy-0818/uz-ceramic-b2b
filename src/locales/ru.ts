@@ -1,5 +1,11 @@
 export default {
   workspace: {
+    plate: 'Госномер',
+    requiredPlate: 'Укажите госномер автомобиля',
+    invoicing: 'Продажа может измениться при выставлении счёта в Didox',
+    signing: 'Didox ожидает подписи',
+    signed: 'Didox подписан',
+
     quick: 'Быстрый заказ',
     gallery: 'Каталог',
     submitted: 'Отправлен',

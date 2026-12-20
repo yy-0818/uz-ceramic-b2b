@@ -500,6 +500,7 @@ export interface Database {
             doc: string | null
             number: string | null
             cancelled_by: string | null
+            invoice?: string | null
             accounted_at: string | null
             shipped_at: string | null
             actual?: {

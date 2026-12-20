@@ -254,12 +254,12 @@ const progress = computed(() => {
   return row
     ? [
         { label: t('orders.submitted'), date: row.created_at, done: true },
+        { label: t('orders.status.shipped'), date: row.shipped_at, done: row.status === 'shipped' },
         {
           label: t('orders.status.accounted'),
           date: row.accounted_at,
           done: ['accounted', 'shipped'].includes(row.status),
         },
-        { label: t('orders.status.shipped'), date: row.shipped_at, done: row.status === 'shipped' },
       ]
     : []
 })
@@ -379,6 +379,16 @@ const progress = computed(() => {
             </div>
           </li>
         </ol>
+        <p
+          v-if="order.status !== 'cancelled' && order.ledger_progress?.invoice"
+          class="px-5 py-2 text-sm text-muted-foreground"
+        >
+          {{ t('workspace.' + order.ledger_progress.invoice) }}
+        </p>
+        <p v-if="order.truck_no || order.customer_snapshot?.truck_no" class="px-5 pt-3 text-sm">
+          {{ t('workspace.plate') }} ·
+          <strong>{{ order.truck_no || order.customer_snapshot?.truck_no }}</strong>
+        </p>
         <!-- 上：商品明细 -->
         <section class="px-5 sm:px-6 py-5 border-b">
           <div class="flex items-center gap-2 mb-3">

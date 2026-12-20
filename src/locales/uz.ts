@@ -1,5 +1,11 @@
 export default {
   workspace: {
+    plate: 'Davlat raqami',
+    requiredPlate: 'Avtomobil raqamini kiriting',
+    invoicing: 'Didox hisob-fakturasi tayyorlanayotganda savdo o‘zgarishi mumkin',
+    signing: 'Didox imzo kutilmoqda',
+    signed: 'Didox imzolandi',
+
     quick: 'Tez buyurtma',
     gallery: 'Katalog',
     submitted: 'Yuborildi',

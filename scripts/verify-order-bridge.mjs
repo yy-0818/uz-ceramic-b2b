@@ -1,4 +1,4 @@
-import { dispatchOrders, reconcileOrderPrices } from '../supabase/functions/_shared/dispatch-orders.mjs'
+import { dispatchOrders, reconcileOrderPrices, trackOrders } from '../supabase/functions/_shared/dispatch-orders.mjs'
 // Two isolated schemas. No network, accounts or live database credentials required.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
@@ -167,6 +167,15 @@ insert into ledger.app_users values('${owner}','B2B 库存同步');
     is_active: true,
     account_level: 2,
   })
+  const shipping = process.argv[3]
+  if (shipping) {
+    await run(
+      'create table public.order_attachments(order_id uuid, account_id uuid,storage_path text); create table ledger.didox_docs(doc_no text,st text)',
+    )
+    await run(migration('20261215000002_order_requests'))
+    await run(migration('20261220000001_shipping'))
+    await run(ledger(shipping))
+  }
   const rows = [row(1, 'A'), row(2, 'A'), row(3, 'B')]
   const refresh = async (list) => scalar('store_account_directory_cache($1,clock_timestamp())', [{ erp: list }])
   await refresh(rows)
@@ -547,6 +556,10 @@ insert into ledger.app_users values('${owner}','B2B 库存同步');
   await run("update ledger.bins set n=case bin when 'A' then 300 else 274 end")
   await install(await scalar('ledger.b2b_stock_snapshot()'))
   const manual = await order(owner, 350)
+  if (shipping)
+    await run(
+      `update orders set customer_snapshot=customer_snapshot||'{"truck_no":"85864DBA"}'::jsonb where id='${manual}'`,
+    )
   await run(`update ledger.customers set check_mode='免核',account='开票公账' where id=1;
     update orders set customer_snapshot=jsonb_set(customer_snapshot,'{sub_account,account_type}','"1_public"') where id='${manual}';
     update order_items set unit_price=null,price_snapshot=price_snapshot||'{"reason":"customer_manual","total_price":null}'::jsonb where order_id='${manual}'`)
@@ -561,6 +574,17 @@ insert into ledger.app_users values('${owner}','B2B 库存同步');
   assert.equal((await scalar('ledger_order_status($1)', [manual])).can_cancel, false)
   await assert.rejects(run(`update orders set status='cancelled' where id='${manual}'`), /流水账/)
   const planM = await scalar('ledger.b2b_plan($1)', [manual])
+  if (shipping) {
+    assert.equal(planM.head.truck_no, '85864DBA')
+    await actor(sender)
+    await scalar('ledger.b2b_refresh_files($1,$2::jsonb)', [
+      manual,
+      JSON.stringify(['https://example.org/storage/v1/object/sign/order-attachments/demo']),
+    ])
+    await assert.rejects(scalar('ledger.b2b_view_files($1,null)', [manual]), /无接单权限/)
+    await actor(owner)
+    assert.equal((await scalar('ledger.b2b_view_files($1,null)', [manual])).length, 1)
+  }
   assert.equal(planM.manual, true)
   assert.equal(planM.lines.length, 2)
   assert.equal(
@@ -599,6 +623,46 @@ insert into ledger.app_users values('${owner}','B2B 库存同步');
   await run(`set app.actor='${owner}'`)
   assert.equal((await scalar('ledger_order_status($1)', [manual])).price_pending, false)
   assert.equal(await available(), 140)
+  if (shipping) {
+    await run(`insert into public.order_attachments values ('${manual}','${parent}','${parent}/${manual}/a.jpg'),('${manual}','${parent}','${parent}/${child}/b.jpg');
+    update order_sync_outbox set next_poll=now()`)
+    const job = (await scalar('claim_order_tracking()')).find((j) => j.order_id === manual)
+    assert.deepEqual(job.files, [parent + '/' + manual + '/a.jpg'])
+    await actor(sender)
+    const link = 'https://example.org/storage/v1/object/sign/order-attachments/' + job.files[0] + '?token=test'
+    await trackOrders(
+      {
+        storage: {
+          from(bucket) {
+            assert.equal(bucket, 'order-attachments')
+            return {
+              createSignedUrls(paths, ttl) {
+                assert.equal(ttl, 900)
+                assert.deepEqual(paths, job.files)
+                return { data: [{ signedUrl: link }] }
+              },
+            }
+          },
+        },
+        rpc: async (name, args) => ({
+          data:
+            name === 'claim_order_tracking'
+              ? [job]
+              : await scalar('apply_order_tracking($1,$2,$3)', [args.p_id, args.p_lease, args.p_result]),
+        }),
+      },
+      {
+        rpc: async (name, args) => ({
+          data: await scalar('ledger.' + name + '($1,$2)', [
+            args.p_id,
+            args.p_links ? JSON.stringify(args.p_links) : args.p_change,
+          ]),
+        }),
+      },
+    )
+    await actor(owner)
+    assert.deepEqual(await scalar('ledger.b2b_view_files($1,null)', [manual]), [link])
+  }
   const statusOf = (k) => scalar('ledger_order_status($1)', [k])
   await sync()
   assert.equal((await statusOf(manual)).tracking.actual.length, 2)
@@ -610,9 +674,31 @@ insert into ledger.app_users values('${owner}','B2B 库存同步');
     insert into ledger.sales_lines(doc_no,src_order_no,customer_id,model,grade,color,bin,boxes,sqm,price,usd) values('S1','${ref}',1,'M','1级','D1','A',300,432,5,2160)`)
   await sync()
   assert.equal((await statusOf(manual)).tracking.actual[0].boxes, 300)
+  if (shipping)
+    assert.equal(await scalar("(select ledger_progress->>'status' from orders where id=$1)", [manual]), 'accounted')
   await run("insert into ledger.sales_doc_audit values('S1',now())")
   await sync()
   assert.ok((await statusOf(manual)).tracking.shipped_at)
+  if (shipping) {
+    assert.equal(await scalar("(select ledger_progress->>'status' from orders where id=$1)", [manual]), 'shipped')
+    assert.equal((await statusOf(manual)).tracking.invoice, 'invoicing')
+    await run("insert into ledger.didox_docs values('S1','等对方签')")
+    await sync()
+    assert.equal((await statusOf(manual)).tracking.invoice, 'signing')
+    await run("update ledger.didox_docs set st='已签'")
+    await sync()
+    assert.equal((await statusOf(manual)).tracking.invoice, 'signed')
+    await run('begin')
+    for (const account of ['2_cash', '3_export']) {
+      await run(
+        `update ledger.b2b_orders set payload=jsonb_set(payload,'{account}','"${account}"') where id='${manual}'`,
+      )
+      await sync()
+      assert.equal((await statusOf(manual)).tracking.invoice, null)
+      assert.ok((await statusOf(manual)).tracking.accounted_at)
+    }
+    await run('rollback')
+  }
   await run('update ledger.sales_doc_audit set out_at=null')
   await sync()
   assert.equal((await statusOf(manual)).tracking.shipped_at, null)

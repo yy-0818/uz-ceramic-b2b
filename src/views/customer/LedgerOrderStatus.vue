@@ -69,7 +69,8 @@ const actualTotal = computed(() => {
   const lines = status.value?.tracking?.actual
   if (
     !status.value?.visible ||
-    status.value.phase !== 'converted' ||
+    !status.value.tracking?.doc ||
+    !status.value.tracking.accounted_at ||
     props.order.status === 'cancelled' ||
     status.value.tracking?.cancelled_by ||
     !lines?.length ||
@@ -130,6 +131,8 @@ async function refresh(push = false) {
           remote.number !== local?.number ||
           remote.doc !== local?.doc ||
           remote.cancelled_by !== local?.cancelled_by ||
+          (remote.invoice ?? null) !== (local?.invoice ?? null) ||
+          remote.accounted_at !== local?.accounted_at ||
           remote.shipped_at !== local?.shipped_at)
       ) {
         edit.value = false
@@ -183,7 +186,7 @@ onUnmounted(() => {
       <span v-if="status.manual && !status.tracking?.cancelled_by" class="text-muted-foreground">
         {{
           t(
-            status.phase === 'converted'
+            status.tracking?.doc && status.tracking.accounted_at
               ? status.price_pending && !status.tracking?.actual?.length
                 ? 'dispatch.syncing'
                 : 'dispatch.final'

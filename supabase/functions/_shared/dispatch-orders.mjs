@@ -57,6 +57,19 @@ export async function trackOrders(local, ledger) {
           p_result: result.data,
         })
         if (ack.error) throw Error(ack.error.code)
+        // Files arrive after checkout. Renew separately so retries never change the order payload.
+        // The Ledger migration installs the file RPC and the nullable invoice key together.
+        if (Array.isArray(j.files) && Object.hasOwn(result.data, 'invoice') && !result.data.cancelled_by) {
+          let links = []
+          if (j.files.length) {
+            const signed = await local.storage.from('order-attachments').createSignedUrls(j.files, 900)
+            if (signed.error || signed.data?.length !== j.files.length || signed.data.some((x) => !x.signedUrl))
+              throw Error('ATTACHMENT_SIGN')
+            links = signed.data.map((x) => x.signedUrl)
+          }
+          const files = await ledger.rpc('b2b_refresh_files', { p_id: j.order_id, p_links: links })
+          if (files.error) throw Error('ATTACHMENT_RETRY')
+        }
       } catch (err) {
         failures.push(err)
       }

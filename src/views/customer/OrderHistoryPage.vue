@@ -34,7 +34,7 @@ const router = useRouter()
 const login = useAuth()
 const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
 const statusFilter = ref<'all' | 'pending' | 'accounted' | 'shipped' | 'cancelled'>('all')
-const STATUSES = ['all', 'pending', 'accounted', 'shipped', 'cancelled'] as const
+const STATUSES = ['all', 'pending', 'shipped', 'accounted', 'cancelled'] as const
 const priceVisible = computed(() => {
   const { role, account } = login
   return (
@@ -61,7 +61,7 @@ function chatTarget(o: OrderRow) {
   const attach = o.parent_review === 'not_required' || o.parent_review === 'approved'
   return { path: '/chat', query: { room: 's:' + id, ...(attach ? { order: o.id, no: o.order_no } : {}) } }
 }
-const steps = ['workspace.submitted', 'orders.status.accounted', 'orders.status.shipped']
+const steps = ['workspace.submitted', 'orders.status.shipped', 'orders.status.accounted']
 const keyword = ref('')
 
 const delayed = ref(false)
@@ -254,16 +254,13 @@ const filteredOrders = computed(() => {
               >
                 {{ t('child.' + o.parent_review) }}
               </div>
-              <ol
-                v-if="!['cancelled', 'shipped'].includes(o.status) && o.parent_review !== 'rejected'"
-                class="flex gap-1 text-xs"
-              >
+              <ol v-if="o.status !== 'cancelled' && o.parent_review !== 'rejected'" class="flex gap-1 text-xs">
                 <li
                   v-for="(step, index) in steps"
                   :key="step"
                   class="flex-1 border-t-2 pt-1"
                   :class="
-                    index === 0 || o.status === 'shipped' || (index === 1 && o.status === 'accounted')
+                    index === 0 || o.status === 'shipped' || (index === 2 && o.status === 'accounted')
                       ? 'border-primary text-primary'
                       : 'text-muted-foreground'
                   "
@@ -271,6 +268,9 @@ const filteredOrders = computed(() => {
                   {{ t(step) }}
                 </li>
               </ol>
+              <p v-if="o.status !== 'cancelled' && o.ledger_progress?.invoice" class="text-xs text-muted-foreground">
+                {{ t('workspace.' + o.ledger_progress.invoice) }}
+              </p>
               <div v-if="nextStep(o)" class="text-xs font-semibold text-amber-800 dark:text-amber-300">
                 {{ nextStep(o) }}
               </div>

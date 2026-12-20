@@ -67,6 +67,7 @@ Deno.serve(async (req) => {
     expected?: unknown[]
     sitePrice?: boolean
     items?: unknown[]
+    truckNo?: string
     remark?: string
     country?: string
   }
@@ -480,6 +481,10 @@ Deno.serve(async (req) => {
         })
         return error ? json({ error: error.message }, 409) : json({ accepted: true })
       }
+      const plate = typeof request.truckNo === 'string' ? request.truckNo.trim().toUpperCase() : ''
+      if (!/[\p{L}\p{N}]/u.test(plate) || plate.length > 32 || /[\p{Cc}<>]/u.test(plate))
+        return json({ error: '请填写有效车牌号' }, 400)
+      Object.assign(snapshot, { truck_no: plate })
       const confirmed = request.operationId !== undefined || request.expected !== undefined
       if (confirmed && (!request.operationId || !Array.isArray(request.expected)))
         return json({ error: 'INVALID_CONFIRMATION' }, 400)

@@ -60,6 +60,7 @@ const { productImageMap, checkingStock, stockCheckFailed, stockIssues, checkStoc
 )
 const stockNotice = ref<HTMLElement | null>(null)
 const simulated = ref(false)
+const truckNo = ref('')
 const remark = ref('')
 const submitting = ref(false)
 const errMsg = ref<string | null>(null)
@@ -208,6 +209,12 @@ const onSubmit = async () => {
   const sub = subId.value
   const region = country.value.trim()
   const site = sitePrice.value
+  const plate = truckNo.value.trim().toUpperCase()
+  if (!isTestOrder.value && (!/[\p{L}\p{N}]/u.test(plate) || plate.length > 32)) {
+    errMsg.value = t('workspace.requiredPlate')
+    document.getElementById('truck-no')?.focus()
+    return
+  }
   const note = remark.value.trim() || null
   const revision = cartRevision()
   const simulatedOrder = isTestOrder.value
@@ -231,6 +238,7 @@ const onSubmit = async () => {
     region === country.value.trim() &&
     site === sitePrice.value &&
     simulatedOrder === isTestOrder.value &&
+    plate === truckNo.value.trim().toUpperCase() &&
     note === (remark.value.trim() || null)
   submitting.value = true
   errMsg.value = null
@@ -253,6 +261,7 @@ const onSubmit = async () => {
       sub,
       region,
       site,
+      plate,
       note,
       lines.map((i) => [i.product_id, i.stock_level, i.color_code, i.boxes]),
     ])
@@ -271,7 +280,7 @@ const onSubmit = async () => {
     }
     localStorage.setItem(key, id)
     const order = await orders
-      .submit(account, lines, note, sub, region, { operationId: id, expected, sitePrice: site })
+      .submit(account, lines, note, sub, region, { operationId: id, expected, sitePrice: site, truckNo: plate })
       .catch(async (error) => {
         if (
           error instanceof Error &&
@@ -658,6 +667,19 @@ const onSubmit = async () => {
             </Button>
           </section>
 
+          <label v-if="!isTestOrder" class="block px-5 py-3 text-sm font-semibold">
+            {{ t('workspace.plate') }}
+            <span class="text-destructive">*</span>
+            <input
+              id="truck-no"
+              v-model="truckNo"
+              required
+              maxlength="32"
+              autocapitalize="characters"
+              :placeholder="t('workspace.requiredPlate')"
+              class="field-control mt-2 block h-11 w-full px-3 text-base uppercase"
+            />
+          </label>
           <CheckoutAttachments
             v-model:remark="remark"
             :attachments="attachments"

@@ -308,7 +308,7 @@ test('final total requires a converted sale, visible prices and complete sales l
   const body = workflowMock.replace(
     "if (name === 'catalog_compact')",
     `
- if(name==='ledger_order_status')return {data:{phase:'converted',visible:args.p_id!=='OLD-REVIEW',tracking:{actual:[{model:'A12',grade:'1',boxes:10,sqm:14.4,usd:args.p_id==='NO-PRICE'?null:89.65}]}}}
+ if(name==='ledger_order_status')return {data:{phase:'converted',visible:args.p_id!=='OLD-REVIEW',tracking:{doc:'S1',accounted_at:now,actual:[{model:'A12',grade:'1',boxes:10,sqm:14.4,usd:args.p_id==='NO-PRICE'?null:89.65}]}}}
  if(name==='catalog_compact')`,
   )
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
