@@ -15,12 +15,28 @@ import {
 } from 'radix-vue'
 import { useI18n } from '@/lib/i18n'
 const { t } = useI18n()
-const props = defineProps<{ options: { value: string; label: string; detail: string }[]; label: string }>()
+const props = defineProps<{
+  options: { value: string; label: string; inn?: string | null; company?: string | null; search?: string }[]
+  label: string
+}>()
 const model = defineModel<string>({ required: true })
-const labels = computed(() => new Map(props.options.map((o) => [o.value, [o.label, o.detail].join(' · ')])))
-const display = (id: string) => labels.value.get(id) ?? ''
-const filter = (ids: string[], term: string) =>
-  ids.filter((id) => display(id).toLowerCase().includes(term.trim().toLowerCase()))
+const entries = computed(
+  () =>
+    new Map(
+      props.options.map((o) => [
+        o.value,
+        {
+          label: o.label,
+          text: [o.label, o.inn, o.company, o.search].filter(Boolean).join(' ').toLowerCase(),
+        },
+      ]),
+    ),
+)
+const display = (id: string) => entries.value.get(id)?.label ?? ''
+const filter = (ids: string[], term: string) => {
+  const query = term.trim().toLowerCase()
+  return ids.filter((id) => entries.value.get(id)?.text.includes(query))
+}
 const open = ref(false)
 </script>
 <template>
@@ -62,8 +78,14 @@ const open = ref(false)
             class="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-sm data-[highlighted]:bg-accent data-[state=checked]:font-semibold data-[state=checked]:text-primary"
           >
             <span class="min-w-0 flex-1 break-words">
-              {{ o.label }}
-              <span class="mt-0.5 block text-xs font-normal text-muted-foreground">{{ o.detail }}</span>
+              <span class="block font-semibold">{{ o.label }}</span>
+              <span v-if="o.inn" class="mt-1 block text-xs font-normal tabular-nums text-muted-foreground">
+                INN {{ o.inn }}
+              </span>
+              <span v-if="o.company" class="mt-1 block text-xs font-normal leading-relaxed [overflow-wrap:anywhere]">
+                <span class="text-muted-foreground">{{ t('funds.company') }} ·</span>
+                {{ o.company }}
+              </span>
             </span>
             <ComboboxItemIndicator><Check class="size-4" /></ComboboxItemIndicator>
           </ComboboxItem>

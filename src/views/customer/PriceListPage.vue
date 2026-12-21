@@ -13,7 +13,7 @@ import { useAuth } from '@/composables/useAuth'
 import { useI18n } from '@/lib/i18n'
 import { displayValue, type SalesRate } from '@/lib/orderPricing'
 import { pageRead } from '@/lib/pageCache'
-import { invokeCustomerService } from '@/lib/customerDirectory'
+import { customerDirectory, invokeCustomerService, readCustomerDirectory } from '@/lib/customerDirectory'
 
 interface PricePoint {
   from: string
@@ -35,7 +35,15 @@ interface PriceList {
   historyUnavailable?: boolean
   salesRate?: SalesRate | null
   date: string
-  accounts: { id: string; category: string; name: string; level: number; sheets: Sheet[] }[]
+  accounts: {
+    id: string
+    category: string
+    name: string
+    level: number
+    inn?: string | null
+    company?: string | null
+    sheets: Sheet[]
+  }[]
   prices: { table: number; code: string; kind: string; value: number }[]
 }
 const { appUser, account: identity } = useAuth()
@@ -56,18 +64,25 @@ watch(availableRate, (r) => {
   if (!r) currency.value = 'USD'
 })
 const sheet = computed(() => account.value?.sheets[sheetIndex.value])
-const accountOptions = computed(
-  () =>
+// Older price responses lack identity fields. Only enrich accounts already authorized for prices.
+const accountOptions = computed(() => {
+  const directory = new Map(
+    customerDirectory.value.filter((row) => row.status === 'active' && row.parent_id).map((row) => [row.id, row]),
+  )
+  return (
     data.value?.accounts.map((a) => {
-      const category = a.category.trim()
-      const name = a.name.trim()
+      const row = directory.get(a.id)
+      const inn = (a.inn === undefined ? row?.inn : a.inn)?.trim()
       return {
         value: a.id,
-        detail: t('funds.level' + a.level),
-        label: [name.startsWith(category) ? '' : category, name].filter(Boolean).join(' · '),
+        label: a.name.trim() || a.category.trim(),
+        inn: inn && !['-', '0', '无'].includes(inn) ? inn : null,
+        company: a.level === 2 ? null : a.company === undefined ? row?.contract_company : a.company,
+        search: [a.category, t('funds.level' + a.level)].join(' '),
       }
-    }) ?? [],
-)
+    }) ?? []
+  )
+})
 const sheetOptions = computed(
   () =>
     account.value?.sheets.map((s, i) => ({
@@ -191,6 +206,11 @@ async function load(force = false) {
     if (ticket !== sequence) return
     const previousSheet = sheet.value
     data.value = next
+    if (next.accounts.some((a) => a.inn === undefined || a.company === undefined)) {
+      void readCustomerDirectory(false, false, !force).catch(() => {
+        /* Keep quotes usable if the directory is unavailable. */
+      })
+    }
     if (!account.value) accountId.value = next.accounts[0]?.id ?? ''
     sheetIndex.value = Math.max(
       0,

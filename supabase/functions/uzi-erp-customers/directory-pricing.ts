@@ -171,8 +171,12 @@ export function scopedPriceList(
         { trends, id: table.id, no: table.no, grade: Number(row.grade[0]), country: row.country, from: row.valid_from },
       ]
     })
+    const identity = live.get(a.erp_customer_id)
+    const tax = identity?.tax_number?.trim()
+    const inn = tax && !['-', '0', '无'].includes(tax) ? tax : null
+    const company = a.account_level === 2 ? null : identity?.contract_company?.trim() || null
     return sheets.length
-      ? [{ id: a.account_id, category: a.category, name: a.name, level: a.account_level, sheets }]
+      ? [{ id: a.account_id, category: a.category, name: a.name, level: a.account_level, inn, company, sheets }]
       : []
   })
   const prices = catalog.prices

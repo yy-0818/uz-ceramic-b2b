@@ -16,7 +16,7 @@ test('price picker searches long names and reuses prices until explicit refresh'
  await new Promise(resolve=>setTimeout(resolve,400))
  return {error:null,data:{
  date:new Date(Date.now()+18000000).toISOString().slice(0,10),
- accounts:Array.from({length:90},(_,i)=>({id:String(i),category:'W客户',name:'W客户 门店 '+i+' 账务中心',level:2,sheets:[{id:1,no:'N'+i,grade:1,country:'UZ',trends:i===0?[{code:'12J',points:[{from:'2025-09-01',value:12,no:'N01',invoice:11,cash:1},{from:'2026-01-01',value:14,no:'N02',invoice:12,cash:2}]}]:[],from:'2026-01-01'}]})),
+ accounts:Array.from({length:90},(_,i)=>({id:String(i),category:'W客户',name:'1账户 W客户 门店 '+i+' 账务中心',level:1,inn:String(300000000+i),company:'Ceramics LLC '+i,sheets:[{id:1,no:'N'+i,grade:1,country:'UZ',trends:i===0?[{code:'12J',points:[{from:'2025-09-01',value:12,no:'N01',invoice:11,cash:1},{from:'2026-01-01',value:14,no:'N02',invoice:12,cash:2}]}]:[],from:'2026-01-01'}]})),
  prices:[{table:1,code:'12J',kind:'标准',value:14},{table:1,code:'12B',kind:'标准',value:15}]
  }}
  }
@@ -68,6 +68,12 @@ test('price picker searches long names and reuses prices until explicit refresh'
   expect(bounds!.height).toBeGreaterThan(100)
   expect(bounds!.height).toBeLessThanOrEqual(325)
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  await input.fill('300000087')
+  await expect(page.getByRole('option')).toHaveCount(1)
+  await expect(page.getByRole('option')).toContainText('INN 300000087')
+  await expect(page.getByRole('option')).toContainText('公司名称 · Ceramics LLC 87')
+  await input.fill('ceramics llc 87')
+  await expect(page.getByRole('option')).toHaveCount(1)
   await input.fill('门店 87')
   await expect(page.getByRole('option')).toHaveCount(1)
   await page.getByRole('option').first().click()
@@ -75,7 +81,7 @@ test('price picker searches long names and reuses prices until explicit refresh'
   await expect(search).toHaveValue('')
   await expect(page.getByRole('combobox', { name: '价格表' })).toContainText('N87')
   await page.getByRole('button', { name: '刷新', exact: true }).click()
-  await expect(input).toHaveValue(/门店 87/)
+  await expect(input).toHaveValue('1账户 W客户 门店 87 账务中心')
   await expect.poll(() => page.evaluate(() => Reflect.get(window, 'priceReads'))).toBe(2)
   await expect(page.getByRole('button', { name: '刷新', exact: true })).toBeEnabled()
   await page.evaluate(() => {
@@ -153,4 +159,28 @@ test('公账缺汇率保留美元价格，刷新取得汇率后可手动切换�
   await expect(main).toContainText('2026-12-20')
   await expect(main).toContainText(/66[ ,\u00a0\u202f]?000\.00/)
   await expect(main).not.toContainText('当前显示美元原价')
+})
+
+test('旧价格接口按子账户 ID 补齐税号及合同公司', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  const mock = uiSupabaseModule
+    .replace(
+      "id: 'sub-1', parent_id: parent.id",
+      "id: 'sub-1', inn:'300111222', contract_company:'CKS Ceramics', parent_id: parent.id",
+    )
+    .replace(
+      'window.__directoryCalls =',
+      `
+    if(body.action==='prices')return {data:{date:'2026-12-21',accounts:[{id:'sub-1',category:'W客户',name:'1账户 W客户 CKS',level:1,sheets:[{id:4,no:'N04',grade:1,country:'UZ',from:'2026-01-01'}]}],prices:[]}}
+    window.__directoryCalls =`,
+    )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/prices')
+  const input = page.getByRole('combobox', { name: '客户账户' })
+  await expect(input).toHaveValue('1账户 W客户 CKS')
+  await input.click()
+  await expect(page.getByRole('option')).toContainText('INN 300111222')
+  await expect(page.getByRole('option')).toContainText('公司名称 · CKS Ceramics')
 })
