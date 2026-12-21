@@ -16,7 +16,7 @@
     --secondary: 135 13.333% 94.118%; /* #EEF2EF */
     --secondary-foreground: 220 12% 26%;
     --muted: 135 13.333% 94.118%; /* #EEF2EF */
-    --muted-foreground: 156 7.109% 41.373%; /* #62716B */
+    --muted-foreground: 156 9% 36%;
     --accent: 147.692 33.333% 92.353%; /* #E5F2EB */
     --accent-foreground: 165.195 81.053% 18.627%; /* #095643 */
     --destructive: 3 72% 46%;
@@ -25,7 +25,7 @@
     --input: 137.143 12.281% 88.824%; /* #DFE6E1 */
     --ring: 173 60% 30%;
     --radius: 0.875rem;
-    --shadow-card: 0 2px 8px -4px rgb(26 30 32 / 0.08), 0 12px 28px -20px rgb(26 30 32 / 0.12);
+    --shadow-card: 0 1px 3px rgb(16 43 34 / 0.055);
     --shadow-float: 0 8px 32px -12px rgb(26 30 32 / 0.18), 0 1px 4px rgb(26 30 32 / 0.04);
     --shadow-dialog: 0 24px 80px -20px rgb(26 30 32 / 0.26), 0 4px 16px rgb(26 30 32 / 0.06);
     --glass-highlight: rgb(255 255 255 / 0.75);
@@ -44,7 +44,7 @@
     --secondary: 220 6% 18%;
     --secondary-foreground: 40 8% 90%;
     --muted: 220 6% 18%;
-    --muted-foreground: 220 5% 65%;
+    --muted-foreground: 220 6% 72%;
     --accent: 170 13% 19%;
     --accent-foreground: 169 43% 75%;
     --destructive: 3 80% 68%;
@@ -52,7 +52,7 @@
     --border: 220 5% 23%;
     --input: 220 5% 29%;
     --ring: 169 43% 65%;
-    --shadow-card: 0 2px 8px -4px rgb(0 0 0 / 0.2), 0 12px 28px -20px rgb(0 0 0 / 0.4);
+    --shadow-card: 0 1px 4px rgb(0 0 0 / 0.18);
     --shadow-float: 0 8px 32px -12px rgb(0 0 0 / 0.55), 0 1px 4px rgb(0 0 0 / 0.2);
     --shadow-dialog: 0 24px 80px -20px rgb(0 0 0 / 0.65), 0 4px 16px rgb(0 0 0 / 0.2);
     --glass-highlight: rgb(255 255 255 / 0.08);
@@ -168,7 +168,22 @@
       background-color 160ms ease;
   }
   .field-control:focus-visible {
-    border-color: hsl(var(--primary) / 0.6);
+    border-color: hsl(var(--ring));
+  }
+  .pressable:focus-visible,
+  .field-control:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+  .trade-empty {
+    @apply flex flex-col items-center gap-3 px-4 py-8 text-center text-sm text-muted-foreground sm:py-12;
+  }
+  .trade-empty > svg {
+    @apply size-11 rounded-2xl bg-muted p-2.5 text-primary;
+  }
+  .trade-metric {
+    @apply text-right font-semibold tabular-nums leading-tight;
+    overflow-wrap: anywhere;
   }
   .segmented-control {
     @apply flex flex-wrap gap-1 rounded-2xl bg-muted p-1;
@@ -565,7 +580,7 @@ html.theme-transition::view-transition-new(root) {
   box-shadow: var(--shadow-card);
 }
 .cart-dock {
-  bottom: calc(4rem + env(safe-area-inset-bottom));
+  bottom: calc(var(--nav-clearance, 4rem) + 4px);
   margin-inline: auto;
   max-width: 48rem;
   border-radius: 2rem;
@@ -631,10 +646,14 @@ html.theme-transition::view-transition-new(root) {
   }
 }
 [data-order-status] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
   gap: 0.45rem;
   padding: 0.3rem 0.65rem;
 }
 [data-order-status]::before {
+  flex-shrink: 0;
   content: '';
   background: currentColor;
   width: 0.4rem;
@@ -645,11 +664,17 @@ html.theme-transition::view-transition-new(root) {
 [data-order-status='audited'] {
   @apply bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200;
 }
+[data-order-status='issued'] {
+  @apply bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200;
+}
+[data-order-status='cancelled'] {
+  @apply bg-muted text-muted-foreground;
+}
 [data-order-status='accounted'] {
   @apply bg-accent text-accent-foreground;
 }
 [data-order-status='shipped'] {
-  @apply bg-muted text-muted-foreground;
+  @apply bg-indigo-100 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200;
 }
 
 /* Keep feedback independent of transforms used by positioning and icon animations. */

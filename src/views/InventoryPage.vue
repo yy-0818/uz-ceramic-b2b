@@ -38,7 +38,7 @@ type Row = {
   boxes?: number
 }
 type Field = Exclude<keyof Row, 'shades' | 'heldByGrade'>
-const { t, numberLocale } = useI18n()
+const { t, locale, numberLocale } = useI18n()
 const { appUser, account, isAdmin: admin } = useAuth()
 const fullWarehouse = computed(() => admin.value || appUser.value?.role === 'guest')
 const route = useRoute(),
@@ -185,14 +185,14 @@ function catalogLink(row: Row) {
 const grades = ['first', 'second', 'down', 'clearance', 'other'] as const
 
 let request = 0
-const checkedAt = ref('')
-const syncedAt = ref('')
+const checkedAt = ref<Date>()
+const syncedAt = ref<Date>()
 function timestamp(date: Date) {
-  return date.toLocaleString(numberLocale.value, { dateStyle: 'short', timeStyle: 'medium' })
+  return date.toLocaleString(locale.value, { dateStyle: 'short', timeStyle: 'medium' })
 }
 async function load() {
-  checkedAt.value = ''
-  syncedAt.value = ''
+  checkedAt.value = undefined
+  syncedAt.value = undefined
   const id = ++request
   orderingEnabled.value = false
   rows.value = []
@@ -232,12 +232,12 @@ async function load() {
     }
     if (id === request) {
       rows.value = result
-      checkedAt.value = timestamp(new Date())
+      checkedAt.value = new Date()
       if (!fullWarehouse.value && !reserved.value) {
         void invokeCustomerService<{ syncedAt?: string }>({ action: 'inventory-sync' })
           .then((data) => {
             if (id === request && data?.syncedAt && Number.isFinite(Date.parse(data.syncedAt)))
-              syncedAt.value = timestamp(new Date(data.syncedAt))
+              syncedAt.value = new Date(data.syncedAt)
           })
           .catch(() => {
             /* Older servers have no sync metadata. */
@@ -400,6 +400,10 @@ function tab(active: boolean) {
 }
 const modelCount = computed(() => new Set(matches.value.map((r) => r.model)).size)
 const format = (n: number) => n.toLocaleString(numberLocale.value)
+function clearFilters() {
+  search.value = ''
+  filter.value = ''
+}
 </script>
 <template>
   <section v-if="modes.length" class="min-w-0 space-y-2 sm:space-y-3 md:flex md:min-h-[22rem] md:flex-1 md:flex-col">
@@ -453,12 +457,12 @@ const format = (n: number) => n.toLocaleString(numberLocale.value)
           <Input
             v-model="search"
             type="search"
-            class="h-10 pl-8 pr-2 placeholder:text-xs sm:h-11 sm:pl-9 sm:pr-3.5 sm:placeholder:text-sm"
+            class="h-11 pl-8 pr-2 placeholder:text-xs sm:pl-9 sm:pr-3.5 sm:placeholder:text-sm"
             :placeholder="t(reserved ? 'inventory.searchReserved' : 'inventory.search')"
             :aria-label="t('common.search')"
           />
         </div>
-        <Skeleton v-if="loading" class="h-10 w-[34%] max-w-32 rounded-xl sm:h-11 sm:w-48 sm:max-w-none" />
+        <Skeleton v-if="loading" class="h-11 w-[34%] max-w-32 rounded-xl sm:w-48 sm:max-w-none" />
         <Select
           v-else-if="options.length"
           v-model="filter"
@@ -467,7 +471,7 @@ const format = (n: number) => n.toLocaleString(numberLocale.value)
             ...options.map((value) => ({ value, label: value })),
           ]"
           :aria-label="label(filterKey)"
-          class="h-10 w-[34%] max-w-32 gap-1 px-2 text-xs sm:h-11 sm:w-48 sm:max-w-none sm:gap-2 sm:px-3.5 sm:text-sm"
+          class="h-11 w-[34%] max-w-32 gap-1 px-2 text-xs sm:w-48 sm:max-w-none sm:gap-2 sm:px-3.5 sm:text-sm"
         />
       </div>
       <div v-if="loading" role="status" class="divide-y md:min-h-0 md:flex-1 md:overflow-hidden">
@@ -477,6 +481,10 @@ const format = (n: number) => n.toLocaleString(numberLocale.value)
             <Skeleton class="h-3 w-10 max-w-full" />
             <Skeleton class="h-4 w-14 max-w-full sm:h-5 sm:w-20" />
           </div>
+        </div>
+        <div class="flex justify-between gap-3 border-b px-3 py-2">
+          <Skeleton class="h-4 w-1/2" />
+          <Skeleton class="h-4 w-1/3" />
         </div>
         <div v-if="!desktop" class="divide-y">
           <div v-for="i in 8" :key="i" class="stock-line h-12 items-center">
@@ -499,9 +507,17 @@ const format = (n: number) => n.toLocaleString(numberLocale.value)
             {{ t('inventory.models') }}
             <strong class="text-foreground">{{ format(modelCount) }}</strong>
           </div>
-          <div v-for="k in indicators" :key="k" :class="k === 'available' && 'bg-primary/10 text-primary font-bold'">
+          <div
+            v-for="k in indicators"
+            :key="k"
+            :class="k === 'available' && 'bg-primary/10 text-primary font-bold stock-available'"
+          >
             {{ label(k) }}
-            <strong class="text-primary">{{ format(total[k] ?? 0) }}</strong>
+            <strong
+              :class="(total[k] ?? 0) < 0 ? 'text-destructive' : k === 'available' ? 'text-primary' : 'text-foreground'"
+            >
+              {{ format(total[k] ?? 0) }}
+            </strong>
           </div>
         </div>
         <div
@@ -509,11 +525,17 @@ const format = (n: number) => n.toLocaleString(numberLocale.value)
         >
           <span v-if="fullWarehouse && !reserved">{{ t('trade.formula') }}</span>
           <span v-if="!fullWarehouse && !reserved">
-            {{ syncedAt ? t('trade.synced') + ' · ' + syncedAt : t('trade.unknown') }}
+            {{ syncedAt ? t('trade.synced') + ' · ' + timestamp(syncedAt) : t('trade.unknown') }}
           </span>
-          <span>{{ t('trade.checked') }} · {{ checkedAt }}</span>
+          <span v-if="checkedAt">{{ t('trade.checked') }} · {{ timestamp(checkedAt) }}</span>
         </div>
-        <p v-if="!matches.length" class="p-8 text-center text-muted-foreground">{{ t('inventory.empty') }}</p>
+        <div v-if="!matches.length" class="trade-empty" role="status">
+          <Search aria-hidden="true" />
+          <p>{{ t('inventory.empty') }}</p>
+          <Button v-if="search || filter" variant="outline" @click="clearFilters">
+            {{ t('ledgerHistory.clear') }}
+          </Button>
+        </div>
         <div v-else-if="!desktop" ref="grid" class="scroll-mt-24 md:hidden">
           <div class="stock-line border-b text-xs text-muted-foreground">
             <button
@@ -674,6 +696,9 @@ const format = (n: number) => n.toLocaleString(numberLocale.value)
 }
 .stock-summary strong {
   @apply whitespace-nowrap text-[clamp(10px,3.3vw,14px)] tabular-nums sm:text-sm;
+}
+.stock-summary .stock-available strong {
+  font-weight: 800;
 }
 .stock-table {
   flex: 1;

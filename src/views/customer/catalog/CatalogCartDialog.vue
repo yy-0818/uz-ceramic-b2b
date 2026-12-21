@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
-import { Minus, Plus, Trash2 } from 'lucide-vue-next'
+import { Minus, Plus, Trash2, ShoppingCart } from 'lucide-vue-next'
 import ProductImage from '@/components/product/ProductImage.vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
@@ -70,9 +70,10 @@ watch(open, (value) => {
 <template>
   <Dialog v-model:open="open" :title="t('customer.cart.title')" size="lg" class="self-end md:self-auto" focus-content>
     <!-- 明细列表（可滚动） -->
-    <p v-if="!hasItems" class="rounded-2xl bg-muted/40 px-5 py-12 text-center text-sm text-muted-foreground">
-      {{ t('customer.cart.empty') }}
-    </p>
+    <div v-if="!hasItems" class="trade-empty" role="status">
+      <ShoppingCart aria-hidden="true" />
+      <p>{{ t('customer.cart.empty') }}</p>
+    </div>
     <div v-else>
       <ul class="space-y-2">
         <li
@@ -84,11 +85,12 @@ watch(open, (value) => {
             <ProductImage :url="image" :model="item.model" compact catalog />
           </div>
           <div class="min-w-0">
-            <p class="font-mono text-sm font-semibold truncate" :title="item.model">{{ item.model }}</p>
+            <p class="font-mono text-sm font-semibold [overflow-wrap:anywhere]" :title="item.model">{{ item.model }}</p>
             <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
               <span class="font-mono">{{ item.color_code || t('orderingUi.noColor') }}</span>
-              · L{{ item.stock_level }} · {{ item.conversion_rate }} {{ t('customer.checkout.m2PerBox') }} · ≈
-              {{ fmtM2(item.boxes * item.conversion_rate) }}
+              · L{{ item.stock_level }}
+              <span class="block tabular-nums">{{ item.conversion_rate }} {{ t('customer.checkout.m2PerBox') }}</span>
+              <strong class="block text-primary tabular-nums">≈ {{ fmtM2(item.boxes * item.conversion_rate) }}</strong>
             </p>
           </div>
           <!-- 步进器：[-] [input] [+]，中间是可直接键入的数量框 -->
@@ -136,7 +138,7 @@ watch(open, (value) => {
             :aria-label="t('customer.cart.remove')"
             @click="cart.remove(item.product_id, item.color_code, item.stock_level)"
           >
-            <Trash2 class="h-3.5 w-3.5" />
+            <Trash2 class="size-4" />
           </button>
         </li>
       </ul>

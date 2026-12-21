@@ -1,5 +1,18 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
+  purchase: {
+    repeat: 'Buy again',
+    review:
+      'Only full lines matching the original grade and shade will be added to your cart. Confirm the account and current prices at checkout.',
+    changed: 'Stock or cart changed. Review the updated quantities.',
+    previous: 'Previously ordered',
+    skip: 'Skipped',
+    merge: 'Add {n}/{total} lines and review checkout',
+    extra: 'Extra area',
+    short: 'Short by',
+    expand: 'Show options',
+    collapse: 'Use dropdowns',
+  },
   trade: {
     issued: 'Sales document issued',
     formula: 'Dispatchable = physical − reserved − ordered',
@@ -1335,8 +1348,9 @@ export default {
     preferences: 'Notification categories',
     messagesCategory: 'Messages and chat',
     ordersCategory: 'Orders and approvals',
-    preferencesHint:
-      'Applies to all your devices. Muted notifications stay in history without a bell badge or push alert. Chat unread counts stay unchanged.',
+    manage: 'Notification settings',
+    loadNext: 'Load more',
+    preferencesHint: 'All devices. Muted alerts stay in history. Chat badges are unchanged.',
     preferenceError: 'Could not sync notification settings.',
     pushTitle: 'Lock screen notifications',
     pushHint:
@@ -1353,7 +1367,7 @@ export default {
     allTab: 'All',
     unreadTab: 'Unread',
     backToApp: 'Back',
-    filterAll: 'All',
+    filterAll: 'All types',
     filterUnread: 'Unread',
     kind: {
       stock_receipt: 'New stock received',

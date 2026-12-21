@@ -129,6 +129,10 @@ const filteredOrders = computed(() => {
       (o.status ?? '').toLowerCase().includes(q),
   )
 })
+function clearFilters() {
+  keyword.value = ''
+  selectStatus('all')
+}
 </script>
 
 <template>
@@ -186,13 +190,13 @@ const filteredOrders = computed(() => {
           </Button>
         </div>
         <!-- chips -->
-        <div class="flex basis-full min-w-0 gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1 2xl:basis-auto">
+        <div class="grid grid-cols-3 basis-full min-w-0 gap-1 rounded-xl bg-muted/60 p-1 lg:grid-cols-6 2xl:basis-auto">
           <Button
             v-for="s in STATUSES"
             :key="s"
             size="sm"
             :variant="statusFilter === s ? 'default' : 'ghost'"
-            class="flex-auto shrink-0 border-transparent px-2 text-xs sm:px-3 sm:text-sm 2xl:flex-none"
+            class="min-h-11 h-auto min-w-0 gap-1 whitespace-normal border-transparent px-1 py-1 text-xs leading-tight [overflow-wrap:anywhere] lg:text-sm"
             :aria-pressed="statusFilter === s"
             @click="selectStatus(s)"
           >
@@ -200,7 +204,7 @@ const filteredOrders = computed(() => {
             <Badge
               v-if="s === 'all' && statusFilter === 'all' && totalCount > 0"
               variant="secondary"
-              class="ml-1.5 text-[10px] tabular-nums px-1.5"
+              class="text-[11px] tabular-nums px-1.5"
             >
               {{ totalCount }}
             </Badge>
@@ -227,12 +231,13 @@ const filteredOrders = computed(() => {
           <Skeleton class="hidden size-7 rounded-full lg:order-7 lg:block" />
         </div>
       </div>
-      <p
-        v-else-if="!filteredOrders.length && !ordersApi.error.value"
-        class="p-10 text-center text-sm text-muted-foreground"
-      >
-        {{ t(ordersApi.items.value.length ? 'orders.noResults' : 'orders.empty') }}
-      </p>
+      <div v-else-if="!filteredOrders.length && !ordersApi.error.value" class="trade-empty" role="status">
+        <Search aria-hidden="true" />
+        <p>{{ t(keyword || statusFilter !== 'all' ? 'orders.noResults' : 'orders.empty') }}</p>
+        <Button v-if="keyword || statusFilter !== 'all'" variant="outline" @click="clearFilters">
+          {{ t('ledgerHistory.clear') }}
+        </Button>
+      </div>
       <template v-else-if="filteredOrders.length">
         <div class="divide-y md:min-h-0 md:flex-1 md:overflow-y-auto lg:hidden">
           <article v-for="o in filteredOrders" :key="o.id" class="relative">
@@ -259,7 +264,7 @@ const filteredOrders = computed(() => {
               <p v-if="orderCustomer(o).company" class="break-words text-xs text-muted-foreground">
                 {{ orderCustomer(o).company }}
               </p>
-              <div class="flex justify-between text-sm tabular-nums">
+              <div class="flex flex-wrap gap-x-3 gap-y-1 justify-between text-sm tabular-nums">
                 <span>
                   {{ new Set(o.items?.map((i) => i.product_id)).size }}
                   {{ t(catalogUnit(locale, new Set(o.items?.map((i) => i.product_id)).size, 'model')) }} ·
@@ -276,14 +281,21 @@ const filteredOrders = computed(() => {
               </div>
               <ol
                 v-if="o.status !== 'cancelled' && o.parent_review !== 'rejected'"
-                class="grid grid-cols-4 gap-1 text-xs"
+                class="grid grid-cols-2 gap-x-2 gap-y-2 text-xs min-[560px]:grid-cols-4"
               >
                 <li
                   v-for="step in orderProgress(o)"
                   :key="step.key"
-                  class="min-w-0 border-t-2 pt-1 [overflow-wrap:anywhere]"
-                  :class="step.done ? 'border-primary text-primary font-semibold' : 'text-muted-foreground'"
+                  class="flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]"
+                  :class="step.done ? 'text-primary font-semibold' : 'text-muted-foreground'"
                 >
+                  <span
+                    aria-hidden="true"
+                    class="grid size-4 shrink-0 place-items-center rounded-full border text-[11px]"
+                    :class="step.done ? 'border-primary bg-primary text-primary-foreground' : 'border-current'"
+                  >
+                    {{ step.done ? '✓' : '' }}
+                  </span>
                   {{ t(step.key === 'orders.submitted' ? 'workspace.submitted' : step.key) }}
                 </li>
               </ol>
@@ -321,7 +333,7 @@ const filteredOrders = computed(() => {
               <col style="width: 120px" />
               <col style="width: 70px" />
               <col style="width: 90px" />
-              <col style="width: 90px" />
+              <col style="width: 124px" />
               <col v-if="priceVisible" style="width: 124px" />
               <col style="width: 60px" />
             </colgroup>
@@ -369,8 +381,12 @@ const filteredOrders = computed(() => {
                   <Badge :data-order-status="historyStatus(o)">
                     {{ t(historyLabel(o)) }}
                   </Badge>
-                  <p v-if="salesDocument(o)" class="mt-1 text-xs text-primary whitespace-normal break-all">
-                    {{ t('ledgerHistory.sales') }} · {{ salesDocument(o) }}
+                  <p
+                    v-if="salesDocument(o)"
+                    class="mt-1 text-xs text-muted-foreground whitespace-normal [overflow-wrap:anywhere]"
+                  >
+                    {{ t('ledgerHistory.sales') }}
+                    <span class="inline-block max-w-full font-mono text-foreground">{{ salesDocument(o) }}</span>
                   </p>
                   <p v-if="nextStep(o)" class="text-xs whitespace-normal text-amber-800 dark:text-amber-300">
                     {{ nextStep(o) }}

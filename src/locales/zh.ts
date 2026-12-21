@@ -1,4 +1,16 @@
 export default {
+  purchase: {
+    repeat: '再次购买',
+    review: '按原等级和色号核对库存。仅足量的明细会加入现有购物车，结算时重新核价并确认下单账户。',
+    changed: '库存或购物车已变动，请重新核对。',
+    previous: '原订',
+    skip: '跳过此项',
+    merge: '加入 {n}/{total} 项，去结算',
+    extra: '超出需求',
+    short: '还缺',
+    expand: '平铺选择',
+    collapse: '下拉选择',
+  },
   trade: {
     issued: '已开票',
     formula: '可发 = 实物 − 预留箱 − 被订',
@@ -1355,8 +1367,9 @@ export default {
     preferences: '通知类别',
     messagesCategory: '站内信与聊天',
     ordersCategory: '订单与审批',
-    preferencesHint:
-      '设置适用于本账号的所有设备。关闭后，新通知仍会保留，但不计入通知铃铛未读数，也不再推送。聊天未读数不受影响。',
+    manage: '通知设置',
+    loadNext: '加载更多',
+    preferencesHint: '所有设备同步。关闭后仅保留记录，聊天未读不变。',
     preferenceError: '通知设置同步失败。',
     pushTitle: '锁屏与离线通知',
     pushHint: '关闭网页后也能收到聊天、订单和到货提醒。请在系统设置中允许锁屏显示通知。',
@@ -1372,7 +1385,7 @@ export default {
     allTab: '全部',
     unreadTab: '未读',
     backToApp: '返回',
-    filterAll: '全部',
+    filterAll: '全部类别',
     filterUnread: '未读',
     // 通知类型 button (aria / 鼠标悬浮)
     kind: {

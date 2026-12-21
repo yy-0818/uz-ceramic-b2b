@@ -91,22 +91,24 @@ const submitLabel = computed(() =>
 
         <!-- 数据汇总 -->
         <div class="px-5 py-4 space-y-2 text-xs">
-          <div class="flex justify-between items-baseline">
+          <div class="flex flex-wrap gap-2 justify-between items-baseline">
             <span class="text-muted-foreground">{{ t('customer.checkout.totalBoxes') }}</span>
             <span class="font-semibold tabular-nums text-sm">{{ fmtBoxes(totalBoxes) }}</span>
           </div>
-          <div class="flex justify-between items-baseline">
+          <div class="flex flex-wrap gap-2 justify-between items-baseline">
             <span class="text-muted-foreground">{{ t('customer.checkout.totalM2') }}</span>
             <span class="font-semibold tabular-nums text-sm">{{ fmtM2(totalM2) }}</span>
           </div>
           <div
             v-if="isOnBehalf || selectedSub?.can_view_prices !== false"
-            class="border-t pt-2.5 mt-2 flex justify-between items-baseline"
+            class="border-t pt-2.5 mt-2 flex flex-wrap gap-2 justify-between items-baseline"
           >
-            <span class="text-muted-foreground text-[10px]">
+            <span class="text-muted-foreground text-xs">
               {{ t('customer.checkout.totalAmount') }}
             </span>
-            <Badge class="text-[9px]">{{ priceLabel }}</Badge>
+            <Badge class="trade-metric max-w-[65%] whitespace-normal rounded-lg bg-primary/10 text-sm text-primary">
+              {{ priceLabel }}
+            </Badge>
           </div>
         </div>
 
@@ -193,7 +195,7 @@ const submitLabel = computed(() =>
         <!-- 提交按钮 -->
         <div class="hidden px-5 pb-5 lg:block">
           <Button
-            class="w-full h-11 text-sm font-semibold shadow-md shadow-primary/20"
+            class="w-full h-11 text-sm font-semibold shadow-sm"
             size="lg"
             :disabled="!canSubmit || submitting"
             @click="emit('submit')"

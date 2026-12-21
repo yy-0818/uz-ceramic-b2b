@@ -25,7 +25,7 @@ const { t, numberLocale } = useI18n()
       variant="list"
       catalog
       media-class="aspect-square !h-auto"
-      caption-class="flex-wrap px-3 pt-3 sm:px-4 sm:pt-4"
+      caption-class="flex-wrap px-2 pt-3 sm:px-2.5 sm:pt-4"
     >
       <template #badge>
         <Badge class="absolute left-1.5 top-1.5 bg-background/85 px-1.5 py-0.5 text-[10px] text-foreground">
@@ -33,7 +33,7 @@ const { t, numberLocale } = useI18n()
         </Badge>
       </template>
       <template #caption>
-        <p class="min-w-[7ch] flex-1 text-base sm:text-lg font-semibold tracking-tight leading-tight" :title="p.model">
+        <p class="min-w-[7ch] flex-1 text-base font-semibold tracking-tight leading-tight" :title="p.model">
           <button
             type="button"
             class="block w-full truncate text-left focus-visible:outline-primary"

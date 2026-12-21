@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useLocalStorage } from '@vueuse/core'
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { Boxes, Box, Calculator, Check, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'radix-vue'
@@ -119,6 +120,7 @@ watch([palletSize, () => props.product.product_id], () => {
   pallets.value = false
   quantity.value = limit.value ? 1 : 0
 })
+const expanded = useLocalStorage('catalog:flat-options', false)
 const calculatorOpen = ref(false)
 const targetArea = ref('')
 const requiredBoxes = computed(() => {
@@ -126,8 +128,18 @@ const requiredBoxes = computed(() => {
   if (!/^\d+(?:\.\d{1,3})?$/.test(area) || !(conversionRate.value > 0)) return 0
   const thousandths = Math.round(Number(area) * 1000)
   if (!Number.isSafeInteger(thousandths)) return 0
-  return Math.ceil(thousandths / (Math.round(conversionRate.value * 1000) * unitSize.value)) * unitSize.value
+  const size = Math.round(conversionRate.value * 1000) * unitSize.value
+  if (!Number.isSafeInteger(size) || size <= 0) return 0
+  return Math.ceil(thousandths / size) * unitSize.value
 })
+const surplus = computed(
+  () =>
+    Math.max(
+      0,
+      Math.round(requiredBoxes.value * conversionRate.value * 1000) -
+        Math.round(Number(targetArea.value.trim().replace(',', '.')) * 1000),
+    ) / 1000,
+)
 function applyArea() {
   if (!requiredBoxes.value || requiredBoxes.value > remaining.value) return
   quantity.value = requiredBoxes.value / unitSize.value
@@ -295,6 +307,15 @@ const addSpecification = () => {
           {{ t('orderingUi.selectionStock', { n: selectionAvailable.toLocaleString(numberLocale) }) }}
         </span>
       </h2>
+      <button
+        v-if="gradeOptions.length > 1 || colorOptions.length > 1"
+        type="button"
+        class="text-xs text-primary underline underline-offset-4 font-medium"
+        :aria-pressed="expanded"
+        @click="expanded = !expanded"
+      >
+        {{ t(expanded ? 'purchase.collapse' : 'purchase.expand') }}
+      </button>
       <span class="text-muted-foreground">
         {{ t('orderingUi.modelStock', { n: total.toLocaleString(numberLocale) }) }}
       </span>
@@ -306,7 +327,51 @@ const addSpecification = () => {
       {{ t(colorsInModel.length ? 'share.unavailable' : 'customer.catalog.noColors') }}
     </p>
     <div v-if="gradeOptions.length || multi" class="space-y-2">
-      <div class="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 sm:gap-3">
+      <div v-if="expanded && (gradeOptions.length > 1 || colorOptions.length > 1)" class="space-y-2">
+        <fieldset class="min-w-0">
+          <legend class="mb-1 text-xs font-medium">{{ t('orderingUi.grade') }}</legend>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              v-for="o in gradeOptions"
+              :key="o.value"
+              type="button"
+              :aria-pressed="grade === o.value"
+              :disabled="o.disabled"
+              class="spec-choice"
+              @click="grade = o.value"
+            >
+              <strong>{{ o.label }}</strong>
+              <span>{{ fmtQuantity(o.available) }} {{ t('customer.catalog.box') }}</span>
+            </button>
+          </div>
+        </fieldset>
+        <button
+          v-if="multi"
+          type="button"
+          class="min-h-11 w-full rounded-xl bg-primary/10 text-sm text-primary"
+          @click="modeChoice = false"
+        >
+          {{ t('orderingUi.singleShade') }}
+        </button>
+        <fieldset v-else class="min-w-0">
+          <legend class="mb-1 text-xs font-medium">{{ t('orderingUi.color') }}</legend>
+          <div class="grid max-h-44 grid-cols-2 gap-2 overflow-y-auto overscroll-contain">
+            <button
+              v-for="o in colorOptions"
+              :key="o.value"
+              type="button"
+              :aria-pressed="colorCode === o.value"
+              :disabled="o.disabled || !o.available"
+              class="spec-choice"
+              @click="colorCode = o.value"
+            >
+              <strong>{{ o.label }}</strong>
+              <span>{{ fmtQuantity(o.available) }} {{ t('customer.catalog.box') }}</span>
+            </button>
+          </div>
+        </fieldset>
+      </div>
+      <div v-else class="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 sm:gap-3">
         <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
           {{ t('orderingUi.grade') }}
           <Select
@@ -635,7 +700,11 @@ const addSpecification = () => {
                   </p>
                   <p v-else-if="targetArea" class="text-destructive">{{ t('orderingUi.invalidArea') }}</p>
                   <p v-else>{{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}</p>
+                  <p v-if="requiredBoxes && surplus" class="mt-1">{{ t('purchase.extra') }} · {{ fmtM2(surplus) }}</p>
                   <p v-if="requiredBoxes > remaining" class="mt-1 text-destructive">
+                    {{ t('purchase.short') }} {{ fmtQuantity(requiredBoxes - remaining) }}
+                    {{ t('customer.catalog.box') }} · {{ fmtM2((requiredBoxes - remaining) * conversionRate) }}
+                    <br />
                     {{ t('orderingUi.available', { n: remaining }) }}
                   </p>
                 </div>
@@ -671,6 +740,14 @@ const addSpecification = () => {
 </template>
 
 <style scoped>
+.spec-choice {
+  @apply flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-x-1 rounded-xl border px-2 py-1 text-xs tabular-nums disabled:opacity-50;
+  overflow-wrap: anywhere;
+}
+.spec-choice[aria-pressed='true'] {
+  @apply border-primary bg-primary/10 text-primary;
+}
+
 .shade-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(4rem, 26%);

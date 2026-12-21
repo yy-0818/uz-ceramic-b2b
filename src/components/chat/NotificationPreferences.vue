@@ -60,7 +60,7 @@ watch(
       <Loader2 v-if="busy === 'load'" class="size-4 animate-spin" />
     </h3>
     <p class="text-xs leading-relaxed text-muted-foreground">{{ t('notif.preferencesHint') }}</p>
-    <div v-if="ready" class="grid gap-2 sm:grid-cols-2 md:grid-cols-1">
+    <div v-if="ready" class="divide-y">
       <button
         v-for="kind in categories"
         :key="kind"
@@ -68,7 +68,7 @@ watch(
         role="switch"
         :aria-checked="!muted.includes(kind)"
         :disabled="!!busy"
-        class="flex items-center justify-between gap-2 rounded-xl border py-2.5 px-3 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
+        class="flex items-center justify-between gap-2 min-h-12 w-full py-2 px-1 text-left hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring"
         @click="sync(kind)"
       >
         {{

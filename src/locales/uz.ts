@@ -1,4 +1,17 @@
 export default {
+  purchase: {
+    repeat: 'Qayta buyurtma',
+    review:
+      'Faqat avvalgi nav va rangda toʻliq yetarli mahsulotlar savatga qoʻshiladi. Rasmiylashtirishda hisob va joriy narxlarni tekshiring.',
+    changed: 'Qoldiq yoki savat oʻzgardi. Miqdorni tekshiring.',
+    previous: 'Oldingi miqdor',
+    skip: 'Oʻtkazib yuborildi',
+    merge: '{total} tadan {n} tasini qoʻshib, rasmiylashtirishga oʻtish',
+    extra: 'Ortiqcha maydon',
+    short: 'Yetishmaydi',
+    expand: 'Variantlar',
+    collapse: 'Roʻyxatlar',
+  },
   trade: {
     issued: 'Sotuv hujjati chiqarildi',
     formula: 'Joʻnatish mumkin = omborda − zaxira − buyurtma',
@@ -1327,8 +1340,9 @@ export default {
     preferences: 'Bildirishnoma turlari',
     messagesCategory: 'Xabarlar va chat',
     ordersCategory: 'Buyurtmalar va tasdiqlash',
-    preferencesHint:
-      'Barcha qurilmalaringizga tatbiq etiladi. O‘chirilgan bildirishnomalar tarixda qoladi, lekin qo‘ng‘iroq hisoblagichiga qo‘shilmaydi va push-xabar yuborilmaydi. Chat hisoblagichi o‘zgarmaydi.',
+    manage: 'Bildirishnoma sozlamalari',
+    loadNext: 'Yana yuklash',
+    preferencesHint: 'Barcha qurilmalarda. Oʻchirilgan xabarlar tarixda qoladi. Chat hisoblagichi oʻzgarmaydi.',
     preferenceError: 'Sozlamalarni sinxronlab bo‘lmadi.',
     pushTitle: 'Qulflangan ekrandagi xabarlar',
     pushHint:
@@ -1345,7 +1359,7 @@ export default {
     allTab: 'Hammasi',
     unreadTab: 'O‘qilmagan',
     backToApp: 'Orqaga',
-    filterAll: 'Hammasi',
+    filterAll: 'Barcha turlar',
     filterUnread: 'O‘qilmagan',
     kind: {
       stock_receipt: 'Yangi kirim',

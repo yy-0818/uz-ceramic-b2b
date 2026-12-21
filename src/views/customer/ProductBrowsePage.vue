@@ -17,7 +17,7 @@ import { surface } from '@/lib/tileFinish'
 import { supabase } from '@/lib/supabase'
 import CatalogBoxRates from '@/components/product/CatalogBoxRates.vue'
 import type { ShowroomLayout } from '@/lib/tilePreviewFaces'
-import { useLocalStorage, useMediaQuery } from '@vueuse/core'
+import { useElementBounding, useElementSize, useLocalStorage, useMediaQuery } from '@vueuse/core'
 import { nextTick, ref, computed, onActivated, onDeactivated, watch, defineAsyncComponent } from 'vue'
 import { List, LayoutGrid, Search, ChevronLeft, Box, X, ShoppingCart, SlidersHorizontal } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
@@ -294,6 +294,15 @@ function openModel(p: ProductWithColors, fast = false) {
   if (splitOrder.value) void nextTick(() => productPanel.value?.focus({ preventScroll: true }))
 }
 
+function enterModel(event: KeyboardEvent) {
+  if (event.isComposing || !quick.value || !canOrder.value || !query.value || !showModels.value || refreshInFlight)
+    return
+  const matches = matchingModels.value.filter((p) => p.model.toLowerCase() === query.value)
+  if (matches.length !== 1) return
+  event.preventDefault()
+  ;(event.target as HTMLInputElement).blur()
+  openModel(matches[0]!, true)
+}
 function openRelated(item: ProductWithColors) {
   openModel(item)
   productPanel.value?.scrollIntoView({ block: 'start' })
@@ -330,12 +339,25 @@ const goCheckout = () => {
 
 const cartTotalBoxes = computed(() => cart.totalBoxes())
 const cartTotalM2 = computed(() => cart.totalM2())
+const catalogRoot = ref<HTMLElement>()
+const cartDock = ref<HTMLElement>()
+const {
+  left: catalogLeft,
+  width: catalogWidth,
+  update: measureCatalog,
+} = useElementBounding(catalogRoot, { windowScroll: false })
+const { height: dockHeight } = useElementSize(cartDock, undefined, { box: 'border-box' })
+onActivated(() => void nextTick(measureCatalog))
 const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 </script>
 
 <template>
   <div
+    ref="catalogRoot"
     class="catalog space-y-3 tabular-nums"
+    :style="
+      canOrder && cartHasItems && !fullDetail ? { paddingBottom: Math.max(60, dockHeight) + 16 + 'px' } : undefined
+    "
     :class="{
       '!space-y-2.5 sm:!space-y-4 max-md:flex max-md:flex-col max-md:grow': fullDetail,
       'split-order': splitOrder,
@@ -420,6 +442,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             />
             <Input
               v-model="search"
+              @keydown.enter="enterModel"
               type="search"
               :aria-label="t('catalogUi.searchAll')"
               :placeholder="t(narrow ? 'workspace.modelSearch' : 'catalogUi.searchAll')"
@@ -552,12 +575,12 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
               <span class="mr-1">{{ cat }}</span>
               <span class="text-xs font-medium text-muted-foreground">{{ surfaceLabel(cat) }}</span>
             </p>
-            <p class="text-xs text-muted-foreground">
-              {{ models }} {{ t(catalogUnit(locale, models, 'model')) }} · {{ colors }}
-              {{ t(catalogUnit(locale, colors, 'shade')) }}
+            <p class="flex flex-wrap gap-x-2 text-xs tabular-nums text-muted-foreground">
+              <span>{{ models }} {{ t(catalogUnit(locale, models, 'model')) }}</span>
+              <span>{{ colors }} {{ t(catalogUnit(locale, colors, 'shade')) }}</span>
             </p>
           </div>
-          <span class="max-w-[38%] text-right text-sm font-semibold tabular-nums text-primary [overflow-wrap:anywhere]">
+          <span class="trade-metric max-w-[38%] text-sm text-primary sm:text-base">
             {{ boxes.toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }}
           </span>
           <ChevronLeft
@@ -620,6 +643,12 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
                 </span>
               </span>
               <CatalogBoxRates :product="p" />
+              <span
+                v-if="cart.qtyOf(p.product_id)"
+                class="mt-1 inline-block rounded-lg bg-primary/10 px-2 py-1 text-xs font-medium text-primary tabular-nums"
+              >
+                {{ t('orderingUi.inCart', { n: cart.qtyOf(p.product_id) }) }}
+              </span>
             </span>
             <span
               class="shrink-0 max-w-[42%] text-right text-sm tabular-nums font-semibold [overflow-wrap:anywhere]"
@@ -786,11 +815,17 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 
     <div
       v-if="canOrder && cartHasItems && !fullDetail"
-      class="cart-dock sticky z-20 flex items-center justify-between gap-2 p-2"
+      ref="cartDock"
+      :style="
+        catalogWidth
+          ? { left: catalogLeft + 'px', right: 'calc(100% - ' + (catalogLeft + catalogWidth) + 'px)' }
+          : undefined
+      "
+      class="cart-dock fixed inset-x-3 z-30 flex items-center justify-between gap-2 p-2"
     >
       <button
         type="button"
-        class="flex flex-wrap items-center gap-x-3 px-2 text-sm font-semibold min-h-11"
+        class="flex min-w-0 flex-wrap items-center gap-x-3 px-2 text-sm font-semibold min-h-11 [overflow-wrap:anywhere]"
         :disabled="openingCart"
         @click="openCart"
       >

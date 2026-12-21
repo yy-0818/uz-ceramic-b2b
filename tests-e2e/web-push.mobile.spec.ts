@@ -40,12 +40,14 @@ test('device push opts in, restores and unsubscribes', async ({ page, baseURL })
   await page.goto('/notifications')
   const off = page.getByRole('button', { name: '开启本设备离线推送', exact: true })
   const on = page.getByRole('button', { name: '关闭本设备离线推送', exact: true })
+  if (page.viewportSize()!.width < 768) await page.getByRole('button', { name: '通知设置' }).click()
   await off.click({ timeout: 6000 })
   await expect(on).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('pushAction'))).toBe('push_register')
   await page.getByRole('button', { name: '测试锁屏推送' }).click()
   await expect(page.getByText(/测试已排队/)).toBeVisible()
   await page.reload()
+  if (page.viewportSize()!.width < 768) await page.getByRole('button', { name: '通知设置' }).click()
   await on.click({ timeout: 6000 })
   await expect(off).toBeEnabled()
   expect(await page.evaluate(() => localStorage.getItem('pushAction'))).toBe('push_unregister')
@@ -138,8 +140,7 @@ test('notification preferences share the workspace with the inbox', async ({ pag
     r.fulfill({ contentType: 'application/javascript', body }),
   )
   await page.goto('/notifications')
-  const panel = page.locator('main section').filter({ has: page.getByRole('heading', { name: '锁屏与离线通知' }) })
-  await expect(panel.getByRole('switch')).toHaveCount(4)
+  const panel = page.locator('main section').filter({ has: page.locator('#push-options') })
   for (const width of [1440, 1024, 768, 360, 320]) {
     await page.setViewportSize({ width, height: 720 })
     const push = await panel.boundingBox()
@@ -155,6 +156,9 @@ test('notification preferences share the workspace with the inbox', async ({ pag
         return el.scrollTop
       }),
     ).toBeGreaterThan(0)
+    await list.evaluate((el) => {
+      el.scrollTop = 0
+    })
     if (width >= 768) {
       expect(filters!.x + filters!.width).toBeLessThan(push!.x)
       const sidebar = await page.locator('.app-sidebar').boundingBox()
@@ -164,7 +168,17 @@ test('notification preferences share the workspace with the inbox', async ({ pag
       expect(Math.abs(push!.y + push!.height - bottom)).toBeLessThan(2)
       await expect(page.getByRole('button', { name: '加载更多' })).toBeInViewport()
       expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(720)
-    } else expect(filters!.y).toBeGreaterThan(push!.y)
+    } else {
+      expect(filters!.y).toBeGreaterThan(push!.y)
+      await expect(page.locator('#push-options')).toBeHidden()
+      await expect(list.locator('li').first()).toBeInViewport()
+      await page.screenshot({ path: '/tmp/tp-notices-' + width + '.png', scale: 'css' })
+      await panel.getByRole('button', { name: '通知设置' }).click()
+    }
+    await expect(panel.getByRole('heading', { name: '锁屏与离线通知' })).toBeVisible()
+    await expect(panel.getByRole('switch')).toHaveCount(4)
+    if (width < 768) await panel.getByRole('button', { name: '通知设置' }).click()
+    else if (width === 1440) await page.screenshot({ path: '/tmp/tp-notices-1440.png', scale: 'css' })
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   }
 })

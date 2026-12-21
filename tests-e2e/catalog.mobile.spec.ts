@@ -2034,3 +2034,38 @@ for (const pallet of [true, false]) {
     expect(await height()).toBe(before)
   })
 }
+
+test('cart dock stays anchored across short and long quick lists', async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: isMobile ? 390 : 1366, height: 840 })
+  await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
+    r.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock.replace(
+        'records.v_products_with_colors = [product, other, soldOut]',
+        `records.v_products_with_colors=[product,other,...Array.from({length:40},(_,i)=>({...other,product_id:'p'+i,model:'B60F1'+i}))]`,
+      ),
+    }),
+  )
+  await page.goto('/catalog?product=tile-02')
+  await page
+    .locator('#catalog-specification')
+    .getByRole('button', { name: /加入购物车/ })
+    .click()
+  await page.goto('/catalog')
+  const search = page.getByRole('searchbox')
+  await search.fill('B60F002')
+  await page.getByRole('button', { name: '快速采购' }).click()
+  await expect(page.locator('.quick-row')).toHaveCount(1)
+  const dock = page.locator('.cart-dock')
+  await expect(dock).toBeVisible()
+  const initial = (await dock.boundingBox())!
+  expect(initial.y + initial.height).toBeGreaterThan(750)
+  if (isMobile)
+    expect(initial.y + initial.height).toBeLessThanOrEqual((await page.locator('.mobile-nav').boundingBox())!.y)
+  await page.screenshot({ path: '/tmp/tp-dock-' + page.viewportSize()!.width + '.png', scale: 'css' })
+  await search.fill('B60')
+  await expect(page.locator('.quick-row').nth(8)).toBeVisible()
+  await page.locator('.quick-row').last().scrollIntoViewIfNeeded()
+  await expect.poll(async () => Math.abs((await dock.boundingBox())!.y - initial.y)).toBeLessThan(2)
+  await expect(page.locator('.quick-row').last()).toBeInViewport()
+})

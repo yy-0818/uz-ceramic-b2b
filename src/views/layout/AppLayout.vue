@@ -558,6 +558,7 @@ watch(
       fab-size="sm"
       :hide-mobile-trigger="
         productDetail ||
+        route.path === '/notifications' ||
         ((route.name === 'receipts' ||
           route.path === '/catalog' ||
           route.path === '/admin/products' ||

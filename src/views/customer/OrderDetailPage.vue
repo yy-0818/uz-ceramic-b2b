@@ -47,6 +47,7 @@ import { useOrderStatusCache } from '@/composables/useOrderStatusCache'
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const RepeatOrder = defineAsyncComponent(() => import('./RepeatOrder.vue'))
 const login = useAuth()
 const priceVisible = computed(
   () =>
@@ -389,7 +390,19 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
               <span class="max-sm:hidden">{{ t('modify.history') }}</span>
             </Button>
           </header>
-
+          <RepeatOrder
+            v-if="
+              order.items?.length &&
+              appUser &&
+              ['customer', 'fin_customer'].includes(appUser.role) &&
+              login.account.value &&
+              (login.account.value.parent_id
+                ? order.sub_account_id === login.account.value.id
+                : order.account_id === login.account.value.id)
+            "
+            :key="order.id + appUser.id"
+            :items="order.items"
+          />
           <div class="overflow-x-auto">
             <Table class="order-lines">
               <TableHeader>

@@ -12,13 +12,13 @@ import PushSettings from '@/components/chat/PushSettings.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Check, Filter } from 'lucide-vue-next'
+import { Check, Bell, PackageCheck, MessageCircle, ClipboardList, Users } from 'lucide-vue-next'
 import { useNotifications } from '@/composables/useNotifications'
 import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
 
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const notif = useNotifications()
 
 const filter = ref<'all' | 'unread'>('all')
@@ -43,32 +43,33 @@ const kindOptions = computed(() => [
 const titleOf = (n: any) => notif.renderText(n).title || n.title || ''
 const bodyOf = (n: any) => notif.renderText(n).body || n.body || ''
 
-const formatTime = (iso: string) => {
-  try {
-    const d = new Date(iso)
-    return d.toLocaleString()
-  } catch {
-    return iso
-  }
+function formatTime(iso: string) {
+  const date = new Date(iso)
+  if (!Number.isFinite(date.getTime())) return iso
+  const now = new Date()
+  return date.toLocaleString(locale.value, {
+    year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
 }
-
-const kindIcon = (k: string) => {
-  switch (k) {
+function kindIcon(kind: string) {
+  switch (kind) {
     case 'stock_receipt':
-      return '📥'
+      return PackageCheck
     case 'order_status':
-      return '📦'
+      return ClipboardList
     case 'chat_message':
-      return '💬'
+      return MessageCircle
     case 'staff_assigned':
-      return '🙋'
     case 'staff_transferred':
-      return '🔁'
+      return Users
     default:
-      return '🔔'
+      return Bell
   }
 }
-
 const onItemClick = async (n: any) => {
   if (!n.read_at) {
     try {
@@ -115,7 +116,7 @@ onMounted(async () => {
 <template>
   <div class="w-full min-w-0 md:flex md:min-h-[24rem] md:flex-1 md:flex-col">
     <div
-      class="grid min-w-0 gap-4 md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_clamp(15rem,30%,26rem)]"
+      class="grid min-w-0 gap-3 md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_clamp(15rem,30%,26rem)]"
     >
       <PushSettings
         class="min-w-0 md:!mb-0 md:col-start-2 md:row-start-1 md:min-h-0 md:overflow-y-auto md:overscroll-contain"
@@ -125,17 +126,19 @@ onMounted(async () => {
         <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card">
           <!-- 筛选 -->
           <div class="flex shrink-0 items-center gap-2 border-b p-2 sm:p-3 flex-wrap">
-            <div class="inline-flex rounded-md border bg-muted/30 p-0.5 text-xs">
+            <div class="inline-flex rounded-xl bg-muted p-0.5 text-sm">
               <button
-                class="h-7 px-3 rounded"
+                class="min-h-10 px-3 rounded-lg font-medium"
                 :class="filter === 'all' ? 'bg-background shadow-sm' : 'text-muted-foreground'"
+                :aria-pressed="filter === 'all'"
                 @click="filter = 'all'"
               >
                 {{ t('notif.allTab') }}
               </button>
               <button
-                class="h-7 px-3 rounded"
+                class="min-h-10 px-3 rounded-lg font-medium"
                 :class="filter === 'unread' ? 'bg-background shadow-sm' : 'text-muted-foreground'"
+                :aria-pressed="filter === 'unread'"
                 @click="filter = 'unread'"
               >
                 {{ t('notif.unreadTab') }}
@@ -149,21 +152,32 @@ onMounted(async () => {
               </button>
             </div>
             <Button
-              class="ml-auto shrink-0 xl:order-last"
+              class="ml-auto shrink-0 max-md:size-11 max-md:p-0 xl:order-last"
+              :aria-label="t('notif.markAllRead')"
+              :title="t('notif.markAllRead')"
               v-if="notif.unread.value > 0"
               size="sm"
               variant="outline"
               @click="onMarkAll"
             >
-              <Check class="h-4 w-4 mr-1" />
-              {{ t('notif.markAllRead') }}
+              <Check class="size-5" />
+              <span class="hidden md:inline">{{ t('notif.markAllRead') }}</span>
             </Button>
-            <div class="flex min-w-0 items-center gap-1 flex-wrap order-last basis-full xl:order-none xl:basis-auto">
-              <Filter class="h-3.5 w-3.5 text-muted-foreground" />
+            <select
+              v-model="kindFilter"
+              :aria-label="t('notif.preferences')"
+              class="ml-auto h-11 min-w-0 flex-1 max-w-36 rounded-xl border bg-card px-2 text-sm md:hidden"
+            >
+              <option v-for="k in kindOptions" :key="k.id ?? 'all'" :value="k.id">{{ k.label }}</option>
+            </select>
+            <div
+              class="hidden md:flex min-w-0 items-center gap-1 flex-wrap order-last basis-full xl:order-none xl:basis-auto"
+            >
               <button
                 v-for="k in kindOptions"
                 :key="k.id ?? 'all'"
-                class="h-7 px-2.5 rounded-full text-xs border transition"
+                :aria-pressed="kindFilter === k.id"
+                class="min-h-9 px-2.5 rounded-full text-xs border transition"
                 :class="
                   kindFilter === k.id
                     ? 'bg-primary text-primary-foreground border-primary'
@@ -188,18 +202,34 @@ onMounted(async () => {
             <li
               v-for="n in filtered"
               :key="n.id"
-              class="px-3 md:px-4 py-3 cursor-pointer hover:bg-muted/60 flex gap-3"
+              class="relative px-3 md:px-4 py-3 cursor-pointer hover:bg-muted/60 flex gap-3"
               :class="!n.read_at ? 'bg-primary/5' : ''"
+              tabindex="0"
+              role="button"
+              @keydown.enter.prevent="onItemClick(n)"
+              @keydown.space.prevent="onItemClick(n)"
               @click="onItemClick(n)"
             >
-              <div class="text-2xl shrink-0 leading-none mt-0.5">{{ kindIcon(n.kind) }}</div>
+              <span
+                class="grid size-9 shrink-0 place-items-center rounded-xl"
+                :class="n.read_at ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary'"
+              >
+                <component :is="kindIcon(n.kind)" class="size-5" aria-hidden="true" />
+              </span>
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-baseline gap-2">
-                  <span class="min-w-0 text-sm font-medium break-words">{{ titleOf(n) }}</span>
+                  <span class="min-w-0 text-sm [overflow-wrap:anywhere]" :class="!n.read_at && 'font-semibold'">
+                    {{ titleOf(n) }}
+                  </span>
                   <span class="ml-auto text-xs text-muted-foreground shrink-0">{{ formatTime(n.created_at) }}</span>
                 </div>
-                <p class="text-sm text-muted-foreground mt-0.5 break-words">{{ bodyOf(n) }}</p>
-                <p class="text-[10px] text-muted-foreground/70 mt-1 uppercase tracking-wider">
+                <p
+                  v-if="bodyOf(n) && bodyOf(n) !== titleOf(n)"
+                  class="text-sm text-muted-foreground mt-1 [overflow-wrap:anywhere]"
+                >
+                  {{ bodyOf(n) }}
+                </p>
+                <p class="sr-only">
                   {{ t(`notif.kind.${n.kind}`) }}
                 </p>
               </div>
@@ -214,7 +244,7 @@ onMounted(async () => {
           <!-- 加载更多 -->
           <div v-if="notif.list.value.length >= 50" class="shrink-0 border-t py-1 text-center">
             <Button variant="ghost" size="sm" :disabled="loadingMore" @click="onLoadMore">
-              {{ loadingMore ? '…' : '加载更多' }}
+              {{ loadingMore ? '…' : t('notif.loadNext') }}
             </Button>
           </div>
         </div>
