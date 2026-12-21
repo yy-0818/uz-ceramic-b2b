@@ -326,7 +326,8 @@ test('read-only ledger history and reconciliation', async ({ page }) => {
   const body = workflowMock.replace(
     'window.__directoryCalls =',
     `
- if(body.action==='balances')return {data:{rows:[{id:1,name:'Demo',category:'A',currency:'USD',balance:21,level:2,active:true}]}}
+ if(body.action==='balances')return {data:{rows:[{id:1,name:'示例客户 · 1账户',category:'A',currency:'UZS',balance:21,level:2,active:true}]}}
+ if(body.action==='statement'&&body.mode==='statements')return {data:{accounts:[],more:false,rows:[{customer:1,name:'Demo',doc:'DZ-TEST',day:'2026-09-30',kind:'statement',amount:1234567890.12,lines:{from:'2026-09-01',date:'2026-11-17',opening:106599890.12,received:3904000000,confirmed:2776032000,system:2776032000,rebate:0,difference:0,docs:Array.from({length:119},(_,i)=>({day:'2026-09-'+String(1+Math.floor(i/4)).padStart(2,'0'),doc:'XSCK-202609'+String(1+Math.floor(i/4)).padStart(2,'0')+'-'+String(i%4+1).padStart(3,'0'),amount:null,system:23328000+((i%7)-3)*3540000}))}}]}}
  if(['history','statement'].includes(body.action))return {data:{accounts:[],more:false,rows:[{customer:1,name:'Demo',doc:'XSCK-TEST',day:'2026-01-01',kind:'sale',lines:[{model:'TILE-199',boxes:1,sqm:2}]}]}}
  window.__directoryCalls =`,
   )
@@ -344,4 +345,20 @@ test('read-only ledger history and reconciliation', async ({ page }) => {
     await page.getByText('XSCK-TEST', { exact: true }).first().click()
     await expect(page.getByText('TILE-199')).toBeVisible()
   }
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: '历史对账单' }).click()
+  await dialog.getByText('DZ-TEST', { exact: true }).click()
+  await expect(dialog.getByText(/2\s776\s032\s000.00 UZS/)).toHaveCount(3)
+  await expect(dialog.getByText(/23\s328\s000.00/).first()).toBeVisible()
+  expect(await dialog.locator('.dialog-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  const download = page.waitForEvent('download', { timeout: 12000 })
+  await dialog.getByRole('button', { name: '导出 PDF' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toContain('DZ-TEST')
+  const { PDFDocument } = await import('pdf-lib')
+  const { readFile } = await import('node:fs/promises')
+  const pdf = await PDFDocument.load(await readFile(await file.path()))
+  expect(pdf.getPageCount()).toBe(4)
+  await file.saveAs(test.info().outputPath('sample.pdf'))
+  await dialog.screenshot({ path: test.info().outputPath('dialog.png') })
 })

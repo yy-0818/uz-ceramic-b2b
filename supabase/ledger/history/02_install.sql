@@ -93,7 +93,7 @@ begin
      null::numeric,null::numeric,
      jsonb_build_object('from',t.start_date,'confirmed',t.confirmed_sales,'system',t.system_sales,'opening',t.prev_balance,
        'received',t.receipts,'rebate',t.rebate,'difference',t.diff,'date',t.recon_date,
-       'docs',(select jsonb_agg(jsonb_build_object('doc',d.doc_no,'day',d.doc_date,'amount',d.ok_amt,'system',d.sys_amt) order by d.id)
+       'docs',(select jsonb_agg(jsonb_build_object('doc',d.doc_no,'day',d.doc_date,'amount',null,'system',d.sys_amt) order by d.id)
         from ledger.customer_statement_docs d where d.statement_id=t.id and d.deleted_at is null))
    from ledger.customer_statements t where p_mode='statements' and t.customer_id=cid
      and lower(trim(t.customer_name))=customer_key and t.deleted_at is null and t.end_date<=today

@@ -1,0 +1,165 @@
+import { PDFDocument, StandardFonts, rgb, type PDFPage } from 'pdf-lib'
+import { statementSales, type Statement } from './statement'
+import { orderMoney } from './orderPricing'
+
+export async function statementPdf(
+  s: Statement,
+  account: string,
+  doc: string,
+  end: string,
+  closing: number | undefined,
+  currency: string,
+  h: (key: string) => string,
+) {
+  const pdf = await PDFDocument.create()
+  pdf.setTitle('TilePort ' + doc)
+  const font = await pdf.embedFont(StandardFonts.Helvetica)
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+  pdf.setCreator('TilePort')
+  const ink = '#192924',
+    green = '#095643',
+    muted = '#586E66',
+    white = '#FFFFFF'
+  const color = (hex: string) =>
+    rgb(...([1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number]))
+  const data = statementSales(s)
+  const amount = (v?: number | null) =>
+    orderMoney(v, currency)
+      .replaceAll('\u00a0', ' ')
+      .replace(' ' + currency, '')
+  let page: PDFPage
+  function box(x: number, y: number, width: number, height: number, fill: string) {
+    page.drawRectangle({ x, y, width, height, color: color(fill) })
+  }
+  // Numeric columns and document references stay searchable. Cache localized labels across pages.
+  const images = new Map<string, ReturnType<typeof pdf.embedPng>>()
+  async function text(
+    value: string,
+    x: number,
+    y: number,
+    size: number,
+    fill = ink,
+    strong = false,
+    right = false,
+    width = 523,
+  ) {
+    const face = strong ? bold : font
+    if (/^[ -~]+$/.test(value)) {
+      const pt = Math.min(size, (width / Math.max(1, face.widthOfTextAtSize(value, size))) * size)
+      page.drawText(value, {
+        x: right ? x - face.widthOfTextAtSize(value, pt) : x,
+        y,
+        size: pt,
+        font: face,
+        color: color(fill),
+      })
+      return
+    }
+    const key = [size, fill, strong, value].join('|')
+    if (!images.has(key)) {
+      const canvas = document.createElement('canvas'),
+        ctx = canvas.getContext('2d')!
+      const style = (strong ? 'bold ' : '') + size * 4 + 'px sans-serif'
+      ctx.font = style
+      canvas.width = Math.ceil(ctx.measureText(value).width) + 8
+      canvas.height = Math.ceil(size * 7)
+      ctx.font = style
+      ctx.fillStyle = fill
+      ctx.fillText(value, 2, size * 5)
+      images.set(key, pdf.embedPng(canvas.toDataURL()))
+    }
+    const img = await images.get(key)!
+    const scale = Math.min(0.25, width / img.width)
+    page.drawImage(img, {
+      x: right ? x - img.width * scale : x,
+      y: y - (img.height - size * 5) * scale,
+      width: img.width * scale,
+      height: img.height * scale,
+    })
+  }
+  const period = [s.from, end].filter(Boolean).join('  -  ')
+  const total = data.rows.length
+  const pad = (i: number) => String(i).padStart(2, '0')
+  async function header(first: boolean) {
+    box(36, 783, 24, 24, green)
+    for (let i = 0; i < 4; i++)
+      box(39 + (i % 2) * 10, 796 - Math.floor(i / 2) * 10, 8, 8, [white, '#A2D8BF', '#C7E7D7', '#E4C68D'][i]!)
+    await text('TilePort', 68, 788, 18, green, true)
+    await text(h('statement'), 559, 788, first ? 18 : 14, green, true, true, 310)
+    box(36, 770, 523, 1, green)
+    await text(account, 36, 746, first ? 14 : 11, ink, true, false, 303)
+    await text(doc, 559, 746, 11, green, true, true, 210)
+    await text(period, 36, 728, 10, muted)
+    if (s.date) {
+      await text(h('reconciled'), 495, 728, 9, muted, false, true, 220)
+      await text(s.date, 559, 728, 10, muted, false, true)
+    }
+  }
+  async function overview() {
+    box(36, 653, 523, 57, '#E7F3ED')
+    box(36, 653, 4, 57, green)
+    await text(h('closing'), 51, 677, 13, green, true, false, 200)
+    await text(amount(closing), 511, 675, 20, green, true, true, 244)
+    await text(currency, 546, 676, 10, green, true, true, 31)
+    const columns = [
+      ['opening', 'received', 'rebate'],
+      ['system', 'confirmed', 'difference'],
+    ] as const
+    box(297, 567, 0.6, 72, '#D7E3DC')
+    for (const [c, fields] of columns.entries()) {
+      for (const [i, k] of fields.entries()) {
+        const y = 623 - i * 25
+        await text(h(k), 36 + c * 277, y, 10, muted, false, false, 105)
+        await text(amount(s[k]), 281 + c * 278, y, 10.5, k === 'difference' && s[k] ? '#AE520F' : ink, true, true, 137)
+      }
+    }
+  }
+  const rowHeight = 18.8
+  let offset = 0
+  do {
+    const first = offset === 0
+    page = pdf.addPage([595, 842])
+    await header(first)
+    if (first) await overview()
+    const top = first ? 534 : 692
+    const remaining = total - offset
+    // Reserve space for the total and warning. Avoid a final page with only one or two documents.
+    const capacity = Math.floor((top - 32 - 63) / rowHeight) + 1
+    const finalCapacity = Math.floor((top - 32 - (data.mismatch ? 111 : 94)) / rowHeight) + 1
+    const count = remaining <= finalCapacity ? remaining : Math.min(capacity, remaining - 4)
+    box(36, top - 9, 523, 27, green)
+    await text('#', 46, top, 9, white, true)
+    await text(h('docDay'), 82, top, 10, white, true, false, 96)
+    await text(h('docNo'), 190, top, 10, white, true, false, 165)
+    await text(h('docAmount'), 514, top, 10, white, true, true, 150)
+    await text(currency, 547, top, 9, '#C5E9D9', true, true, 30)
+    let y = top - 32
+    if (!total) await text(h('noDocs'), 46, y, 10, muted)
+    for (let i = 0; i < count; i++) {
+      const d = data.rows[offset + i]!
+      if (i % 2 === 1) box(36, y - 6, 523, rowHeight, '#F3F7F5')
+      await text(pad(offset + i + 1), 46, y, 8.5, muted, false, false, 30)
+      await text(d.day ?? '-', 82, y, 9.5, muted)
+      await text(d.doc, 190, y, 10, ink, false, false, 180)
+      await text(amount(d.value), 547, y, 10, d.value != null && d.value < 0 ? '#994629' : ink, false, true, 166)
+      y -= rowHeight
+    }
+    offset += count
+    if (total && offset === total) {
+      box(36, y - 19, 523, 30, '#E7F3ED')
+      box(36, y + 11, 523, 1, green)
+      await text(h('docTotal') + '  (' + total + ')', 46, y - 8, 11, green, true, false, 245)
+      await text(amount(data.total) + '  ' + currency, 547, y - 8, 12, green, true, true, 245)
+      if (data.mismatch) await text(h('totalMismatch'), 36, y - 35, 10, '#AE520F', true)
+    }
+  } while (offset < total)
+  const pages = pdf.getPages()
+  for (const [i, p] of pages.entries()) {
+    page = p
+    box(36, 43, 523, 0.65, '#C9DAD1')
+    await text('TilePort', 36, 25, 9, green, true)
+    await text(doc, 92, 25, 8.5, muted, false, false, 330)
+    await text(pad(i + 1) + '   /   ' + pad(pages.length), 559, 25, 9, green, true, true)
+  }
+  return new Blob([new Uint8Array(await pdf.save())], { type: 'application/pdf' })
+}

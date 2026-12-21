@@ -1,6 +1,21 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
   ledgerHistory: {
+    pdf: 'Export PDF',
+    docTotal: 'Sales document total',
+    docDay: 'Date',
+    docNo: 'Document',
+    docAmount: 'System amount',
+    filters: 'Filters',
+    noDocs: 'No linked sales',
+    pdfError: 'PDF export failed. Try again.',
+    reconciled: 'Reconciled',
+    shortLedger: 'Ledger',
+    shortPosted: 'Sales',
+    shortReceipts: 'Payments',
+    shortOpen: 'Open',
+    shortStatements: 'Statements',
+    totalMismatch: 'Total differs from system sales',
     archive: 'Order archive',
     center: 'Reconciliation',
     orders: 'All archived documents',

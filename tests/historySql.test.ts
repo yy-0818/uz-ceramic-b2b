@@ -61,7 +61,8 @@ it('installs read-only RPC and reconciles scoped fixtures without duplicating pl
  insert into v_receipts_bal values(1,current_date,1,'A',null,50,null,null,null),(2,current_date,1,'A',null,60,null,42,null);
  create table customer_statements(id bigint,customer_id bigint,customer_name text,start_date date,end_date date,recon_date date,batch_no text,prev_balance numeric,balance numeric,confirmed_sales numeric,system_sales numeric,rebate numeric,receipts numeric,diff numeric,deleted_at date);
  insert into customer_statements(id,customer_id,customer_name,end_date,batch_no,balance) values(1,1,'A',current_date-1,'DZ',0);
- create table customer_statement_docs(id bigint,statement_id bigint,doc_no text,doc_date date,ok_amt numeric,sys_amt numeric,deleted_at date);
+ create table customer_statement_docs(id bigint,statement_id bigint,doc_no text,doc_date date,sys_amt numeric,deleted_at date);
+ insert into customer_statement_docs values(1,1,'XSCK-TEST',current_date-1,42,null);
  create function recon_legacy(date) returns table(k text,upto date) language sql as $$select 'a'::text,current_date-3$$;
  create function recon_docs(date) returns setof text language sql as $$select 'none'::text$$;
  create function rpt_customers(date) returns table(customer_id bigint,balance numeric) language sql as $$select 1::bigint,21::numeric$$;
@@ -86,7 +87,10 @@ it('installs read-only RPC and reconciles scoped fixtures without duplicating pl
     const ledger = await query('ledger')
     expect(ledger.rows).toHaveLength(4)
     expect(ledger.rows[0]).toMatchObject({ matched: true, running: 21 })
-    expect((await query('statements')).rows[0].doc).toBe('DZ')
+    expect((await query('statements')).rows[0]).toMatchObject({
+      doc: 'DZ',
+      lines: { docs: [{ amount: null, system: 42 }] },
+    })
     expect((await query('receipts')).rows).toHaveLength(1)
     await db.exec(
       "insert into v_receipts_bal values(3,current_date,2,'A','A',10,null,null,null),(4,current_date,2,'A','A',20,null,null,null);insert into pay_for_one values(3,1)",
