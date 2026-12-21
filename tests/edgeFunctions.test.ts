@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { validDay } from '../supabase/functions/_shared/stock-share'
 import * as ledgerDirectory from '../supabase/functions/_shared/ledger-directory'
 import * as liveCustomers from '../supabase/functions/_shared/live-customers'
+import * as historyApi from '../supabase/functions/uzi-erp-customers/history'
 import * as directoryPricing from '../supabase/functions/uzi-erp-customers/directory-pricing'
 import { staffOriginAllowed } from '../supabase/functions/_shared/staff-origin'
 
@@ -142,6 +143,7 @@ async function endpoint(name: string) {
         return { readExchangeRates: async () => [{ currency: 'USD', uzsPerUnit: 12000, effectiveDate: '2026-01-01' }] }
       if (specifier.endsWith('inventory-report.ts')) return { inventoryReservations, warehouseInventory }
       if (specifier.endsWith('stock-share.ts')) return { validDay, readShareReport }
+      if (specifier.endsWith('/history.ts')) return historyApi
       if (specifier.endsWith('directory-pricing.ts')) return directoryPricing
       if (specifier.endsWith('ledger-price-service.ts'))
         return {

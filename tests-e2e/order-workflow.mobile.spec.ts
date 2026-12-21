@@ -321,3 +321,27 @@ test('final total requires a converted sale, visible prices and complete sales l
     else await expect(page.getByText(/实际成交金额/)).toHaveCount(0)
   }
 })
+
+test('read-only ledger history and reconciliation', async ({ page }) => {
+  const body = workflowMock.replace(
+    'window.__directoryCalls =',
+    `
+ if(body.action==='balances')return {data:{rows:[{id:1,name:'Demo',category:'A',currency:'USD',balance:21,level:2,active:true}]}}
+ if(['history','statement'].includes(body.action))return {data:{accounts:[],more:false,rows:[{customer:1,name:'Demo',doc:'XSCK-TEST',day:'2026-01-01',kind:'sale',lines:[{model:'TILE-199',boxes:1,sqm:2}]}]}}
+ window.__directoryCalls =`,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  for (const [path, title] of [
+    ['/orders', '历史单据'],
+    ['/finance/balances', '对账明细'],
+  ] as const) {
+    await page.goto(path)
+    if (path.includes('finance') && page.viewportSize()!.width < 768)
+      await page.locator('.funds-details summary').first().click()
+    await page.getByRole('button', { name: title }).first().click()
+    await page.getByText('XSCK-TEST', { exact: true }).first().click()
+    await expect(page.getByText('TILE-199')).toBeVisible()
+  }
+})

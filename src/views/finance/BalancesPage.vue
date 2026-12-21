@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LedgerHistory from '@/components/LedgerHistory.vue'
 import Select from '@/components/ui/Select.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 
@@ -28,6 +29,10 @@ interface Row {
 }
 const { t } = useI18n()
 const { appUser, account: identity } = useAuth()
+const canReconcile = computed(
+  () => !identity.value?.parent_id || (identity.value.can_view_prices && identity.value.can_view_balance),
+)
+const selectedHistory = ref<Row>()
 const rows = ref<Row[]>([])
 const busy = ref(false)
 const failed = ref(false)
@@ -151,6 +156,7 @@ function turn(step: number) {
 </script>
 <template>
   <section class="space-y-3 min-w-0 tabular-nums md:flex md:flex-col md:flex-1 md:min-h-0">
+    <LedgerHistory v-if="selectedHistory" :account="selectedHistory" @close="selectedHistory = undefined" />
     <p v-if="failed" role="alert" class="text-destructive text-sm">{{ t('funds.failed') }}</p>
     <div ref="list" class="glass scroll-mt-28 funds-panel shrink-0">
       <div class="grid grid-cols-[1fr_1fr_auto] gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:px-3">
@@ -255,6 +261,9 @@ function turn(step: number) {
               </summary>
               <div class="mb-3 rounded-xl bg-muted/50 p-3 text-xs">
                 <p class="mb-2 font-medium">{{ r.category }} · {{ t('funds.level' + r.level) }}</p>
+                <Button v-if="r.active && canReconcile" size="sm" class="mb-2" @click="selectedHistory = r">
+                  {{ t('ledgerHistory.center') }}
+                </Button>
                 <dl class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
                   <dt class="text-muted-foreground">{{ t('funds.company') }}</dt>
                   <dd class="text-right">{{ companyName(r) || '—' }}</dd>
@@ -288,6 +297,15 @@ function turn(step: number) {
             <tr v-for="r in shown" :key="r.id" class="hover:bg-muted/40">
               <th scope="row" class="font-semibold min-w-36 [overflow-wrap:anywhere]">
                 <span>{{ r.name }}</span>
+                <Button
+                  v-if="r.active && canReconcile"
+                  size="sm"
+                  variant="outline"
+                  class="ml-2"
+                  @click="selectedHistory = r"
+                >
+                  {{ t('ledgerHistory.center') }}
+                </Button>
                 <div class="mt-0.5 text-xs font-normal text-muted-foreground">
                   {{ r.category }} · {{ t('funds.level' + r.level) }} · #{{ r.id }}
                   <span v-if="!r.active">· {{ t('admin.accounts.inactive') }}</span>

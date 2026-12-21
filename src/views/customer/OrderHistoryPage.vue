@@ -3,6 +3,7 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import LedgerHistory from '@/components/LedgerHistory.vue'
 import { orderCustomer } from '@/lib/orderCustomer'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useInventoryAccess } from '@/composables/useInventoryAccess'
@@ -32,6 +33,7 @@ const { t, locale } = useI18n()
 const inventoryAccess = useInventoryAccess()
 const router = useRouter()
 const login = useAuth()
+const archiveOpen = ref(false)
 const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
 const statusFilter = ref<'all' | 'pending' | 'accounted' | 'shipped' | 'cancelled'>('all')
 const STATUSES = ['all', 'pending', 'shipped', 'accounted', 'cancelled'] as const
@@ -127,10 +129,12 @@ const filteredOrders = computed(() => {
 
 <template>
   <div class="flex min-w-0 flex-col gap-3 md:min-h-[24rem] md:flex-1 md:gap-4">
+    <LedgerHistory v-if="archiveOpen" @close="archiveOpen = false" />
     <!-- ===================== 主区：单一卡片 ===================== -->
     <Card class="flex min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1" :aria-busy="ordersApi.loading.value">
       <!-- 搜索 + 状态过滤 -->
       <div class="flex shrink-0 flex-wrap items-center gap-2 border-b p-2 sm:p-3">
+        <Button variant="outline" class="shrink-0" @click="archiveOpen = true">{{ t('ledgerHistory.archive') }}</Button>
         <!-- 搜索 -->
         <div class="relative min-w-0 flex-1 basis-24 xl:min-w-48">
           <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />

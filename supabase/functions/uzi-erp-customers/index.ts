@@ -1,3 +1,4 @@
+import { historyParams, type HistoryQuery } from './history.ts'
 import { warehouseInventory, inventoryReservations } from '../_shared/inventory-report.ts'
 import { MissingShareRules, readShareReport, validDay } from '../_shared/stock-share.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
@@ -39,13 +40,15 @@ Deno.serve(async (req) => {
 
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
-  let request: {
+  let request: HistoryQuery & {
     day?: string
     action?:
       | 'prices'
       | 'inventory'
       | 'reservations'
       | 'stock-share'
+      | 'history'
+      | 'statement'
       | 'balances'
       | 'list'
       | 'sync'
@@ -84,6 +87,8 @@ Deno.serve(async (req) => {
         'inventory',
         'reservations',
         'stock-share',
+        'history',
+        'statement',
         'balances',
         'list',
         'sync',
@@ -248,6 +253,8 @@ Deno.serve(async (req) => {
         'stock-share': ['receipts'],
         prices: ['prices'],
         'price-config': ['prices'],
+        history: ['orders'],
+        statement: ['finance'],
         balances: ['finance'],
         sync: ['accounts'],
         'create-order': ['checkout'],
@@ -278,7 +285,8 @@ Deno.serve(async (req) => {
       return json({ error: '账户不可用' }, 403)
     // Keep all siblings for parent status aggregation. scopeCustomers still
     // restricts the final response to the authenticated user's permissions.
-    if (request.action === 'list') familyId = own.parent_id ?? own.id
+    if (request.action === 'list' || request.action === 'history' || request.action === 'statement')
+      familyId = own.parent_id ?? own.id
     if (own.parent_id) {
       child = own
       if (
@@ -582,7 +590,7 @@ Deno.serve(async (req) => {
         elapsed('ledger_total', t)
         return rows
       }
-      return request.action !== 'prices' && !syncing && cachedErp
+      return !['history', 'statement', 'prices'].includes(request.action ?? '') && !syncing && cachedErp
         ? (cachedErp.payload as ErpCustomer[])
         : readDirectory()
     }
@@ -591,6 +599,23 @@ Deno.serve(async (req) => {
       ? await Promise.all([loadCustomers(), loadIdentities()])
       : [await loadCustomers(), await loadIdentities()]
 
+    if (request.action === 'history' || request.action === 'statement') {
+      const finance = request.action === 'statement'
+      const scope = historyParams(request, customers, currentIdentities, profile, finance)
+      if (!scope) return json({ error: '没有对应账户的查询权限或查询条件无效' }, 403)
+      const { data, error } = (await fromLedger((source) => source.rpc('b2b_history_v1', scope.args))) as {
+        data: any
+        error: any
+      }
+      if (error || !Array.isArray(data?.rows) || data.rows.some((r: any) => !scope.args.p_ids.includes(r.customer)))
+        return json({ error: '历史单据服务暂不可用，请联系管理员核对接口与授权' }, 503)
+      return json({
+        rows: data.rows,
+        more: data.more === true,
+        summary: finance ? data.summary : null,
+        accounts: finance ? [] : scope.accounts,
+      })
+    }
     if (request.action === 'prices') {
       // Never accept an account/category from the request as the authority for this page.
       const [catalog, changes] = await fromLedger((source) =>
