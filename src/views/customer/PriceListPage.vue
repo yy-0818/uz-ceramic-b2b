@@ -38,6 +38,10 @@ const busy = ref(false)
 const failed = ref(false)
 const account = computed(() => data.value?.accounts.find((a) => a.id === accountId.value))
 const isPublic = computed(() => account.value?.level === 1)
+const rate = computed(() => {
+  const value = data.value?.salesRate
+  return isPublic.value && value && Number.isFinite(value.per_usd) && value.per_usd > 0 ? value : undefined
+})
 const sheet = computed(() => account.value?.sheets[sheetIndex.value])
 const accountOptions = computed(
   () =>
@@ -58,15 +62,9 @@ const sheetOptions = computed(
       label: [s.no, t('accountPricing.grade', { n: s.grade }), s.country].filter(Boolean).join(' · '),
     })) ?? [],
 )
+// 省略美元报价多余的尾零，保留厘位等有效报价，避免显示价与实际计价不符。
 const money = computed(
-  () =>
-    new Intl.NumberFormat(numberLocale.value, {
-      minimumFractionDigits: isPublic.value ? 2 : 4,
-      maximumFractionDigits: isPublic.value ? 2 : 4,
-    }),
-)
-const trendMoney = computed(
-  () => new Intl.NumberFormat(numberLocale.value, { minimumFractionDigits: 4, maximumFractionDigits: 4 }),
+  () => new Intl.NumberFormat(numberLocale.value, { minimumFractionDigits: 2, maximumFractionDigits: 4 }),
 )
 const rows = computed(() => {
   const result = new Map<string, Map<string, number>>()
@@ -242,20 +240,20 @@ onBeforeUnmount(() => {
           class="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground"
         >
           <span v-if="account" class="rounded-lg bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
-            {{ t('workspace.quote') }} · {{ isPublic ? 'UZS' : 'USD' }} / {{ t('common.m2') }}
+            {{ t('workspace.quote') }} · {{ rate ? 'UZS' : 'USD' }} / {{ t('common.m2') }}
           </span>
           <span>
             {{ t('accountPricing.series') }} ·
             <strong class="tabular-nums text-primary">{{ visibleRows.length }}</strong>
           </span>
           <span v-if="sheet">{{ t('accountPricing.effectiveDate') }} · {{ sheet.from }}</span>
-          <span v-if="isPublic && data.salesRate" class="sm:ml-auto text-right tabular-nums font-semibold">
-            {{ t('pricing.salesRate') }} · {{ data.salesRate.eff_date }} · 1 USD = {{ data.salesRate.per_usd }} UZS
+          <span v-if="rate" class="sm:ml-auto text-right tabular-nums font-semibold">
+            {{ t('pricing.salesRate') }} · {{ rate.eff_date }} · 1 USD = {{ rate.per_usd }} UZS
           </span>
+          <span v-else-if="isPublic" role="status" class="sm:ml-auto">{{ t('pricing.usdFallback') }}</span>
         </div>
-        <p v-if="isPublic && !data.salesRate" role="alert" class="p-4 text-destructive">{{ t('pricing.noRate') }}</p>
         <div
-          v-else-if="visibleRows.length && columns.length === 1 && columns[0] === 'total'"
+          v-if="visibleRows.length && columns.length === 1 && columns[0] === 'total'"
           class="min-h-0 flex-1 overflow-y-auto"
         >
           <div
@@ -276,7 +274,7 @@ onBeforeUnmount(() => {
                 <strong class="font-mono [overflow-wrap:anywhere]">{{ r.code }}</strong>
                 <ChartLine v-if="trends.has(r.code)" class="size-4 text-muted-foreground" />
                 <strong class="ml-auto text-right text-primary [overflow-wrap:anywhere]">
-                  {{ money.format(isPublic ? displayValue(r.total!, data.salesRate!, true) : r.total!) }}
+                  {{ money.format(displayValue(r.total!, rate, true)) }}
                 </strong>
               </component>
             </li>
@@ -312,9 +310,7 @@ onBeforeUnmount(() => {
                   class="px-3 py-2"
                   :class="{ 'font-semibold text-primary': key === 'total' }"
                 >
-                  {{
-                    r[key] == null ? '—' : money.format(isPublic ? displayValue(r[key], data.salesRate!, true) : r[key])
-                  }}
+                  {{ r[key] == null ? '—' : money.format(displayValue(r[key], rate, true)) }}
                 </td>
               </tr>
             </tbody>
@@ -342,7 +338,7 @@ onBeforeUnmount(() => {
       <dl class="mt-3 divide-y text-sm tabular-nums">
         <div v-for="p in points" :key="p.from" class="flex justify-between py-2">
           <dt>{{ p.from }}</dt>
-          <dd class="font-semibold">{{ trendMoney.format(p.value) }}</dd>
+          <dd class="font-semibold">{{ money.format(p.value) }}</dd>
         </div>
       </dl>
     </Dialog>

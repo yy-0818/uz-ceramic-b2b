@@ -137,6 +137,7 @@ export default {
       'Some products or grades are unavailable to this customer. Change customers, remove those items or check access with an administrator.',
     site: 'Construction site price',
     submitPending: 'Price unavailable. You can submit the order for pricing.',
+    usdFallback: 'Sales rate unavailable. Showing original USD prices.',
     noRate: 'Sales rate unavailable. Refresh to try again.',
     publicBasis: 'Estimated UZS/m² at the sales rate. Final amount confirmed on invoicing.',
     salesRate: 'Sales rate',

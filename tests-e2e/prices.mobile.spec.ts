@@ -49,7 +49,7 @@ test('price picker searches long names and reuses prices until explicit refresh'
   await trend.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('2025-09-01')
-  await expect(dialog).toContainText('12.00')
+  await expect(dialog.getByText('12.00', { exact: true })).toBeVisible()
   await expect(dialog.locator('circle')).toHaveCount(2)
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
@@ -109,4 +109,34 @@ test('long multi-column prices scroll below fixed filters', async ({ page }) => 
   ).toBeGreaterThan(0)
   await expect(table.locator('thead')).toBeInViewport()
   await expect(page.getByRole('searchbox')).toBeInViewport()
+})
+
+test('公账缺汇率保留美元价格，刷新取得汇率后切换苏姆', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  const mock = uiSupabaseModule.replace(
+    'window.__directoryCalls =',
+    `
+ if(body.action==='prices'){
+   const fresh = !!window.priceRead
+   window.priceRead = true
+   return {data:{date:'2026-12-21',accounts:[{id:'p',category:'W',name:'Demo',level:1,sheets:[{id:4,no:'N04',grade:1,country:'UZ',from:'2026-01-01'}]}],
+    salesRate:fresh?{eff_date:'2026-12-20',per_usd:12000}:null,
+    prices:[{table:4,code:'12DE',kind:'标准',value:5.5}]}}
+ }
+ window.__directoryCalls =`,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/prices')
+  const main = page.locator('main')
+  await expect(main).toContainText('当前显示美元原价')
+  await expect(main).toContainText('USD /')
+  await expect(main).toContainText('12DE')
+  await expect(main.getByText('5.50', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  await expect(main).toContainText('UZS /')
+  await expect(main).toContainText('2026-12-20')
+  await expect(main).toContainText(/66[ ,\u00a0\u202f]?000\.00/)
+  await expect(main).not.toContainText('当前显示美元原价')
 })

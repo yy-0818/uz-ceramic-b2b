@@ -135,6 +135,7 @@ export default {
     scopeDenied: '该客户无权订购部分商品或等级。请更换客户、移除相关商品或联系管理员核对库存授权。',
     site: '工地价',
     submitPending: '暂时无法获取价格，可直接提交待报价订单。',
+    usdFallback: '暂未获取销售汇率，当前显示美元原价。',
     noRate: '暂时无法获取流水账销售汇率，请刷新后重试。',
     publicBasis: '公账按销售汇率预估苏姆/㎡，最终以后台开单为准。',
     salesRate: '销售汇率',

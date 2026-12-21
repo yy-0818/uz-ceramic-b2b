@@ -136,6 +136,7 @@ export default {
       'Ayrim mahsulotlar yoki navlar bu mijozga biriktirilmagan. Mijozni almashtiring, mahsulotlarni olib tashlang yoki administratorga murojaat qiling.',
     site: 'Qurilish narxi',
     submitPending: 'Narx mavjud emas. Buyurtmani narxsiz yuborish mumkin.',
+    usdFallback: 'Sotuv kursi mavjud emas. Asl narxlar USD da ko‘rsatilgan.',
     noRate: 'Sotuv kursi mavjud emas. Qayta yangilang.',
     publicBasis: 'Sotuv kursida taxminiy soʻm/m². Yakuniy summa hisobda tasdiqlanadi.',
     salesRate: 'Sotuv kursi',
