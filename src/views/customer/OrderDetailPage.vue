@@ -5,7 +5,6 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
-import PageToolbar from '@/components/ui/PageToolbar.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import { displayIdentity, orderCustomer } from '@/lib/orderCustomer'
 import LedgerOrderStatus from './LedgerOrderStatus.vue'
@@ -15,7 +14,6 @@ import { supabase } from '@/lib/supabase'
 import { orderMoney, displayMoney, displayTotal } from '@/lib/orderPricing'
 import { reviewShipping } from '@/lib/shippingReview'
 import { confirmAction, notify } from '@/composables/useFeedback'
-import { usePageBack } from '@/composables/usePageBack'
 import { ref, reactive, computed, watch, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { fixedNumber, useI18n } from '@/lib/i18n'
@@ -247,8 +245,6 @@ const total = computed(() => displayTotal(order.value?.items, salesRate.value))
 const totalBoxes = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.boxes ?? 0), 0))
 const totalM2 = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0))
 
-const goBack = usePageBack('/orders')
-
 const progress = computed(() => {
   const row = order.value
   return row
@@ -267,24 +263,6 @@ const progress = computed(() => {
 
 <template>
   <div class="space-y-4">
-    <PageToolbar :title="t('orders.detail.title')" :back="goBack">
-      <template #meta>
-        <span v-if="order" class="font-mono text-xs text-muted-foreground">
-          {{ order.order_no }}
-        </span>
-        <Badge v-if="order" :data-order-status="order.status" class="text-[10px]">
-          {{ t(`orders.status.${order.status}`) }}
-        </Badge>
-        <p v-if="order" class="text-xs text-muted-foreground leading-4 max-w-xl">
-          {{ fmtDate(order.created_at) }} · {{ order.items?.length ?? 0 }} {{ t('orders.colItems') }} ·
-          {{ fmtBoxes(totalBoxes) }}
-        </p>
-      </template>
-      <Button v-if="order" variant="outline" class="gap-1 text-xs" @click="showHistory = true">
-        <History class="size-4" />
-        {{ t('modify.history') }}
-      </Button>
-    </PageToolbar>
     <OrderEditor
       v-if="showHistory && order"
       :order="order"
@@ -391,15 +369,37 @@ const progress = computed(() => {
         </p>
         <!-- 上：商品明细 -->
         <section class="px-5 sm:px-6 py-5 border-b">
-          <div class="flex items-center gap-2 mb-3">
-            <span class="h-5 w-5 rounded-full bg-primary text-primary-foreground flex items-center justify-center">
-              <Box class="h-3 w-3" />
-            </span>
-            <h2 class="text-sm font-semibold text-foreground">{{ t('orders.detail.items') }}</h2>
-            <Badge variant="secondary" class="ml-auto text-[10px] tabular-nums">
-              {{ order.items?.length ?? 0 }}
-            </Badge>
-          </div>
+          <header class="mb-3 flex items-start justify-between gap-2 sm:items-center">
+            <div class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h2 class="flex min-w-0 items-center gap-2 text-base font-semibold">
+                <Box class="size-4 shrink-0 text-primary" />
+                <span class="sr-only">{{ t('orders.detail.items') }}</span>
+                <span class="font-mono [overflow-wrap:anywhere]">{{ order.order_no }}</span>
+              </h2>
+              <Badge :data-order-status="order.status" class="text-xs">
+                {{ t(`orders.status.${order.status}`) }}
+              </Badge>
+              <time
+                v-if="order.status === 'cancelled'"
+                :datetime="order.created_at"
+                class="text-xs text-muted-foreground"
+              >
+                {{ fmtDate(order.created_at) }}
+              </time>
+              <span class="text-xs tabular-nums text-muted-foreground">
+                {{ order.items?.length ?? 0 }} {{ t('orders.colItems') }}
+              </span>
+            </div>
+            <Button
+              variant="outline"
+              class="shrink-0 gap-1 text-xs max-sm:px-2"
+              :aria-label="t('modify.history')"
+              @click="showHistory = true"
+            >
+              <History class="size-4" />
+              <span class="max-sm:hidden">{{ t('modify.history') }}</span>
+            </Button>
+          </header>
 
           <div class="overflow-x-auto">
             <Table class="order-lines">
