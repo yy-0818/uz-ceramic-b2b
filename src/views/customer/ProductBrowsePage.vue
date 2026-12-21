@@ -14,17 +14,18 @@ import { pageRead } from '@/lib/pageCache'
 import { tileSpecification, type TileSpecification } from '@/lib/tileSpecification'
 import { surface } from '@/lib/tileFinish'
 import { supabase } from '@/lib/supabase'
-import CollectionCover from '@/components/product/CollectionCover.vue'
+import CatalogBoxRates from '@/components/product/CatalogBoxRates.vue'
 import type { ShowroomLayout } from '@/lib/tilePreviewFaces'
-import { useLocalStorage } from '@vueuse/core'
-import { ref, computed, onActivated, onDeactivated, watch, defineAsyncComponent } from 'vue'
-import { List, LayoutGrid, Search, ChevronLeft, Box, ShoppingCart, SlidersHorizontal } from 'lucide-vue-next'
+import { useLocalStorage, useMediaQuery } from '@vueuse/core'
+import { nextTick, ref, computed, onActivated, onDeactivated, watch, defineAsyncComponent } from 'vue'
+import { List, LayoutGrid, Search, ChevronLeft, Box, X, ShoppingCart, SlidersHorizontal } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { fmtQuantity, fmtM2 } from '@/lib/formatters'
 import { useRouter, useRoute } from 'vue-router'
 
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
+import Dialog from '@/components/ui/Dialog.vue'
 import Input from '@/components/ui/Input.vue'
 import CategoryCardSkeleton from '@/components/ui/CategoryCardSkeleton.vue'
 import ProductPagination from '@/components/product/ProductPagination.vue'
@@ -39,6 +40,7 @@ import { useCart } from '@/composables/useCart'
 import { isCartPanelOpen } from '@/composables/useFabState'
 import { availableBoxes, useCatalogInventory } from './catalog/useCatalogInventory'
 import CatalogSpecification from './catalog/CatalogSpecification.vue'
+import CatalogSpecificationSkeleton from './catalog/CatalogSpecificationSkeleton.vue'
 import CatalogCartDialog from './catalog/CatalogCartDialog.vue'
 
 const { t, numberLocale } = useI18n()
@@ -144,6 +146,7 @@ onActivated(() => {
   void refresh()
 })
 onDeactivated(() => {
+  if (sheetOpen.value) dismissSheet()
   materialPreviewOpen.value = false
   cartDetailOpen.value = false
   filtersOpen.value = false
@@ -152,7 +155,7 @@ onDeactivated(() => {
 
 // 三级状态
 const view = computed(() =>
-  selectedModel.value ? 'colors' : selectedCategory.value !== undefined ? 'models' : 'categories',
+  selectedModel.value && !sheetOpen.value ? 'colors' : selectedCategory.value !== undefined ? 'models' : 'categories',
 )
 const previewImage = computed(() => selectedModel.value?.image_url || selectedModel.value?.image_urls?.[0] || null)
 watch([() => selectedModel.value?.product_id, previewImage], () => {
@@ -173,14 +176,35 @@ function resetStockFilter() {
 const quick = useLocalStorage('catalog:quick', false)
 const quickProduct = ref('')
 const quickOrder = computed(() => canOrder.value && quickProduct.value === selectedModel.value?.product_id)
+// A sheet is local to the list. Do not change the URL or replace the list behind it.
+const sheetOpen = ref(false)
+// Keep the contents mounted during the dialog's exit animation.
+const sheetModel = computed<typeof selectedModel.value>((previous) =>
+  sheetOpen.value ? selectedModel.value : previous,
+)
+function dismissSheet() {
+  if (!sheetOpen.value) return
+  sheetOpen.value = false
+  selectedProductId.value = undefined
+}
+watch([canOrder, selectedModel], ([allowed, product]) => {
+  if (!allowed || !product) dismissSheet()
+})
 function added() {
   cartPulse.value++
-  if (quickOrder.value) back()
+  if (sheetOpen.value) dismissSheet()
+  else if (quickOrder.value) closeOptions()
 }
 const filtersOpen = ref(false)
-const showModels = computed(
-  () => view.value === 'models' || (view.value === 'categories' && products.value.length > 0 && Boolean(query.value)),
-)
+const wide = useMediaQuery('(min-width: 1100px)')
+const narrow = useMediaQuery('(max-width: 639px)')
+const hasList = computed(() => selectedCategory.value !== undefined || (products.value.length > 0 && !!query.value))
+// Only a deliberate quick-order selection gets the split view. Shared links still open the full product.
+const splitOrder = computed(() => wide.value && quick.value && quickOrder.value && hasList.value)
+const fullDetail = computed(() => view.value === 'colors' && !splitOrder.value)
+const showModels = computed(() => !fullDetail.value && hasList.value)
+const listBack = computed(() => selectedCategory.value !== undefined && !fullDetail.value)
+const listPanel = ref<HTMLElement>()
 const productPanel = ref<HTMLElement>()
 const cartPulse = ref(0)
 const cartDetailOpen = ref(false)
@@ -219,6 +243,10 @@ function setProductLink(product?: string, replace = true, preserveSpec = false) 
 }
 
 function syncModel(source: 'return' | 'refresh' | 'route') {
+  if (sheetOpen.value) {
+    if (source === 'refresh' && !route.query.model && !route.query.product) return
+    dismissSheet()
+  }
   const model = route.query.model
   if (typeof model === 'string' && model) {
     if (source === 'return' || (source === 'route' && refreshInFlight)) {
@@ -253,9 +281,16 @@ watch(
 )
 
 function openModel(p: ProductWithColors, fast = false) {
+  if (fast && !wide.value && canOrder.value) {
+    quickProduct.value = ''
+    selectedProductId.value = p.product_id
+    sheetOpen.value = true
+    return
+  }
   quickProduct.value = fast ? p.product_id : ''
   setProductLink(p.product_id, view.value === 'colors')
   selectedProductId.value = p.product_id
+  if (splitOrder.value) void nextTick(() => productPanel.value?.focus({ preventScroll: true }))
 }
 
 function openRelated(item: ProductWithColors) {
@@ -263,16 +298,29 @@ function openRelated(item: ProductWithColors) {
   productPanel.value?.scrollIntoView({ block: 'start' })
 }
 
-const back = () => {
-  if (view.value === 'colors') {
-    quickProduct.value = ''
-    selectedProductId.value = undefined
-    if (route.query.product !== undefined) setProductLink()
-  } else if (view.value === 'models') {
-    selectedCategory.value = undefined
-    search.value = ''
-  }
+function clearSelection() {
+  quickProduct.value = ''
+  selectedProductId.value = undefined
+  if (route.query.product !== undefined) setProductLink()
 }
+
+function closeOptions() {
+  const trigger = listPanel.value?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+  clearSelection()
+  trigger?.focus({ preventScroll: true })
+}
+
+function backFromToolbar() {
+  if (fullDetail.value) return clearSelection()
+  selectedCategory.value = undefined
+  search.value = ''
+}
+
+// A new list context must not keep an order form for a product outside it.
+watch([query, selectedCategory, stockFilter, modelPage, quick], () => {
+  dismissSheet()
+  if (route.path === '/catalog' && quickOrder.value) clearSelection()
+})
 
 const goCheckout = () => {
   cartDetailOpen.value = false
@@ -287,38 +335,46 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 <template>
   <div
     class="catalog space-y-3 tabular-nums"
-    :class="{ '!space-y-2.5 sm:!space-y-4 max-md:flex max-md:flex-col max-md:grow': view === 'colors' }"
+    :class="{
+      '!space-y-2.5 sm:!space-y-4 max-md:flex max-md:flex-col max-md:grow': fullDetail,
+      'split-order': splitOrder,
+    }"
   >
-    <CollectionCover v-if="view === 'categories' && !showModels" :title="t('customer.catalog.title')" />
     <header
       class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 rounded-[16px] border border-border/60 bg-card shadow-sm"
-      :class="view === 'colors' ? 'space-y-2 p-1.5 sm:px-3 sm:py-2' : 'browse-tools'"
+      :class="fullDetail ? 'space-y-2 p-1.5 sm:px-3 sm:py-2' : ['browse-tools', { 'catalog-home': !showModels }]"
     >
       <div class="catalog-heading flex items-center gap-2">
         <Button
-          v-if="view !== 'categories'"
+          v-if="fullDetail || listBack"
           size="icon"
           variant="ghost"
           :aria-label="t('catalogUi.back')"
           class="shrink-0"
-          @click="back"
+          @click="backFromToolbar"
         >
           <ChevronLeft class="h-5 w-5" />
         </Button>
-        <div class="min-w-0 flex-1" :class="{ 'sm:flex sm:items-center sm:gap-3': view === 'colors' }">
-          <h1 v-if="view !== 'categories' || showModels" class="truncate text-base sm:text-xl font-semibold">
-            <span v-if="view === 'colors'" class="font-mono tracking-tight sm:text-xl">{{ selectedModel?.model }}</span>
-            <span v-else-if="query">{{ t('catalogUi.searchResults') }}</span>
+        <div
+          class="min-w-0 flex-1"
+          :class="{ 'sm:flex sm:items-center sm:gap-3': fullDetail, 'max-sm:sr-only': !fullDetail && !showModels }"
+        >
+          <h1 v-if="!fullDetail && !showModels" class="sr-only">{{ t('customer.catalog.title') }}</h1>
+          <h1 v-else class="truncate text-base sm:text-xl font-semibold">
+            <span v-if="fullDetail" class="font-mono tracking-tight sm:text-xl">{{ selectedModel?.model }}</span>
+            <span v-else-if="query">{{ t(narrow ? 'workspace.results' : 'catalogUi.searchResults') }}</span>
             <span v-else>{{ selectedCategory || t('customer.catalog.title') }}</span>
           </h1>
           <p class="text-xs text-muted-foreground" aria-live="polite">
-            <span
-              v-if="view === 'colors'"
-              class="inline-flex rounded-md bg-primary/10 px-1.5 py-0.5 font-medium text-primary"
-            >
+            <span v-if="fullDetail" class="inline-flex rounded-md bg-primary/10 px-1.5 py-0.5 font-medium text-primary">
               {{ selectedModel?.category }} {{ surfaceLabel(selectedModel?.category) }}
             </span>
-            <span v-else-if="showModels">{{ matchingModels.length }} {{ t('customer.catalog.modelsUnit') }}</span>
+            <span v-else-if="showModels">
+              {{ matchingModels.length }} {{ t('customer.catalog.modelsUnit') }}
+              <span v-if="narrow && !stockFilterActive" class="whitespace-nowrap text-primary">
+                · {{ stockFilterLabel }}
+              </span>
+            </span>
             <span v-else>{{ t('customer.catalog.subtitle') }}</span>
           </p>
         </div>
@@ -340,20 +396,20 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             />
             <span v-if="cartHasItems" class="cart-dot" />
           </span>
-          <span class="truncate font-semibold" :class="{ 'max-[359px]:sr-only': view === 'colors' }">
+          <span class="truncate font-semibold max-[359px]:sr-only">
             {{ t('common.cart') }}
           </span>
           <span
             class="cart-count flex shrink-0 flex-col items-center gap-0.5 rounded-lg bg-primary-foreground/15 px-2 py-1 text-xs leading-[14px] tabular-nums"
           >
             <span>{{ fmtQuantity(cartTotalBoxes) }} {{ t('customer.catalog.box') }}</span>
-            <span v-if="view === 'colors'" class="text-[10px] font-medium leading-3">
+            <span v-if="fullDetail" class="text-[10px] font-medium leading-3">
               {{ fmtM2(cartTotalM2) }}
             </span>
           </span>
         </Button>
       </div>
-      <div v-if="view !== 'colors'" class="catalog-search flex items-center gap-2">
+      <div v-if="!fullDetail" class="catalog-search flex items-center gap-2">
         <div
           class="flex min-w-0 flex-1 items-center rounded-full bg-card/80 ring-1 ring-inset ring-border focus-within:ring-2 focus-within:ring-primary/40"
         >
@@ -365,7 +421,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
               v-model="search"
               type="search"
               :aria-label="t('catalogUi.searchAll')"
-              :placeholder="t('catalogUi.searchAll')"
+              :placeholder="t(narrow ? 'workspace.modelSearch' : 'catalogUi.searchAll')"
               class="h-11 rounded-full border-0 bg-transparent pl-9 max-[359px]:pl-3 pr-2 text-base sm:text-sm focus-visible:ring-0"
             />
           </div>
@@ -411,9 +467,20 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           </span>
         </Button>
       </div>
-      <div v-if="view !== 'colors'" class="catalog-stock flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-        <button type="button" class="min-h-9 min-w-0 break-words text-left text-primary" @click="filtersOpen = true">
-          {{ t('catalogUi.stockFilter') }}: {{ stockFilterLabel }}
+      <div
+        v-if="!fullDetail && (!narrow || !showModels || stockFilterActive)"
+        class="catalog-stock flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+      >
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 min-h-9 min-w-0 break-words text-left text-primary"
+          @click="filtersOpen = true"
+        >
+          <Box class="size-4 shrink-0 sm:hidden" aria-hidden="true" />
+          <span>
+            <span class="max-sm:sr-only">{{ t('catalogUi.stockFilter') }}:</span>
+            {{ stockFilterLabel }}
+          </span>
         </button>
         <button
           v-if="stockFilterActive"
@@ -468,15 +535,15 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           <p class="mt-1">{{ t('customer.catalog.emptyNoAccessHint') }}</p>
         </div>
       </div>
-      <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <button
           v-for="{ cat, models, boxes, colors, cover } in categoriesWithCount"
           :key="cat"
           type="button"
-          class="group flex min-w-0 items-center gap-4 rounded-2xl border border-border/60 bg-card p-3 text-left shadow-sm transition hover:border-primary/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]"
+          class="group flex min-w-0 items-center gap-3 rounded-2xl border border-border/80 bg-card p-3 text-left transition hover:border-primary/40 hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]"
           @click="openCategory(cat)"
         >
-          <div class="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-muted/50 sm:h-24 sm:w-24">
+          <div class="size-14 shrink-0 overflow-hidden rounded-[10px] bg-muted/50 min-[360px]:size-16 xl:size-20">
             <ProductImage :url="cover" :model="cat" compact catalog />
           </div>
           <div class="min-w-0 flex-1 space-y-1.5">
@@ -487,11 +554,10 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             <p class="text-xs text-muted-foreground">
               {{ models }} {{ t('customer.catalog.modelsUnit') }} · {{ colors }} {{ t('customer.catalog.colorsUnit') }}
             </p>
-            <p class="flex flex-wrap items-center gap-1.5 text-sm font-semibold tabular-nums text-primary">
-              <Box class="h-3.5 w-3.5 shrink-0" />
-              {{ boxes.toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }}
-            </p>
           </div>
+          <span class="max-w-[38%] text-right text-sm font-semibold tabular-nums text-primary [overflow-wrap:anywhere]">
+            {{ boxes.toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }}
+          </span>
           <ChevronLeft
             class="h-4 w-4 shrink-0 rotate-180 text-muted-foreground transition-transform group-hover:translate-x-0.5"
           />
@@ -500,7 +566,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     </div>
 
     <!-- 第 2 级：型号卡片网格（含图片） -->
-    <div v-else-if="showModels">
+    <div v-else-if="showModels" ref="listPanel" class="model-list min-w-0">
       <div v-if="matchingModels.length === 0" class="py-12 text-center">
         <div class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
           <Search class="h-5 w-5" />
@@ -516,27 +582,49 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           {{ t('catalogUi.stock.all') }}
         </Button>
       </div>
-      <Card v-else-if="quick && canOrder" class="divide-y">
-        <div v-for="p in pagedModels" :key="p.product_id" class="flex items-center gap-3 p-3">
-          <button class="w-14 shrink-0" :aria-label="t('workspace.product') + ' ' + p.model" @click="openModel(p)">
-            <img v-if="p.image_url" :src="p.image_url" alt="" loading="lazy" class="size-14 rounded-lg object-cover" />
+      <Card v-else-if="quick && canOrder" class="quick-list divide-y overflow-hidden">
+        <div
+          v-for="p in pagedModels"
+          :key="p.product_id"
+          class="quick-row flex items-center gap-3 p-3 hover:bg-accent/40"
+          :class="{ 'bg-accent shadow-[inset_3px_0_hsl(var(--primary))]': selectedProductId === p.product_id }"
+        >
+          <button class="size-14 shrink-0" :aria-label="t('workspace.product') + ' ' + p.model" @click="openModel(p)">
+            <ProductImage
+              v-if="p.image_url"
+              :url="p.image_url"
+              :model="p.model"
+              compact
+              catalog
+              media-class="!size-14 rounded-lg"
+            />
             <span v-else class="grid size-14 place-items-center rounded-lg bg-muted text-xs">{{ p.category }}</span>
           </button>
           <button
-            class="flex min-h-12 flex-1 min-w-0 flex-wrap items-center justify-between gap-2 text-left"
+            class="quick-model flex min-h-12 flex-1 min-w-0 items-center justify-between gap-2 text-left"
+            :aria-pressed="wide ? selectedProductId === p.product_id : undefined"
+            :aria-haspopup="!wide ? 'dialog' : undefined"
+            :aria-expanded="!wide ? sheetOpen && selectedProductId === p.product_id : undefined"
             @click="openModel(p, true)"
           >
-            <span class="min-w-0">
-              <strong class="block break-all text-base font-semibold">{{ p.model }}</strong>
-              <span class="text-xs text-muted-foreground">
-                {{ p.category }} · {{ p.conversion_rate }} {{ t('customer.checkout.m2PerBox') }}
+            <span class="quick-description min-w-0">
+              <span class="block">
+                <strong class="break-all text-base font-semibold">{{ p.model }}</strong>
+                <span
+                  v-if="query || surfaceLabel(p.category)"
+                  class="ml-2 text-xs text-muted-foreground max-[359px]:hidden"
+                >
+                  {{ query ? p.category : '' }} {{ surfaceLabel(p.category) }}
+                </span>
               </span>
+              <CatalogBoxRates :product="p" />
             </span>
             <span
-              class="text-sm tabular-nums font-semibold"
+              class="shrink-0 max-w-[42%] text-right text-sm tabular-nums font-semibold [overflow-wrap:anywhere]"
               :class="availableBoxes(p) > 0 ? 'text-primary' : 'text-amber-700 dark:text-amber-300'"
             >
-              {{ availableBoxes(p).toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }} ›
+              {{ availableBoxes(p).toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }}
+              <span aria-hidden="true" class="ml-1 max-[359px]:hidden">›</span>
             </span>
           </button>
         </div>
@@ -553,21 +641,73 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
       <ProductPagination v-model:page="modelPage" :total="matchingModels.length" :page-size="modelPageSize" />
     </div>
 
+    <Dialog
+      :open="sheetOpen"
+      :title="sheetModel?.model"
+      :description="sheetModel && [sheetModel.category, surfaceLabel(sheetModel.category)].filter(Boolean).join(' · ')"
+      bottom-sheet
+      swipe-to-close
+      focus-content
+      class="quick-order-sheet tabular-nums"
+      @update:open="dismissSheet"
+    >
+      <CatalogSpecificationSkeleton
+        v-if="sheetModel && 'color_codes' in sheetModel"
+        :product="sheetModel"
+        :failed="detailError"
+        @retry="loadSelection"
+      />
+      <CatalogSpecification
+        v-else-if="sheetModel && canOrder"
+        :key="sheetModel.product_id"
+        :product="sheetModel"
+        @added="added"
+      />
+    </Dialog>
+
     <!-- 第 3 级：展厅与下单 -->
     <div
-      v-else-if="view === 'colors' && selectedModel"
+      v-if="view === 'colors' && selectedModel"
       ref="productPanel"
-      class="w-full scroll-mt-40 max-md:grow flex flex-col gap-5"
+      :tabindex="splitOrder ? -1 : undefined"
+      :aria-label="splitOrder ? selectedModel.model : undefined"
+      :role="splitOrder ? 'region' : undefined"
+      class="product-panel rounded-2xl focus-visible:outline-primary min-w-0 w-full scroll-mt-40 max-md:grow flex flex-col gap-5"
     >
       <Card
         :class="{
           'max-md:grow max-md:grid-rows-[1fr_auto] max-md:[--shade-list-limit:clamp(7rem,17dvh,11rem)]':
             previewImage && !quickOrder,
-          'mx-auto w-full max-w-xl': quickOrder,
+          'mx-auto w-full max-w-xl': quickOrder && !splitOrder,
           'lg:grid-cols-[minmax(0,1fr)_clamp(22rem,30vw,28rem)]': !quickOrder,
         }"
         class="grid overflow-hidden"
       >
+        <div v-if="splitOrder" class="flex items-center gap-3 border-b p-4">
+          <button
+            v-if="previewImage"
+            class="shrink-0"
+            :aria-label="t('workspace.product') + ' ' + selectedModel.model"
+            @click="openModel(selectedModel)"
+          >
+            <ProductImage
+              :url="previewImage"
+              :model="selectedModel.model"
+              compact
+              catalog
+              media-class="!size-16 rounded-lg"
+            />
+          </button>
+          <div class="min-w-0 flex-1">
+            <h2 class="break-all text-xl font-semibold">{{ selectedModel.model }}</h2>
+            <span class="text-sm text-muted-foreground">
+              {{ selectedModel.category }} {{ surfaceLabel(selectedModel.category) }}
+            </span>
+          </div>
+          <Button variant="ghost" size="icon" :aria-label="t('workspace.closeOptions')" @click="closeOptions">
+            <X class="size-5" />
+          </Button>
+        </div>
         <div v-if="!quickOrder" class="flex min-w-0 flex-col justify-center bg-muted/40">
           <ProductShowroom
             v-if="previewImage"
@@ -585,10 +725,13 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           />
           <ProductImage v-else :url="null" :model="selectedModel.model" media-class="!h-24 sm:!h-36 lg:!h-64" />
         </div>
-        <div v-if="needsDetail" class="grid min-h-40 place-content-center">
-          <Button v-if="detailError" @click="loadSelection">{{ t('common.refresh') }}</Button>
-          <span v-else role="status">{{ t('common.loading') }}</span>
-        </div>
+        <CatalogSpecificationSkeleton
+          v-if="needsDetail"
+          :product="selectedModel"
+          :read-only="!canOrder"
+          :failed="detailError"
+          @retry="loadSelection"
+        />
         <div v-else-if="!canOrder" class="divide-y p-4 text-sm">
           <div v-for="(color, i) in selectedModel.colors" :key="i" class="flex justify-between gap-3 py-2">
             <span>
@@ -610,7 +753,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
       <p v-if="selectedModel.remark" class="px-1 text-sm leading-relaxed text-muted-foreground">
         {{ selectedModel.remark }}
       </p>
-      <section v-if="relatedModels.length" class="hidden min-w-0 pt-2 md:block">
+      <section v-if="!splitOrder && relatedModels.length" class="hidden min-w-0 pt-2 md:block">
         <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold sm:text-base">
           {{ t('orderingUi.related') }}
           <span class="rounded-md bg-primary/10 px-2 py-0.5 text-xs text-primary">{{ selectedModel.category }}</span>
@@ -639,7 +782,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     </div>
 
     <div
-      v-if="canOrder && cartHasItems && view !== 'colors'"
+      v-if="canOrder && cartHasItems && !fullDetail"
       class="cart-dock sticky z-20 flex items-center justify-between gap-2 p-2"
     >
       <button
@@ -672,6 +815,85 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 </template>
 
 <style scoped>
+:global(.dialog-content.quick-order-sheet) {
+  --opacity: 0.99;
+  --shade-list-limit: clamp(8rem, 30dvh, 17rem);
+  border-radius: 1.5rem 1.5rem 0 0;
+  max-height: 92%;
+}
+:global(.quick-order-sheet > header) {
+  padding-block: 1.125rem 0.75rem;
+}
+:global(.quick-order-sheet > header p) {
+  margin-top: 0;
+  font-size: 0.8125rem;
+}
+:global(.quick-order-sheet .dialog-body) {
+  scroll-padding-bottom: 5rem;
+  padding: 0;
+}
+:global(.quick-order-sheet #catalog-specification),
+:global(.quick-order-sheet .specification-skeleton) {
+  border: 0;
+  padding: 0.875rem 1rem 0;
+}
+:global(.quick-order-sheet .order-summary) {
+  position: sticky;
+  bottom: 0;
+  background: hsl(var(--card));
+  padding-block: 0.75rem;
+}
+@media (max-width: 639px) {
+  .catalog-home .catalog-heading {
+    display: contents;
+  }
+  .catalog-home.browse-tools {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .catalog-home .catalog-search {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+  .catalog-home .catalog-cart {
+    grid-area: 2 / 2;
+    max-width: 100%;
+    min-height: 2.5rem;
+  }
+  .catalog-home .catalog-stock {
+    grid-area: 2 / 1;
+  }
+}
+.split-order {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(22rem, 33vw, 30rem);
+  column-gap: 1.25rem;
+  align-items: start;
+}
+.split-order > :not(.product-panel, .model-list) {
+  grid-column: 1 / -1;
+}
+.split-order > .model-list {
+  grid-column: 1;
+}
+.split-order .product-panel {
+  grid-column: 2;
+}
+@media (min-width: 1100px) {
+  .quick-list {
+    overflow-y: auto;
+    max-height: max(22rem, calc(100dvh - 19rem));
+  }
+  .catalog:not(.split-order) .quick-description {
+    display: grid;
+    flex: 1;
+    grid-template-columns: 40% 1fr;
+    align-items: center;
+    gap: 1rem;
+  }
+  .quick-row {
+    padding-inline: 1.25rem;
+  }
+}
+
 .browse-tools {
   grid-template-columns: minmax(0, 1fr);
   display: grid;

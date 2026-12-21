@@ -5,6 +5,7 @@ import type { ProductWithColors } from '@/composables/useProducts'
 import Badge from '@/components/ui/Badge.vue'
 import Card from '@/components/ui/Card.vue'
 import CardContent from '@/components/ui/CardContent.vue'
+import CatalogBoxRates from './CatalogBoxRates.vue'
 import ProductImage from './ProductImage.vue'
 
 defineProps<{ p: ProductWithColors; availableBoxes: number }>()
@@ -51,9 +52,7 @@ const { t, numberLocale } = useI18n()
         {{ p.remark }}
       </p>
       <div class="flex items-center flex-wrap justify-between gap-2 pt-0.5 text-xs">
-        <span class="whitespace-nowrap text-muted-foreground">
-          {{ p.conversion_rate }} {{ t('customer.checkout.m2PerBox') }}
-        </span>
+        <CatalogBoxRates :product="p" />
         <span
           class="inline-flex items-center gap-1 rounded-full px-2 py-1 font-semibold tabular-nums"
           :class="availableBoxes > 0 ? 'bg-accent text-accent-foreground' : 'bg-muted text-muted-foreground'"

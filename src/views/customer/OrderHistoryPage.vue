@@ -3,6 +3,7 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import { useMediaQuery } from '@vueuse/core'
 import LedgerHistory from '@/components/LedgerHistory.vue'
 import { orderCustomer } from '@/lib/orderCustomer'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
@@ -33,6 +34,7 @@ const { t, locale } = useI18n()
 const inventoryAccess = useInventoryAccess()
 const router = useRouter()
 const login = useAuth()
+const narrow = useMediaQuery('(max-width: 639px)')
 const archiveOpen = ref(false)
 const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
 const statusFilter = ref<'all' | 'pending' | 'accounted' | 'shipped' | 'cancelled'>('all')
@@ -134,52 +136,61 @@ const filteredOrders = computed(() => {
     <Card class="flex min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1" :aria-busy="ordersApi.loading.value">
       <!-- 搜索 + 状态过滤 -->
       <div class="flex shrink-0 flex-wrap items-center gap-2 border-b p-2 sm:p-3">
-        <Button variant="outline" class="shrink-0" @click="archiveOpen = true">{{ t('ledgerHistory.archive') }}</Button>
-        <!-- 搜索 -->
-        <div class="relative min-w-0 flex-1 basis-24 xl:min-w-48">
-          <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-          <Input
-            v-model="keyword"
-            type="search"
-            :aria-label="t('orders.searchPlaceholder')"
-            :placeholder="t('orders.searchPlaceholder')"
-            class="h-10 pl-8 pr-2 placeholder:text-xs sm:placeholder:text-sm"
-          />
+        <div class="flex min-w-0 basis-full items-center gap-2 sm:flex-1 sm:basis-56">
+          <!-- 搜索 -->
+          <div class="relative min-w-0 flex-1 basis-40">
+            <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              v-model="keyword"
+              type="search"
+              :aria-label="t('orders.searchPlaceholder')"
+              :placeholder="t(narrow ? 'workspace.orderSearch' : 'orders.searchPlaceholder')"
+              class="h-11 pl-9 pr-2 placeholder:text-sm sm:h-10"
+            />
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            class="size-11 shrink-0 p-0 sm:size-10"
+            :disabled="ordersApi.loading.value && !delayed"
+            :aria-label="t('common.refresh')"
+            @click="refresh(false, true)"
+          >
+            <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
+            <RefreshCw v-else class="h-4 w-4" />
+          </Button>
         </div>
-        <Button
-          v-if="
-            login.role.value === 'admin' ||
-            (['customer', 'fin_customer'].includes(login.role.value ?? '') &&
-              login.account.value &&
-              inventoryAccess?.reservations)
-          "
-          class="shrink-0"
-          variant="outline"
-          size="sm"
-          @click="router.push({ name: 'inventory', query: { tab: 'reserved', q: keyword.trim() || undefined } })"
-        >
-          {{ t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own') }} →
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          class="size-10 shrink-0 p-0 sm:w-auto sm:px-3"
-          :disabled="ordersApi.loading.value && !delayed"
-          :aria-label="t('common.refresh')"
-          @click="refresh(false, true)"
-        >
-          <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
-          <RefreshCw v-else class="h-4 w-4" />
-          <span class="hidden sm:inline ml-1">{{ t('common.refresh') }}</span>
-        </Button>
+        <div class="flex min-w-0 basis-full gap-2 sm:basis-auto">
+          <Button
+            variant="outline"
+            class="min-w-0 flex-1 whitespace-normal px-2 text-[13px] leading-tight sm:h-10 sm:flex-none sm:px-3 sm:text-sm"
+            @click="archiveOpen = true"
+          >
+            {{ t('ledgerHistory.archive') }}
+          </Button>
+          <Button
+            v-if="
+              login.role.value === 'admin' ||
+              (['customer', 'fin_customer'].includes(login.role.value ?? '') &&
+                login.account.value &&
+                inventoryAccess?.reservations)
+            "
+            class="min-w-0 flex-1 whitespace-normal px-2 text-[13px] leading-tight sm:h-10 sm:flex-none sm:px-3 sm:text-sm"
+            variant="outline"
+            size="sm"
+            @click="router.push({ name: 'inventory', query: { tab: 'reserved', q: keyword.trim() || undefined } })"
+          >
+            {{ t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own') }} →
+          </Button>
+        </div>
         <!-- chips -->
-        <div class="flex basis-full min-w-0 gap-1 flex-wrap rounded-xl bg-muted/60 p-1 xl:basis-auto">
+        <div class="flex basis-full min-w-0 gap-1 overflow-x-auto rounded-xl bg-muted/60 p-1 2xl:basis-auto">
           <Button
             v-for="s in STATUSES"
             :key="s"
             size="sm"
             :variant="statusFilter === s ? 'default' : 'ghost'"
-            class="shrink-0 border-transparent px-2 text-xs sm:px-3 sm:text-sm"
+            class="flex-auto shrink-0 border-transparent px-2 text-xs sm:px-3 sm:text-sm 2xl:flex-none"
             :aria-pressed="statusFilter === s"
             @click="selectStatus(s)"
           >
@@ -232,7 +243,9 @@ const filteredOrders = computed(() => {
                 <strong class="text-base tabular-nums">
                   {{ o.order_no }}
                 </strong>
-                <Badge :data-order-status="o.status">{{ t('orders.status.' + o.status) }}</Badge>
+                <Badge :data-order-status="o.status">
+                  {{ (!login.isAdmin.value && nextStep(o)) || t('orders.status.' + o.status) }}
+                </Badge>
               </div>
               <p class="text-xs text-muted-foreground">
                 <strong class="block text-sm text-foreground">{{ orderCustomer(o).name || '—' }}</strong>
@@ -249,7 +262,7 @@ const filteredOrders = computed(() => {
                   {{ new Set(o.items?.map((i) => i.product_id)).size }} {{ t('customer.catalog.modelsUnit') }} ·
                   {{ (o.items ?? []).reduce((s, i) => s + Number(i.boxes), 0) }} {{ t('customer.catalog.box') }}
                 </span>
-                <strong>{{ fmtM2((o.items ?? []).reduce((sum, i) => sum + Number(i.m2_total ?? 0), 0)) }} ›</strong>
+                <strong>{{ fmtM2((o.items ?? []).reduce((sum, i) => sum + Number(i.m2_total ?? 0), 0)) }}</strong>
               </div>
               <div
                 v-if="o.parent_review === 'approved' || o.parent_review === 'rejected'"
@@ -275,9 +288,12 @@ const filteredOrders = computed(() => {
               <p v-if="o.status !== 'cancelled' && o.ledger_progress?.invoice" class="text-xs text-muted-foreground">
                 {{ t('workspace.' + o.ledger_progress.invoice) }}
               </p>
-              <div v-if="nextStep(o)" class="text-xs font-semibold text-amber-800 dark:text-amber-300">
+              <p
+                v-if="login.isAdmin.value && nextStep(o)"
+                class="text-xs font-semibold text-amber-800 dark:text-amber-300"
+              >
                 {{ nextStep(o) }}
-              </div>
+              </p>
               <div class="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm">
                 <span class="text-primary inline-flex items-center min-h-11">{{ t('chat.viewOrder') }} ›</span>
                 <span v-if="priceVisible" class="ml-auto text-right tabular-nums">
@@ -362,7 +378,12 @@ const filteredOrders = computed(() => {
                   {{ estimate(o) }}
                 </TableCell>
                 <TableCell class="text-right">
-                  <Button size="sm" variant="ghost" @click="router.push(`/orders/${o.id}`)">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    :aria-label="t('chat.viewOrder') + ' ' + o.order_no"
+                    @click="router.push(`/orders/${o.id}`)"
+                  >
                     <Eye class="h-4 w-4" />
                   </Button>
                 </TableCell>

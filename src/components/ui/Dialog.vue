@@ -25,6 +25,7 @@ const props = withDefaults(
     lightbox?: boolean
     mobileFullscreen?: boolean
     bottomSheet?: boolean
+    swipeToClose?: boolean
     size?: 'sm' | 'md' | 'lg' | 'xl'
   }>(),
   { busy: false, size: 'md' },
@@ -86,6 +87,29 @@ const updateOpen = (open: boolean) => {
   if (!open && props.busy) return
   emit('update:open', open)
 }
+const dragOffset = ref(0)
+let dragStart = 0
+function startDrag(event: PointerEvent) {
+  if (!props.swipeToClose || !props.bottomSheet || props.busy || !event.isPrimary || event.button !== 0) return
+  const header = event.currentTarget as HTMLElement
+  header.setPointerCapture(event.pointerId)
+  dragStart = event.clientY
+}
+function drag(event: PointerEvent) {
+  if (props.swipeToClose && (event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId))
+    dragOffset.value = Math.max(0, event.clientY - dragStart)
+}
+function endDrag(event: PointerEvent) {
+  if (!props.swipeToClose || !(event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId)) return
+  if (event.clientY - dragStart >= 64) updateOpen(false)
+  else dragOffset.value = 0
+}
+watch(
+  () => props.open,
+  (open) => {
+    if (open) dragOffset.value = 0
+  },
+)
 const onDismiss = (event: Event) => {
   if (props.busy) event.preventDefault()
 }
@@ -119,6 +143,7 @@ const onCloseAutoFocus = (event: Event) => {
     <DialogPortal>
       <DialogOverlay
         class="dialog-overlay fixed inset-0"
+        :data-swipe="swipeToClose || undefined"
         :class="
           bottomSheet
             ? 'z-[104] bg-black/25'
@@ -142,7 +167,10 @@ const onCloseAutoFocus = (event: Event) => {
       >
         <DialogContent
           :id="id"
-          :style="{ transformOrigin: bottomSheet ? 'bottom center' : origin }"
+          :style="{
+            transformOrigin: bottomSheet ? 'bottom center' : origin,
+            translate: dragOffset ? '0 ' + dragOffset + 'px' : undefined,
+          }"
           :class="
             cn(
               'dialog-content glass pointer-events-auto relative flex max-h-full w-full min-h-0 min-w-0 flex-col overflow-hidden surface-dialog rounded-2xl border border-border/60 bg-card text-foreground',
@@ -160,7 +188,21 @@ const onCloseAutoFocus = (event: Event) => {
           @open-auto-focus="onOpenAutoFocus"
           @close-auto-focus="onCloseAutoFocus"
         >
-          <header class="shrink-0 border-b border-border/50 px-4 py-4 pr-14 sm:px-6 sm:py-5 sm:pr-14">
+          <header
+            class="shrink-0 border-b border-border/50 px-4 py-4 pr-14 sm:px-6 sm:py-5 sm:pr-14"
+            :class="{
+              'relative touch-none select-none cursor-grab active:cursor-grabbing': bottomSheet && swipeToClose,
+            }"
+            @pointerdown="startDrag"
+            @pointermove="drag"
+            @pointerup="endDrag"
+            @lostpointercapture="open && (dragOffset = 0)"
+          >
+            <span
+              v-if="bottomSheet && swipeToClose"
+              aria-hidden="true"
+              class="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-muted-foreground/30"
+            />
             <DialogTitle class="break-words text-lg font-semibold tracking-tight">
               {{ title || t('common.dialogTitle') }}
             </DialogTitle>
@@ -266,6 +308,10 @@ const onCloseAutoFocus = (event: Event) => {
 .dialog-overlay:not(.dialog-lightbox-overlay) {
   -webkit-backdrop-filter: blur(5px) saturate(85%);
   backdrop-filter: blur(5px) saturate(85%);
+}
+.dialog-overlay[data-swipe] {
+  -webkit-backdrop-filter: blur(1.5px);
+  backdrop-filter: blur(1.5px);
 }
 @keyframes dialog-content-out {
   to {

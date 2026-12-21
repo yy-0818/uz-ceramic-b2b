@@ -426,7 +426,7 @@ watch(
                 ? 'hidden min-[380px]:inline-flex shrink-0 text-[10px]'
                 : parentNavTo
                   ? 'hidden sm:inline-flex shrink-0 text-[10px]'
-                  : 'inline-flex shrink-0 text-[10px]'
+                  : 'hidden min-[390px]:inline-flex shrink-0 text-[10px]'
             "
           >
             {{ roleLabel }}
@@ -496,7 +496,7 @@ watch(
             >
               {{ chatUnread }}
             </span>
-            <span class="max-w-full truncate px-1">{{ it.name }}</span>
+            <span class="max-w-full truncate px-1">{{ it.to === '/chat' ? t('chat.nav') : it.name }}</span>
           </RouterLink>
           <!-- "更多" 按钮 -->
           <button

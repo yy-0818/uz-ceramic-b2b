@@ -14,6 +14,11 @@ const props = defineProps<{ id: string; order: OrderRow }>()
 const emit = defineEmits<{ phase: [value: string | null, cancel: boolean]; prices: []; reload: [] }>()
 const { t } = useI18n()
 const status = ref<Awaited<ReturnType<typeof accountRpc<'ledger_order_status'>>>>()
+const phases = ['unqueued', 'waiting', 'ready', 'sending', 'received', 'converted', 'cancelled', 'failed']
+const phaseLabel = computed(() => {
+  const phase = status.value?.phase
+  return t(phase && phases.includes(phase) ? 'dispatch.' + phase : 'dispatch.unknown')
+})
 const busy = ref(false)
 const failed = ref(false)
 const edit = ref(false)
@@ -179,7 +184,7 @@ onUnmounted(() => {
               ? t('dispatch.waiting')
               : status.tracking?.number && status.phase === 'received'
                 ? t('dispatch.handoff')
-                : t('dispatch.' + status.phase)
+                : phaseLabel
         }}
         {{ status.number }}
       </strong>

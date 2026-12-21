@@ -68,6 +68,10 @@ export default {
     linked: '关联单据',
   },
   workspace: {
+    results: '搜索结果',
+    closeOptions: '关闭规格面板',
+    modelSearch: '搜索型号',
+    orderSearch: '订单号 / 客户名',
     plate: '车牌号',
     requiredPlate: '请填写车牌号',
     invoicing: 'Didox 开票期间，销售单仍可能调整',
@@ -125,6 +129,7 @@ export default {
     current: '当前商品',
   },
   dispatch: {
+    unknown: '状态暂不可用',
     edit: '修改订单',
     cancel: '取消订单',
     approve: '批准变更',
@@ -397,6 +402,9 @@ export default {
     failed: '操作失败，请稍后重试',
   },
   orderingUi: {
+    modelStock: '型号总库存 {n} 箱',
+    selectionStock: '当前可订 {n} 箱',
+    maxQty: '全部',
     multiShade: '多色号下单',
     singleShade: '单色号下单',
     total: '合计',

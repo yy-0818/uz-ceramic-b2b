@@ -68,6 +68,10 @@ export default {
     linked: 'Bog‘liq hujjat',
   },
   workspace: {
+    results: 'Natijalar',
+    closeOptions: 'Tanlovni yopish',
+    modelSearch: 'Model',
+    orderSearch: 'Buyurtma yoki mijoz',
     plate: 'Davlat raqami',
     requiredPlate: 'Avtomobil raqamini kiriting',
     invoicing: 'Didox hisob-fakturasi tayyorlanayotganda savdo o‘zgarishi mumkin',
@@ -125,6 +129,7 @@ export default {
     current: 'Joriy mahsulot',
   },
   dispatch: {
+    unknown: 'Holat hozircha nomaʼlum',
     edit: 'Buyurtmani tahrirlash',
     cancel: 'Buyurtmani bekor qilish',
     approve: 'Tasdiqlash',
@@ -399,6 +404,9 @@ export default {
     failed: 'Amal bajarilmadi. Qayta urinib ko‘ring.',
   },
   orderingUi: {
+    modelStock: 'Model boʻyicha jami {n} quti',
+    selectionStock: 'Mavjud · {n} quti',
+    maxQty: 'Jami',
     multiShade: 'Bir nechta rang',
     singleShade: 'Bitta rang',
     total: 'Jami',

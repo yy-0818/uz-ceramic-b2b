@@ -68,6 +68,10 @@ export default {
     linked: 'Связанный документ',
   },
   workspace: {
+    results: 'Найдено',
+    closeOptions: 'Закрыть выбор',
+    modelSearch: 'Модель',
+    orderSearch: 'Заказ или клиент',
     plate: 'Госномер',
     requiredPlate: 'Укажите госномер автомобиля',
     invoicing: 'Продажа может измениться при выставлении счёта в Didox',
@@ -125,6 +129,7 @@ export default {
     current: 'Текущий товар',
   },
   dispatch: {
+    unknown: 'Статус недоступен',
     edit: 'Изменить заказ',
     cancel: 'Отменить заказ',
     approve: 'Одобрить изменения',
@@ -399,6 +404,9 @@ export default {
     failed: 'Не удалось выполнить действие. Повторите попытку.',
   },
   orderingUi: {
+    modelStock: 'Всего по модели · {n} ящ.',
+    selectionStock: 'Доступно · {n} ящ.',
+    maxQty: 'Все',
     multiShade: 'Несколько тонов',
     singleShade: 'Один тон',
     total: 'Итого',

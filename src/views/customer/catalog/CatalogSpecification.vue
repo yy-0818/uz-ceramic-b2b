@@ -13,7 +13,7 @@ import { useI18n } from '@/lib/i18n'
 
 const props = defineProps<{ product: ProductWithColors; initialLevel?: number; initialColor?: string }>()
 const emit = defineEmits<{ added: [] }>()
-const { t, numberLocale } = useI18n()
+const { t, numberLocale, locale } = useI18n()
 const cart = useCart()
 
 const total = computed(() => availableBoxes(props.product))
@@ -91,6 +91,14 @@ const pallets = ref(false)
 const unitSize = computed(() => (pallets.value ? palletSize.value : 1))
 const unit = computed(() => (pallets.value ? t('orderingUi.pallet') : t('customer.catalog.box')))
 const limit = computed(() => (unitSize.value ? Math.floor(remaining.value / unitSize.value) : 0))
+// Keep the shortcut positions stable while editing, including when ordering by pallet.
+const shortcuts = computed(() => {
+  if (pallets.value) return limit.value <= 5 ? ([1, 'max'] as const) : ([2, 5] as const)
+  if (limit.value <= 10) return [1, 'max'] as const
+  if (limit.value <= 50) return [10, 'max'] as const
+  if (limit.value >= 500) return [50, 100] as const
+  return [10, 50] as const
+})
 const enteredBoxes = computed(() => Number(quantity.value) * unitSize.value)
 let boxDraft: number | undefined
 function switchUnit(next: boolean) {
@@ -228,9 +236,13 @@ const validBatch = computed(
     batchBoxes.value > 0 &&
     conversionRate.value > 0,
 )
+const selectionAvailable = computed(() =>
+  multi.value ? gradeColors.value.reduce((sum, row) => sum + row.available, 0) : remaining.value,
+)
+const addBoxes = computed(() => (multi.value ? batchBoxes.value : enteredBoxes.value))
 const addSpecification = () => {
   const model = props.product
-  const boxes = multi.value ? batchBoxes.value : enteredBoxes.value
+  const boxes = addBoxes.value
   if (multi.value) {
     if (!validBatch.value) return
     cart.addLines(
@@ -275,14 +287,15 @@ const addSpecification = () => {
     class="flex min-w-0 flex-col justify-center gap-2 border-t border-border/70 p-3 min-[360px]:gap-3 sm:gap-4 sm:p-5 lg:border-l lg:border-t-0 xl:p-6"
     @submit.prevent="addSpecification"
   >
-    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-      <h2 class="text-xs font-semibold min-[360px]:text-sm sm:text-lg">{{ t('orderingUi.choose') }}</h2>
-      <span
-        class="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold max-[359px]:px-2"
-        :class="total ? 'text-primary' : 'text-muted-foreground'"
-      >
-        <Box class="size-3.5 max-[359px]:hidden" aria-hidden="true" />
-        {{ t('orderingUi.available', { n: total.toLocaleString(numberLocale) }) }}
+    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+      <h2 class="font-semibold min-[360px]:text-sm sm:text-base">
+        <span :class="{ 'sr-only': multi }">{{ t('orderingUi.choose') }}</span>
+        <span v-if="multi" class="text-primary">
+          {{ t('orderingUi.selectionStock', { n: selectionAvailable.toLocaleString(numberLocale) }) }}
+        </span>
+      </h2>
+      <span class="text-muted-foreground">
+        {{ t('orderingUi.modelStock', { n: total.toLocaleString(numberLocale) }) }}
       </span>
     </div>
     <p v-if="product.reserved_boxes" class="text-right text-xs font-medium text-primary">
@@ -366,7 +379,12 @@ const addSpecification = () => {
         <Boxes class="size-4" aria-hidden="true" />
         {{ t('orderingUi.multiShade') }}
       </button>
-      <p v-if="!multi && inCart" class="text-xs text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</p>
+      <div v-if="!multi" class="flex flex-wrap items-center justify-between gap-x-2 text-xs">
+        <strong class="font-semibold text-primary">
+          {{ t('orderingUi.selectionStock', { n: selectionAvailable.toLocaleString(numberLocale) }) }}
+        </strong>
+        <span v-if="inCart" class="text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</span>
+      </div>
     </div>
     <div
       :key="multi ? 'batch' : 'single'"
@@ -379,8 +397,8 @@ const addSpecification = () => {
             {{ selectableCount > 1 ? t('orderingUi.colorChoices', { n: selectableCount }) : t('orderingUi.color') }} ·
             {{ conversionRate }} {{ t('customer.checkout.m2PerBox') }}
           </span>
-          <span v-if="hasPallets">{{ t('orderingUi.byPallet') }}</span>
-          <span>{{ t('orderingUi.byBox') }}</span>
+          <span v-if="hasPallets">{{ t(locale === 'ru' ? 'orderingUi.pallet' : 'orderingUi.byPallet') }}</span>
+          <span>{{ t(locale === 'ru' ? 'customer.catalog.box' : 'orderingUi.byBox') }}</span>
         </div>
         <div
           ref="shadeList"
@@ -543,15 +561,17 @@ const addSpecification = () => {
             </button>
           </div>
           <button
-            v-for="increment in pallets ? [2, 5] : [10, 50]"
+            v-for="increment in shortcuts"
             :key="increment"
             type="button"
             class="h-11 min-w-11 rounded-xl bg-primary/5 px-2 text-sm font-semibold text-primary hover:bg-primary/15 disabled:opacity-35 sm:min-w-14"
-            :aria-label="'+' + increment + ' ' + unit"
+            :aria-label="
+              increment === 'max' ? t('orderingUi.maxQty') + ' · ' + limit + ' ' + unit : '+' + increment + ' ' + unit
+            "
             :disabled="Number(quantity) >= limit || !limit"
-            @click="changeQuantity(increment)"
+            @click="increment === 'max' ? (quantity = limit) : changeQuantity(increment)"
           >
-            +{{ increment }}
+            {{ increment === 'max' ? t('orderingUi.maxQty') : '+' + increment }}
           </button>
         </div>
         <p v-if="!pallets && remaining > 0 && !canAdd" class="mt-2 text-xs text-destructive">
@@ -586,7 +606,7 @@ const addSpecification = () => {
               align="start"
               :collision-padding="12"
               :side-offset="6"
-              class="z-[90] w-[min(19rem,calc(100vw-1.5rem))] rounded-2xl border bg-card p-4 text-sm text-card-foreground shadow-lg"
+              class="z-[120] w-[min(19rem,calc(100vw-1.5rem))] rounded-2xl border bg-card p-4 text-sm text-card-foreground shadow-lg"
             >
               <form class="space-y-3" @submit.prevent="applyArea">
                 <label for="target-area" class="block font-medium">
@@ -626,11 +646,17 @@ const addSpecification = () => {
       <Button
         type="submit"
         :disabled="multi ? !validBatch : !canAdd"
-        class="h-11 w-full gap-2 rounded-xl disabled:!bg-none disabled:!bg-muted disabled:!text-muted-foreground disabled:!opacity-100 disabled:shadow-none bg-[#095643] text-sm font-semibold text-white sm:h-12 max-md:scroll-mb-[calc(1rem+env(safe-area-inset-bottom))]"
+        class="h-auto min-h-11 w-full gap-2 whitespace-normal rounded-xl disabled:!bg-none disabled:!bg-muted disabled:!text-muted-foreground disabled:!opacity-100 disabled:shadow-none bg-[#095643] text-sm font-semibold text-white sm:min-h-12 max-md:scroll-mb-[calc(1rem+env(safe-area-inset-bottom))]"
       >
         <Check v-if="addedBoxes" class="h-4 w-4" aria-hidden="true" />
-        <ShoppingCart v-else class="h-4 w-4" aria-hidden="true" />
-        {{ addedBoxes ? t('orderingUi.addedTotal', { n: cart.totalBoxes() }) : t('orderingUi.add') }}
+        <ShoppingCart v-else class="hidden size-4 shrink-0 sm:block" aria-hidden="true" />
+        <span v-if="addedBoxes">{{ t('orderingUi.addedTotal', { n: cart.totalBoxes() }) }}</span>
+        <span v-else>
+          {{ t('orderingUi.add') }}
+          <span v-if="multi ? validBatch : canAdd" class="inline-block tabular-nums">
+            · {{ fmtQuantity(addBoxes) }} {{ t('customer.catalog.box') }}
+          </span>
+        </span>
       </Button>
       <p v-if="addedBoxes" role="status" class="sr-only">{{ t('orderingUi.added', { n: addedBoxes }) }}</p>
     </div>

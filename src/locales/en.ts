@@ -69,6 +69,10 @@ export default {
     linked: 'Related document',
   },
   workspace: {
+    results: 'Results',
+    closeOptions: 'Close options',
+    modelSearch: 'Find model',
+    orderSearch: 'Order or customer',
     plate: 'License plate',
     requiredPlate: 'Enter the vehicle plate',
     invoicing: 'Sale may change during Didox invoicing',
@@ -126,6 +130,7 @@ export default {
     current: 'Current item',
   },
   dispatch: {
+    unknown: 'Status unavailable',
     edit: 'Edit order',
     cancel: 'Cancel order',
     approve: 'Approve changes',
@@ -398,6 +403,9 @@ export default {
     failed: 'Action failed. Try again.',
   },
   orderingUi: {
+    modelStock: 'Model total · {n} boxes',
+    selectionStock: 'Available now · {n} boxes',
+    maxQty: 'Max',
     multiShade: 'Order multiple shades',
     singleShade: 'Single shade',
     total: 'Total',

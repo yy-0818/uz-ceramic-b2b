@@ -366,3 +366,18 @@ test('read-only ledger history and reconciliation', async ({ page }) => {
   await file.saveAs(test.info().outputPath('sample.pdf'))
   await dialog.screenshot({ path: test.info().outputPath('dialog.png') })
 })
+
+test('unknown dispatch phases do not expose translation keys', async ({ page }) => {
+  const body = workflowMock.replace(
+    "if (name === 'catalog_compact')",
+    "if(name==='ledger_order_status')return {data:args.p_id==='NEW-ORDER'?{}:{phase:'future_phase'}}; if (name === 'catalog_compact')",
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  for (const id of ['NEW-ORDER', 'OLD-REVIEW']) {
+    await page.goto('/orders/' + id)
+    await expect(page.locator('main')).toContainText('状态暂不可用')
+    await expect(page.locator('main')).not.toContainText('__MISSING')
+  }
+})

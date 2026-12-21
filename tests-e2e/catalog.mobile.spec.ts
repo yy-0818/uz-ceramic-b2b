@@ -151,7 +151,7 @@ test('catalog shows model totals and orders shades by available boxes', async ({
   )
   await page.goto('/catalog?product=tile-02')
   const form = page.locator('#catalog-specification')
-  await expect(form).toContainText('可订 1,328 箱')
+  await expect(form).toContainText('型号总库存 1,328 箱')
   await expect(form).toContainText('2 个色号可选')
   await form.getByText('单色号下单').click()
   const color = form.getByRole('combobox', { name: '色号' })
@@ -160,7 +160,7 @@ test('catalog shows model totals and orders shades by available boxes', async ({
   await color.click()
   await expect(page.getByRole('option')).toHaveText([/D3.*102 箱/, /D2.*992 箱/])
   await page.getByRole('option').last().click()
-  await expect(form).toContainText('可订 1,328 箱')
+  await expect(form).toContainText('型号总库存 1,328 箱')
   await form.getByRole('combobox', { name: '等级' }).click()
   await expect(page.getByRole('option')).toHaveText([/L1.*1,094 箱/, /L2.*234 箱/])
 })
@@ -346,7 +346,7 @@ test('customer searches across categories, reveals sold-out models and adds a co
   const specificationForm = page.locator('#catalog-specification')
   await specificationForm.getByRole('button', { name: '增加', exact: true }).click()
   await expect(quantity).toHaveValue('2')
-  await specificationForm.getByRole('button', { name: /\+50/ }).click()
+  await specificationForm.getByRole('button', { name: /全部 · 20 箱/ }).click()
   await expect(quantity).toHaveValue('20')
   await specificationForm.getByRole('button', { name: '减少', exact: true }).click()
   await expect(quantity).toHaveValue('19')
@@ -1689,7 +1689,7 @@ test('missing receipt variant blocks ordering until a stocked option is selected
   await expect(qty).toBeDisabled()
   await expect(qty).toHaveValue('0')
   await expect(form.getByRole('button', { name: '增加', exact: true })).toBeDisabled()
-  await expect(form.getByRole('button', { name: /\+10/ })).toBeDisabled()
+  await expect(form.getByRole('button', { name: /全部 · 0 箱/ })).toBeDisabled()
   await expect(add).toBeDisabled()
   await form.getByRole('combobox', { name: '色号' }).click()
   await page.getByRole('option', { name: /D2/ }).click()
@@ -1719,18 +1719,19 @@ test('missing receipt variant blocks ordering until a stocked option is selected
   await expect(add).toBeDisabled()
 })
 
-test('customer catalog keeps cover and tools compact', async ({ page }) => {
+test('customer catalog places the first category directly under the compact tools', async ({ page }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({ contentType: 'application/javascript', body: stockRangeMock }),
   )
   await page.goto('/catalog')
-  await expect(page.locator('.collection-cover')).toBeVisible()
+  const first = page.getByRole('button', { name: /^12F/ }).first()
+  await expect(first).toBeVisible()
   for (const width of [1680, 1024, 320]) {
     await page.setViewportSize({ width, height: 800 })
-    const cover = await page.locator('.collection-cover').boundingBox()
+    const row = await first.boundingBox()
     const tools = await page.locator('.catalog-tools').boundingBox()
-    expect(cover!.height).toBeLessThanOrEqual(90)
-    expect(tools!.height).toBeLessThanOrEqual(width === 320 ? 158 : 96)
+    expect(row!.y).toBeLessThanOrEqual(210)
+    expect(tools!.height).toBeLessThanOrEqual(width === 320 ? 112 : 96)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
     if (width > 320) {
       const cart = await page.locator('.catalog-cart').boundingBox()
@@ -1794,3 +1795,217 @@ test('quick order returns to the same filtered list for continuous ordering', as
   await page.getByRole('button', { name: '商品图册' }).click()
   await expect(page.locator('.tile-card')).toHaveCount(1)
 })
+
+test('wide quick ordering keeps the list and uses the selected grade rate and remaining boxes', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock.replace("role: 'admin'", "role: 'customer'"),
+    }),
+  )
+  await page.goto('/catalog')
+  const search = page.getByRole('searchbox')
+  await search.fill('F00')
+  const card = page.locator('.tile-card').filter({ hasText: 'B60F002' })
+  await expect(card).toContainText('L1 · 1.44 ㎡/箱')
+  await expect(card).toContainText('L2 · 1.2 ㎡/箱')
+  await page.getByRole('button', { name: '快速采购' }).click()
+  const model = page.locator('.quick-model').filter({ hasText: 'B60F002' })
+  await expect(model).toContainText('L2 · 1.2 ㎡/箱')
+  await model.click()
+  const form = page.locator('#catalog-specification')
+  await expect(form).toBeVisible()
+  const row = (await model.boundingBox())!
+  expect((await form.boundingBox())!.x).toBeGreaterThan(row.x + row.width)
+  await form.getByRole('combobox', { name: '等级' }).click()
+  await page.getByRole('option', { name: /^L2/ }).click()
+  await expect(form).toContainText('型号总库存 25 箱')
+  await expect(form).toContainText('当前可订 5 箱')
+  await form.getByRole('button', { name: /全部 · 5 箱/ }).click()
+  await expect(form).toContainText('6.00 ㎡')
+  await form.getByRole('button', { name: /加入购物车.*5 箱/ }).click()
+  await expect(form).toHaveCount(0)
+  await expect(search).toHaveValue('F00')
+  await expect(model).toBeFocused()
+  await model.click()
+  await form.getByRole('combobox', { name: '等级' }).click()
+  await page.getByRole('option', { name: /^L2/ }).click()
+  await expect(form).toContainText('当前可订 0 箱')
+  await expect(form.locator('button[type=submit]')).toBeDisabled()
+  await page.locator('.quick-model').filter({ hasText: 'A12F004' }).click()
+  await expect(form).toContainText('型号总库存 20 箱')
+  await search.fill('B60')
+  await expect(form).toHaveCount(0)
+})
+
+test('mobile quick sheet keeps the result position and URL for dismissal and multi-shade add', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const body = catalogMock.replace(
+    '[product, other, soldOut]',
+    `Array.from({length:30},(_,i)=>({
+    ...product,product_id:'sample-'+i,model:'B12DE'+(24460+i),category:'12DE',
+    total_boxes_level1:1094,total_boxes_level2:234,
+    colors:[{color_code:'D3',stock_level:1,boxes:102,boxes_per_pallet:70},
+      {color_code:'D2',stock_level:1,boxes:992,boxes_per_pallet:70},
+      {color_code:'D2',stock_level:2,boxes:234}]
+  }))`,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  await page.goto('/catalog')
+  await page.getByRole('searchbox').fill('B12DE')
+  await page.getByRole('button', { name: '快速采购' }).click()
+  const row = page.locator('.quick-model').filter({ hasText: 'B12DE24469' })
+  const sheet = page.getByRole('dialog', { name: 'B12DE24469' })
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  const state = () => page.evaluate(() => [location.href, history.length, window.scrollY])
+  const before = await state()
+  expect(before[2]).toBeGreaterThan(0)
+  for (const action of ['close', 'swipe', 'outside', 'add']) {
+    await row.click()
+    await expect(sheet).toBeVisible()
+    await expect(sheet).toBeFocused()
+    await expect.poll(async () => Math.round(await sheet.evaluate((el) => el.getBoundingClientRect().bottom))).toBe(844)
+    await expect(page.locator('.quick-row')).toHaveCount(30)
+    expect(page.url()).toEqual(before[0])
+    await expect(sheet).toContainText('当前可订 1,094 箱')
+    if (action === 'close') await sheet.getByRole('button', { name: '关闭' }).click()
+    if (action === 'swipe') {
+      const header = (await sheet.locator('header').boundingBox())!
+      await page.mouse.move(header.x + 100, header.y + 12)
+      await page.mouse.down()
+      await page.mouse.move(header.x + 100, header.y + 105, { steps: 8 })
+      await page.mouse.up()
+    }
+    if (action === 'outside') await page.mouse.click(80, 100)
+    if (action === 'add') {
+      await sheet.getByLabel('D3 托').fill('1')
+      await sheet.getByLabel('D2 箱').fill('5')
+      await expect(sheet).toContainText('108.00 ㎡')
+      await sheet.getByRole('button', { name: /加入购物车.*75 箱/ }).click()
+    }
+    await expect(page.locator('.quick-order-sheet')).toHaveCount(0)
+    await expect.poll(state).toEqual(before)
+    await expect(page.getByRole('searchbox')).toHaveValue('B12DE')
+  }
+  await expect(page.locator('.cart-count')).toContainText('75 箱')
+})
+
+test('quick sheet allows grade and calculator popovers on a small customer screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({
+      contentType: 'application/javascript',
+      body: catalogMock.replace("role: 'admin'", "role: 'customer'"),
+    }),
+  )
+  await page.goto('/catalog')
+  await page.getByRole('searchbox').fill('B60F002')
+  await page.getByRole('button', { name: '快速采购' }).click()
+  await page.locator('.quick-model').first().click()
+  const sheet = page.locator('.quick-order-sheet')
+  await sheet.getByRole('combobox', { name: '等级' }).click()
+  await page.getByRole('option', { name: /^L2/ }).click()
+  await sheet.getByRole('button', { name: '目标铺贴面积' }).click()
+  await page.locator('#target-area').fill('6')
+  await page.getByRole('button', { name: '确认', exact: true }).click()
+  await expect(sheet.locator('#catalog-quantity')).toHaveValue('5')
+  await expect(sheet).toContainText('6.00 ㎡')
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  await page.locator('.quick-row button').first().click()
+  await expect(page).toHaveURL(/product=tile-02/)
+  await expect(page.locator('.product-panel')).toBeVisible()
+  await expect(sheet).toHaveCount(0)
+})
+
+const delayedSpecsMock = catalogMock
+  .replace("role: 'admin'", "role: 'customer'")
+  .replace(
+    '...product.colors,',
+    "{ color_code: 'D1', stock_level: 1, boxes: 12 }, { color_code: 'D3', stock_level: 1, boxes: 8 },",
+  )
+  .replace(
+    /if \(name === 'catalog_compact'\).*/,
+    `if (name === 'catalog_compact') return {
+      data: records.v_products_with_colors.map(p => [p.product_id, p.model, p.category, p.image_url,
+        p.remark, p.conversion_rate, p.conversion_rate_level2, 0, p.total_boxes_level1,
+        p.total_boxes_level2, p.colors.map(c => c.color_code)]), error: null
+    }`,
+  )
+  .replace(
+    "if (operation !== 'select')",
+    `if (table === 'v_products_with_colors') {
+      const ok = await new Promise(resolve => window.__finishSpecs = resolve)
+      delete window.__finishSpecs
+      if (!ok) return { data: null, error: { message: 'offline' } }
+    }
+    if (operation !== 'select')`,
+  )
+
+for (const mode of ['detail', 'sheet', 'split', 'guest'] as const) {
+  test(`specification skeleton during deferred loading in ${mode}`, async ({ page }) => {
+    await page.setViewportSize({ width: mode === 'split' ? 1440 : 390, height: 844 })
+    await page.emulateMedia({ reducedMotion: mode === 'split' ? 'reduce' : 'no-preference' })
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+      route.fulfill({ contentType: 'application/javascript', body: delayedSpecsMock }),
+    )
+    const finish = async (success: boolean) => {
+      await page.waitForFunction(() => typeof Reflect.get(window, '__finishSpecs') === 'function')
+      await page.evaluate((ok) => Reflect.get(window, '__finishSpecs')(ok), success)
+    }
+
+    const row = page.locator('.quick-model').first()
+    if (mode === 'guest') await page.addInitScript(() => Reflect.set(window, '__catalogGuest', true))
+    if (mode === 'detail' || mode === 'guest') {
+      await page.goto('/catalog?product=tile-01')
+    } else {
+      await page.goto('/catalog')
+      await page.getByRole('searchbox').fill('B60F002')
+      await page.getByRole('button', { name: '快速采购' }).click()
+      await row.click()
+    }
+    const panel = page.locator(mode === 'sheet' ? '.quick-order-sheet' : '.product-panel')
+    const skeleton = panel.locator('.specification-skeleton')
+    const form = panel.locator('#catalog-specification')
+    await expect(skeleton).toBeVisible()
+    await expect(skeleton).toHaveAttribute('aria-busy', 'true')
+    await expect(form).toHaveCount(0)
+    if (mode === 'guest') {
+      await expect(skeleton.locator('.order-summary')).toHaveCount(0)
+      await finish(true)
+      await expect(panel).toContainText('D1')
+      await expect(skeleton).toHaveCount(0)
+      await expect(form).toHaveCount(0)
+      return
+    }
+    const placeholderHeight = await skeleton.evaluate((element) => element.offsetHeight)
+    const block = skeleton.locator('span[aria-hidden="true"]').first()
+    await expect(block).toHaveCSS('animation-name', mode === 'split' ? 'none' : 'pulse')
+    expect(await block.evaluate((el) => getComputedStyle(el, '::after').animationName)).toBe(
+      mode === 'split' ? 'none' : 'shimmer',
+    )
+
+    if (mode === 'sheet') {
+      await finish(false)
+      await expect(panel.getByRole('alert')).toHaveText('商品加载失败')
+      await expect(skeleton).toHaveCount(0)
+      await panel.getByRole('button', { name: '刷新', exact: true }).click()
+      await expect(skeleton).toBeVisible()
+    }
+    await finish(true)
+    await expect(form).toBeVisible()
+    await expect(skeleton).toHaveCount(0)
+    const formHeight = await form.evaluate((element) => element.offsetHeight)
+    expect(Math.abs(formHeight - placeholderHeight)).toBeLessThanOrEqual(4)
+    if (mode === 'sheet') {
+      await page.keyboard.press('Escape')
+      await expect(panel).toHaveCount(0)
+      await row.click()
+      await expect(form).toBeVisible()
+      await expect(skeleton).toHaveCount(0)
+    }
+  })
+}

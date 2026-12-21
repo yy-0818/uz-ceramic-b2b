@@ -34,7 +34,7 @@ export function availableBoxes(product: ProductWithColors) {
   return product.total_boxes_level1 + product.total_boxes_level2
 }
 
-type CatalogRow = ProductWithColors & { color_codes?: string[] }
+export type CatalogRow = ProductWithColors & { color_codes?: string[] }
 
 function summarizeCategories(products: CatalogRow[]) {
   type Category = { cat: string; models: number; boxes: number; colors: number; cover: string | null }
@@ -60,7 +60,7 @@ export function useCatalogInventory() {
   const products = shallowRef<CatalogRow[]>([])
   const details = shallowRef(new Map<string, ProductWithColors>())
   const productsById = computed(
-    () => new Map(products.value.map((p) => [p.product_id, details.value.get(p.product_id) ?? p])),
+    () => new Map<string, CatalogRow>(products.value.map((p) => [p.product_id, details.value.get(p.product_id) ?? p])),
   )
   const selectedCategory = ref<string>()
   const selectedProductId = ref<string>()

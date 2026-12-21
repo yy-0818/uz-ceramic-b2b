@@ -275,6 +275,7 @@ html.theme-transition::view-transition-new(root) {
   background-position: 4px 4px;
 }
 .studio::before {
+  opacity: 0.35;
   background-image: url('./graph-paper.svg');
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -302,7 +303,7 @@ html.theme-transition::view-transition-new(root) {
     opacity: 0.08;
   }
   50% {
-    opacity: 0.65;
+    opacity: 0.22;
   }
 }
 @keyframes grid-drift {
