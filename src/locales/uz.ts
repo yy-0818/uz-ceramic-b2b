@@ -1,5 +1,7 @@
 export default {
   ledgerHistory: {
+    company: 'Kompaniya nomi',
+    missing: 'Kiritilmagan',
     pdf: 'PDF yuklash',
     docTotal: 'Sotuv hujjatlari jami',
     docDay: 'Sana',

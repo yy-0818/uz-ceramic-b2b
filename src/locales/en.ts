@@ -1,6 +1,8 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
   ledgerHistory: {
+    company: 'Company name',
+    missing: 'Not on file',
     pdf: 'Export PDF',
     docTotal: 'Sales document total',
     docDay: 'Date',

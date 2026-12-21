@@ -4,7 +4,7 @@ import { orderMoney } from './orderPricing'
 
 export async function statementPdf(
   s: Statement,
-  account: string,
+  account: { name: string; company?: string | null; taxNumber?: string | null },
   doc: string,
   end: string,
   closing: number | undefined,
@@ -12,7 +12,10 @@ export async function statementPdf(
   h: (key: string) => string,
 ) {
   const pdf = await PDFDocument.create()
-  pdf.setTitle('TilePort ' + doc)
+  const clean = (v?: string | null) => v?.trim().replace(/\s+/g, ' ') || h('missing')
+  const company = clean(account.company)
+  const tax = clean(account.taxNumber)
+  pdf.setTitle([account.company?.trim() || account.name, h('statement'), doc].join(' · '))
   const font = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
   pdf.setCreator('TilePort')
@@ -81,26 +84,30 @@ export async function statementPdf(
   const total = data.rows.length
   const pad = (i: number) => String(i).padStart(2, '0')
   async function header(first: boolean) {
-    box(36, 783, 24, 24, green)
+    box(36, 790, 24, 24, green)
     for (let i = 0; i < 4; i++)
-      box(39 + (i % 2) * 10, 796 - Math.floor(i / 2) * 10, 8, 8, [white, '#A2D8BF', '#C7E7D7', '#E4C68D'][i]!)
-    await text('TilePort', 68, 788, 18, green, true)
-    await text(h('statement'), 559, 788, first ? 18 : 14, green, true, true, 310)
-    box(36, 770, 523, 1, green)
-    await text(account, 36, 746, first ? 14 : 11, ink, true, false, 303)
-    await text(doc, 559, 746, 11, green, true, true, 210)
-    await text(period, 36, 728, 10, muted)
+      box(39 + (i % 2) * 10, 803 - Math.floor(i / 2) * 10, 8, 8, [white, '#A2D8BF', '#C7E7D7', '#E4C68D'][i]!)
+    await text('TilePort', 68, 795, 18, green, true)
+    await text(h('statement'), 559, 795, first ? 18 : 14, green, true, true, 310)
+    box(36, 778, 523, 1, green)
+    await text(h('company'), 36, 762, 9, muted, false, false, 350)
+    await text('INN', 559, 762, 9, muted, false, true)
+    await text(company, 36, 745, 13, ink, true, false, 375)
+    await text(tax, 559, 745, 13, ink, true, true, 136)
+    await text(account.name, 36, 726, 10, green, true, false, 315)
+    await text(doc, 559, 726, 10, green, true, true, 198)
+    await text(period, 36, 710, 9, muted)
     if (s.date) {
-      await text(h('reconciled'), 495, 728, 9, muted, false, true, 220)
-      await text(s.date, 559, 728, 10, muted, false, true)
+      await text(h('reconciled'), 500, 710, 9, muted, false, true, 230)
+      await text(s.date, 559, 710, 9, muted, false, true)
     }
   }
   async function overview() {
-    box(36, 653, 523, 57, '#E7F3ED')
-    box(36, 653, 4, 57, green)
-    await text(h('closing'), 51, 677, 13, green, true, false, 200)
-    await text(amount(closing), 511, 675, 20, green, true, true, 244)
-    await text(currency, 546, 676, 10, green, true, true, 31)
+    box(36, 653, 523, 44, '#E7F3ED')
+    box(36, 653, 4, 44, green)
+    await text(h('closing'), 51, 671, 13, green, true, false, 200)
+    await text(amount(closing), 511, 669, 20, green, true, true, 244)
+    await text(currency, 546, 670, 10, green, true, true, 31)
     const columns = [
       ['opening', 'received', 'rebate'],
       ['system', 'confirmed', 'difference'],
@@ -114,14 +121,14 @@ export async function statementPdf(
       }
     }
   }
-  const rowHeight = 18.8
+  const rowHeight = 18.3
   let offset = 0
   do {
     const first = offset === 0
     page = pdf.addPage([595, 842])
     await header(first)
     if (first) await overview()
-    const top = first ? 534 : 692
+    const top = first ? 534 : 676
     const remaining = total - offset
     // Reserve space for the total and warning. Avoid a final page with only one or two documents.
     const capacity = Math.floor((top - 32 - 63) / rowHeight) + 1

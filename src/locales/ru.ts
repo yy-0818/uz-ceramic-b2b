@@ -1,5 +1,7 @@
 export default {
   ledgerHistory: {
+    company: 'Название компании',
+    missing: 'Не указано',
     pdf: 'Скачать PDF',
     docTotal: 'Итого по документам',
     docDay: 'Дата',

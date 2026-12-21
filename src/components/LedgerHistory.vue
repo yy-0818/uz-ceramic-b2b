@@ -44,7 +44,9 @@ type Result = {
   accounts: { id: number; name: string }[]
   summary?: { balance: number; asOf: string; cutoff: string; opening: number; sales: number; received: number }
 }
-const props = defineProps<{ account?: { id: number; name: string; currency: string } }>()
+const props = defineProps<{
+  account?: { id: number; name: string; currency: string; company?: string | null; tax_number?: string | null }
+}>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const { appUser, account: identity } = useAuth()
@@ -311,6 +313,8 @@ onBeforeUnmount(() => {
               v-else-if="r.lines && account && r.kind === 'statement'"
               :statement="r.lines"
               :name="account.name"
+              :company="account.company"
+              :tax-number="account.tax_number"
               :doc="r.doc"
               :end="r.day"
               :closing="r.amount"

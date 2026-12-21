@@ -8,6 +8,8 @@ import { statementFields, statementSales, type Statement } from '@/lib/statement
 const props = defineProps<{
   statement: Statement
   name: string
+  company?: string | null
+  taxNumber?: string | null
   doc: string
   end: string
   closing?: number
@@ -29,11 +31,23 @@ async function download() {
   failed.value = false
   try {
     const { statementPdf } = await import('@/lib/statementPdf')
-    const file = await statementPdf(props.statement, props.name, props.doc, props.end, props.closing, props.currency, h)
+    const file = await statementPdf(
+      props.statement,
+      { name: props.name, company: props.company, taxNumber: props.taxNumber },
+      props.doc,
+      props.end,
+      props.closing,
+      props.currency,
+      h,
+    )
     if (!active) return
     const a = document.createElement('a')
     a.href = URL.createObjectURL(file)
-    a.download = 'TilePort-' + props.doc + '-' + props.end + '.pdf'
+    const owner = (props.company?.trim() || props.name)
+      .replace(/[^\p{L}\p{N}._-]+/gu, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60)
+    a.download = ['TilePort', owner, props.doc, props.end].join('-') + '.pdf'
     document.body.append(a)
     a.click()
     a.remove()

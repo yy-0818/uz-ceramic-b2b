@@ -1,5 +1,7 @@
 export default {
   ledgerHistory: {
+    company: '公司名称',
+    missing: '未登记',
     pdf: '导出 PDF',
     docTotal: '销售单合计',
     docDay: '单据日期',
