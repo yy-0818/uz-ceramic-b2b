@@ -1,5 +1,20 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
+  trade: {
+    issued: 'Sales document issued',
+    formula: 'Dispatchable = physical − reserved − ordered',
+    checked: 'Checked',
+    synced: 'Last sync',
+    unknown: 'Sync time unknown',
+    confirm: 'Check the ordering account and contract company',
+    review: 'Submit for review',
+    reviewHint: 'The factory receives the order after the main account approves it.',
+    fallback: 'Check the review status after submitting your order.',
+    modelOne: 'model',
+    modelFew: 'models',
+    shadeOne: 'shade',
+    shadeFew: 'shades',
+  },
   ledgerHistory: {
     payList: 'Payments',
     payDay: 'Payment date',
@@ -937,7 +952,7 @@ export default {
       title: 'Checkout',
       stepLabel: 'Step 2 / 3',
       stepTitle: 'Confirm order',
-      stepHint: 'Check items and choose a subaccount. Finance handles the order next.',
+      stepHint: 'Check items, quantities and the ordering account.',
       items: 'Items',
       itemsCount: 'items',
       colorCode: 'Shade',

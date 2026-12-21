@@ -1,4 +1,19 @@
 export default {
+  trade: {
+    issued: 'Sotuv hujjati chiqarildi',
+    formula: 'Joʻnatish mumkin = omborda − zaxira − buyurtma',
+    checked: 'Tekshirildi',
+    synced: 'Oxirgi sinxronlash',
+    unknown: 'Sinxronlash vaqti nomaʼlum',
+    confirm: 'Hisob va shartnomadagi kompaniyani tekshiring',
+    review: 'Tasdiqqa yuborish',
+    reviewHint: 'Asosiy hisob tasdiqlagach, buyurtma zavodga yuboriladi.',
+    fallback: 'Yuborgandan keyin tasdiqlash holatini tekshiring.',
+    modelOne: 'ta model',
+    modelFew: 'ta model',
+    shadeOne: 'ta rang',
+    shadeFew: 'ta rang',
+  },
   ledgerHistory: {
     payList: 'Toʻlovlar',
     payDay: 'Toʻlov sanasi',
@@ -903,7 +918,7 @@ export default {
       title: 'Buyurtma',
       stepLabel: '2 / 3-qadam',
       stepTitle: 'Tasdiqlash',
-      stepHint: 'Mahsulot va quyi hisobni tekshiring. Keyin moliya qayd qiladi.',
+      stepHint: 'Mahsulotlar, miqdor va hisobni tekshiring.',
       items: 'Pozitsiyalar',
       itemsCount: 'ta pozitsiya',
       colorCode: 'rang',

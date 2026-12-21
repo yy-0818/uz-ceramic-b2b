@@ -153,6 +153,7 @@ watch(open, (value) => {
           <span class="text-muted-foreground">{{ t('customer.cart.totalM2') }}</span>
           <span class="text-lg font-semibold tabular-nums">{{ fmtM2(cart.totalM2()) }}</span>
         </div>
+        <p class="text-xs text-muted-foreground">{{ t('customer.checkout.subAccountHint') }}</p>
         <Button class="h-12 w-full gap-2 font-semibold" @click="emit('checkout')">
           {{ t('customer.cart.checkoutBtn') }}
         </Button>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import CheckoutBalance from './CheckoutBalance.vue'
-import { computed } from 'vue'
+import { useAuth } from '@/composables/useAuth'
+import { invokeCustomerService } from '@/lib/customerDirectory'
+import { computed, ref, watch } from 'vue'
 import { CheckCircle2, Loader2, Receipt, Star } from 'lucide-vue-next'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
@@ -37,10 +39,33 @@ const priceLabel = computed(() => {
   if (props.pricingLoading) return t('pricing.loading')
   return props.priceTotal === null ? t('pricing.pending') : orderMoney(props.priceTotal, props.priceCurrency)
 })
+const { account } = useAuth()
+const childId = computed(() =>
+  !props.isTestOrder && !props.isOnBehalf && account.value?.parent_id ? account.value.id : null,
+)
+const review = ref<boolean | null>(null)
+watch(
+  childId,
+  async (id, _, cleanup) => {
+    review.value = null
+    if (!id) return
+    let stale = false
+    cleanup(() => {
+      stale = true
+    })
+    try {
+      const result = await invokeCustomerService<{ review?: boolean }>({ action: 'order-review' })
+      if (!stale && typeof result?.review === 'boolean') review.value = result.review
+    } catch {
+      /* Approval is enforced at submission even when this preview is unavailable. */
+    }
+  },
+  { immediate: true },
+)
 const submitLabel = computed(() =>
   props.submitting
     ? t('customer.checkout.submitting')
-    : t(props.isTestOrder ? 'testCustomer.submit' : 'customer.checkout.submit'),
+    : t(props.isTestOrder ? 'testCustomer.submit' : review.value ? 'trade.review' : 'customer.checkout.submit'),
 )
 </script>
 <template>
@@ -87,21 +112,22 @@ const submitLabel = computed(() =>
 
         <!-- 选中状态：代客父客户 + 收货子账号（共享同一块视觉区域） -->
         <div v-if="isOnBehalf || selectedSub" class="px-5 pb-4 space-y-2">
+          <p v-if="selectedSub && !isTestOrder" class="text-xs font-medium text-primary">{{ t('trade.confirm') }}</p>
           <!-- 代客父客户 -->
-          <div v-if="isOnBehalf && selectedParent" class="rounded-md border bg-amber-50 border-amber-200/80 p-2.5">
-            <p class="text-[9px] uppercase tracking-wider text-amber-700 mb-1 font-semibold">代客下单 · 父客户</p>
-            <p class="font-mono text-xs font-semibold text-amber-900 truncate">
+          <div v-if="isOnBehalf && selectedParent" class="rounded-md border bg-primary/5 border-primary/20 p-2.5">
+            <p class="text-xs text-primary mb-1 font-semibold">{{ t('customer.checkout.parentAccountLabel') }}</p>
+            <p class="font-mono text-xs font-semibold text-foreground break-words">
               {{ selectedParent.account_name }}
             </p>
           </div>
 
           <!-- 收货子账号 -->
           <div v-if="selectedSub" class="rounded-md border bg-muted/40 p-2.5">
-            <p class="text-[9px] uppercase tracking-wider text-muted-foreground mb-1 font-semibold">
+            <p class="text-xs text-muted-foreground mb-1 font-semibold">
               {{ t('customer.checkout.subAccountLabel') }}
             </p>
             <div class="flex items-center gap-1.5">
-              <span class="font-mono text-xs font-semibold truncate">
+              <span class="break-words min-w-0 text-sm font-semibold">
                 {{ selectedSub.account_name }}
               </span>
               <Star v-if="selectedSub.is_main" class="h-3 w-3 text-amber-500 fill-current shrink-0" />
@@ -147,16 +173,23 @@ const submitLabel = computed(() =>
             v-if="isOnBehalf && !selectedParent"
             class="rounded-md border border-dashed bg-muted/30 p-2.5 text-[11px] text-muted-foreground"
           >
-            请先在上方选择父客户
+            {{ t('customer.checkout.parentAccountHint') }}
           </div>
           <div
             v-else-if="!selectedSub"
             class="rounded-md border border-dashed bg-muted/30 p-2.5 text-[11px] text-muted-foreground"
           >
-            请在上方选择收货子账号
+            {{ t('customer.checkout.subAccountPick') }}
           </div>
         </div>
 
+        <p
+          v-if="childId && review !== false"
+          role="status"
+          class="mx-5 mb-3 rounded-lg bg-primary/10 p-3 text-xs text-primary"
+        >
+          {{ t(review ? 'trade.reviewHint' : 'trade.fallback') }}
+        </p>
         <!-- 提交按钮 -->
         <div class="hidden px-5 pb-5 lg:block">
           <Button
@@ -169,7 +202,10 @@ const submitLabel = computed(() =>
             <CheckCircle2 v-else class="mr-1.5 h-4 w-4" />
             {{ submitLabel }}
           </Button>
-          <p class="text-[10px] text-muted-foreground text-center leading-relaxed mt-1.5">
+          <p
+            v-if="!childId || review === false"
+            class="text-xs text-muted-foreground text-center leading-relaxed mt-1.5"
+          >
             {{ t(isTestOrder ? 'testCustomer.notice' : 'customer.checkout.submitHint') }}
           </p>
         </div>
@@ -179,9 +215,12 @@ const submitLabel = computed(() =>
 
   <!-- 与底部导航对齐的悬浮结算卡片 -->
   <div
-    class="checkout-actions glass fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-3xl border border-border/70 bg-card p-2 md:left-[15rem] md:right-4 lg:hidden"
+    class="checkout-actions glass fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-3xl border border-border/70 bg-card px-2 py-1.5 md:left-[15rem] md:right-4 lg:hidden"
   >
     <div class="min-w-0 flex-1 pl-2">
+      <p v-if="selectedSub && !isTestOrder" class="truncate text-xs font-semibold" :title="selectedSub.account_name">
+        {{ selectedSub.account_name }}
+      </p>
       <p
         v-if="!isTestOrder && (isOnBehalf || selectedSub?.can_view_prices !== false)"
         class="truncate text-sm font-semibold tabular-nums"

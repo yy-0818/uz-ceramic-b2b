@@ -1,3 +1,4 @@
+import { historyFilter } from '@/lib/orderProgress'
 import { pageRead, invalidatePages } from '@/lib/pageCache'
 /**
  * useOrders —— 订单 composable
@@ -130,7 +131,7 @@ export function useOrders(childSession: () => boolean = () => false) {
 
   /** 员工：按状态拉所有订单 */
   const fetchByStatus = async (
-    status?: OrderStatus | readonly OrderStatus[],
+    status?: OrderStatus | 'issued' | readonly OrderStatus[],
     page?: 'first' | 'more',
     reviewedOnly = false,
     force = false,
@@ -154,7 +155,11 @@ export function useOrders(childSession: () => boolean = () => false) {
     }
     if (status) {
       const values = (typeof status === 'string' ? [status] : status).join(',')
-      q = q.or(`ledger_progress->>status.in.(${values}),and(ledger_progress.is.null,status.in.(${values}))`)
+      q = q.or(
+        page
+          ? historyFilter(values)
+          : `ledger_progress->>status.in.(${values}),and(ledger_progress.is.null,status.in.(${values}))`,
+      )
     }
     const key = 'orders:' + JSON.stringify([childSession(), status, page, reviewedOnly])
     const read = async () => {

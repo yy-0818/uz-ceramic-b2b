@@ -381,8 +381,14 @@ const addSpecification = () => {
         {{ t('orderingUi.multiShade') }}
       </button>
       <div v-if="!multi" class="flex flex-wrap items-center justify-between gap-x-2 text-xs">
-        <strong class="font-semibold text-primary">
+        <strong
+          aria-live="polite"
+          class="flex flex-wrap items-baseline gap-x-2 rounded-lg bg-primary/10 px-2 text-sm leading-5 font-semibold tabular-nums text-primary"
+        >
           {{ t('orderingUi.selectionStock', { n: selectionAvailable.toLocaleString(numberLocale) }) }}
+          <span v-if="conversionRate > 0" class="text-xs font-medium">
+            {{ fmtM2(selectionAvailable * conversionRate) }}
+          </span>
         </strong>
         <span v-if="inCart" class="text-muted-foreground">{{ t('orderingUi.inCart', { n: inCart }) }}</span>
       </div>

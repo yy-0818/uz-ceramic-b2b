@@ -19,7 +19,7 @@ if (window.__catalogGuest) records.v_products_with_colors = [
 ]
 function from(table) {
   let filters = [];let ids=null
-  let ledgerStatuses = null
+  let ledgerStatuses = null, historyStatuses = null
   let operation = 'select'
   let patch = null
   const result = async (single = false) => {
@@ -29,6 +29,13 @@ function from(table) {
     }
     let rows = (records[table] || []).filter(row => filters.every(([key, value]) => row[key] === value))
     if(ids)rows=rows.filter(r=>ids.includes(r.id))
+    if (historyStatuses) rows = rows.filter(row => {
+      const p = row.ledger_progress
+      if (!p) return historyStatuses.includes(row.status)
+      const status = p.status === 'cancelled' ? 'cancelled' : p.invoice === 'signed' ? 'accounted'
+        : p.shipped_at || p.status === 'shipped' ? 'shipped' : p.doc ? 'issued' : 'pending'
+      return historyStatuses.includes(status)
+    })
     if (ledgerStatuses) rows = rows.filter(row => ledgerStatuses.includes(row.ledger_progress?.status ?? row.status))
     if (patch) rows.forEach(row => Object.assign(row, patch))
     return { data: single ? rows[0] ?? null : rows, error: null, count: rows.length }
@@ -38,6 +45,9 @@ function from(table) {
     select: () => chain,
     eq: (key, value) => { filters.push([key, value]); return chain },
     or: (expression) => {
+      const native = 'and(ledger_progress.is.null,status.in.('
+      if (expression.startsWith(native)) historyStatuses = expression.slice(native.length).split(')')[0].split(',')
+      else if (expression.includes('ledger_progress->>doc.not.is.null')) historyStatuses = ['issued']
       const prefix = 'ledger_progress->>status.in.('
       if (expression.startsWith(prefix)) ledgerStatuses = expression.slice(prefix.length).split(')')[0].split(',')
       return chain

@@ -1,4 +1,19 @@
 export default {
+  trade: {
+    issued: '已开票',
+    formula: '可发 = 实物 − 预留箱 − 被订',
+    checked: '查询于',
+    synced: '最近同步',
+    unknown: '同步时间未知',
+    confirm: '请核对下单账号和合同公司',
+    review: '提交审核',
+    reviewHint: '主账户审核通过后，订单将交由工厂处理。',
+    fallback: '提交后请在订单中查看审核状态。',
+    modelOne: '个型号',
+    modelFew: '个型号',
+    shadeOne: '个色号',
+    shadeFew: '个色号',
+  },
   ledgerHistory: {
     payList: '打款明细',
     payDay: '打款日期',
@@ -946,7 +961,7 @@ export default {
       title: '确认下单',
       stepLabel: '步骤 2 / 3',
       stepTitle: '确认订单',
-      stepHint: '检查明细并选择下单子账号，提交后进入财务记账。',
+      stepHint: '请核对商品、数量和下单账号。',
       items: '商品明细',
       itemsCount: '件商品',
       colorCode: '色号',

@@ -3,6 +3,8 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import { historyStatus, historyLabel, orderProgress, salesDocument } from '@/lib/orderProgress'
+import { catalogUnit } from '@/lib/catalogUnit'
 import { useMediaQuery } from '@vueuse/core'
 import LedgerHistory from '@/components/LedgerHistory.vue'
 import { orderCustomer } from '@/lib/orderCustomer'
@@ -37,8 +39,8 @@ const login = useAuth()
 const narrow = useMediaQuery('(max-width: 639px)')
 const archiveOpen = ref(false)
 const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
-const statusFilter = ref<'all' | 'pending' | 'accounted' | 'shipped' | 'cancelled'>('all')
-const STATUSES = ['all', 'pending', 'shipped', 'accounted', 'cancelled'] as const
+const statusFilter = ref<'all' | 'pending' | 'issued' | 'accounted' | 'shipped' | 'cancelled'>('all')
+const STATUSES = ['all', 'pending', 'issued', 'shipped', 'accounted', 'cancelled'] as const
 const priceVisible = computed(() => {
   const { role, account } = login
   return (
@@ -54,10 +56,10 @@ function estimate(o: OrderRow) {
   return total == null || !o.currency ? t('pricing.pending') : orderMoney(total, rate ? 'UZS' : o.currency)
 }
 function nextStep(o: OrderRow) {
-  if (!['pending', 'audited'].includes(o.status)) return ''
+  if (!['pending', 'audited'].includes(historyStatus(o))) return ''
   if (o.parent_review === 'pending' || o.ledger_progress?.review === 'pending') return t('child.pending')
   if (o.parent_review === 'rejected' || o.parent_review === 'cancelled') return ''
-  return t('workspace.factory')
+  return salesDocument(o) ? '' : t('workspace.factory')
 }
 function chatTarget(o: OrderRow) {
   const id = login.isAdmin.value ? (o.sub_account_id ?? o.account_id) : login.account.value?.id
@@ -65,7 +67,7 @@ function chatTarget(o: OrderRow) {
   const attach = o.parent_review === 'not_required' || o.parent_review === 'approved'
   return { path: '/chat', query: { room: 's:' + id, ...(attach ? { order: o.id, no: o.order_no } : {}) } }
 }
-const steps = ['workspace.submitted', 'orders.status.shipped', 'orders.status.accounted']
+
 const keyword = ref('')
 
 const delayed = ref(false)
@@ -194,7 +196,7 @@ const filteredOrders = computed(() => {
             :aria-pressed="statusFilter === s"
             @click="selectStatus(s)"
           >
-            {{ t(`orders.status.${s}`) }}
+            {{ t(s === 'issued' ? 'trade.issued' : `orders.status.${s}`) }}
             <Badge
               v-if="s === 'all' && statusFilter === 'all' && totalCount > 0"
               variant="secondary"
@@ -243,8 +245,8 @@ const filteredOrders = computed(() => {
                 <strong class="text-base tabular-nums">
                   {{ o.order_no }}
                 </strong>
-                <Badge :data-order-status="o.status">
-                  {{ (!login.isAdmin.value && nextStep(o)) || t('orders.status.' + o.status) }}
+                <Badge :data-order-status="historyStatus(o)">
+                  {{ (!login.isAdmin.value && nextStep(o)) || t(historyLabel(o)) }}
                 </Badge>
               </div>
               <p class="text-xs text-muted-foreground">
@@ -259,7 +261,8 @@ const filteredOrders = computed(() => {
               </p>
               <div class="flex justify-between text-sm tabular-nums">
                 <span>
-                  {{ new Set(o.items?.map((i) => i.product_id)).size }} {{ t('customer.catalog.modelsUnit') }} ·
+                  {{ new Set(o.items?.map((i) => i.product_id)).size }}
+                  {{ t(catalogUnit(locale, new Set(o.items?.map((i) => i.product_id)).size, 'model')) }} ·
                   {{ (o.items ?? []).reduce((s, i) => s + Number(i.boxes), 0) }} {{ t('customer.catalog.box') }}
                 </span>
                 <strong>{{ fmtM2((o.items ?? []).reduce((sum, i) => sum + Number(i.m2_total ?? 0), 0)) }}</strong>
@@ -271,18 +274,17 @@ const filteredOrders = computed(() => {
               >
                 {{ t('child.' + o.parent_review) }}
               </div>
-              <ol v-if="o.status !== 'cancelled' && o.parent_review !== 'rejected'" class="flex gap-1 text-xs">
+              <ol
+                v-if="o.status !== 'cancelled' && o.parent_review !== 'rejected'"
+                class="grid grid-cols-4 gap-1 text-xs"
+              >
                 <li
-                  v-for="(step, index) in steps"
-                  :key="step"
-                  class="flex-1 border-t-2 pt-1"
-                  :class="
-                    index === 0 || o.status === 'shipped' || (index === 2 && o.status === 'accounted')
-                      ? 'border-primary text-primary'
-                      : 'text-muted-foreground'
-                  "
+                  v-for="step in orderProgress(o)"
+                  :key="step.key"
+                  class="min-w-0 border-t-2 pt-1 [overflow-wrap:anywhere]"
+                  :class="step.done ? 'border-primary text-primary font-semibold' : 'text-muted-foreground'"
                 >
-                  {{ t(step) }}
+                  {{ t(step.key === 'orders.submitted' ? 'workspace.submitted' : step.key) }}
                 </li>
               </ol>
               <p v-if="o.status !== 'cancelled' && o.ledger_progress?.invoice" class="text-xs text-muted-foreground">
@@ -364,13 +366,13 @@ const filteredOrders = computed(() => {
                   {{ fmtM2((o.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0)) }}
                 </TableCell>
                 <TableCell>
-                  <Badge :data-order-status="o.status">
-                    {{ t(`orders.status.${o.status}`) }}
+                  <Badge :data-order-status="historyStatus(o)">
+                    {{ t(historyLabel(o)) }}
                   </Badge>
-                  <p
-                    v-if="nextStep(o) && o.parent_review !== 'pending'"
-                    class="text-xs whitespace-normal text-amber-800 dark:text-amber-300"
-                  >
+                  <p v-if="salesDocument(o)" class="mt-1 text-xs text-primary whitespace-normal break-all">
+                    {{ t('ledgerHistory.sales') }} · {{ salesDocument(o) }}
+                  </p>
+                  <p v-if="nextStep(o)" class="text-xs whitespace-normal text-amber-800 dark:text-amber-300">
                     {{ nextStep(o) }}
                   </p>
                 </TableCell>

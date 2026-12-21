@@ -45,6 +45,8 @@ Deno.serve(async (req) => {
     action?:
       | 'prices'
       | 'inventory'
+      | 'inventory-sync'
+      | 'order-review'
       | 'reservations'
       | 'stock-share'
       | 'history'
@@ -85,6 +87,8 @@ Deno.serve(async (req) => {
       ![
         'prices',
         'inventory',
+        'inventory-sync',
+        'order-review',
         'reservations',
         'stock-share',
         'history',
@@ -283,6 +287,24 @@ Deno.serve(async (req) => {
       own.legacy_retired_at
     )
       return json({ error: '账户不可用' }, 403)
+    if (authUserId && request.action === 'order-review' && own.parent_id) {
+      const { data, error } = await admin
+        .from('direct_child_orders')
+        .select('child_id')
+        .eq('child_id', own.id)
+        .eq('owner_id', own.parent_id)
+        .maybeSingle()
+      return json({ review: error ? null : !data })
+    }
+    if (authUserId && request.action === 'inventory-sync') {
+      if (own.parent_id) {
+        const { data: grant, error } = await admin.rpc('child_inventory_access', { p_user: authUserId })
+        if (error || grant?.child !== own.id || grant.parent !== own.parent_id || grant.inventory !== true)
+          return json({ error: 'Forbidden' }, 403)
+      }
+      const { data } = await admin.from('ledger_inventory_sync_state').select('fetched_at').maybeSingle()
+      return json({ syncedAt: data?.fetched_at ?? null })
+    }
     // Keep all siblings for parent status aggregation. scopeCustomers still
     // restricts the final response to the authenticated user's permissions.
     if (request.action === 'list' || request.action === 'history' || request.action === 'statement')
@@ -297,6 +319,7 @@ Deno.serve(async (req) => {
         return json({ error: '未获主账户授权' }, 403)
     }
   }
+  if (request.action === 'inventory-sync' || request.action === 'order-review') return json({ error: 'Forbidden' }, 403)
   if (loginRequest && !familyId) return json({ error: 'Customer login required' }, 403)
   elapsed('identity')
   const hidePrices = !!child && !child.can_view_prices

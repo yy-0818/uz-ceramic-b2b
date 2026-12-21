@@ -7,6 +7,7 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import { catalogUnit } from '@/lib/catalogUnit'
 import { allows } from '@/lib/staffPermissions'
 import { useAuth, catalogPainted } from '@/composables/useAuth'
 import { pageRead } from '@/lib/pageCache'
@@ -43,7 +44,7 @@ import CatalogSpecification from './catalog/CatalogSpecification.vue'
 import CatalogSpecificationSkeleton from './catalog/CatalogSpecificationSkeleton.vue'
 import CatalogCartDialog from './catalog/CatalogCartDialog.vue'
 
-const { t, numberLocale } = useI18n()
+const { t, locale, numberLocale } = useI18n()
 const router = useRouter()
 const route = useRoute()
 const fetched = ref(false)
@@ -370,7 +371,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
               {{ selectedModel?.category }} {{ surfaceLabel(selectedModel?.category) }}
             </span>
             <span v-else-if="showModels">
-              {{ matchingModels.length }} {{ t('customer.catalog.modelsUnit') }}
+              {{ matchingModels.length }} {{ t(catalogUnit(locale, matchingModels.length, 'model')) }}
               <span v-if="narrow && !stockFilterActive" class="whitespace-nowrap text-primary">
                 · {{ stockFilterLabel }}
               </span>
@@ -552,7 +553,8 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
               <span class="text-xs font-medium text-muted-foreground">{{ surfaceLabel(cat) }}</span>
             </p>
             <p class="text-xs text-muted-foreground">
-              {{ models }} {{ t('customer.catalog.modelsUnit') }} · {{ colors }} {{ t('customer.catalog.colorsUnit') }}
+              {{ models }} {{ t(catalogUnit(locale, models, 'model')) }} · {{ colors }}
+              {{ t(catalogUnit(locale, colors, 'shade')) }}
             </p>
           </div>
           <span class="max-w-[38%] text-right text-sm font-semibold tabular-nums text-primary [overflow-wrap:anywhere]">

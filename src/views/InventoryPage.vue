@@ -185,7 +185,14 @@ function catalogLink(row: Row) {
 const grades = ['first', 'second', 'down', 'clearance', 'other'] as const
 
 let request = 0
+const checkedAt = ref('')
+const syncedAt = ref('')
+function timestamp(date: Date) {
+  return date.toLocaleString(numberLocale.value, { dateStyle: 'short', timeStyle: 'medium' })
+}
 async function load() {
+  checkedAt.value = ''
+  syncedAt.value = ''
   const id = ++request
   orderingEnabled.value = false
   rows.value = []
@@ -223,7 +230,20 @@ async function load() {
           .map((c) => ({ code: c.color_code, boxes: c.boxes })),
       }))
     }
-    if (id === request) rows.value = result
+    if (id === request) {
+      rows.value = result
+      checkedAt.value = timestamp(new Date())
+      if (!fullWarehouse.value && !reserved.value) {
+        void invokeCustomerService<{ syncedAt?: string }>({ action: 'inventory-sync' })
+          .then((data) => {
+            if (id === request && data?.syncedAt && Number.isFinite(Date.parse(data.syncedAt)))
+              syncedAt.value = timestamp(new Date(data.syncedAt))
+          })
+          .catch(() => {
+            /* Older servers have no sync metadata. */
+          })
+      }
+    }
   } catch (error) {
     if (id === request)
       failure.value =
@@ -479,10 +499,19 @@ const format = (n: number) => n.toLocaleString(numberLocale.value)
             {{ t('inventory.models') }}
             <strong class="text-foreground">{{ format(modelCount) }}</strong>
           </div>
-          <div v-for="k in indicators" :key="k">
+          <div v-for="k in indicators" :key="k" :class="k === 'available' && 'bg-primary/10 text-primary font-bold'">
             {{ label(k) }}
             <strong class="text-primary">{{ format(total[k] ?? 0) }}</strong>
           </div>
+        </div>
+        <div
+          class="flex flex-wrap justify-between gap-x-3 gap-y-1 border-b px-3 py-2 text-xs text-muted-foreground tabular-nums"
+        >
+          <span v-if="fullWarehouse && !reserved">{{ t('trade.formula') }}</span>
+          <span v-if="!fullWarehouse && !reserved">
+            {{ syncedAt ? t('trade.synced') + ' · ' + syncedAt : t('trade.unknown') }}
+          </span>
+          <span>{{ t('trade.checked') }} · {{ checkedAt }}</span>
         </div>
         <p v-if="!matches.length" class="p-8 text-center text-muted-foreground">{{ t('inventory.empty') }}</p>
         <div v-else-if="!desktop" ref="grid" class="scroll-mt-24 md:hidden">

@@ -5,6 +5,7 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import { historyStatus, historyLabel, orderProgress } from '@/lib/orderProgress'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import { displayIdentity, orderCustomer } from '@/lib/orderCustomer'
 import LedgerOrderStatus from './LedgerOrderStatus.vue'
@@ -245,20 +246,7 @@ const total = computed(() => displayTotal(order.value?.items, salesRate.value))
 const totalBoxes = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.boxes ?? 0), 0))
 const totalM2 = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0))
 
-const progress = computed(() => {
-  const row = order.value
-  return row
-    ? [
-        { label: t('orders.submitted'), date: row.created_at, done: true },
-        { label: t('orders.status.shipped'), date: row.shipped_at, done: row.status === 'shipped' },
-        {
-          label: t('orders.status.accounted'),
-          date: row.accounted_at,
-          done: ['accounted', 'shipped'].includes(row.status),
-        },
-      ]
-    : []
-})
+const progress = computed(() => (order.value ? orderProgress(order.value) : []))
 </script>
 
 <template>
@@ -340,11 +328,11 @@ const progress = computed(() => {
           :key="order.id + order.parent_review"
           :id="order.id"
         />
-        <ol v-if="order.status !== 'cancelled'" class="grid gap-3 border-b p-5 sm:grid-cols-3 bg-primary/5">
+        <ol v-if="progress.length" class="grid grid-cols-2 gap-3 border-b p-4 lg:grid-cols-4 bg-primary/5">
           <li
             v-for="step in progress"
-            :key="step.label"
-            class="flex gap-3 items-center text-sm"
+            :key="step.key"
+            class="flex min-w-0 gap-2 items-center text-sm [overflow-wrap:anywhere]"
             :class="step.done ? 'text-primary' : 'text-muted-foreground'"
           >
             <span
@@ -352,7 +340,8 @@ const progress = computed(() => {
               :class="{ 'bg-primary ring-4 ring-primary/10': step.done }"
             />
             <div>
-              <strong>{{ step.label }}</strong>
+              <strong>{{ t(step.key) }}</strong>
+              <p v-if="step.doc" class="text-xs break-all font-mono">{{ step.doc }}</p>
               <p v-if="step.date" class="text-xs text-muted-foreground">{{ fmtDate(step.date) }}</p>
             </div>
           </li>
@@ -376,8 +365,8 @@ const progress = computed(() => {
                 <span class="sr-only">{{ t('orders.detail.items') }}</span>
                 <span class="font-mono [overflow-wrap:anywhere]">{{ order.order_no }}</span>
               </h2>
-              <Badge :data-order-status="order.status" class="text-xs">
-                {{ t(`orders.status.${order.status}`) }}
+              <Badge :data-order-status="historyStatus(order)" class="text-xs">
+                {{ t(historyLabel(order)) }}
               </Badge>
               <time
                 v-if="order.status === 'cancelled'"
