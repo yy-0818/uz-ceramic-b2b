@@ -1,3 +1,4 @@
+import { loginHome } from '@/lib/loginHome'
 import { accessible, permittedHome } from '@/lib/staffPermissions'
 /**
  * 路由配置 —— Phase 3
@@ -61,6 +62,12 @@ const routes: RouteRecordRaw[] = [
         name: 'receipts',
         component: () => import('@/views/StockSharePage.vue'),
         meta: { title: 'share.daily', roles: ['customer', 'fin_customer', 'admin'] },
+      },
+      {
+        path: 'showroom',
+        name: 'showroom',
+        component: () => import('@/views/ShowroomPage.vue'),
+        meta: { title: 'gallery.title', roles: ['admin', 'customer', 'fin_customer'] },
       },
       {
         path: 'catalog',
@@ -263,7 +270,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     }
     const home = permittedHome(appUser.value, homeByRole(appUser.value.role))
     if (!accessible(appUser.value, to.path)) return { path: home, replace: true }
-    if (to.path === '/') return { path: home, replace: true }
+    if (to.path === '/') return { path: loginHome(appUser.value) || home, replace: true }
     if (to.meta.roles && !to.meta.roles.includes(appUser.value.role)) {
       return { path: home, replace: true }
     }

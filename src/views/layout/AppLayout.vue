@@ -11,6 +11,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import {
   LayoutDashboard,
+  Armchair,
   LogOut,
   PanelLeft,
   Package,
@@ -77,6 +78,7 @@ const navItems = computed<NavItem[]>(() => {
   if (['customer', 'fin_customer'].includes(appUser.value?.role ?? '') || isAdmin.value) {
     items.push({ name: t('desk.title'), to: '/workspace', icon: LayoutDashboard })
     items.push({ name: t('nav.catalog'), to: '/catalog', icon: Package })
+    items.push({ name: t('gallery.title'), to: '/showroom', icon: Armchair })
     if (!account.value?.parent_id || account.value.can_view_prices)
       items.push({ name: t('accountPricing.table'), to: '/prices', icon: Tags })
     if (inventoryAccess.value?.inventory || inventoryAccess.value?.reservations)
@@ -502,7 +504,8 @@ const onBack = usePageBack()
       :hide-mobile-trigger="
         productDetail ||
         route.path === '/notifications' ||
-        ((route.name === 'workspace' ||
+        ((route.name === 'showroom' ||
+          route.name === 'workspace' ||
           route.name === 'receipts' ||
           route.path === '/catalog' ||
           route.path === '/admin/products' ||

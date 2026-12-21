@@ -7,7 +7,6 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
-import CustomerBookmarks from '@/views/CustomerBookmarks.vue'
 import { catalogUnit } from '@/lib/catalogUnit'
 import { allows } from '@/lib/staffPermissions'
 import { useAuth, catalogPainted } from '@/composables/useAuth'
@@ -811,11 +810,6 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           @added="added"
         />
       </Card>
-      <CustomerBookmarks
-        v-if="appUser && ['customer', 'fin_customer'].includes(appUser.role)"
-        :user="appUser.id"
-        :product="selectedModel"
-      />
       <p v-if="selectedModel.remark" class="px-1 text-sm leading-relaxed text-muted-foreground">
         {{ selectedModel.remark }}
       </p>

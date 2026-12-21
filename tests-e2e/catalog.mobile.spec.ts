@@ -2090,3 +2090,50 @@ test('cart dock stays anchored across short and long quick lists', async ({ page
   await expect.poll(async () => Math.abs((await dock.boundingBox())!.y - initial.y)).toBeLessThan(2)
   await expect(page.locator('.quick-row').last()).toBeInViewport()
 })
+
+test('grade restock works inside sold out quick order without shade input', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const body = catalogMock.replace("role: 'admin'", "role: 'customer'").replace(
+    'function from(table) {',
+    `
+ let marks=[]
+ function from(table){
+ if(table==='customer_bookmarks')return {
+ select(){return this},eq(){return this},then(resolve){resolve({data:[...marks]})},
+ insert(row){if(row.shade!=='')throw Error('shade');marks.push(row);return {}},
+ delete(){return this},match(row){marks=marks.filter(r=>r.grade!==row.grade);return {}}
+ }
+ `,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
+  await page.goto('/catalog')
+  await page.getByRole('searchbox').fill('B60F002')
+  await page.getByRole('button', { name: /^筛选/ }).click()
+  await page.getByRole('radio', { name: '含无货', exact: true }).check()
+  await page.getByRole('dialog').getByRole('button', { name: '应用', exact: true }).click()
+  await page.getByRole('button', { name: '快速采购' }).click()
+  const row = page.locator('.quick-model').filter({ hasText: '清仓' })
+  await row.click()
+  const panel = page.locator('.quick-order-sheet')
+  await expect(panel.locator('input')).toHaveCount(0)
+  const bell = panel.getByRole('button', { name: '到货提醒 L1' })
+  await bell.click()
+  await expect(bell).toHaveAttribute('aria-pressed', 'true')
+  await panel.getByRole('button', { name: '收藏型号' }).click()
+  await page.keyboard.press('Escape')
+  await row.click()
+  await expect(bell).toHaveAttribute('aria-pressed', 'true')
+  await expect(panel.getByRole('button', { name: /取消收藏/ })).toBeVisible()
+  await page.screenshot({ path: '/tmp/grade-alert.png', animations: 'disabled', scale: 'css' })
+  await bell.click()
+  await expect(bell).toHaveAttribute('aria-pressed', 'false')
+  await page.goto('/catalog?product=tile-01')
+  const star = page.locator('#catalog-specification .bookmark-actions').getByRole('button', { name: '收藏型号' })
+  await expect(star).toBeVisible()
+  await star.click()
+  await expect(star).toHaveCount(0)
+  await expect(page.locator('#catalog-specification').getByRole('button', { name: '取消收藏' })).toBeVisible()
+  await expect(page.locator('#catalog-quantity')).toHaveValue('1')
+  await expect(page.locator('.product-panel a[href^="/showroom"]')).toHaveCount(0)
+  await expect(page.locator('#catalog-quantity')).toBeVisible()
+})

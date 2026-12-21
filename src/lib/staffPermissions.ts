@@ -31,6 +31,7 @@ const paths: Record<string, Grant> = {
   '/admin/assign': 'assign',
   '/admin/accounts': 'accounts',
   '/catalog': 'catalog',
+  '/showroom': 'catalog',
   '/inventory': 'inventory',
   '/receipts': 'receipts',
   '/prices': 'prices',

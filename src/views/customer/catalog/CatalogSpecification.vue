@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { useLocalStorage } from '@vueuse/core'
+import CustomerBookmarks from '@/views/CustomerBookmarks.vue'
+import { useAuth } from '@/composables/useAuth'
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { Boxes, Box, Calculator, Check, Minus, Plus, ShoppingCart } from 'lucide-vue-next'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'radix-vue'
@@ -12,6 +13,10 @@ import type { ProductWithColors } from '@/composables/useProducts'
 import { fmtQuantity, fmtM2 } from '@/lib/formatters'
 import { useI18n } from '@/lib/i18n'
 
+const { appUser } = useAuth()
+const customer = computed(() =>
+  appUser.value && ['customer', 'fin_customer'].includes(appUser.value.role) ? appUser.value.id : '',
+)
 const props = defineProps<{ product: ProductWithColors; initialLevel?: number; initialColor?: string }>()
 const emit = defineEmits<{ added: [] }>()
 const { t, numberLocale, locale } = useI18n()
@@ -120,7 +125,6 @@ watch([palletSize, () => props.product.product_id], () => {
   pallets.value = false
   quantity.value = limit.value ? 1 : 0
 })
-const expanded = useLocalStorage('catalog:flat-options', false)
 const calculatorOpen = ref(false)
 const targetArea = ref('')
 const requiredBoxes = computed(() => {
@@ -294,7 +298,19 @@ const addSpecification = () => {
 </script>
 
 <template>
+  <section
+    v-if="customer && !total && !multi"
+    id="catalog-specification"
+    class="border-t p-3 sm:p-5 lg:border-l lg:border-t-0"
+  >
+    <div class="flex items-center justify-between gap-2 text-sm">
+      <strong>{{ t('catalogUi.unavailable') }}</strong>
+      <span class="text-xs text-muted-foreground">{{ t('orderingUi.modelStock', { n: 0 }) }}</span>
+    </div>
+    <CustomerBookmarks :user="customer" :product="product" class="mt-3 pb-4" />
+  </section>
   <form
+    v-else
     id="catalog-specification"
     :class="{ 'single-spec': !multi }"
     class="flex min-w-0 flex-col justify-center gap-2 border-t border-border/70 p-3 min-[360px]:gap-3 sm:gap-4 sm:p-5 lg:border-l lg:border-t-0 xl:p-6"
@@ -307,19 +323,12 @@ const addSpecification = () => {
           {{ t('orderingUi.selectionStock', { n: selectionAvailable.toLocaleString(numberLocale) }) }}
         </span>
       </h2>
-      <button
-        v-if="gradeOptions.length > 1 || colorOptions.length > 1"
-        type="button"
-        class="text-xs text-primary underline underline-offset-4 font-medium"
-        :aria-pressed="expanded"
-        @click="expanded = !expanded"
-      >
-        {{ t(expanded ? 'purchase.collapse' : 'purchase.expand') }}
-      </button>
+      <CustomerBookmarks v-if="customer" compact :user="customer" :product="product" />
       <span class="text-muted-foreground">
         {{ t('orderingUi.modelStock', { n: total.toLocaleString(numberLocale) }) }}
       </span>
     </div>
+
     <p v-if="product.reserved_boxes" class="text-right text-xs font-medium text-primary">
       {{ t('inventory.included', { n: product.reserved_boxes.toLocaleString(numberLocale) }) }}
     </p>
@@ -327,51 +336,7 @@ const addSpecification = () => {
       {{ t(colorsInModel.length ? 'share.unavailable' : 'customer.catalog.noColors') }}
     </p>
     <div v-if="gradeOptions.length || multi" class="space-y-2">
-      <div v-if="expanded && (gradeOptions.length > 1 || colorOptions.length > 1)" class="space-y-2">
-        <fieldset class="min-w-0">
-          <legend class="mb-1 text-xs font-medium">{{ t('orderingUi.grade') }}</legend>
-          <div class="grid grid-cols-2 gap-2">
-            <button
-              v-for="o in gradeOptions"
-              :key="o.value"
-              type="button"
-              :aria-pressed="grade === o.value"
-              :disabled="o.disabled"
-              class="spec-choice"
-              @click="grade = o.value"
-            >
-              <strong>{{ o.label }}</strong>
-              <span>{{ fmtQuantity(o.available) }} {{ t('customer.catalog.box') }}</span>
-            </button>
-          </div>
-        </fieldset>
-        <button
-          v-if="multi"
-          type="button"
-          class="min-h-11 w-full rounded-xl bg-primary/10 text-sm text-primary"
-          @click="modeChoice = false"
-        >
-          {{ t('orderingUi.singleShade') }}
-        </button>
-        <fieldset v-else class="min-w-0">
-          <legend class="mb-1 text-xs font-medium">{{ t('orderingUi.color') }}</legend>
-          <div class="grid max-h-44 grid-cols-2 gap-2 overflow-y-auto overscroll-contain">
-            <button
-              v-for="o in colorOptions"
-              :key="o.value"
-              type="button"
-              :aria-pressed="colorCode === o.value"
-              :disabled="o.disabled || !o.available"
-              class="spec-choice"
-              @click="colorCode = o.value"
-            >
-              <strong>{{ o.label }}</strong>
-              <span>{{ fmtQuantity(o.available) }} {{ t('customer.catalog.box') }}</span>
-            </button>
-          </div>
-        </fieldset>
-      </div>
-      <div v-else class="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 sm:gap-3">
+      <div class="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 sm:gap-3">
         <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
           {{ t('orderingUi.grade') }}
           <Select
@@ -740,14 +705,6 @@ const addSpecification = () => {
 </template>
 
 <style scoped>
-.spec-choice {
-  @apply flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-x-1 rounded-xl border px-2 py-1 text-xs tabular-nums disabled:opacity-50;
-  overflow-wrap: anywhere;
-}
-.spec-choice[aria-pressed='true'] {
-  @apply border-primary bg-primary/10 text-primary;
-}
-
 .shade-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(4rem, 26%);

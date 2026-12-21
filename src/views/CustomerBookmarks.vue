@@ -4,8 +4,8 @@ import { supabase } from '@/lib/supabase'
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
 import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
-import { Star, Bell, X } from 'lucide-vue-next'
-const props = defineProps<{ user: string; product?: ProductWithColors }>()
+import { Star, Bell, X, Check } from 'lucide-vue-next'
+const props = defineProps<{ user: string; product?: ProductWithColors; compact?: boolean }>()
 const { t } = useI18n()
 const { fetchCatalogDetails } = useProducts()
 type Mark = { product_id: string; grade: number; shade: string }
@@ -13,15 +13,18 @@ const table = () => (supabase as any).from('customer_bookmarks')
 const list = ref<Mark[]>([])
 const models = ref(new Map<string, string>())
 const busy = ref(false),
-  failed = ref(false),
-  shade = ref(''),
-  grade = ref(1)
+  failed = ref(false)
 const favorite = computed(() => list.value.some((r) => !r.grade))
-const inStock = computed(() =>
-  props.product?.colors?.some(
-    (c) => c.stock_level === grade.value && c.color_code === shade.value.trim() && c.boxes > 0,
+const alerts = computed(() => list.value.filter((r) => r.grade))
+const grades = computed(() =>
+  [1, 2].filter(
+    (level) =>
+      subscribed(level) || !(level === 1 ? props.product?.total_boxes_level1 : props.product?.total_boxes_level2),
   ),
 )
+function subscribed(grade: number) {
+  return alerts.value.some((r) => r.grade === grade && !r.shade)
+}
 let revision = 0
 async function load() {
   const id = ++revision
@@ -47,10 +50,9 @@ async function load() {
   }
 }
 watch(
-  () => [props.user, props.product?.product_id],
+  [() => props.user, () => props.product?.product_id],
   () => {
     list.value = []
-    shade.value = ''
     void load()
   },
   { immediate: true },
@@ -67,7 +69,6 @@ async function change(row: Mark, remove = false) {
     const { error } = await (remove ? table().delete().match(entry) : table().insert(entry))
     if (error) throw error
     if (id === revision) {
-      shade.value = ''
       await load()
     }
   } catch {
@@ -79,69 +80,119 @@ async function change(row: Mark, remove = false) {
 }
 </script>
 <template>
-  <details v-if="product || list.length || failed" class="rounded-2xl border bg-card p-3 text-sm">
-    <summary class="cursor-pointer font-semibold">{{ t('desk.saved') }} · {{ list.length }}</summary>
-    <div class="mt-3 space-y-2">
+  <div v-if="compact && product" class="bookmark-actions flex items-center -my-2">
+    <Button
+      type="button"
+      size="icon"
+      variant="ghost"
+      class="size-10 rounded-full text-primary"
+      :disabled="busy"
+      :aria-pressed="favorite"
+      :title="t(favorite ? 'desk.unsave' : 'desk.save')"
+      :aria-label="t(favorite ? 'desk.unsave' : 'desk.save')"
+      @click="change({ product_id: product.product_id, grade: 0, shade: '' }, favorite)"
+    >
+      <Star class="size-5" :class="{ 'fill-primary': favorite }" />
+    </Button>
+    <Button
+      v-for="level in grades"
+      :key="level"
+      type="button"
+      variant="ghost"
+      class="px-1 h-10 text-xs gap-1 text-primary"
+      :disabled="busy"
+      :aria-label="t('desk.alert') + ' L' + level"
+      :title="t('desk.alert') + ' L' + level"
+      :aria-pressed="subscribed(level)"
+      @click="change({ product_id: product.product_id, grade: level, shade: '' }, subscribed(level))"
+    >
+      <Bell class="size-4" :class="{ 'fill-primary': subscribed(level) }" />
+      L{{ level }}
+    </Button>
+    <button v-if="failed" type="button" class="text-destructive" @click="load">{{ t('common.refresh') }}</button>
+  </div>
+  <div v-else-if="product" class="bookmark-actions space-y-2 text-sm">
+    <div class="flex flex-wrap gap-2 items-center">
       <Button
-        v-if="product"
+        type="button"
         :disabled="busy"
         :aria-pressed="favorite"
         variant="outline"
+        class="flex-1 min-h-11 h-auto px-3 py-2 gap-2 whitespace-normal aria-pressed:bg-accent aria-pressed:text-primary"
         @click="change({ product_id: product.product_id, grade: 0, shade: '' }, favorite)"
       >
-        <Star class="size-4 mr-2" :class="{ 'fill-primary': favorite }" />
+        <Star class="size-4 shrink-0" :class="{ 'fill-primary text-primary': favorite }" />
         {{ t(favorite ? 'desk.unsave' : 'desk.save') }}
       </Button>
-      <form
-        v-if="product"
-        class="flex gap-2 flex-wrap"
-        @submit.prevent="
-          shade.trim() && !inStock && change({ product_id: product.product_id, grade, shade: shade.trim() })
-        "
-      >
-        <select v-model.number="grade" :aria-label="t('orderingUi.grade')" class="border rounded-lg bg-card px-2">
-          <option :value="1">L1</option>
-          <option :value="2">L2</option>
-        </select>
-        <input
-          v-model="shade"
-          required
-          maxlength="16"
-          class="rounded-lg border px-2 bg-card min-w-0 flex-1 basis-20 text-base"
-          :aria-label="t('orderingUi.color')"
-          :placeholder="t('orderingUi.color')"
-        />
-        <Button type="submit" :disabled="busy || !shade.trim() || inStock">
-          <Bell class="size-4 mr-1" />
-          {{ t('desk.alert') }}
-        </Button>
-      </form>
-      <p v-if="inStock" class="text-primary">{{ t('desk.ready') }}</p>
-      <div v-for="row in list" :key="JSON.stringify(row)" class="flex items-center gap-2 border-t">
-        <RouterLink
-          v-if="models.has(row.product_id)"
-          class="text-primary flex-1 break-all"
-          :to="{
-            path: '/catalog',
-            query: { product: row.product_id, level: row.grade || undefined, color: row.shade || undefined },
-          }"
-        >
-          {{ models.get(row.product_id) }} {{ row.grade ? '· L' + row.grade + ' · ' + row.shade : '★' }}
-        </RouterLink>
-        <span v-else class="flex-1">{{ t('desk.noStockData') }}</span>
-        <Button
-          variant="ghost"
-          size="icon"
-          :aria-label="t('common.delete')"
-          :disabled="busy"
-          @click="change(row, true)"
-        >
-          <X class="size-4" />
-        </Button>
-      </div>
-      <Button v-if="failed" variant="outline" @click="load">
-        {{ t('feedback.failed') }} · {{ t('common.refresh') }}
-      </Button>
     </div>
+    <div v-if="grades.length" class="rounded-xl bg-muted/60 p-2">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="inline-flex gap-1.5 items-center font-medium px-1 text-xs">
+          <Bell class="size-4 text-primary" />
+          {{ t('desk.alert') }}
+        </span>
+        <div class="flex gap-1.5 flex-1">
+          <Button
+            v-for="level in grades"
+            :key="level"
+            type="button"
+            class="flex-1 px-2 gap-1 min-h-11"
+            :variant="subscribed(level) ? 'default' : 'outline'"
+            :disabled="busy"
+            :aria-label="t('desk.alert') + ' L' + level"
+            :aria-pressed="subscribed(level)"
+            @click="change({ product_id: product.product_id, grade: level, shade: '' }, subscribed(level))"
+          >
+            <Check v-if="subscribed(level)" class="size-4" />
+            L{{ level }}
+          </Button>
+        </div>
+      </div>
+      <p class="text-xs text-muted-foreground mt-2 px-1">{{ t('desk.gradeHint') }}</p>
+    </div>
+    <Button v-if="failed" type="button" variant="outline" @click="load">
+      {{ t('feedback.failed') }} · {{ t('common.refresh') }}
+    </Button>
+  </div>
+  <details v-else-if="list.length || failed" class="rounded-2xl border bg-card text-sm">
+    <summary class="cursor-pointer font-semibold p-3">{{ t('desk.saved') }} · {{ list.length }}</summary>
+    <div v-for="(group, index) in [list.filter((r) => !r.grade), alerts]" :key="index">
+      <template v-if="group.length">
+        <h3 class="px-4 py-2 text-xs bg-muted/60 font-semibold">
+          {{ t(group[0]?.grade ? 'desk.alert' : 'desk.save') }} · {{ group.length }}
+        </h3>
+        <div v-for="row in group" :key="JSON.stringify(row)" class="flex items-center gap-2 px-3 border-t">
+          <component :is="row.grade ? Bell : Star" class="size-4 text-primary" />
+          <RouterLink
+            v-if="models.has(row.product_id)"
+            class="flex-1 py-3 font-semibold break-all"
+            :to="{
+              path: '/catalog',
+              query: { product: row.product_id, level: row.grade || undefined, color: row.shade || undefined },
+            }"
+          >
+            {{ models.get(row.product_id) }}
+            <span v-if="row.grade" class="ml-2 text-xs text-primary">
+              L{{ row.grade }}{{ row.shade ? ' · ' + row.shade : '' }}
+            </span>
+          </RouterLink>
+          <span v-else class="flex-1">{{ t('desk.noStockData') }}</span>
+          <Button
+            variant="ghost"
+            size="icon"
+            :aria-label="
+              t('common.delete') + ' ' + (models.get(row.product_id) || '') + (row.grade ? ' L' + row.grade : '')
+            "
+            :disabled="busy"
+            @click="change(row, true)"
+          >
+            <X class="size-4" />
+          </Button>
+        </div>
+      </template>
+    </div>
+    <Button v-if="failed" variant="outline" @click="load">
+      {{ t('feedback.failed') }} · {{ t('common.refresh') }}
+    </Button>
   </details>
 </template>

@@ -37,6 +37,8 @@ import { analyzeTilePreviewImage, sharperPreview } from '@/lib/tilePreviewTextur
 import ProductImage from './ProductImage.vue'
 const dimensions = defineModel<TileSpecification>('dimensions')
 const props = defineProps<{
+  initialMode?: Setting
+  wallTile?: { url: string; width: number; height: number; finish: Finish }
   finish?: Finish
   spec?: TileSpecification
   span: number
@@ -55,7 +57,7 @@ const modes = [
   ['exterior', House],
   ['photo', Photo],
 ] as const
-const mode = ref<Setting | 'photo'>('tile')
+const mode = ref<Setting | 'photo'>(props.initialMode ?? 'tile')
 const paused = computed(() => props.paused || mode.value === 'photo')
 const host = ref<HTMLElement>()
 const marker = ref<HTMLElement>()
@@ -107,6 +109,8 @@ function fallback() {
   mode.value = 'photo'
   dialog.value?.close()
 }
+let pairedWall: Parameters<typeof createShowroom>[9]
+const missingWall = ref(false)
 let active = false
 async function start() {
   if (active) return
@@ -123,6 +127,21 @@ async function start() {
   try {
     const [lib] = await Promise.all([import('@/lib/productShowroom'), image.decode()])
     if (ticket !== generation) return
+    pairedWall = undefined
+    missingWall.value = false
+    if (props.wallTile) {
+      const wall = new Image()
+      wall.crossOrigin = 'anonymous'
+      wall.src = productImageUrl(props.wallTile.url, 'detail')!
+      try {
+        await wall.decode()
+        if (ticket !== generation) return
+        pairedWall = { ...props.wallTile, image: analyzeTilePreviewImage(wall, true) }
+      } catch {
+        if (ticket !== generation) return
+        missingWall.value = true
+      }
+    }
     build = lib.createShowroom
     original = analyzeTilePreviewImage(image, true)
     imageAnalysis.value = custom.value ?? original
@@ -240,6 +259,7 @@ function redraw() {
       () => {
         ready.value = true
       },
+      pairedWall,
     )
     faceCount.value = scene.faceCount
     face.value %= scene.faceCount
@@ -403,6 +423,7 @@ const stageTools = computed(() =>
 
 <template>
   <div class="showroom-panel flex min-w-0 flex-1 flex-col">
+    <p v-if="missingWall" role="status" class="p-2 text-sm text-destructive">{{ t('gallery.failed') }}</p>
     <dialog ref="dialog" class="theater" :aria-label="model" @close="closeTheater"></dialog>
     <Teleport :disabled="!expanded" :to="expanded && dialog ? dialog : 'body'">
       <div v-show="mode !== 'photo'" class="workbench" :class="{ immersive: expanded }">
@@ -428,7 +449,7 @@ const stageTools = computed(() =>
             @keydown.right.prevent="scene?.orbit(1)"
             class="model-host absolute inset-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
           />
-          <Transition name="loader">
+          <Transition name="loader" :css="!initialMode">
             <div v-if="!ready" aria-hidden="true" class="pointer-events-none absolute inset-0 grid place-items-center">
               <div class="tile-loader">
                 <i v-for="n in 4" :key="n" />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { homeOptions, loginHome, saveLoginHome } from '@/lib/loginHome'
 import StaffPermissionsSkeleton from './settings/StaffPermissionsSkeleton.vue'
 import { ref, computed, defineAsyncComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -144,10 +145,41 @@ const onSubmit = async () => {
     submitting.value = false
   }
 }
+const home = ref('')
+const homeError = ref(false)
+watch(
+  appUser,
+  (user) => {
+    home.value = user ? loginHome(user) : ''
+    homeError.value = false
+  },
+  { immediate: true },
+)
+function chooseHome(path: string) {
+  if (!appUser.value) return
+  homeError.value = !saveLoginHome(appUser.value, path)
+  if (!homeError.value) home.value = path
+}
 </script>
 
 <template>
   <div class="mx-auto w-full min-w-0 space-y-4" :class="managesChildren || canManageStaff ? 'max-w-none' : 'max-w-2xl'">
+    <Card v-if="appUser && homeOptions(appUser).length && route.path === '/settings'" class="p-3 space-y-2">
+      <h2 class="font-semibold text-sm">{{ t('gallery.home') }}</h2>
+      <div class="flex gap-1 rounded-xl bg-muted/60 p-1" role="group" :aria-label="t('gallery.home')">
+        <Button
+          v-for="path in ['', ...homeOptions(appUser)]"
+          :key="path"
+          :variant="home === path ? 'default' : 'ghost'"
+          class="flex-1 min-w-0 h-auto min-h-11 whitespace-normal px-1 text-xs [overflow-wrap:anywhere]"
+          :aria-pressed="home === path"
+          @click="chooseHome(path)"
+        >
+          {{ t(path === '/workspace' ? 'desk.title' : path ? 'nav.catalog' : 'gallery.default') }}
+        </Button>
+      </div>
+      <p v-if="homeError" role="alert">{{ t('feedback.failed') }}</p>
+    </Card>
     <div v-if="managesChildren" class="grid grid-cols-2 rounded-xl border bg-muted p-1 sm:max-w-md">
       <button
         v-for="password in [false, true]"

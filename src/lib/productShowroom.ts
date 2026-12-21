@@ -70,6 +70,7 @@ export function createShowroom(
   finish: Finish = 'satin',
   nominalSpan = 600,
   onFirstFrame?: () => void,
+  pairedWall?: { image: ReturnType<typeof analyzeTilePreviewImage>; width: number; height: number; finish: Finish },
 ) {
   const faces = tileFaces(a.columns, a.rows, a.sourceWidth, a.sourceHeight, split.columns, split.rows)
   const settings = split.settings
@@ -410,6 +411,39 @@ export function createShowroom(
     if (skyDome) skyDome.material.color.setScalar(outside.value ? 0.93 : 1.13)
     gardenMap.value = garden.image ? garden : null
   }
+  // Keep the second surface in the living room only. Individual wall and exterior
+  // views still inspect the primary tile.
+  const wallMaterials: T.MeshStandardMaterial[] = []
+  const backdrop = new T.Group()
+  function buildPair() {
+    if (!pairedWall) return
+    const { image, width, height, finish } = pairedWall
+    const faces = tileFaces(image.columns, image.rows, image.sourceWidth, image.sourceHeight).slice(0, 6)
+    for (const face of faces) {
+      const map = new T.CanvasTexture(
+        createTilePreviewTexture(image.source, {
+          face,
+          ratio: width / height,
+          maxEdge: mobile ? 512 : 1024,
+          zoom: 1,
+          x: 0.5,
+          y: 0.5,
+        }),
+      )
+      map.colorSpace = T.SRGBColorSpace
+      map.anisotropy = anisotropy
+      wallMaterials.push(
+        new T.MeshStandardMaterial({
+          map,
+          roughness: finishes[finish].roughness,
+          envMap: environment,
+          envMapIntensity: finishes[finish].envMapIntensity,
+        }),
+      )
+    }
+    box(floor, grout, 8, 5, 0.04, 0, 2.5, -3.02)
+    floor.add(backdrop)
+  }
   function buildRoom() {
     if (renderer.extensions.has('EXT_color_buffer_float')) {
       const resolution = mobile || canvas.clientWidth < 600 ? 256 : 512
@@ -527,6 +561,7 @@ export function createShowroom(
     batchBoxes(room, [plainFloor, plainWall])
     batchBoxes(wall)
     batchBoxes(floor)
+    buildPair()
   }
   // A separate courtyard with a tiled two-storey volume and recessed wings.
   function buildExterior() {
@@ -661,11 +696,13 @@ export function createShowroom(
   function pave(group: T.Group) {
     paved.add(group)
     const flat = group === floor
+    const pair = group === backdrop ? pairedWall : undefined
+    const surfaces = pair ? wallMaterials : glazes
     const scale = span / 1000,
       joint = seam * scale,
-      tw = w * scale + joint,
-      th = h * scale + joint
-    const poses = maps.map(() => [] as T.Matrix4[])
+      tw = (pair ? pair.width / 1000 : w * scale) + joint,
+      th = (pair ? pair.height / 1000 : h * scale) + joint
+    const poses = surfaces.map(() => [] as T.Matrix4[])
     for (let i = -Math.ceil(4 / tw) - 1; i < Math.ceil(4 / tw); i++) {
       for (let j = 0; j < (flat ? 10 : group === exterior ? 6 : 5) / th; j++) {
         const m = new T.Matrix4().makeRotationX(flat ? -Math.PI / 2 : 0)
@@ -676,12 +713,16 @@ export function createShowroom(
           flat ? 0.002 : (j + 0.5) * th,
           flat ? -3 + (j + 0.5) * th : -2.998,
         )
-        poses[patternFace(i, j, maps.length)]!.push(m)
+        poses[patternFace(i, j, surfaces.length)]!.push(m)
       }
     }
     poses.forEach((list, i) => {
       if (!list.length) return
-      const batch = new T.InstancedMesh(new T.PlaneGeometry(tw, th), glazes[i], list.length)
+      const batch = new T.InstancedMesh(
+        new T.PlaneGeometry(pair ? tw - joint : tw, pair ? th - joint : th),
+        surfaces[i],
+        list.length,
+      )
       list.forEach((m, k) => {
         batch.setMatrixAt(k, m)
         const seed = Math.sin(m.elements[12] * 127.1 + (m.elements[13] + m.elements[14]) * 311.7) * 43758.5453
@@ -690,6 +731,7 @@ export function createShowroom(
       batch.receiveShadow = true
       group.add(batch)
     })
+    if (flat && wallMaterials.length) pave(backdrop)
   }
   const views = previous?.views ?? new Map<View, T.Spherical>()
   let baseDistance = 0
@@ -1112,6 +1154,8 @@ export function createShowroom(
       })
       for (const resource of [
         ...materials.values(),
+        ...wallMaterials,
+        ...wallMaterials.map((m) => m.map!),
         ...boardFaces,
         ...glazes,
         ...maps,
