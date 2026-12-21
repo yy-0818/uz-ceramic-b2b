@@ -103,6 +103,8 @@ test('long multi-column prices scroll below fixed filters', async ({ page }) => 
   await page.goto('/prices')
   const table = page.locator('main table')
   await expect(table.locator('tbody tr')).toHaveCount(80)
+  await expect(table.locator('thead th')).toHaveCount(4)
+  await expect(table.locator('tbody tr').first().locator('td')).toHaveCount(3)
   const sidebar = await page.locator('.app-sidebar').boundingBox()
   const card = await page.locator('main .surface-card').boundingBox()
   expect(Math.abs(sidebar!.y + sidebar!.height - card!.y - card!.height)).toBeLessThan(2)
@@ -117,7 +119,7 @@ test('long multi-column prices scroll below fixed filters', async ({ page }) => 
   await expect(page.getByRole('searchbox')).toBeInViewport()
 })
 
-test('公账缺汇率保留美元价格，刷新取得汇率后切换苏姆', async ({ page }) => {
+test('公账缺汇率保留美元价格，刷新取得汇率后可手动切换苏姆', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
   const mock = uiSupabaseModule.replace(
     'window.__directoryCalls =',
@@ -125,9 +127,9 @@ test('公账缺汇率保留美元价格，刷新取得汇率后切换苏姆', as
  if(body.action==='prices'){
    const fresh = !!window.priceRead
    window.priceRead = true
-   return {data:{date:'2026-12-21',accounts:[{id:'p',category:'W',name:'Demo',level:1,sheets:[{id:4,no:'N04',grade:1,country:'UZ',from:'2026-01-01'}]}],
+   return {data:{date:'2026-12-21',accounts:[{id:'p',category:'W',name:'Demo',level:1,sheets:[{id:4,no:'N04',trends:[{code:'12DE',points:[{from:'2025-01-01',value:6},{from:'2026-01-01',value:6.5}]}],grade:1,country:'UZ',from:'2026-01-01'}]}],
     salesRate:fresh?{eff_date:'2026-12-20',per_usd:12000}:null,
-    prices:[{table:4,code:'12DE',kind:'标准',value:5.5}]}}
+    prices:[{table:4,code:'12DE',kind:'标准',value:5.5},{table:4,code:'12DE',kind:'原价',value:6.5}]}}
  }
  window.__directoryCalls =`,
   )
@@ -136,11 +138,17 @@ test('公账缺汇率保留美元价格，刷新取得汇率后切换苏姆', as
   )
   await page.goto('/prices')
   const main = page.locator('main')
+  await expect(main.locator('thead th')).toHaveCount(5)
+  await expect(main).toContainText('+0.50 (+8.33%)')
   await expect(main).toContainText('当前显示美元原价')
   await expect(main).toContainText('USD /')
   await expect(main).toContainText('12DE')
   await expect(main.getByText('5.50', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '刷新', exact: true }).click()
+  const uzs = main.getByRole('button', { name: 'UZS', exact: true })
+  await expect(uzs).toBeEnabled()
+  await expect(main).toContainText('USD /')
+  await uzs.click()
   await expect(main).toContainText('UZS /')
   await expect(main).toContainText('2026-12-20')
   await expect(main).toContainText(/66[ ,\u00a0\u202f]?000\.00/)

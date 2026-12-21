@@ -109,6 +109,33 @@ it('isolates linked categories and rolls over only the effective sheets at Tashk
       ],
     },
   ])
+  const sameDay = scopedPriceList(
+    { ...data, assignments: data.assignments.map((a) => ({ ...a, order_id: a.id === 3 ? 3 : null })) },
+    customers,
+    links,
+    { role: 'customer', account_id: 'known' },
+    new Date('2026-12-16'),
+    [
+      {
+        id: 2,
+        no: 'prior',
+        valid_from: '2026-12-15',
+        overwrites: [{ table_id: 3, old: { '标准|12P': 999 }, new: { '标准|12P': 1 } }],
+      },
+      { id: 3, no: 'bind', valid_from: '2026-12-15' },
+      {
+        id: 4,
+        no: 'edit',
+        valid_from: '2026-12-15',
+        overwrites: [{ table_id: 3, old: { '标准|12P': 1 }, new: { '标准|12P': 3 } }],
+      },
+    ],
+  )
+  expect(sameDay?.accounts[0]?.sheets[0]?.trends[0]?.points.map((p) => [p.order, p.value])).toEqual([
+    [undefined, 2],
+    ['bind', 1],
+    ['edit', 3],
+  ])
   expect(get('moved')).toBeNull()
   expect(get('different')?.prices.map((p) => p.value)).toEqual([1])
   links[0].status = 'inactive'

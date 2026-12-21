@@ -18,6 +18,7 @@ import { invokeCustomerService } from '@/lib/customerDirectory'
 interface PricePoint {
   from: string
   no?: string
+  order?: string
   value: number
   invoice?: number
   cash?: number
@@ -45,10 +46,14 @@ const sheetIndex = ref(0)
 const busy = ref(false)
 const failed = ref(false)
 const account = computed(() => data.value?.accounts.find((a) => a.id === accountId.value))
-const isPublic = computed(() => account.value?.level === 1)
-const rate = computed(() => {
+const currency = ref<'USD' | 'UZS'>('USD')
+const availableRate = computed(() => {
   const value = data.value?.salesRate
-  return isPublic.value && value && Number.isFinite(value.per_usd) && value.per_usd > 0 ? value : undefined
+  return value && Number.isFinite(value.per_usd) && value.per_usd > 0 ? value : undefined
+})
+const rate = computed(() => (currency.value === 'UZS' ? availableRate.value : undefined))
+watch(availableRate, (r) => {
+  if (!r) currency.value = 'USD'
 })
 const sheet = computed(() => account.value?.sheets[sheetIndex.value])
 const accountOptions = computed(
@@ -106,6 +111,12 @@ const visibleRows = computed(() =>
   rows.value.filter((r) => r.code.toUpperCase().includes(query.value.trim().toUpperCase())),
 )
 const trends = computed(() => new Map(sheet.value?.trends?.map((t) => [t.code, t.points])))
+const hasPriceChanges = computed(() =>
+  rows.value.some(({ code }) => {
+    const series = trends.value.get(code)
+    return series?.some((point) => point.value !== series[0]?.value)
+  }),
+)
 const metric = ref<'total' | 'invoice' | 'cash'>('total')
 const months = ref(0)
 const history = computed(() => trends.value.get(selected.value) ?? [])
@@ -150,10 +161,11 @@ const chart = computed(() => {
   const min = Math.min(...values),
     range = Math.max(...values) - min
   const dates = points.value.map((p) => Date.parse(p.from))
+  const sameDay = new Set(dates).size !== dates.length
   const start = dates[0]!,
     span = dates[dates.length - 1]! - start
   return points.value.map((p, i) => ({
-    x: 8 + (304 * (dates[i]! - start)) / (span || 1),
+    x: 8 + 304 * (sameDay ? i / (dates.length - 1) : (dates[i]! - start) / (span || 1)),
     y: range ? 100 - (88 * (p.value - min)) / range : 56,
   }))
 })
@@ -281,6 +293,19 @@ onBeforeUnmount(() => {
         <div
           class="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 border-b bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground"
         >
+          <div v-if="account" class="flex rounded-lg border bg-card p-0.5">
+            <button
+              v-for="unit in ['USD', 'UZS'] as const"
+              :key="unit"
+              type="button"
+              :aria-pressed="currency === unit"
+              :disabled="unit === 'UZS' && !availableRate"
+              class="rounded-md px-3 py-2 font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-40"
+              @click="currency = unit"
+            >
+              {{ unit }}
+            </button>
+          </div>
           <span v-if="account" class="rounded-lg bg-primary/10 px-2 py-1 text-xs font-semibold text-primary">
             {{ t('workspace.quote') }} · {{ rate ? 'UZS' : 'USD' }} / {{ t('common.m2') }}
           </span>
@@ -293,7 +318,7 @@ onBeforeUnmount(() => {
           <span v-if="rate" class="sm:ml-auto text-right tabular-nums font-semibold">
             {{ t('pricing.salesRate') }} · {{ rate.eff_date }} · 1 USD = {{ rate.per_usd }} UZS
           </span>
-          <span v-else-if="isPublic" role="status" class="sm:ml-auto">{{ t('pricing.usdFallback') }}</span>
+          <span v-else-if="!availableRate" role="status" class="sm:ml-auto">{{ t('pricing.usdFallback') }}</span>
         </div>
         <div
           v-if="visibleRows.length && columns.length === 1 && columns[0] === 'total'"
@@ -322,7 +347,7 @@ onBeforeUnmount(() => {
                 <strong class="ml-auto text-right text-primary [overflow-wrap:anywhere]">
                   {{ money.format(displayValue(r.total!, rate, true)) }}
                 </strong>
-                <small v-if="latest(r.code) !== '—'" class="w-full text-right text-muted-foreground">
+                <small v-if="hasPriceChanges && latest(r.code) !== '—'" class="w-full text-right text-muted-foreground">
                   {{ latest(r.code) }} USD
                 </small>
               </component>
@@ -337,7 +362,7 @@ onBeforeUnmount(() => {
                 <th v-for="key in columns" :key="key" scope="col" class="px-3 py-2">
                   {{ t('accountPricing.' + key) }}
                 </th>
-                <th scope="col" class="px-3 py-2">{{ t('accountPricing.delta') }} · USD</th>
+                <th v-if="hasPriceChanges" scope="col" class="px-3 py-2">{{ t('accountPricing.delta') }} · USD</th>
               </tr>
             </thead>
             <tbody>
@@ -363,7 +388,7 @@ onBeforeUnmount(() => {
                 >
                   {{ r[key] == null ? '—' : money.format(displayValue(r[key], rate, true)) }}
                 </td>
-                <td class="px-3 py-2 text-xs">{{ latest(r.code) }}</td>
+                <td v-if="hasPriceChanges" class="px-3 py-2 text-xs">{{ latest(r.code) }}</td>
               </tr>
             </tbody>
           </table>
@@ -421,12 +446,13 @@ onBeforeUnmount(() => {
       <dl class="mt-3 divide-y text-sm tabular-nums">
         <div
           v-for="p in [...points].reverse()"
-          :key="p.from"
+          :key="p.from + p.order"
           class="flex flex-wrap items-center justify-between gap-2 py-2"
         >
           <dt>
             {{ p.from }}
             <span class="text-muted-foreground">{{ p.no }}</span>
+            <small v-if="p.order" class="block text-muted-foreground">{{ p.order }}</small>
           </dt>
           <dd class="text-right">
             <strong>{{ money.format(p.value) }}</strong>

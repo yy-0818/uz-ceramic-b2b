@@ -599,7 +599,7 @@ Deno.serve(async (req) => {
           readAll(() =>
             source
               .from('pt_orders')
-              .select('id,valid_from,overwrites', { count: 'exact' })
+              .select('id,no,valid_from,overwrites', { count: 'exact' })
               .is('deleted_at', null)
               .order('valid_from')
               .order('id'),
@@ -608,9 +608,10 @@ Deno.serve(async (req) => {
       )
       const result = scopedPriceList(catalog, customers, currentIdentities, profile, new Date(), changes ?? [])
       if (!result) return json({ error: '无价格表访问权限' }, 403)
-      const salesRate = result.accounts.some((a) => a.level === 1)
-        ? await fromLedger((source) => readSalesRate(source, result.date)).catch(() => null)
-        : null
+      const salesRate =
+        result.accounts.length > 0
+          ? await fromLedger((source) => readSalesRate(source, result.date)).catch(() => null)
+          : null
       return json({ ...result, salesRate, historyUnavailable: changes === null })
     }
     if (request.action === 'balances') {

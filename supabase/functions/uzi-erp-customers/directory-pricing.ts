@@ -52,7 +52,12 @@ export function accountPricing(
 }
 
 type Snapshot = Record<string, number>
-type Adjustment = { valid_from: string; overwrites?: { table_id: number; old: Snapshot; new: Snapshot }[] | null }
+type Adjustment = {
+  id?: number
+  no?: string
+  valid_from: string
+  overwrites?: { table_id: number; old: Snapshot; new: Snapshot }[] | null
+}
 function parts(snapshot: Snapshot, code: string) {
   const base = Number(snapshot['标准|' + code])
   const total = Number(snapshot['原价|' + code])
@@ -96,10 +101,11 @@ export function scopedPriceList(
     snapshot[p.kind + '|' + p.product] = Number(p.value)
     snapshots.set(p.table_id, snapshot)
   }
+  const orderNos = new Map(changes.filter((c) => c.id != null).map((c) => [c.id, c.no]))
   const edits = changes
-    .flatMap((c) => (c.overwrites ?? []).map((o) => ({ ...o, from: c.valid_from })))
+    .flatMap((c) => (c.overwrites ?? []).map((o) => ({ ...o, from: c.valid_from, order: c.no, id: c.id })))
     .filter((o) => o.from <= date && o.old && o.new)
-    .sort((a, b) => a.from.localeCompare(b.from))
+    .sort((a, b) => a.from.localeCompare(b.from) || (a.id ?? 0) - (b.id ?? 0))
   const allowed = new Set<number>()
   const accounts = assigned.flatMap((a) => {
     if (a.check_mode !== '核价' || !a.ledger_customer_id) return []
@@ -126,19 +132,28 @@ export function scopedPriceList(
           end = bindings[i + 1]?.valid_from
         const no = names.get(binding.table_id)
         if (!no || (end && end <= start)) return []
-        const events = edits.filter((e) => e.table_id === binding.table_id && e.from > start)
+        // Only expose a same-day pre-edit price if this binding already existed at that event.
+        const events = edits.filter(
+          (e) =>
+            e.table_id === binding.table_id &&
+            (e.from > start ||
+              (e.from === start && binding.order_id != null && e.id != null && e.id > binding.order_id)),
+        )
         const initial = events[0]?.old ?? snapshots.get(binding.table_id)
-        const days = new Map<string, Snapshot>()
-        if (initial) days.set(start, initial)
-        for (const event of events) if (!end || event.from < end) days.set(event.from, event.new)
-        return [...days].map(([from, snapshot]) => ({ from, no, snapshot }))
+        if (!initial) return []
+        return [
+          { from: start, no, snapshot: initial, order: orderNos.get(binding.order_id ?? undefined) },
+          ...events
+            .filter((e) => !end || e.from < end)
+            .map((e) => ({ from: e.from, no, snapshot: e.new, order: e.order })),
+        ]
       })
       const trends = []
       const currentSnapshot = snapshots.get(row.table_id) ?? {}
       for (const code of new Set(Object.keys(currentSnapshot).map((key) => key.slice(key.indexOf('|') + 1)))) {
-        const points = versions.flatMap(({ from, no, snapshot }, i) => {
+        const points = versions.flatMap(({ from, no, snapshot, order }, i) => {
           const price = parts(i === versions.length - 1 ? currentSnapshot : snapshot, code)
-          return price ? [{ from, no, ...price }] : []
+          return price ? [{ from, no, order, ...price }] : []
         })
         // A fill or edit of a different series does not change this series.
         const distinct = points.filter((point, i) => {

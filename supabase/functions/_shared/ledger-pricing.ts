@@ -57,6 +57,7 @@ export interface LedgerPricingData {
   codes: { code: string; grp?: string }[]
   assignments: {
     id: number
+    order_id?: number | null
     customer_id: number
     grade: string
     country: string

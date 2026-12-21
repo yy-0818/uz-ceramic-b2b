@@ -97,7 +97,7 @@ export async function readLedgerCatalog(source: any) {
     readAll(() =>
       source
         .from('customer_ptables')
-        .select('id,customer_id,grade,country,table_id,valid_from', { count: 'exact' })
+        .select('id,customer_id,order_id,grade,country,table_id,valid_from', { count: 'exact' })
         .is('deleted_at', null)
         .order('id'),
     ),
