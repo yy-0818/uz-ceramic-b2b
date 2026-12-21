@@ -2042,7 +2042,7 @@ test('cart dock stays anchored across short and long quick lists', async ({ page
       contentType: 'application/javascript',
       body: catalogMock.replace(
         'records.v_products_with_colors = [product, other, soldOut]',
-        `records.v_products_with_colors=[product,other,...Array.from({length:40},(_,i)=>({...other,product_id:'p'+i,model:'B60F1'+i}))]`,
+        `records.v_products_with_colors=[product,other,...Array.from({length:60},(_,i)=>({...other,product_id:'p'+i,model:'B60F1'+i}))]`,
       ),
     }),
   )
@@ -2065,6 +2065,27 @@ test('cart dock stays anchored across short and long quick lists', async ({ page
   await page.screenshot({ path: '/tmp/tp-dock-' + page.viewportSize()!.width + '.png', scale: 'css' })
   await search.fill('B60')
   await expect(page.locator('.quick-row').nth(8)).toBeVisible()
+  if (!isMobile) {
+    await page.getByRole('button', { name: '下一页' }).click()
+    await page.getByRole('button', { name: '上一页' }).click()
+    await page.screenshot({ path: '/tmp/tp-dock-desktop-long.png', scale: 'css' })
+    await page.locator('.quick-list').evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+    })
+    const last = page.locator('.quick-row').last()
+    await expect.poll(() => last.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(initial.y)
+    await last.locator('.quick-model').click()
+    await expect(page.locator('.product-panel')).toBeVisible()
+    await expect
+      .poll(
+        async () =>
+          (await dock.evaluate((el) => el.getBoundingClientRect().right)) -
+          (await page.locator('.product-panel').boundingBox())!.x,
+      )
+      .toBeLessThan(0)
+    await expect(last).toBeInViewport()
+    return
+  }
   await page.locator('.quick-row').last().scrollIntoViewIfNeeded()
   await expect.poll(async () => Math.abs((await dock.boundingBox())!.y - initial.y)).toBeLessThan(2)
   await expect(page.locator('.quick-row').last()).toBeInViewport()

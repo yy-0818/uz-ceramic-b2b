@@ -19,7 +19,17 @@ import CatalogBoxRates from '@/components/product/CatalogBoxRates.vue'
 import type { ShowroomLayout } from '@/lib/tilePreviewFaces'
 import { useElementBounding, useElementSize, useLocalStorage, useMediaQuery } from '@vueuse/core'
 import { nextTick, ref, computed, onActivated, onDeactivated, watch, defineAsyncComponent } from 'vue'
-import { List, LayoutGrid, Search, ChevronLeft, Box, X, ShoppingCart, SlidersHorizontal } from 'lucide-vue-next'
+import {
+  List,
+  LayoutGrid,
+  Search,
+  ArrowRight,
+  ChevronLeft,
+  Box,
+  X,
+  ShoppingCart,
+  SlidersHorizontal,
+} from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { fmtQuantity, fmtM2 } from '@/lib/formatters'
 import { useRouter, useRoute } from 'vue-router'
@@ -197,6 +207,7 @@ function added() {
   else if (quickOrder.value) closeOptions()
 }
 const filtersOpen = ref(false)
+const desktop = useMediaQuery('(min-width: 768px)')
 const wide = useMediaQuery('(min-width: 1100px)')
 const narrow = useMediaQuery('(max-width: 639px)')
 const hasList = computed(() => selectedCategory.value !== undefined || (products.value.length > 0 && !!query.value))
@@ -345,7 +356,10 @@ const {
   left: catalogLeft,
   width: catalogWidth,
   update: measureCatalog,
-} = useElementBounding(catalogRoot, { windowScroll: false })
+} = useElementBounding(
+  computed(() => listPanel.value ?? catalogRoot.value),
+  { windowScroll: false },
+)
 const { height: dockHeight } = useElementSize(cartDock, undefined, { box: 'border-box' })
 onActivated(() => void nextTick(measureCatalog))
 const cartHasItems = computed(() => cartTotalBoxes.value > 0)
@@ -356,7 +370,9 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     ref="catalogRoot"
     class="catalog space-y-3 tabular-nums"
     :style="
-      canOrder && cartHasItems && !fullDetail ? { paddingBottom: Math.max(60, dockHeight) + 16 + 'px' } : undefined
+      canOrder && cartHasItems && !fullDetail
+        ? { paddingBottom: 'var(--dock-space)', '--dock-space': Math.max(60, dockHeight) + 24 + 'px' }
+        : undefined
     "
     :class="{
       '!space-y-2.5 sm:!space-y-4 max-md:flex max-md:flex-col max-md:grow': fullDetail,
@@ -592,6 +608,13 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 
     <!-- 第 2 级：型号卡片网格（含图片） -->
     <div v-else-if="showModels" ref="listPanel" class="model-list min-w-0">
+      <ProductPagination
+        v-if="desktop"
+        class="!pt-0 !pb-3"
+        v-model:page="modelPage"
+        :total="matchingModels.length"
+        :page-size="modelPageSize"
+      />
       <div v-if="matchingModels.length === 0" class="py-12 text-center">
         <div class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
           <Search class="h-5 w-5" />
@@ -669,7 +692,12 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           @open="openModel(p)"
         />
       </div>
-      <ProductPagination v-model:page="modelPage" :total="matchingModels.length" :page-size="modelPageSize" />
+      <ProductPagination
+        v-if="!desktop"
+        v-model:page="modelPage"
+        :total="matchingModels.length"
+        :page-size="modelPageSize"
+      />
     </div>
 
     <Dialog
@@ -833,8 +861,9 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
         <span>{{ fmtQuantity(cartTotalBoxes) }} {{ t('customer.catalog.box') }}</span>
         <span class="text-emerald-100">{{ fmtM2(cartTotalM2) }}</span>
       </button>
-      <Button class="min-h-11 h-auto whitespace-normal max-w-[55%]" @click="goCheckout">
+      <Button class="min-h-11 h-auto whitespace-normal max-w-[55%] gap-2 px-4 sm:px-6 font-bold" @click="goCheckout">
         {{ t('customer.cart.checkoutBtn') }}
+        <ArrowRight class="size-4 shrink-0" aria-hidden="true" />
       </Button>
     </div>
     <MaterialPreview
@@ -933,7 +962,11 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 @media (min-width: 1100px) {
   .quick-list {
     overflow-y: auto;
-    max-height: max(22rem, calc(100dvh - 19rem));
+    max-height: max(22rem, calc(100dvh - 16.5rem));
+    scroll-padding-bottom: var(--dock-space, 0px);
+  }
+  .quick-list:has(.quick-row:nth-child(5)) {
+    padding-bottom: var(--dock-space, 0px);
   }
   .catalog:not(.split-order) .quick-description {
     display: grid;
@@ -1038,7 +1071,14 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
   color: #c8e6da;
   font-size: 11px;
 }
+.cart-dock {
+  box-shadow:
+    0 8px 26px #073e3238,
+    0 2px 6px #073e3226;
+}
 .cart-dock .pressable {
+  border-radius: 999px;
+  box-shadow: none;
   background: #f1faf6;
   color: #104d3e;
 }
