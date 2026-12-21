@@ -37,6 +37,7 @@ import { analyzeTilePreviewImage, sharperPreview } from '@/lib/tilePreviewTextur
 import ProductImage from './ProductImage.vue'
 const dimensions = defineModel<TileSpecification>('dimensions')
 const props = defineProps<{
+  space?: import('@/lib/roomPlan').Space
   initialMode?: Setting
   wallTile?: { url: string; width: number; height: number; finish: Finish }
   finish?: Finish
@@ -48,7 +49,7 @@ const props = defineProps<{
   paused: boolean
   split: ShowroomLayout
 }>()
-defineEmits<{ preview: [] }>()
+const emit = defineEmits<{ preview: []; layout: [value: ShowroomLayout] }>()
 const { t } = useI18n()
 const modes = [
   ['tile', Box],
@@ -227,6 +228,25 @@ function restoreTexture() {
   custom.value = undefined
   changeTexture()
 }
+watch(
+  [columns, rows, gap, grout, staggered, reflection, cropX, cropY, cropZoom, dimensions],
+  () =>
+    emit('layout', {
+      columns: columns.value,
+      rows: rows.value,
+      settings: {
+        gap: gap.value,
+        grout: grout.value,
+        staggered: staggered.value,
+        reflection: reflection.value,
+        cropX: cropX.value,
+        cropY: cropY.value,
+        cropZoom: cropZoom.value,
+        size: dimensions.value,
+      },
+    }),
+  { deep: true },
+)
 function redraw() {
   clearTimeout(timer)
   if (!active || !imageAnalysis.value || !build || !host.value || failed.value) return
@@ -260,6 +280,7 @@ function redraw() {
         ready.value = true
       },
       pairedWall,
+      props.space,
     )
     faceCount.value = scene.faceCount
     face.value %= scene.faceCount
@@ -557,8 +578,8 @@ const stageTools = computed(() =>
             <button
               v-for="[key, icon] in modes.slice(0, -1)"
               :key="key"
-              :aria-label="t('studio.' + key)"
-              :title="t('studio.' + key)"
+              :aria-label="t(key === 'floor' && space ? 'plans.' + space : 'studio.' + key)"
+              :title="t(key === 'floor' && space ? 'plans.' + space : 'studio.' + key)"
               :aria-pressed="mode === key"
               @click="mode = key"
             >
@@ -661,13 +682,13 @@ const stageTools = computed(() =>
         <button
           v-for="[key, icon] in modes"
           :key="key"
-          :aria-label="t('studio.' + key)"
-          :title="t('studio.' + key)"
+          :aria-label="t(key === 'floor' && space ? 'plans.' + space : 'studio.' + key)"
+          :title="t(key === 'floor' && space ? 'plans.' + space : 'studio.' + key)"
           :aria-pressed="mode === key"
           @click="mode = key"
         >
           <component :is="icon" class="size-5 shrink-0 md:size-4" />
-          <span class="hidden md:inline">{{ t('studio.' + key) }}</span>
+          <span class="hidden md:inline">{{ t(key === 'floor' && space ? 'plans.' + space : 'studio.' + key) }}</span>
         </button>
       </template>
       <button v-if="failed" class="preview" :aria-label="t('materialPreview.title')" @click="$emit('preview')">

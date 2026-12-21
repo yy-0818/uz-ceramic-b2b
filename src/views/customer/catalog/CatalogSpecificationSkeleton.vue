@@ -42,7 +42,7 @@ const rows = computed(() => {
       </div>
     </template>
     <template v-else>
-      <div class="stock-heading flex h-4 items-center justify-between min-[360px]:h-5 sm:h-6">
+      <div class="stock-heading flex h-6 items-center justify-between">
         <Skeleton class="h-4 w-1/4" />
         <Skeleton class="h-3 w-1/3" />
       </div>
@@ -53,7 +53,7 @@ const rows = computed(() => {
             <Skeleton class="h-11 rounded-xl" />
           </div>
         </div>
-        <Skeleton v-if="rows === 1" class="h-4 w-1/4" />
+        <Skeleton v-if="rows === 1" class="h-5 w-1/4" />
       </div>
       <div v-if="rows > 1" class="space-y-1.5">
         <div class="flex justify-between px-2">

@@ -316,7 +316,7 @@ const addSpecification = () => {
     class="flex min-w-0 flex-col justify-center gap-2 border-t border-border/70 p-3 min-[360px]:gap-3 sm:gap-4 sm:p-5 lg:border-l lg:border-t-0 xl:p-6"
     @submit.prevent="addSpecification"
   >
-    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
+    <div class="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
       <h2 class="font-semibold min-[360px]:text-sm sm:text-base">
         <span :class="{ 'sr-only': multi }">{{ t('orderingUi.choose') }}</span>
         <span v-if="multi" class="text-primary">

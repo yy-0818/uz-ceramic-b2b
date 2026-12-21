@@ -1,3 +1,4 @@
+import type { Space } from './roomPlan'
 import { batchBoxes, decor } from './showroomDecor'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import { finishes, type Finish } from './tileFinish'
@@ -71,6 +72,7 @@ export function createShowroom(
   nominalSpan = 600,
   onFirstFrame?: () => void,
   pairedWall?: { image: ReturnType<typeof analyzeTilePreviewImage>; width: number; height: number; finish: Finish },
+  space: Space = 'living',
 ) {
   const faces = tileFaces(a.columns, a.rows, a.sourceWidth, a.sourceHeight, split.columns, split.rows)
   const settings = split.settings
@@ -480,15 +482,17 @@ export function createShowroom(
     tree(room, -3.05, 0.49, -2, 1.88, 15)
     contactPatch(room, -3.05, -2, 1.15, 0.92)
     contactPatch(wall, -0.32, -2.28, 4.3, 1.65)
-    for (const x of [-1.68, -0.75, 0.18]) contactPatch(floor, x, -1.89, 2.55, 1.8)
-    contactPatch(floor, -0.75, -1.95, 4.6, 1.85)
-    contactPatch(floor, -0.44, -0.46, 1.42, 1.42)
+    if (space === 'living') {
+      for (const x of [-1.68, -0.75, 0.18]) contactPatch(floor, x, -1.89, 2.55, 1.8)
+      contactPatch(floor, -0.75, -1.95, 4.6, 1.85)
+      contactPatch(floor, -0.44, -0.46, 1.42, 1.42)
+    }
     for (const x of [-1.53, 0.89]) contactPatch(wall, x, -2.18, 0.42, 0.95)
     // Architectural shell, open towards the camera and clerestory.
     const plaster = surface('soft', '#fffbf3'),
       wood = surface('oak', '#ba8968'),
       bronze = '#493a2d'
-    for (const x of [-2.08, 0.58]) box(floor, wood, 0.13, 0.07, 0.76, x, 0.035, -1.95)
+    if (space === 'living') for (const x of [-2.08, 0.58]) box(floor, wood, 0.13, 0.07, 0.76, x, 0.035, -1.95)
 
     box(floor, grout, 8, 0.06, 15, 0, -0.03, 1)
     box(wall, grout, 8, 5, 0.06, 0, 2.5, -3.03)
@@ -503,10 +507,12 @@ export function createShowroom(
     for (let i = 0; i < 7; i++) box(room, bronze, 0.08, 4, 0.065, -4, 2, -3 + i * 1.1)
     for (const y of [0.055, 3.22]) box(room, bronze, 0.09, 0.09, 7, -4, y, 0.35)
     put(room, new T.PlaneGeometry(0.045, 5), light, 1.83, 2.5, -2.91)
-    // Framed relief above the sofa.
-    box(floor, bronze, 1.95, 1.14, 0.045, -0.75, 1.85, -2.96)
-    box(floor, '#ede7d8', 1.91, 1.1, 0.012, -0.75, 1.85, -2.93)
-    put(floor, new T.PlaneGeometry(1.75, 0.95), surface('print', '#fffaf2'), -0.75, 1.85, -2.918).castShadow = false
+    if (space === 'living' || space === 'bedroom') {
+      // Framed relief above the sofa.
+      box(floor, bronze, 1.95, 1.14, 0.045, -0.75, 1.85, -2.96)
+      box(floor, '#ede7d8', 1.91, 1.1, 0.012, -0.75, 1.85, -2.93)
+      put(floor, new T.PlaneGeometry(1.75, 0.95), surface('print', '#fffaf2'), -0.75, 1.85, -2.918).castShadow = false
+    }
     for (const [x, y] of [
       [1.52, 1.96],
       [1.94, 1.56],
@@ -516,22 +522,87 @@ export function createShowroom(
       round(room, '#af8557', 0.06, 0.14, x, y + 0.14, -1.66)
       put(room, new T.SphereGeometry(0.135, 20, 14), lamp, x, y, -1.66)
     }
-    // Lounge with curved upholstery, separate seat cushions and stone coffee table.
-    box(floor, wood, 3, 0.16, 1, -0.75, 0.14, -1.95, 0.045)
-    const linen = surface('mineral', '#e6d7bb')
-    box(floor, linen, 3.2, 0.65, 0.28, -0.75, 0.57, -2.35, 0.125)
-    for (let i = 0; i < 3; i++) {
-      const x = -1.7 + i * 0.95
-      box(floor, linen, 0.95, 0.25, 0.88, x, 0.33, -1.84, 0.098)
-      cushion(floor, '#f5e8cc', 0.97, 0.55, 0.26, x, 0.715, -2.13, 0.035 * (i - 1))
+    const stone = surface('mineral', '#eee8de')
+    const white = '#fcf7ee',
+      green = '#536758'
+    if (space === 'bedroom') {
+      contactPatch(floor, -0.5, -1.6, 3.1, 3.3)
+      box(floor, wood, 2.4, 1.1, 0.15, -0.5, 0.57, -2.85, 0.05)
+      box(floor, wood, 2.13, 0.3, 2.2, -0.5, 0.19, -1.65, 0.04)
+      box(floor, white, 2.08, 0.27, 2.14, -0.5, 0.47, -1.65, 0.1)
+      box(floor, stone, 2.16, 0.22, 1.68, -0.5, 0.6, -1.34, 0.095)
+      box(floor, green, 2.17, 0.06, 0.49, -0.5, 0.71, -0.86, 0.025)
+      for (const x of [-1.02, 0.02]) cushion(floor, white, 0.93, 0.21, 0.52, x, 0.72, -2.44, 0.16)
+      for (const x of [-2.04, 1.04]) {
+        box(floor, wood, 0.65, 0.47, 0.57, x, 0.24, -2.6, 0.025)
+        round(floor, bronze, 0.035, 0.35, x, 0.65, -2.6)
+        round(floor, lamp, 0.16, 0.22, x, 0.92, -2.6, 0.22)
+      }
+    } else if (space === 'kitchen') {
+      for (let i = 0; i < 7; i++) {
+        const x = -2.48 + i * 0.65
+        box(floor, green, 0.642, 0.86, 0.68, x, 0.45, -2.61, 0.012)
+        box(floor, bronze, 0.31, 0.023, 0.04, x, 0.79, -2.26)
+        box(floor, wood, 0.642, 0.77, 0.38, x, 2.08, -2.78, 0.01)
+      }
+      box(floor, stone, 4.6, 0.065, 0.76, -0.53, 0.91, -2.6)
+      box(floor, '#242624', 0.87, 0.015, 0.48, -1.6, 0.955, -2.57)
+      for (const x of [-1.82, -1.4]) round(floor, '#525352', 0.16, 0.01, x, 0.965, -2.57)
+      box(floor, wood, 2.25, 0.94, 0.84, -0.33, 0.47, -0.95)
+      box(floor, stone, 2.43, 0.07, 1.08, -0.33, 0.98, -0.9, 0.02)
+      vase(floor, 0.27, 1.02, -0.91, 0.14, 0.27, green)
+      for (const x of [-0.95, 0.28]) {
+        round(floor, bronze, 0.06, 0.68, x, 0.34, -0.15, 0.19)
+        round(floor, wood, 0.26, 0.08, x, 0.72, -0.15)
+      }
+      contactPatch(floor, -0.33, -0.95, 3, 1.6)
+    } else if (space === 'bath') {
+      box(floor, wood, 2.4, 0.44, 0.59, -0.32, 0.58, -2.65, 0.025)
+      box(floor, stone, 2.46, 0.06, 0.65, -0.32, 0.83, -2.63)
+      for (const x of [-0.94, 0.3]) {
+        const mirror = put(floor, new T.CircleGeometry(0.5, 48), '#9dacac', x, 1.78, -2.94)
+        mirror.castShadow = false
+        put(floor, new T.TorusGeometry(0.51, 0.018, 8, 56), bronze, x, 1.78, -2.93)
+        round(floor, white, 0.245, 0.15, x, 0.935, -2.57, 0.18)
+        round(floor, bronze, 0.021, 0.32, x, 1.02, -2.85)
+        box(floor, bronze, 0.038, 0.035, 0.22, x, 1.17, -2.75)
+      }
+      box(floor, white, 1.05, 0.58, 1.95, -2.05, 0.31, -1.59, 0.22)
+      box(floor, '#b5d2ce', 0.85, 0.03, 1.62, -2.05, 0.6, -1.59, 0.014)
+      contactPatch(floor, -2.05, -1.59, 1.54, 2.45)
+      vase(floor, 0.75, 0.86, -2.55, 0.09, 0.22, green)
+    } else if (space === 'shop') {
+      for (const x of [-2.1, -0.65, 0.8]) {
+        for (const dx of [-0.65, 0.65]) box(floor, bronze, 0.035, 2.38, 0.35, x + dx, 1.2, -2.69)
+        for (const y of [0.42, 1.03, 1.63, 2.29]) {
+          box(floor, wood, 1.36, 0.045, 0.47, x, y, -2.69)
+          if (y < 2) vase(floor, x, y + 0.025, -2.69, 0.14, 0.35, y === 1.03 ? green : '#d2a681')
+        }
+      }
+      box(floor, stone, 2.95, 1, 0.79, -0.35, 0.51, -0.78, 0.03)
+      box(floor, wood, 3.04, 0.065, 0.89, -0.35, 1.04, -0.78)
+      for (let i = 0; i < 25; i++) box(floor, wood, 0.05, 0.98, 0.036, -1.74 + i * 0.06, 0.5, -0.37)
+      box(floor, bronze, 0.49, 0.33, 0.055, -0.86, 1.25, -0.85, 0.02)
+      vase(floor, 0.57, 1.08, -0.77, 0.13, 0.27, green)
+      contactPatch(floor, -0.35, -0.78, 3.8, 1.65)
+    } else {
+      // Lounge with curved upholstery, separate seat cushions and stone coffee table.
+      box(floor, wood, 3, 0.16, 1, -0.75, 0.14, -1.95, 0.045)
+      const linen = surface('mineral', '#e6d7bb')
+      box(floor, linen, 3.2, 0.65, 0.28, -0.75, 0.57, -2.35, 0.125)
+      for (let i = 0; i < 3; i++) {
+        const x = -1.7 + i * 0.95
+        box(floor, linen, 0.95, 0.25, 0.88, x, 0.33, -1.84, 0.098)
+        cushion(floor, '#f5e8cc', 0.97, 0.55, 0.26, x, 0.715, -2.13, 0.035 * (i - 1))
+      }
+      for (const x of [-2.29, 0.79]) box(floor, linen, 0.24, 0.58, 1.15, x, 0.43, -1.94, 0.115)
+      cushion(floor, '#8e6b49', 0.49, 0.45, 0.185, -1.9, 0.699, -1.85, 0.31)
+      cushion(floor, '#697864', 0.51, 0.46, 0.16, 0.34, 0.71, -1.86, -0.28)
+      cushion(floor, '#c38460', 0.41, 0.34, 0.145, 0.1, 0.62, -1.65, 0.17)
+      round(floor, wood, 0.23, 0.32, -0.44, 0.16, -0.46, 0.35)
+      round(floor, bronze, 0.615, 0.025, -0.44, 0.314, -0.46)
+      round(floor, surface('mineral', '#fff2d9'), 0.64, 0.055, -0.44, 0.354, -0.46, 0.63)
     }
-    for (const x of [-2.29, 0.79]) box(floor, linen, 0.24, 0.58, 1.15, x, 0.43, -1.94, 0.115)
-    cushion(floor, '#8e6b49', 0.49, 0.45, 0.185, -1.9, 0.699, -1.85, 0.31)
-    cushion(floor, '#697864', 0.51, 0.46, 0.16, 0.34, 0.71, -1.86, -0.28)
-    cushion(floor, '#c38460', 0.41, 0.34, 0.145, 0.1, 0.62, -1.65, 0.17)
-    round(floor, wood, 0.23, 0.32, -0.44, 0.16, -0.46, 0.35)
-    round(floor, bronze, 0.615, 0.025, -0.44, 0.314, -0.46)
-    round(floor, surface('mineral', '#fff2d9'), 0.64, 0.055, -0.44, 0.354, -0.46, 0.63)
     function books(g: T.Group, x: number, y: number, z: number) {
       for (const [i, c] of ['#44372c', '#e1d3ba', '#6a736a'].entries()) {
         const book = new T.Group()
@@ -542,8 +613,10 @@ export function createShowroom(
         box(book, '#eae4d6', 0.331, 0.026, 0.24, 0, 0, 0.001)
       }
     }
-    books(floor, -0.64, 0.382, -0.38)
-    vase(floor, -0.21, 0.382, -0.56, 0.109, 0.172, '#5d5843')
+    if (space === 'living') {
+      books(floor, -0.64, 0.382, -0.38)
+      vase(floor, -0.21, 0.382, -0.56, 0.109, 0.172, '#5d5843')
+    }
     // Walnut credenza with recessed toe kick, shadow gaps and pulls.
     box(wall, bronze, 2.78, 0.135, 0.42, -0.32, 0.068, -2.37)
     box(wall, '#30221b', 3, 0.44, 0.54, -0.32, 0.346, -2.37, 0.012)

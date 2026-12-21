@@ -1715,8 +1715,12 @@ test('missing receipt variant blocks ordering until a stocked option is selected
   await expect(qty).toBeEnabled()
   await expect(add).toBeEnabled()
   await page.goto('/catalog?product=tile-03')
-  await expect(qty).toBeDisabled()
-  await expect(add).toBeDisabled()
+  await expect(form.getByRole('button', { name: '收藏型号' })).toBeVisible()
+  for (const level of [1, 2]) {
+    await expect(form.getByRole('button', { name: '到货提醒 L' + level })).toBeEnabled()
+  }
+  await expect(qty).toHaveCount(0)
+  await expect(add).toHaveCount(0)
 })
 
 test('customer catalog places the first category directly under the compact tools', async ({ page }) => {
