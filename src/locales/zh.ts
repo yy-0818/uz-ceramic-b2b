@@ -642,6 +642,16 @@ export default {
     failed: '读取失败',
     extra: '额外自定义分配',
   },
+  desk: {
+    recent: '最近订单',
+    all: '全部订单',
+    hint: '按选择顺序排列常用入口',
+    reset: '恢复默认',
+    storage: '浏览器无法保存设置，本次更改仅在当前页面有效。',
+    title: '我的工作台',
+    pins: '常用入口',
+    rest: '其他功能',
+  },
   nav: {
     sidebar: '侧边导航',
     workspaceSection: '业务工作台',

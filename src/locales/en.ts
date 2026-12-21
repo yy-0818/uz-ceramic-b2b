@@ -644,6 +644,16 @@ export default {
     failed: 'Unable to load',
     extra: 'Additional custom access',
   },
+  desk: {
+    recent: 'Recent orders',
+    all: 'All orders',
+    hint: 'Select shortcuts in display order',
+    reset: 'Reset to defaults',
+    storage: 'Changes apply only to this page because browser storage is unavailable.',
+    title: 'My workspace',
+    pins: 'Shortcuts',
+    rest: 'Other tools',
+  },
   nav: {
     sidebar: 'Sidebar',
     workspaceSection: 'Workspace',

@@ -4,11 +4,13 @@
 -->
 <script setup lang="ts">
 import { allows, accessible } from '@/lib/staffPermissions'
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { deskKey } from '@/lib/desk'
+import { provide, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { readCustomerDirectory } from '@/lib/customerDirectory'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import {
+  LayoutDashboard,
   LogOut,
   PanelLeft,
   Package,
@@ -74,6 +76,7 @@ const navItems = computed<NavItem[]>(() => {
     ].filter((item) => accessible(appUser.value!, item.to))
   if (appUser.value?.role === 'test_customer') return [{ name: t('nav.catalog'), to: '/catalog', icon: Package }]
   if (['customer', 'fin_customer'].includes(appUser.value?.role ?? '') || isAdmin.value) {
+    items.push({ name: t('desk.title'), to: '/workspace', icon: LayoutDashboard })
     items.push({ name: t('nav.catalog'), to: '/catalog', icon: Package })
     if (!account.value?.parent_id || account.value.can_view_prices)
       items.push({ name: t('accountPricing.table'), to: '/prices', icon: Tags })
@@ -102,6 +105,8 @@ const navItems = computed<NavItem[]>(() => {
   items.push({ name: t('nav.settings'), to: '/settings', icon: Settings })
   return items.filter((item) => appUser.value && accessible(appUser.value, item.to))
 })
+
+provide(deskKey, { items: navItems, name: sidebarName, unread: chatUnread })
 
 // 移动端：底部固定 4 项 = catalog/orders + 当前角色最高频入口 + "更多"
 // 这样在 admin 视角下也能露出核心 + 抽屉。
@@ -559,7 +564,8 @@ watch(
       :hide-mobile-trigger="
         productDetail ||
         route.path === '/notifications' ||
-        ((route.name === 'receipts' ||
+        ((route.name === 'workspace' ||
+          route.name === 'receipts' ||
           route.path === '/catalog' ||
           route.path === '/admin/products' ||
           route.path.startsWith('/orders')) &&

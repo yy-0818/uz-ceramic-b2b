@@ -1,0 +1,76 @@
+import { test, expect } from './fixtures'
+import { uiSupabaseModule } from './support/ui-supabase.mock'
+
+test('workspace pins respect current staff permissions after reload', async ({ page, isMobile, baseURL }) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local mocks only')
+  await page.setViewportSize({ width: isMobile ? 360 : 1366, height: 840 })
+  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  const mock = uiSupabaseModule.replace(
+    'function from(table) {',
+    `
+  records.orders=Array.from({length:6},(_,i)=>({id:'tp'+i,order_no:'2026-12-21-00'+i,account_id:parent.id,account:parent,status:'pending',created_at:now,items:[],ledger_progress:{status:'accounted',revision:1,doc:'S-00'+i,invoice:i?'signed':'invoicing'}}))
+  function from(table) {`,
+  )
+  let restricted = false
+  await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
+    r.fulfill({
+      contentType: 'application/javascript',
+      body: restricted
+        ? uiSupabaseModule.replace('!window.__ordinaryAdmin', "false, staff_permissions:['orders']")
+        : mock,
+    }),
+  )
+  await page.goto('/workspace')
+  const desk = page.locator('.desk')
+  await expect(desk.locator('a[href="/catalog"]')).toBeVisible()
+  await desk.getByRole('button', { name: '编辑' }).click()
+  await desk.getByRole('button', { name: '商品', exact: true }).click()
+  await desk.getByRole('button', { name: '完成' }).click()
+  await page.reload()
+  await expect(desk.locator('section').first().locator('a[href="/catalog"]')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+  await expect(desk.locator('.recent a[href^="/orders/"]')).toHaveCount(5)
+  await expect(desk.locator('a[href="/orders/tp0"]')).toContainText('已开票')
+  await expect(desk.locator('a[href="/orders/tp1"]')).toContainText('已记账')
+  await desk.getByRole('button', { name: '编辑' }).click()
+  await desk.getByRole('button', { name: '恢复默认' }).click()
+  await desk.getByRole('button', { name: '取消' }).click()
+  await expect(desk.locator('section').first().locator('a[href="/catalog"]')).toBeVisible()
+  await desk.getByRole('button', { name: '编辑' }).click()
+  await desk.getByRole('button', { name: '恢复默认' }).click()
+  await desk.getByRole('button', { name: '完成' }).click()
+  await expect(desk.locator('section').first().locator('a[href="/catalog"]')).toHaveCount(0)
+  await expect(desk.locator('a[href="/orders/tp0"]')).toBeVisible()
+  await page.screenshot({ path: '/tmp/desk-' + page.viewportSize()!.width + '.png', scale: 'css' })
+  restricted = true
+  await page.reload()
+  await expect(desk.locator('a[href="/orders"]').first()).toBeVisible()
+  await expect(desk.locator('a[href="/catalog"]')).toHaveCount(0)
+})
+
+for (const role of ['customer', 'fin_customer']) {
+  test('workspace defaults for ' + role, async ({ page, baseURL }) => {
+    test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local mocks only')
+    const body = uiSupabaseModule.replace(
+      "role: 'admin', is_super_admin: !window.__ordinaryAdmin",
+      "role: '" + role + "', is_super_admin: false",
+    )
+    await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
+    await page.goto('/workspace')
+    const desk = page.locator('.desk')
+    await expect(desk.locator('a').first()).toHaveAttribute(
+      'href',
+      role === 'customer' ? '/catalog' : '/finance/balances',
+    )
+    await expect(desk.locator('a[href^="/admin"]')).toHaveCount(0)
+  })
+}
+
+test('workspace hides recent orders without order access', async ({ page, baseURL }) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local mocks only')
+  const body = uiSupabaseModule.replace('!window.__ordinaryAdmin', "false, staff_permissions:['catalog']")
+  await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
+  await page.goto('/workspace')
+  await expect(page.locator('.desk a[href="/catalog"]')).toBeVisible()
+  await expect(page.locator('.desk .recent,.desk a[href^="/orders"]')).toHaveCount(0)
+})

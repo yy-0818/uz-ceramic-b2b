@@ -646,6 +646,16 @@ export default {
     failed: 'Yuklashda xato',
     extra: 'Qoʻshimcha taqsimot',
   },
+  desk: {
+    recent: 'So‘nggi buyurtmalar',
+    all: 'Barcha buyurtmalar',
+    hint: 'Bo‘limlarni kerakli tartibda tanlang',
+    reset: 'Asliga qaytarish',
+    storage: 'Brauzer sozlamalarni saqlay olmadi. O‘zgarishlar faqat shu sahifada amal qiladi.',
+    title: 'Ish stolim',
+    pins: 'Sevimlilar',
+    rest: 'Boshqa bo‘limlar',
+  },
   nav: {
     sidebar: 'Yon panel',
     workspaceSection: 'Ish maydoni',

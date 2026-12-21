@@ -190,6 +190,12 @@ const routes: RouteRecordRaw[] = [
         },
       },
 
+      {
+        path: 'workspace',
+        name: 'workspace',
+        component: () => import('@/views/WorkspacePage.vue'),
+        meta: { title: 'desk.title', roles: ['customer', 'fin_customer', 'admin'] },
+      },
       // Phase 6: 通知中心 (所有登录用户可访问)
       {
         path: 'notifications',
