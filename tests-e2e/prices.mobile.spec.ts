@@ -16,7 +16,7 @@ test('price picker searches long names and reuses prices until explicit refresh'
  await new Promise(resolve=>setTimeout(resolve,400))
  return {error:null,data:{
  date:new Date(Date.now()+18000000).toISOString().slice(0,10),
- accounts:Array.from({length:90},(_,i)=>({id:String(i),category:'W客户',name:'W客户 门店 '+i+' 账务中心',level:2,sheets:[{id:1,no:'N'+i,grade:1,country:'UZ',trends:i===0?[{code:'12J',points:[{from:'2025-09-01',value:12},{from:'2026-01-01',value:14}]}]:[],from:'2026-01-01'}]})),
+ accounts:Array.from({length:90},(_,i)=>({id:String(i),category:'W客户',name:'W客户 门店 '+i+' 账务中心',level:2,sheets:[{id:1,no:'N'+i,grade:1,country:'UZ',trends:i===0?[{code:'12J',points:[{from:'2025-09-01',value:12,no:'N01',invoice:11,cash:1},{from:'2026-01-01',value:14,no:'N02',invoice:12,cash:2}]}]:[],from:'2026-01-01'}]})),
  prices:[{table:1,code:'12J',kind:'标准',value:14},{table:1,code:'12B',kind:'标准',value:15}]
  }}
  }
@@ -51,6 +51,12 @@ test('price picker searches long names and reuses prices until explicit refresh'
   await expect(dialog).toContainText('2025-09-01')
   await expect(dialog.getByText('12.00', { exact: true })).toBeVisible()
   await expect(dialog.locator('circle')).toHaveCount(2)
+  await expect(dialog).toContainText('N01')
+  await expect(dialog).toContainText('+2.00 (+16.67%)')
+  await dialog.getByRole('button', { name: '现金部分' }).click()
+  await expect(dialog).toContainText('+1.00 (+100.00%)')
+  await dialog.getByRole('button', { name: '1 个月', exact: true }).click()
+  await expect(dialog).not.toContainText('2025-09-01')
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(

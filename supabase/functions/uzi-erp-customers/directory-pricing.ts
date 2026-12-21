@@ -51,16 +51,13 @@ export function accountPricing(
   }
 }
 
-// Expose only comparable totals for currently visible series, never raw previous sheets.
-function indexTotals(prices: LedgerPricingData['prices']) {
-  const totals = new Map<number, Map<string, number>>()
-  for (const p of prices) {
-    if (!['标准', '原价'].includes(p.kind) || !(Number(p.value) > 0)) continue
-    const table = totals.get(p.table_id) ?? new Map<string, number>()
-    if (p.kind === '原价' || !table.has(p.product)) table.set(p.product, Number(p.value))
-    totals.set(p.table_id, table)
-  }
-  return totals
+type Snapshot = Record<string, number>
+type Adjustment = { valid_from: string; overwrites?: { table_id: number; old: Snapshot; new: Snapshot }[] | null }
+function parts(snapshot: Snapshot, code: string) {
+  const base = Number(snapshot['标准|' + code])
+  const total = Number(snapshot['原价|' + code])
+  if (total > 0 && base > 0) return { value: total, invoice: base, cash: Math.round((total - base) * 10000) / 10000 }
+  return total > 0 ? { value: total } : base > 0 ? { value: base } : null
 }
 
 export function scopedPriceList(
@@ -69,6 +66,7 @@ export function scopedPriceList(
   links: LocalAccount[],
   profile: { role: string; account_id: string },
   now = new Date(),
+  changes: Adjustment[] = [],
 ) {
   if (!['customer', 'fin_customer', 'admin'].includes(profile.role)) return null
   const date = pricingDate(now)
@@ -90,7 +88,18 @@ export function scopedPriceList(
   )
   if (profile.role !== 'admin' && (!own || !parents.size || (own.parent_id && !children.includes(own)))) return null
   const assigned = accountPricing(catalog, customers, children).customers
-  const totals = indexTotals(catalog.prices)
+  const snapshots = new Map<number, Snapshot>()
+  const names = new Map(catalog.tables.map((t) => [t.id, t.no]))
+  for (const p of catalog.prices) {
+    if (!['标准', '原价'].includes(p.kind) || !(Number(p.value) > 0)) continue
+    const snapshot = snapshots.get(p.table_id) ?? {}
+    snapshot[p.kind + '|' + p.product] = Number(p.value)
+    snapshots.set(p.table_id, snapshot)
+  }
+  const edits = changes
+    .flatMap((c) => (c.overwrites ?? []).map((o) => ({ ...o, from: c.valid_from })))
+    .filter((o) => o.from <= date && o.old && o.new)
+    .sort((a, b) => a.from.localeCompare(b.from))
   const allowed = new Set<number>()
   const accounts = assigned.flatMap((a) => {
     if (a.check_mode !== '核价' || !a.ledger_customer_id) return []
@@ -110,14 +119,38 @@ export function scopedPriceList(
           (r) => r.grade === row.grade && r.country === row.country && r.valid_from && r.valid_from < row.valid_from,
         )
         .sort((a, b) => a.valid_from.localeCompare(b.valid_from))
+      // Split each binding at in-place adjustments. Never send complete historical sheets.
+      const bindings = [...prior, row]
+      const versions = bindings.flatMap((binding, i) => {
+        const start = binding.valid_from,
+          end = bindings[i + 1]?.valid_from
+        const no = names.get(binding.table_id)
+        if (!no || (end && end <= start)) return []
+        const events = edits.filter((e) => e.table_id === binding.table_id && e.from > start)
+        const initial = events[0]?.old ?? snapshots.get(binding.table_id)
+        const days = new Map<string, Snapshot>()
+        if (initial) days.set(start, initial)
+        for (const event of events) if (!end || event.from < end) days.set(event.from, event.new)
+        return [...days].map(([from, snapshot]) => ({ from, no, snapshot }))
+      })
       const trends = []
-      for (const [code, value] of totals.get(table.id) ?? []) {
-        const points = []
-        for (const r of prior) {
-          const previous = totals.get(r.table_id)?.get(code)
-          if (previous != null) points.push({ from: r.valid_from, value: previous })
-        }
-        if (points.length) trends.push({ code, points: [...points, { from: row.valid_from, value }] })
+      const currentSnapshot = snapshots.get(row.table_id) ?? {}
+      for (const code of new Set(Object.keys(currentSnapshot).map((key) => key.slice(key.indexOf('|') + 1)))) {
+        const points = versions.flatMap(({ from, no, snapshot }, i) => {
+          const price = parts(i === versions.length - 1 ? currentSnapshot : snapshot, code)
+          return price ? [{ from, no, ...price }] : []
+        })
+        // A fill or edit of a different series does not change this series.
+        const distinct = points.filter((point, i) => {
+          const prev = points[i - 1]
+          return (
+            !prev ||
+            prev.no !== point.no ||
+            prev.value !== point.value ||
+            ('invoice' in prev ? prev.invoice : null) !== ('invoice' in point ? point.invoice : null)
+          )
+        })
+        if (distinct.length) trends.push({ code, points: distinct })
       }
       return [
         { trends, id: table.id, no: table.no, grade: Number(row.grade[0]), country: row.country, from: row.valid_from },

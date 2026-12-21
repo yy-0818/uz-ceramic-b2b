@@ -71,13 +71,41 @@ it('isolates linked categories and rolls over only the effective sheets at Tashk
   expect(get('parent')?.accounts.map((a) => a.id)).toEqual(['known'])
   expect(get('parent')?.prices.map((p) => p.value)).toEqual([3])
   expect(get('known', '2026-12-14T18:59:59Z')?.prices.map((p) => p.value)).toEqual([2])
-  expect(get('known', '2026-12-14T18:59:59Z')?.accounts[0]?.sheets[0]?.trends).toEqual([])
+  expect(get('known', '2026-12-14T18:59:59Z')?.accounts[0]?.sheets[0]?.trends).toEqual([
+    { code: '12P', points: [{ from: '2026-01-01', no: 'N2', value: 2 }] },
+  ])
   expect(get('known')?.accounts[0]?.sheets[0]?.trends).toEqual([
     {
       code: '12P',
       points: [
-        { from: '2026-01-01', value: 2 },
-        { from: '2026-12-15', value: 3 },
+        { from: '2026-01-01', no: 'N2', value: 2 },
+        { from: '2026-12-15', no: 'N3', value: 3 },
+      ],
+    },
+  ])
+  const result = scopedPriceList(
+    data,
+    customers,
+    links,
+    { role: 'customer', account_id: 'known' },
+    new Date('2026-12-16'),
+    [
+      {
+        valid_from: '2026-05-01',
+        overwrites: [
+          { table_id: 2, old: { '标准|12P': 1, '原价|12P': 1.5, '标准|hidden': 99 }, new: { '标准|12P': 2 } },
+        ],
+      },
+      { valid_from: '2026-12-16', overwrites: [{ table_id: 2, old: { '标准|12P': 2 }, new: { '标准|12P': 66 } }] },
+    ],
+  )
+  expect(result?.accounts[0]?.sheets[0]?.trends).toEqual([
+    {
+      code: '12P',
+      points: [
+        { from: '2026-01-01', no: 'N2', value: 1.5, invoice: 1, cash: 0.5 },
+        { from: '2026-05-01', no: 'N2', value: 2 },
+        { from: '2026-12-15', no: 'N3', value: 3 },
       ],
     },
   ])

@@ -15,8 +15,15 @@ import { displayValue, type SalesRate } from '@/lib/orderPricing'
 import { pageRead } from '@/lib/pageCache'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 
+interface PricePoint {
+  from: string
+  no?: string
+  value: number
+  invoice?: number
+  cash?: number
+}
 interface Sheet {
-  trends?: { code: string; points: { from: string; value: number }[] }[]
+  trends?: { code: string; points: PricePoint[] }[]
   id: number
   no: string
   grade: number
@@ -24,6 +31,7 @@ interface Sheet {
   from: string
 }
 interface PriceList {
+  historyUnavailable?: boolean
   salesRate?: SalesRate | null
   date: string
   accounts: { id: string; category: string; name: string; level: number; sheets: Sheet[] }[]
@@ -98,7 +106,41 @@ const visibleRows = computed(() =>
   rows.value.filter((r) => r.code.toUpperCase().includes(query.value.trim().toUpperCase())),
 )
 const trends = computed(() => new Map(sheet.value?.trends?.map((t) => [t.code, t.points])))
-const points = computed(() => trends.value.get(selected.value) ?? [])
+const metric = ref<'total' | 'invoice' | 'cash'>('total')
+const months = ref(0)
+const history = computed(() => trends.value.get(selected.value) ?? [])
+const metrics = computed(() =>
+  (['total', 'invoice', 'cash'] as const).filter((k) => k === 'total' || history.value.some((p) => p[k] != null)),
+)
+watch(selected, () => {
+  metric.value = 'total'
+  months.value = 0
+})
+function change(value: number, previous?: number) {
+  if (previous == null) return '—'
+  const diff = Math.round((value - previous) * 10000) / 10000
+  const sign = diff > 0 ? '+' : ''
+  return (
+    sign + money.value.format(diff) + (previous > 0 ? ' (' + sign + ((100 * diff) / previous).toFixed(2) + '%)' : '')
+  )
+}
+function latest(code: string) {
+  const a = trends.value.get(code)
+  return a && a.length > 1 ? change(a.at(-1)!.value, a.at(-2)!.value) : '—'
+}
+const points = computed(() => {
+  const list = history.value.flatMap((p) => {
+    const value = metric.value === 'total' ? p.value : p[metric.value]
+    return value == null ? [] : [{ ...p, value }]
+  })
+  const start = new Date(data.value?.date ?? '1970-01-01')
+  const day = start.getUTCDate()
+  start.setUTCMonth(start.getUTCMonth() - months.value + 1, 0)
+  start.setUTCDate(Math.min(day, start.getUTCDate()))
+  return list
+    .map((p, i) => ({ ...p, delta: change(p.value, list[i - 1]?.value) }))
+    .filter((p) => !months.value || p.from >= start.toISOString().slice(0, 10))
+})
 watch(sheet, () => {
   selected.value = ''
   query.value = ''
@@ -247,6 +289,7 @@ onBeforeUnmount(() => {
             <strong class="tabular-nums text-primary">{{ visibleRows.length }}</strong>
           </span>
           <span v-if="sheet">{{ t('accountPricing.effectiveDate') }} · {{ sheet.from }}</span>
+          <span v-if="data.historyUnavailable" role="status">{{ t('accountPricing.unavailable') }}</span>
           <span v-if="rate" class="sm:ml-auto text-right tabular-nums font-semibold">
             {{ t('pricing.salesRate') }} · {{ rate.eff_date }} · 1 USD = {{ rate.per_usd }} UZS
           </span>
@@ -263,19 +306,25 @@ onBeforeUnmount(() => {
             {{ t('accountPricing.total') }}
           </div>
           <ul class="price-grid grid text-sm tabular-nums">
-            <li v-for="r in visibleRows" :key="r.code" class="flex items-center bg-card border-b border-r">
+            <li v-for="r in visibleRows" :key="r.code" class="flex items-start bg-card border-b border-r">
               <component
                 :is="trends.has(r.code) ? 'button' : 'div'"
-                class="flex w-full items-center gap-1 px-2 py-2 max-sm:min-h-9 max-sm:flex-wrap sm:gap-2 sm:px-3 sm:py-2.5"
+                class="flex w-full items-center gap-1 px-2 py-2 max-sm:min-h-9 flex-wrap sm:gap-2 sm:px-3 sm:py-2.5"
                 :class="{ 'hover:bg-primary/10': trends.has(r.code) }"
                 :aria-label="trends.has(r.code) ? r.code + ' ' + t('accountPricing.trend') : undefined"
                 @click="selected = r.code"
               >
                 <strong class="font-mono [overflow-wrap:anywhere]">{{ r.code }}</strong>
-                <ChartLine v-if="trends.has(r.code)" class="size-4 text-muted-foreground" />
+                <span v-if="trends.has(r.code)" class="inline-flex items-center gap-1 text-xs text-primary">
+                  <ChartLine class="size-4" />
+                  {{ t('accountPricing.graph') }}
+                </span>
                 <strong class="ml-auto text-right text-primary [overflow-wrap:anywhere]">
                   {{ money.format(displayValue(r.total!, rate, true)) }}
                 </strong>
+                <small v-if="latest(r.code) !== '—'" class="w-full text-right text-muted-foreground">
+                  {{ latest(r.code) }} USD
+                </small>
               </component>
             </li>
           </ul>
@@ -288,6 +337,7 @@ onBeforeUnmount(() => {
                 <th v-for="key in columns" :key="key" scope="col" class="px-3 py-2">
                   {{ t('accountPricing.' + key) }}
                 </th>
+                <th scope="col" class="px-3 py-2">{{ t('accountPricing.delta') }} · USD</th>
               </tr>
             </thead>
             <tbody>
@@ -301,6 +351,7 @@ onBeforeUnmount(() => {
                   >
                     {{ r.code }}
                     <ChartLine class="size-4" />
+                    <span class="font-sans text-xs">{{ t('accountPricing.graph') }}</span>
                   </button>
                   <template v-else>{{ r.code }}</template>
                 </th>
@@ -312,6 +363,7 @@ onBeforeUnmount(() => {
                 >
                   {{ r[key] == null ? '—' : money.format(displayValue(r[key], rate, true)) }}
                 </td>
+                <td class="px-3 py-2 text-xs">{{ latest(r.code) }}</td>
               </tr>
             </tbody>
           </table>
@@ -320,12 +372,43 @@ onBeforeUnmount(() => {
       </template>
     </Card>
     <Dialog
-      :open="points.length > 1"
-      :title="selected + ' · ' + t('accountPricing.trend')"
+      :open="!!selected && history.length > 0"
+      mobile-fullscreen
+      size="lg"
+      :title="selected + ' · ' + t('accountPricing.history')"
       :description="'USD / ' + t('common.m2')"
       @update:open="selected = ''"
     >
-      <svg viewBox="0 0 320 112" class="w-full text-primary" aria-hidden="true">
+      <div class="flex flex-wrap gap-1">
+        <button
+          v-for="k in metrics"
+          :key="k"
+          :aria-pressed="metric === k"
+          class="min-h-10 rounded-lg px-3 text-sm aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          @click="metric = k"
+        >
+          {{ t('accountPricing.' + k) }}
+        </button>
+      </div>
+      <div class="flex flex-wrap gap-1 text-xs">
+        <button
+          v-for="n in [1, 3, 6, 12, 0]"
+          :key="n"
+          :aria-pressed="months === n"
+          class="min-h-10 rounded-lg px-2 aria-pressed:bg-muted aria-pressed:font-semibold"
+          @click="months = n"
+        >
+          {{ n ? n + ' ' + t('accountPricing.months') : t('accountPricing.all') }}
+        </button>
+      </div>
+      <p v-if="!points.length" class="py-4 text-muted-foreground">{{ t('accountPricing.quiet') }}</p>
+      <p v-else-if="history.length === 1" class="py-4 text-muted-foreground">{{ t('accountPricing.single') }}</p>
+      <svg
+        v-if="points.length > 1"
+        class="mx-auto max-h-48 w-full text-primary"
+        viewBox="0 0 320 112"
+        aria-hidden="true"
+      >
         <path d="M8 12H312 M8 56H312 M8 100H312" stroke="currentColor" opacity=".16" />
         <polyline
           :points="chart.map((p) => p.x + ',' + p.y).join(' ')"
@@ -336,9 +419,19 @@ onBeforeUnmount(() => {
         <circle v-for="p in chart" :key="p.x" :cx="p.x" :cy="p.y" r="3.5" fill="currentColor" />
       </svg>
       <dl class="mt-3 divide-y text-sm tabular-nums">
-        <div v-for="p in points" :key="p.from" class="flex justify-between py-2">
-          <dt>{{ p.from }}</dt>
-          <dd class="font-semibold">{{ money.format(p.value) }}</dd>
+        <div
+          v-for="p in [...points].reverse()"
+          :key="p.from"
+          class="flex flex-wrap items-center justify-between gap-2 py-2"
+        >
+          <dt>
+            {{ p.from }}
+            <span class="text-muted-foreground">{{ p.no }}</span>
+          </dt>
+          <dd class="text-right">
+            <strong>{{ money.format(p.value) }}</strong>
+            <small class="block text-muted-foreground">{{ p.delta }}</small>
+          </dd>
         </div>
       </dl>
     </Dialog>

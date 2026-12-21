@@ -593,12 +593,25 @@ Deno.serve(async (req) => {
 
     if (request.action === 'prices') {
       // Never accept an account/category from the request as the authority for this page.
-      const result = scopedPriceList(await readLedger(), customers, currentIdentities, profile)
+      const [catalog, changes] = await fromLedger((source) =>
+        Promise.all([
+          readLedgerCatalog(source),
+          readAll(() =>
+            source
+              .from('pt_orders')
+              .select('id,valid_from,overwrites', { count: 'exact' })
+              .is('deleted_at', null)
+              .order('valid_from')
+              .order('id'),
+          ).catch(() => null),
+        ]),
+      )
+      const result = scopedPriceList(catalog, customers, currentIdentities, profile, new Date(), changes ?? [])
       if (!result) return json({ error: '无价格表访问权限' }, 403)
       const salesRate = result.accounts.some((a) => a.level === 1)
         ? await fromLedger((source) => readSalesRate(source, result.date)).catch(() => null)
         : null
-      return json({ ...result, salesRate })
+      return json({ ...result, salesRate, historyUnavailable: changes === null })
     }
     if (request.action === 'balances') {
       const savedLedger = cache.get('ledger')
