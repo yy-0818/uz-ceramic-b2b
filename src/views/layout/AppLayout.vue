@@ -811,13 +811,20 @@ watch(
 }
 
 @supports ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
+  .workspace {
+    /* Keep the dots visible even when the blurred content matches the card. */
+    --glass-dots: radial-gradient(
+      circle,
+      hsl(var(--foreground) / 0.085) 0.2px,
+      hsl(var(--card) / 0.24) 0.52px,
+      hsl(var(--card) / 0.79) 0.97px
+    );
+  }
   .app-header.glass.app-header--scrolled,
   .workspace.tools-covered :deep(.catalog-tools.glass) {
-    /* Perforated veil: each opening reveals the local blurred backdrop. */
     background:
       radial-gradient(ellipse 45% 160% at 22% -25%, hsl(var(--card) / 0.64), transparent),
-      radial-gradient(ellipse 32% 140% at 86% 115%, hsl(var(--card) / 0.48), transparent),
-      radial-gradient(circle, hsl(var(--card) / 0.38) 0.16px, hsl(var(--card) / 0.82) 1.12px);
+      radial-gradient(ellipse 32% 140% at 86% 115%, hsl(var(--card) / 0.48), transparent), var(--glass-dots);
     background-size:
       auto,
       auto,
@@ -826,9 +833,8 @@ watch(
     backdrop-filter: blur(24px) saturate(140%);
   }
   .mobile-nav--over-content {
-    /* Page colors show through the dot openings while content is underneath. */
     background-color: transparent;
-    background-image: radial-gradient(circle, hsl(var(--card) / 0.28) 0.45px, hsl(var(--card) / 0.78) 0.8px);
+    background-image: var(--glass-dots);
     background-size: 3px 3px;
     -webkit-backdrop-filter: blur(18px) saturate(130%);
     backdrop-filter: blur(18px) saturate(130%);
