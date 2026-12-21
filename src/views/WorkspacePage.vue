@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
 import WorkspaceOrders from './WorkspaceOrders.vue'
-import { Check, SlidersHorizontal } from 'lucide-vue-next'
+import Card from '@/components/ui/Card.vue'
+import { UserRound, Pin, LayoutGrid, Check, SlidersHorizontal } from 'lucide-vue-next'
 import { useAuth } from '@/composables/useAuth'
 import { useI18n } from '@/lib/i18n'
 import { deskKey } from '@/lib/desk'
@@ -80,70 +81,74 @@ function edit() {
 }
 </script>
 <template>
-  <div class="desk mx-auto max-w-5xl space-y-6 pb-6">
-    <header
-      class="flex items-center justify-between gap-3 rounded-2xl bg-gradient-to-br from-[#17674f] to-[#094838] p-5 text-white sm:p-7"
-    >
-      <h1 class="text-xl font-semibold break-words min-w-0 sm:text-2xl">{{ name }}</h1>
-      <Button
-        class="shrink-0 rounded-full bg-white text-[#104d3e] hover:bg-emerald-50 gap-2"
-        :aria-pressed="editing"
-        @click="edit"
-      >
+  <div class="desk space-y-3 md:space-y-4 pb-4">
+    <Card class="flex items-center gap-3 p-2 sm:p-3">
+      <UserRound class="size-9 shrink-0 rounded-xl bg-accent text-primary p-2" />
+      <h1 class="flex-1 font-semibold [overflow-wrap:anywhere] min-w-0">{{ name }}</h1>
+      <Button variant="outline" class="shrink-0 gap-2 min-h-11" :aria-pressed="editing" @click="edit">
         <component :is="editing ? Check : SlidersHorizontal" class="size-4" />
         {{ editing ? t('common.done') : t('common.edit') }}
       </Button>
-    </header>
+    </Card>
     <p v-if="storageError" role="alert">{{ t('desk.storage') }}</p>
     <div v-if="editing" class="flex flex-wrap items-center gap-2 text-sm">
       <span class="mr-auto text-muted-foreground">{{ t('desk.hint') }}</span>
       <Button variant="outline" @click="draft = undefined">{{ t('desk.reset') }}</Button>
       <Button variant="ghost" @click="editing = false">{{ t('common.cancel') }}</Button>
     </div>
-    <div class="grid gap-x-6 gap-y-5" :class="{ 'lg:grid-cols-2': showOrders }">
+    <div
+      class="grid items-start gap-3 md:gap-4"
+      :class="{ 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-rows-[auto_1fr]': showOrders }"
+    >
       <section
         v-for="group in groups"
         :key="group.title"
         :class="group.title === t('desk.pins') ? 'order-1' : 'order-3'"
       >
-        <h2 class="mb-3 font-semibold">{{ group.title }}</h2>
-        <div
-          class="grid grid-cols-2 gap-3"
-          :class="showOrders ? 'sm:grid-cols-4 lg:grid-cols-2' : 'sm:grid-cols-3 lg:grid-cols-4'"
-        >
-          <component
-            v-for="item in group.links"
-            :key="item.to"
-            :is="editing ? 'button' : 'RouterLink'"
-            v-bind="
-              editing
-                ? { type: 'button', 'aria-pressed': pins.includes(item), onClick: () => toggle(item.to) }
-                : { to: item.to }
-            "
-            class="relative flex items-center gap-3 min-w-0 rounded-2xl border bg-card p-3 text-left shadow-sm hover:border-primary aria-pressed:border-primary aria-pressed:bg-accent"
+        <Card class="overflow-hidden">
+          <h2 class="flex items-center gap-2 px-4 py-3 border-b text-sm font-semibold">
+            <component :is="group.title === t('desk.pins') ? Pin : LayoutGrid" class="size-4 text-primary" />
+            {{ group.title }}
+          </h2>
+          <div
+            class="grid grid-cols-2 p-2 gap-1.5 sm:p-3"
+            :class="showOrders ? 'sm:grid-cols-4 lg:grid-cols-2' : 'sm:grid-cols-3 lg:grid-cols-4'"
           >
-            <component :is="item.icon" class="shrink-0 size-9 rounded-xl bg-muted p-2 text-primary" />
-            <span
-              v-if="editing"
-              aria-hidden="true"
-              class="absolute top-1 right-1 rounded-full bg-primary text-primary-foreground text-xs px-1.5"
+            <component
+              v-for="item in group.links"
+              :key="item.to"
+              :is="editing ? 'button' : 'RouterLink'"
+              v-bind="
+                editing
+                  ? { type: 'button', 'aria-pressed': pins.includes(item), onClick: () => toggle(item.to) }
+                  : { to: item.to }
+              "
+              class="relative flex items-center gap-2 min-w-0 min-h-12 rounded-xl border p-2 text-left hover:bg-accent hover:border-primary/40 aria-pressed:border-primary aria-pressed:bg-accent"
+              :class="group.title === t('desk.pins') ? 'border-border/70 bg-muted/30' : 'border-transparent'"
             >
-              {{ pins.includes(item) ? pins.indexOf(item) + 1 : '' }}
-            </span>
-            <span
-              v-else-if="item.to === '/chat' && unread"
-              class="absolute top-1 right-1 rounded-full bg-primary px-2 text-sm text-primary-foreground"
-            >
-              {{ unread }}
-            </span>
-            <span
-              class="text-sm font-semibold [overflow-wrap:anywhere]"
-              :class="{ 'pr-4': editing || (item.to === '/chat' && unread) }"
-            >
-              {{ item.name }}
-            </span>
-          </component>
-        </div>
+              <component :is="item.icon" class="shrink-0 size-5 text-primary" />
+              <span
+                v-if="editing && pins.includes(item)"
+                aria-hidden="true"
+                class="absolute top-1 right-1 rounded-full bg-primary text-primary-foreground text-xs px-1.5"
+              >
+                {{ pins.includes(item) ? pins.indexOf(item) + 1 : '' }}
+              </span>
+              <span
+                v-else-if="item.to === '/chat' && unread"
+                class="absolute top-1 right-1 rounded-full bg-primary px-2 text-sm text-primary-foreground"
+              >
+                {{ unread }}
+              </span>
+              <span
+                class="text-sm font-semibold [overflow-wrap:anywhere]"
+                :class="{ 'pr-4': editing || (item.to === '/chat' && unread) }"
+              >
+                {{ item.name }}
+              </span>
+            </component>
+          </div>
+        </Card>
       </section>
       <WorkspaceOrders
         v-if="showOrders"

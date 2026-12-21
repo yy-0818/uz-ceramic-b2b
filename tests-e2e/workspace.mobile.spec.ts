@@ -74,3 +74,38 @@ test('workspace hides recent orders without order access', async ({ page, baseUR
   await expect(page.locator('.desk a[href="/catalog"]')).toBeVisible()
   await expect(page.locator('.desk .recent,.desk a[href^="/orders"]')).toHaveCount(0)
 })
+
+for (const admin of [true, false]) {
+  test('workspace task and purchase scope ' + (admin ? 'admin' : 'customer'), async ({ page, baseURL, isMobile }) => {
+    test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local mocks only')
+    await page.setViewportSize({ width: isMobile ? 360 : 1366, height: 844 })
+    await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+    const mock = uiSupabaseModule.replace(
+      'function from(table) {',
+      `
+ records.orders=['pending','pending','shipped','shipped','cancelled','accounted'].map((status,i)=>({id:'tp'+i,order_no:'2026-12-21-00'+i,account_id:parent.id,account:parent,status,parent_review:i===0?'pending':'approved',created_at:i===3?'2026-11-12':now,items:[{boxes:10,m2_total:14.4,product:{model:'A12F004'}}]}))
+ function from(table) {`,
+    )
+    const body = admin
+      ? mock
+      : mock.replace(
+          "role: 'admin', is_super_admin: !window.__ordinaryAdmin",
+          "role: 'customer', is_super_admin: false",
+        )
+    await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
+    await page.goto('/workspace')
+    const desk = page.locator('.recent')
+    await desk.getByRole('button', { name: /待办/ }).click()
+    await expect(desk.locator('a[href^="/orders/"]')).toHaveCount(admin ? 2 : 1)
+    await expect(desk.locator('a[href="/orders/tp0"]')).toHaveCount(admin ? 0 : 1)
+    await expect(desk.locator('a[href="/warehouse"]')).toHaveCount(admin ? 1 : 0)
+    if (admin) await expect(desk.getByText('采购分析')).toHaveCount(0)
+    else {
+      await desk.getByText('采购分析').click()
+      await expect(desk.locator('.purchases')).toContainText('28.80')
+      await expect(desk.locator('.purchases')).toContainText('2 笔')
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+    await page.screenshot({ path: '/tmp/insights-' + admin + '-' + page.viewportSize()!.width + '.png', scale: 'css' })
+  })
+}
