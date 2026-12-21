@@ -2009,3 +2009,28 @@ for (const mode of ['detail', 'sheet', 'split', 'guest'] as const) {
     }
   })
 }
+
+for (const pallet of [true, false]) {
+  test(`single shade quick sheet keeps its height with pallet support ${pallet}`, async ({ page }) => {
+    const body = pallet
+      ? delayedSpecsMock.replace('boxes: 20 }', 'boxes: 20, boxes_per_pallet: 10 }')
+      : delayedSpecsMock
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+      route.fulfill({ contentType: 'application/javascript', body }),
+    )
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/catalog')
+    await page.getByRole('searchbox').fill('A12F004')
+    await page.getByRole('button', { name: '快速采购' }).click()
+    await page.locator('.quick-model').first().click()
+    const sheet = page.locator('.quick-order-sheet')
+    await expect(sheet.locator('.specification-skeleton')).toBeVisible()
+    const height = () => sheet.evaluate((el) => el.offsetHeight)
+    const before = await height()
+    await page.waitForFunction(() => typeof Reflect.get(window, '__finishSpecs') === 'function')
+    await page.evaluate(() => Reflect.get(window, '__finishSpecs')(true))
+    await expect(sheet.locator('#catalog-quantity')).toBeVisible()
+    await expect(sheet.locator('[role="group"] button[aria-pressed]')).toHaveCount(pallet ? 2 : 0)
+    expect(await height()).toBe(before)
+  })
+}

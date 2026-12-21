@@ -284,6 +284,7 @@ const addSpecification = () => {
 <template>
   <form
     id="catalog-specification"
+    :class="{ 'single-spec': !multi }"
     class="flex min-w-0 flex-col justify-center gap-2 border-t border-border/70 p-3 min-[360px]:gap-3 sm:gap-4 sm:p-5 lg:border-l lg:border-t-0 xl:p-6"
     @submit.prevent="addSpecification"
   >

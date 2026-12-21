@@ -5,7 +5,7 @@ import Skeleton from '@/components/ui/Skeleton.vue'
 import { useI18n } from '@/lib/i18n'
 import type { CatalogRow } from './useCatalogInventory'
 
-const props = defineProps<{ product: CatalogRow; readOnly?: boolean; failed?: boolean }>()
+const props = defineProps<{ product: CatalogRow; sheet?: boolean; readOnly?: boolean; failed?: boolean }>()
 defineEmits<{ retry: [] }>()
 const { t } = useI18n()
 // The summary counts both grades. The order form displays only one grade at a time.
@@ -27,11 +27,12 @@ const rows = computed(() => {
     role="status"
     aria-busy="true"
     class="specification-skeleton"
-    :class="
+    :class="[
+      { 'single-spec': sheet && rows === 1 },
       readOnly
         ? 'divide-y p-4'
-        : 'flex min-w-0 flex-col justify-center gap-2 border-t border-border/70 p-3 min-[360px]:gap-3 sm:gap-4 sm:p-5 lg:border-l lg:border-t-0 xl:p-6'
-    "
+        : 'flex min-w-0 flex-col justify-center gap-2 border-t border-border/70 p-3 min-[360px]:gap-3 sm:gap-4 sm:p-5 lg:border-l lg:border-t-0 xl:p-6',
+    ]"
   >
     <span class="sr-only">{{ t('common.loading') }}</span>
     <template v-if="readOnly">
@@ -70,6 +71,9 @@ const rows = computed(() => {
         </div>
       </div>
       <div v-else class="space-y-2">
+        <div v-if="sheet" class="grid grid-cols-2 gap-1 rounded-xl bg-muted/50 p-1">
+          <Skeleton v-for="unit in 2" :key="unit" class="h-11 rounded-lg" />
+        </div>
         <div class="flex h-4 items-center justify-between sm:h-5">
           <Skeleton class="h-3.5 w-1/5" />
           <Skeleton class="h-3.5 w-1/4" />

@@ -653,6 +653,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     >
       <CatalogSpecificationSkeleton
         v-if="sheetModel && 'color_codes' in sheetModel"
+        sheet
         :product="sheetModel"
         :failed="detailError"
         @retry="loadSelection"
@@ -836,6 +837,21 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 :global(.quick-order-sheet .specification-skeleton) {
   border: 0;
   padding: 0.875rem 1rem 0;
+}
+/* The compact catalog omits pallet sizes. Reserve the unit switch until details arrive. */
+:global(.quick-order-sheet .single-spec) {
+  min-height: 23.5rem;
+  justify-content: space-between;
+}
+@media (max-height: 720px) and (max-width: 639px) {
+  :global(.quick-order-sheet .single-spec) {
+    min-height: 21.5rem;
+  }
+}
+@media (min-width: 640px) {
+  :global(.quick-order-sheet .single-spec) {
+    min-height: 29rem;
+  }
 }
 :global(.quick-order-sheet .order-summary) {
   position: sticky;
