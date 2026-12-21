@@ -647,6 +647,7 @@ export default {
     extra: 'Дополнительный доступ',
   },
   desk: {
+    noStockData: 'Остатки недоступны',
     tasks: 'Задачи',
     analysis: 'Закупки',
     loaded: 'Загружены последние заказы: {n}',

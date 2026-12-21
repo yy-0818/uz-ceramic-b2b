@@ -1,6 +1,6 @@
 <!--
   src/views/layout/AppLayout.vue
-  按角色显示导航；移动端底部精简为 4 个主项 + "更多" 抽屉
+  按角色显示导航；移动端底部精简为 4 个主项，工作台直达
 -->
 <script setup lang="ts">
 import { allows, accessible } from '@/lib/staffPermissions'
@@ -24,7 +24,6 @@ import {
   Database,
   Users,
   Headphones,
-  MoreHorizontal,
   ArrowLeft,
   Settings,
   Bell,
@@ -36,7 +35,7 @@ import { usePageBack } from '@/composables/usePageBack'
 import { useAuth } from '@/composables/useAuth'
 import Badge from '@/components/ui/Badge.vue'
 import Button from '@/components/ui/Button.vue'
-import Dialog from '@/components/ui/Dialog.vue'
+
 import ThemeToggle from '@/components/ui/ThemeToggle.vue'
 import LocaleMenu from '@/components/ui/LocaleMenu.vue'
 import { provideMessaging } from '@/composables/chat/messaging'
@@ -108,7 +107,7 @@ const navItems = computed<NavItem[]>(() => {
 
 provide(deskKey, { items: navItems, name: sidebarName, unread: chatUnread })
 
-// 移动端：底部固定 4 项 = catalog/orders + 当前角色最高频入口 + "更多"
+// 移动端：底部固定 4 项 = catalog/orders + 当前角色最高频入口 + 工作台
 // 这样在 admin 视角下也能露出核心 + 抽屉。
 const MOBILE_PRIMARY: Record<string, string[]> = {
   guest: ['/guest/products', '/catalog', '/inventory'],
@@ -124,12 +123,10 @@ const primaryItems = computed<NavItem[]>(() => {
     const found = navItems.value.find((n) => n.to === to)
     if (found) picked.push(found)
   }
-  return picked.slice(0, 4)
-})
-
-const overflowItems = computed<NavItem[]>(() => {
-  const used = new Set(primaryItems.value.map((n) => n.to))
-  return navItems.value.filter((n) => !used.has(n.to))
+  const desk = navItems.value.find((n) => n.to === '/workspace')
+  if (desk) picked.push(desk)
+  if (isTestCustomer.value) return navItems.value
+  return picked
 })
 
 const navigationGroups = computed(() => {
@@ -152,7 +149,7 @@ const navigationGroups = computed(() => {
       items: navItems.value.filter((item) => ['/chat', '/notifications', '/settings'].includes(item.to)),
     },
   ]
-  return (isAdmin.value ? [groups[1]!, groups[0]!, groups[2]!] : groups).filter((group) => group.items.length)
+  return groups.filter((group) => group.items.length)
 })
 const isTestCustomer = computed(() => appUser.value?.role === 'test_customer')
 const isGuest = computed(() => appUser.value?.role === 'guest')
@@ -167,7 +164,7 @@ const roleLabel = computed(() =>
       ? t(`staff.role.${appUser.value.is_super_admin ? 'super_admin' : appUser.value.role}`)
       : '',
 )
-const moreOpen = ref(false)
+
 const headerScrolled = ref(false)
 const appHeader = ref<HTMLElement | null>(null)
 const toolsCovered = ref(false)
@@ -259,19 +256,10 @@ onBeforeUnmount(() => {
 })
 
 const isActive = (to: string) => route.path === to || route.path.startsWith(to + '/')
-const moreActive = computed(() => moreOpen.value || overflowItems.value.some((item) => isActive(item.to)))
-const activeMobileIndex = computed(() =>
-  moreActive.value ? primaryItems.value.length : primaryItems.value.findIndex((item) => isActive(item.to)),
-)
-
+const activeMobileIndex = computed(() => primaryItems.value.findIndex((item) => isActive(item.to)))
 const onLogout = async () => {
   await signOut()
   await router.replace('/login')
-}
-
-const goAndClose = (to: string) => {
-  moreOpen.value = false
-  router.push(to)
 }
 
 // Route metadata defines the parent even for pages absent from the main nav.
@@ -284,12 +272,6 @@ const parentTitle = computed(() => {
   return title ? t(title) : ''
 })
 const onBack = usePageBack()
-watch(
-  () => route.fullPath,
-  () => {
-    moreOpen.value = false
-  },
-)
 </script>
 
 <template>
@@ -442,7 +424,7 @@ watch(
           <LocaleMenu v-if="!isGuest" />
           <ThemeToggle v-if="!isGuest" />
           <Button
-            v-if="isGuest"
+            v-if="isGuest || isTestCustomer || route.name === 'workspace'"
             size="icon"
             variant="ghost"
             class="h-9 w-9 md:hidden"
@@ -471,7 +453,7 @@ watch(
         </div>
       </main>
 
-      <!-- 移动端底部 nav：精简 4 个 + "更多" -->
+      <!-- 移动端底部 nav：精简 4 个 + 工作台 -->
       <nav
         v-if="!productDetail && route.path !== '/checkout'"
         ref="mobileNav"
@@ -481,7 +463,7 @@ watch(
       >
         <div
           class="mobile-nav-tabs relative grid items-center h-[var(--nav-height)] px-1"
-          :style="{ '--tab-count': primaryItems.length + 1, '--tab-index': Math.max(0, activeMobileIndex) }"
+          :style="{ '--tab-count': primaryItems.length, '--tab-index': Math.max(0, activeMobileIndex) }"
         >
           <div class="pointer-events-none absolute inset-x-1 inset-y-0 flex items-center" aria-hidden="true">
             <div class="mobile-nav-selection h-11 rounded-2xl" :class="{ 'opacity-0': activeMobileIndex < 0 }" />
@@ -503,53 +485,9 @@ watch(
             </span>
             <span class="max-w-full truncate px-1">{{ it.to === '/chat' ? t('chat.nav') : it.name }}</span>
           </RouterLink>
-          <!-- "更多" 按钮 -->
-          <button
-            class="mobile-nav-item relative flex flex-col items-center justify-center gap-0 h-11 min-w-0 rounded-2xl text-[11px]"
-            :class="moreActive ? 'mobile-nav-item--active text-primary' : 'text-muted-foreground'"
-            type="button"
-            aria-haspopup="dialog"
-            :aria-expanded="moreOpen"
-            @click="moreOpen = true"
-          >
-            <MoreHorizontal class="h-5 w-5" />
-            <span>{{ t('common.more') }}</span>
-          </button>
         </div>
       </nav>
     </div>
-
-    <!-- "更多" 抽屉 -->
-    <Dialog v-model:open="moreOpen" size="sm" :title="t('common.allPages')" :description="t('common.allPagesHint')">
-      <div v-if="overflowItems.length === 0" class="text-sm text-muted-foreground text-center py-4">
-        {{ t('common.allInBar') }}
-      </div>
-      <ul v-else class="space-y-1">
-        <li v-for="it in overflowItems" :key="it.to">
-          <button
-            class="w-full min-h-11 flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition text-left"
-            :class="isActive(it.to) ? 'bg-primary/10 text-primary' : 'hover:bg-muted'"
-            @click="goAndClose(it.to)"
-          >
-            <component :is="it.icon" class="h-4 w-4 shrink-0" />
-            <span class="flex-1">{{ it.name }}</span>
-          </button>
-        </li>
-      </ul>
-      <div class="mt-4 pt-3 border-t space-y-3">
-        <p class="text-xs text-muted-foreground">
-          {{ t('common.currentRole') }}
-          <strong>{{ roleLabel }}</strong>
-          · {{ sidebarName }}
-        </p>
-        <div class="flex justify-end md:hidden">
-          <Button variant="ghost" @click="onLogout">
-            <LogOut class="mr-2 h-4 w-4" />
-            {{ t('common.logout') }}
-          </Button>
-        </div>
-      </div>
-    </Dialog>
 
     <!-- 全局聊天浮窗 (OrderDetailPage / 其他页面右下角悬浮) -->
     <PushWelcome

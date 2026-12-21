@@ -643,6 +643,7 @@ export default {
     extra: '额外自定义分配',
   },
   desk: {
+    noStockData: '库存暂不可用',
     tasks: '待办',
     analysis: '采购分析',
     loaded: '已加载最近 {n} 笔订单',

@@ -54,8 +54,8 @@ test('mobile dialogs avoid autofocus keyboards, resize with the visible viewport
   await expect(dialog).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(header.getByRole('button', { name: '账户设置', exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: '更多', exact: true }).tap()
-  await page.getByRole('dialog').getByRole('button', { name: '账户设置', exact: true }).tap()
+  await page.locator('.mobile-nav a[href="/workspace"]').tap()
+  await page.locator('.desk').getByRole('link', { name: '账户设置', exact: true }).tap()
   await page.getByRole('link', { name: '员工账号管理', exact: true }).tap()
   await page.getByRole('button', { name: '新建员工', exact: true }).tap()
   dialog = page.getByRole('dialog', { name: '新建员工账号' })
@@ -173,8 +173,9 @@ test('mobile navigation reveals dot openings only over page content', async ({ p
   await expect(header).toHaveClass(/app-header--scrolled/)
   await expect(header).toHaveCSS('backdrop-filter', /blur\(24px\)/)
   await expect(toolbar).toHaveCSS('background-image', 'none')
-  await toolbar.getByRole('button', { name: '更多' }).tap()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await toolbar.getByRole('link', { name: '我的工作台' }).tap()
+  await expect(page.locator('.desk')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 })
 
 test('bottom tab selection slides to the current route and follows Back', async ({ page }) => {

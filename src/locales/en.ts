@@ -645,6 +645,7 @@ export default {
     extra: 'Additional custom access',
   },
   desk: {
+    noStockData: 'Stock unavailable',
     tasks: 'Tasks',
     analysis: 'Purchases',
     loaded: 'Latest {n} orders loaded',

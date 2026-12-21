@@ -27,7 +27,7 @@ export function workspaceTasks(rows: OrderRow[], access: { admin: boolean; wareh
 }
 
 export function purchaseSummary(rows: OrderRow[]) {
-  const models = new Map<string, { model: string; boxes: number; orders: number }>()
+  const models = new Map<string, { model: string; boxes: number; orders: number; productId?: string }>()
   const months = new Map<string, number>()
   let boxes = 0,
     area = 0,
@@ -56,7 +56,9 @@ export function purchaseSummary(rows: OrderRow[]) {
       }
       const model = line.product?.model?.trim()
       if (!model) continue
-      const item = models.get(model) ?? { model, boxes: 0, orders: 0 }
+      const item = models.get(model) ?? { model, boxes: 0, orders: 0, productId: line.product_id }
+      // Never offer a shortcut if one model refers to multiple product records.
+      if (item.productId !== line.product_id) item.productId = undefined
       item.boxes += qty
       if (!seen.has(model)) item.orders++
       seen.add(model)

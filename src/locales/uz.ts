@@ -647,6 +647,7 @@ export default {
     extra: 'Qoʻshimcha taqsimot',
   },
   desk: {
+    noStockData: 'Qoldiq ma’lumoti mavjud emas',
     tasks: 'Vazifalar',
     analysis: 'Xaridlar',
     loaded: 'Yuklangan so‘nggi buyurtmalar: {n}',

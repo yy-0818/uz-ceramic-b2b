@@ -41,7 +41,11 @@ test('workspace pins respect current staff permissions after reload', async ({ p
   await desk.getByRole('button', { name: '完成' }).click()
   await expect(desk.locator('section').first().locator('a[href="/catalog"]')).toHaveCount(0)
   await expect(desk.locator('a[href="/orders/tp0"]')).toBeVisible()
-  await page.screenshot({ path: '/tmp/desk-' + page.viewportSize()!.width + '.png', scale: 'css' })
+  await page.screenshot({
+    animations: 'disabled',
+    path: '/tmp/desk-' + page.viewportSize()!.width + '.png',
+    scale: 'css',
+  })
   restricted = true
   await page.reload()
   await expect(desk.locator('a[href="/orders"]').first()).toBeVisible()
@@ -83,8 +87,15 @@ for (const admin of [true, false]) {
     const mock = uiSupabaseModule.replace(
       'function from(table) {',
       `
- records.orders=['pending','pending','shipped','shipped','cancelled','accounted'].map((status,i)=>({id:'tp'+i,order_no:'2026-12-21-00'+i,account_id:parent.id,account:parent,status,parent_review:i===0?'pending':'approved',created_at:i===3?'2026-11-12':now,items:[{boxes:10,m2_total:14.4,product:{model:'A12F004'}}]}))
- function from(table) {`,
+ let stockReads=0
+ records.v_products_with_colors=[{product_id:'tile1',model:'A12F004',category:'12F',total_boxes_level1:12,total_boxes_level2:4,colors:[]}]
+ records.orders=['pending','pending','shipped','shipped','cancelled','accounted'].map((status,i)=>({id:'tp'+i,order_no:'2026-12-21-00'+i,account_id:parent.id,account:parent,status,parent_review:i===0?'pending':'approved',created_at:i===3?'2026-11-12':now,items:[{product_id:'tile1',boxes:10,m2_total:14.4,product:{model:'A12F004'}}]}))
+ function from(table) {
+ if(table==='v_products_with_colors'){
+ stockReads++
+ if(stockReads===2) records[table]=[{...records[table][0],total_boxes_level1:0,total_boxes_level2:0}]
+ if(stockReads===3) records[table]=[]
+ }`,
     )
     const body = admin
       ? mock
@@ -104,8 +115,26 @@ for (const admin of [true, false]) {
       await desk.getByText('采购分析').click()
       await expect(desk.locator('.purchases')).toContainText('28.80')
       await expect(desk.locator('.purchases')).toContainText('2 笔')
+      await expect(desk.getByRole('link', { name: /型号总库存 16 箱/ })).toHaveAttribute(
+        'href',
+        '/catalog?product=tile1',
+      )
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
-    await page.screenshot({ path: '/tmp/insights-' + admin + '-' + page.viewportSize()!.width + '.png', scale: 'css' })
+    await page.screenshot({
+      animations: 'disabled',
+      path: '/tmp/insights-' + admin + '-' + page.viewportSize()!.width + '.png',
+      scale: 'css',
+    })
+    if (!admin) {
+      const purchases = desk.locator('.purchases')
+      const refresh = purchases.getByRole('button', { name: '刷新' })
+      await refresh.click()
+      await expect(purchases.getByText('无货', { exact: true })).toBeVisible()
+      await expect(purchases.getByRole('link')).toHaveCount(0)
+      await refresh.click()
+      await expect(purchases.getByText('库存暂不可用')).toBeVisible()
+      await expect(purchases.getByRole('link')).toHaveCount(0)
+    }
   })
 }
