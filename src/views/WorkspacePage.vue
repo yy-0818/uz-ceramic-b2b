@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import CustomerBookmarks from '@/views/CustomerBookmarks.vue'
+import { supabase } from '@/lib/supabase'
 import { computed, inject, ref, watch } from 'vue'
 import WorkspaceOrders from './WorkspaceOrders.vue'
 import Card from '@/components/ui/Card.vue'
@@ -14,6 +16,24 @@ const editing = ref(false)
 const draft = ref<string[]>()
 const storageError = ref(false)
 const saved = ref<string[]>()
+let revision = 0
+async function sync(user: string, write = false) {
+  const current = ++revision
+  try {
+    const table = (supabase as any).from('workspace_layouts')
+    const result = write
+      ? await table.upsert({ user_id: user, pins: saved.value ?? null })
+      : await table.select('pins').eq('user_id', user).maybeSingle()
+    if (current !== revision || editing.value || appUser.value?.id !== user) return
+    if (result.error) throw result.error
+    if (!write && result.data && (result.data.pins === null || Array.isArray(result.data.pins))) {
+      saved.value = result.data.pins ?? undefined
+      localStorage.setItem(key.value, JSON.stringify(saved.value ?? null))
+    }
+  } catch {
+    if (current === revision) storageError.value = true
+  }
+}
 const key = computed(() => (appUser.value?.id ? 'tileport:desk:' + appUser.value.id : ''))
 watch(
   key,
@@ -22,6 +42,7 @@ watch(
     storageError.value = false
     saved.value = undefined
     if (!k) return
+    void sync(appUser.value!.id)
     try {
       const value = JSON.parse(localStorage.getItem(k) ?? 'null')
       if (Array.isArray(value) && value.every((x) => typeof x === 'string')) saved.value = value
@@ -71,6 +92,7 @@ function edit() {
   saved.value = draft.value
   editing.value = false
   storageError.value = false
+  if (appUser.value) void sync(appUser.value.id, true)
   if (key.value)
     try {
       if (!saved.value) localStorage.removeItem(key.value)
@@ -90,7 +112,11 @@ function edit() {
         {{ editing ? t('common.done') : t('common.edit') }}
       </Button>
     </Card>
-    <p v-if="storageError" role="alert">{{ t('desk.storage') }}</p>
+    <CustomerBookmarks
+      v-if="!editing && appUser && ['customer', 'fin_customer'].includes(appUser.role)"
+      :user="appUser.id"
+    />
+    <p v-if="storageError" role="alert">{{ t('desk.syncError') }}</p>
     <div v-if="editing" class="flex flex-wrap items-center gap-2 text-sm">
       <span class="mr-auto text-muted-foreground">{{ t('desk.hint') }}</span>
       <Button variant="outline" @click="draft = undefined">{{ t('desk.reset') }}</Button>

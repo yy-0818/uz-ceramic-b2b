@@ -74,3 +74,37 @@ export function purchaseSummary(rows: OrderRow[]) {
     months: [...months].sort(([a], [b]) => b.localeCompare(a)).slice(0, 6),
   }
 }
+
+export function orderDay(row: OrderRow) {
+  const ms = Date.parse(row.created_at)
+  return Number.isFinite(ms) ? new Date(ms + 5 * 3600000).toISOString().slice(0, 10) : ''
+}
+export function replenishment(rows: OrderRow[], model: string) {
+  const times: number[] = []
+  let boxes = 0
+  for (const row of rows) {
+    if (!active(row) || !shipped(row)) continue
+    const n = row.items?.reduce((s, i) => s + (i.product?.model?.trim() === model ? Number(i.boxes) : 0), 0) ?? 0
+    if (n > 0 && orderDay(row)) {
+      boxes += n
+      times.push(Date.parse(orderDay(row)))
+    }
+  }
+  const days = Math.round((Math.max(...times) - Math.min(...times)) / 86400000 / (times.length - 1))
+  if (times.length < 2 || days < 1) return
+  return {
+    days,
+    boxes: Math.round(boxes / times.length),
+    date: new Date(Math.max(...times) + days * 86400000).toISOString().slice(0, 10),
+  }
+}
+export function monthlyChange(rows: OrderRow[], month: string, offset: number) {
+  const date = new Date(month + '-01T00:00:00Z')
+  if (!Number.isFinite(+date)) return '—'
+  date.setUTCMonth(date.getUTCMonth() - offset)
+  const total = (m: string) => purchaseSummary(rows.filter((o) => orderDay(o).startsWith(m))).boxes
+  const prior = total(date.toISOString().slice(0, 7))
+  if (!prior) return '—'
+  const pct = (total(month) / prior - 1) * 100
+  return (pct > 0 ? '+' : '') + pct.toFixed(1) + '%'
+}

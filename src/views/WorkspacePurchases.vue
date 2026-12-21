@@ -7,12 +7,23 @@ import { RefreshCw, ChevronRight } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import { computed, shallowRef, ref, watch } from 'vue'
 import type { OrderRow } from '@/composables/useOrders'
-import { purchaseSummary } from '@/lib/workspaceInsights'
+import { orderDay, monthlyChange, replenishment, purchaseSummary } from '@/lib/workspaceInsights'
 import { fmtBoxes, fmtM2 } from '@/lib/formatters'
 import { useI18n } from '@/lib/i18n'
 const props = defineProps<{ rows: OrderRow[] }>()
 const { t } = useI18n()
-const data = computed(() => purchaseSummary(props.rows))
+const start = ref(''),
+  end = ref('')
+const filtered = computed(() =>
+  props.rows.filter((o) => (!start.value || orderDay(o) >= start.value) && (!end.value || orderDay(o) <= end.value)),
+)
+const data = computed(() => purchaseSummary(filtered.value))
+const month = computed(() => end.value.slice(0, 7) || data.value.months[0]?.[0] || '')
+const suggestions = computed(() =>
+  data.value.models
+    .map((i) => ({ model: i.model, plan: replenishment(filtered.value, i.model) }))
+    .filter((i) => i.plan),
+)
 const peak = computed(() => Math.max(1, ...data.value.months.map(([, qty]) => qty)))
 const { appUser } = useAuth()
 const { fetchCatalogDetails } = useProducts()
@@ -54,6 +65,30 @@ watch(
 </script>
 <template>
   <div class="purchases border-t p-4 space-y-5 text-sm tabular-nums">
+    <div class="grid grid-cols-2 gap-2">
+      <label class="min-w-0 text-xs">
+        {{ t('desk.from') }}
+        <input
+          type="date"
+          v-model="start"
+          :max="end"
+          class="block bg-card border rounded-lg w-full min-w-0 min-h-11 text-sm"
+        />
+      </label>
+      <label class="min-w-0 text-xs">
+        {{ t('desk.to') }}
+        <input
+          type="date"
+          v-model="end"
+          :min="start"
+          class="block bg-card border rounded-lg w-full min-w-0 min-h-11 text-sm"
+        />
+      </label>
+    </div>
+    <p v-if="month" class="text-xs text-muted-foreground">
+      {{ month }} · {{ t('desk.comparison') }} {{ monthlyChange(rows, month, 12) }} /
+      {{ monthlyChange(rows, month, 1) }}
+    </p>
     <p class="text-muted-foreground">{{ t('desk.shipped') }} · {{ data.count }}</p>
     <template v-if="data.count">
       <div class="grid grid-cols-2 gap-2 text-lg font-semibold text-primary [overflow-wrap:anywhere]">
@@ -63,13 +98,20 @@ watch(
       <p v-if="data.incomplete" class="text-xs text-muted-foreground">{{ t('desk.partial') }}</p>
       <div v-if="data.months.length" class="space-y-3">
         <h3 class="font-semibold">{{ t('desk.months') }}</h3>
-        <div v-for="[month, qty] in data.months" :key="month" class="flex items-center gap-3 text-xs">
-          <span>{{ month }}</span>
+        <div v-for="[period, qty] in data.months" :key="period" class="flex items-center gap-3 text-xs">
+          <span>{{ period }}</span>
           <span class="grow h-2 rounded-full bg-muted">
             <span class="block h-full rounded-full bg-primary" :style="{ width: (qty / peak) * 100 + '%' }" />
           </span>
           <span>{{ fmtBoxes(qty) }}</span>
         </div>
+      </div>
+      <div v-if="suggestions.length" class="rounded-xl bg-muted p-3 text-xs space-y-2">
+        <h3 class="font-semibold">{{ t('desk.plan') }}</h3>
+        <p v-for="i in suggestions" :key="i.model">
+          {{ i.model }} · {{ t('desk.interval', { n: i.plan!.days }) }} · {{ fmtBoxes(i.plan!.boxes) }} ·
+          {{ i.plan!.date }}
+        </p>
       </div>
       <div v-if="data.models.length" class="space-y-3">
         <header class="flex items-center justify-between">

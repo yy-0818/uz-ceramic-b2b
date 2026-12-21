@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { OrderRow } from '../src/composables/useOrders'
-import { purchaseSummary, workspaceTasks } from '../src/lib/workspaceInsights'
+import { replenishment, monthlyChange, purchaseSummary, workspaceTasks } from '../src/lib/workspaceInsights'
 const order = (fields: Partial<OrderRow>) =>
   ({ status: 'pending', account_id: 'parent', created_at: '2026-11-30T20:00:00Z', ...fields }) as OrderRow
 const signed = order({ ledger_progress: { revision: 1, status: 'accounted', invoice: 'signed' } })
@@ -51,4 +51,11 @@ it('separates review by account and checks warehouse access', () => {
     follow: [pending],
   })
   expect(workspaceTasks(rows, { admin: true, warehouse: false }).ship).toEqual([])
+})
+it('estimates repeat demand and compares month totals without treating a missing baseline as zero', () => {
+  const rows = [shipped, order({ ...shipped, created_at: '2026-11-01' }), signed]
+  expect(replenishment(rows, 'ABC')).toEqual({ days: 30, boxes: 5, date: '2026-12-31' })
+  expect(replenishment([shipped], 'ABC')).toBeUndefined()
+  expect(monthlyChange(rows, '2026-12', 1)).toBe('0.0%')
+  expect(monthlyChange(rows, '2026-12', 12)).toBe('—')
 })

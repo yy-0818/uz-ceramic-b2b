@@ -302,6 +302,7 @@ function create() {
   const renderText = (n: Notification) => {
     const kind = n.payload?.kind_key || n.kind
     const payload = n.payload || {}
+    if (kind === 'restocked') return { title: t('desk.ready'), body: n.body }
     if (kind === 'stock_receipt' || kind === 'chat_message' || kind === 'order_status') {
       return { title: t('notif.' + kind + '.title', payload), body: t('notif.' + kind + '.body', payload) }
     }

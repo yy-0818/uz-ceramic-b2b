@@ -3,7 +3,7 @@ import WorkspacePurchases from './WorkspacePurchases.vue'
 import { workspaceTasks } from '@/lib/workspaceInsights'
 import { useAuth } from '@/composables/useAuth'
 import { allows } from '@/lib/staffPermissions'
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import Card from '@/components/ui/Card.vue'
 import { FileText, ChevronRight, RefreshCw } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
@@ -32,6 +32,15 @@ const tabs = computed(() =>
     key === 'tasks' ? props.admin || !!parent.value : key !== 'analysis' || !props.admin,
   ),
 )
+let disposed = false
+onBeforeUnmount(() => (disposed = true))
+async function loadAll() {
+  while (!disposed && tab.value === 'analysis' && hasMore.value && !loading.value && !error.value) {
+    const last = items.value.at(-1)?.id
+    await fetchByStatus(undefined, 'more')
+    if (items.value.at(-1)?.id === last) break
+  }
+}
 function badge(row: OrderRow) {
   switch (historyStatus(row)) {
     case 'cancelled':
@@ -97,7 +106,16 @@ function label(row: OrderRow) {
       class="flex flex-wrap gap-2 justify-between items-center p-3 text-xs text-muted-foreground"
     >
       <span>{{ t('desk.loaded', { n: items.length }) }}</span>
-      <Button v-if="hasMore" variant="outline" size="sm" :disabled="loading" @click="fetchByStatus(undefined, 'more')">
+      <Button v-if="hasMore && tab === 'analysis'" variant="outline" size="sm" :disabled="loading" @click="loadAll">
+        {{ t('desk.full') }}
+      </Button>
+      <Button
+        v-else-if="hasMore"
+        variant="outline"
+        size="sm"
+        :disabled="loading"
+        @click="fetchByStatus(undefined, 'more')"
+      >
         {{ t('desk.older') }}
       </Button>
     </div>
