@@ -1,11 +1,20 @@
 <script setup lang="ts">
-import { computed, ref, onBeforeUnmount } from 'vue'
+import { computed, ref, onBeforeUnmount, onMounted } from 'vue'
 import { Download, LoaderCircle } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import { useI18n } from '@/lib/i18n'
 import { orderMoney } from '@/lib/orderPricing'
-import { statementFields, statementSales, type Statement } from '@/lib/statement'
+import {
+  statementFields,
+  statementSales,
+  statementPayments,
+  type PaymentDetails,
+  type PaymentPage,
+  type Statement,
+} from '@/lib/statement'
+import { invokeCustomerService } from '@/lib/customerDirectory'
 const props = defineProps<{
+  customer: number
   statement: Statement
   name: string
   company?: string | null
@@ -21,12 +30,43 @@ const money = (n?: number | null) => orderMoney(n, props.currency)
 const sales = computed(() => statementSales(props.statement))
 const busy = ref(false),
   failed = ref(false)
+const payments = ref<PaymentDetails | null>(null)
+const loading = ref(true),
+  loadError = ref(false)
 let active = true
+async function loadPayments() {
+  loading.value = true
+  loadError.value = false
+  try {
+    payments.value = await statementPayments(
+      props.statement,
+      props.end,
+      props.customer,
+      props.currency,
+      (page, start, end) => {
+        if (!active) throw Error('Closed')
+        return invokeCustomerService<PaymentPage>({
+          action: 'statement',
+          mode: 'receipts',
+          customer: props.customer,
+          start,
+          end,
+          page,
+        })
+      },
+    )
+  } catch {
+    loadError.value = true
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(loadPayments)
 onBeforeUnmount(() => {
   active = false
 })
 async function download() {
-  if (busy.value) return
+  if (busy.value || loading.value || loadError.value) return
   busy.value = true
   failed.value = false
   try {
@@ -39,6 +79,7 @@ async function download() {
       props.closing,
       props.currency,
       h,
+      payments.value,
     )
     if (!active) return
     const a = document.createElement('a')
@@ -66,7 +107,7 @@ async function download() {
         <p v-if="statement.from">{{ statement.from }} – {{ end }}</p>
         <p v-if="statement.date">{{ h('reconciled') }} · {{ statement.date }}</p>
       </div>
-      <Button :disabled="busy" class="min-h-11" @click="download">
+      <Button :disabled="busy || loading || loadError" class="min-h-11" @click="download">
         <LoaderCircle v-if="busy" class="size-4 animate-spin" />
         <Download v-else class="size-4" />
         {{ h('pdf') }}
@@ -79,6 +120,42 @@ async function download() {
         <dd class="ml-auto font-medium">{{ money(statement[k]) }}</dd>
       </div>
     </dl>
+    <section class="space-y-2 border-t pt-3">
+      <div
+        class="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-primary/10 p-2 font-semibold text-primary"
+      >
+        <span>
+          {{ h('payList') }}
+          <template v-if="payments">({{ payments.rows.length }})</template>
+        </span>
+        <span v-if="payments" class="ml-auto">{{ money(payments.total) }}</span>
+      </div>
+      <div v-if="loading" role="status" class="h-12 rounded-lg bg-muted motion-safe:animate-pulse">
+        <span class="sr-only">{{ t('common.loading') }}</span>
+      </div>
+      <div v-else-if="loadError" role="alert">
+        {{ h('payError') }}
+        <Button variant="outline" @click="loadPayments">{{ t('productMedia.retry') }}</Button>
+      </div>
+      <p v-else-if="!payments" class="text-xs text-muted-foreground">{{ h('payUnknown') }}</p>
+      <template v-else>
+        <p v-if="payments.mismatch" role="alert" class="text-amber-700">{{ h('payMismatch') }}</p>
+        <p v-if="!payments.rows.length" class="text-muted-foreground">{{ h('noPayments') }}</p>
+        <div class="divide-y">
+          <div
+            v-for="r in payments.rows"
+            :key="r.doc"
+            class="flex flex-wrap items-center justify-between gap-x-2 py-2 text-xs sm:text-sm"
+          >
+            <div>
+              {{ h(r.kind) }} · {{ r.doc }}
+              <p class="text-xs text-muted-foreground">{{ r.day }}</p>
+            </div>
+            <strong class="ml-auto" :class="{ 'text-destructive': r.amount < 0 }">{{ money(r.amount) }}</strong>
+          </div>
+        </div>
+      </template>
+    </section>
     <template v-if="sales.rows.length">
       <div
         class="flex flex-wrap items-center justify-between gap-1 rounded-lg bg-primary/10 p-2 font-semibold text-primary"

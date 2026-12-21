@@ -1,5 +1,13 @@
 export default {
   ledgerHistory: {
+    payList: '打款明细',
+    payDay: '打款日期',
+    payTotal: '打款净额',
+    payAmount: '打款金额',
+    noPayments: '本期无打款记录',
+    payUnknown: '缺少账期，无法核对打款明细',
+    payMismatch: '打款净额与本期收款不符，请核对',
+    payError: '打款明细加载失败',
     company: '公司名称',
     missing: '未登记',
     pdf: '导出 PDF',

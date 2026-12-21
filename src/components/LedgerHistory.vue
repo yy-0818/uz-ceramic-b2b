@@ -76,6 +76,11 @@ const compactLabels: Record<string, string> = {
   statements: 'shortStatements',
 }
 const top = ref<HTMLElement>()
+const expanded = ref(new Set<number>())
+function toggleStatement(event: Event, i: number) {
+  if ((event.currentTarget as HTMLDetailsElement).open) expanded.value.add(i)
+  else expanded.value.delete(i)
+}
 let ticket = 0
 function changeMode(value: string) {
   mode.value = value
@@ -88,6 +93,7 @@ async function load(n = 1) {
   busy.value = true
   failed.value = false
   result.value = undefined
+  expanded.value.clear()
   try {
     const response = await invokeCustomerService<Result>({
       action: props.account ? 'statement' : 'history',
@@ -258,7 +264,12 @@ onBeforeUnmount(() => {
         <p v-if="!result.rows.length" class="p-4 text-center text-muted-foreground">
           {{ t('externalCustomers.noResults') }}
         </p>
-        <details v-for="(r, i) in result.rows" :key="i" class="group rounded-xl border [overflow-wrap:anywhere]">
+        <details
+          v-for="(r, i) in result.rows"
+          :key="ticket + '-' + i"
+          @toggle="toggleStatement($event, i)"
+          class="group rounded-xl border [overflow-wrap:anywhere]"
+        >
           <summary class="cursor-pointer list-none p-3 [&::-webkit-details-marker]:hidden">
             <div class="flex flex-wrap items-center gap-1.5">
               <ChevronDown class="size-4 text-muted-foreground group-open:rotate-180" />
@@ -310,7 +321,8 @@ onBeforeUnmount(() => {
               </div>
             </template>
             <StatementDetail
-              v-else-if="r.lines && account && r.kind === 'statement'"
+              v-else-if="r.lines && account && r.kind === 'statement' && expanded.has(i)"
+              :customer="account.id"
               :statement="r.lines"
               :name="account.name"
               :company="account.company"
@@ -320,7 +332,7 @@ onBeforeUnmount(() => {
               :closing="r.amount"
               :currency="account.currency"
             />
-            <p v-else>
+            <p v-else-if="r.kind !== 'statement'">
               {{ r.day }}
               <span v-if="r.kind !== 'statement'" class="rounded-md bg-muted px-1.5 py-0.5 text-xs">
                 {{ h(r.kind) }}

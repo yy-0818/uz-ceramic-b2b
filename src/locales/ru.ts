@@ -1,5 +1,13 @@
 export default {
   ledgerHistory: {
+    payList: 'Платежи',
+    payDay: 'Дата платежа',
+    payTotal: 'Итого с возвратами',
+    payAmount: 'Сумма',
+    noPayments: 'Нет платежей за период',
+    payUnknown: 'Нет периода для сверки платежей',
+    payMismatch: 'Итог платежей отличается от суммы поступлений по акту',
+    payError: 'Не удалось загрузить платежи',
     company: 'Название компании',
     missing: 'Не указано',
     pdf: 'Скачать PDF',

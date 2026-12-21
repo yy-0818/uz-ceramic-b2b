@@ -327,6 +327,7 @@ test('read-only ledger history and reconciliation', async ({ page }) => {
     'window.__directoryCalls =',
     `
  if(body.action==='balances')return {data:{rows:[{id:1,name:'示例客户 · 1账户',company:'EXAMPLE CERAMICS MCHJ',tax_number:'012345678',category:'A',currency:'UZS',balance:21,level:2,active:true}]}}
+ if(body.action==='statement'&&body.mode==='receipts'&&body.customer===1&&body.start==='2026-09-01'&&body.end==='2026-09-30')return {data:{more:false,rows:[{customer:1,currency:'UZS',kind:'receipt',day:'2026-09-03',doc:'#5142',amount:3905000000},{customer:1,currency:'UZS',kind:'refund',day:'2026-09-05',doc:'#5143',amount:-1000000}]}}
  if(body.action==='statement'&&body.mode==='statements')return {data:{accounts:[],more:false,rows:[{customer:1,name:'Demo',doc:'DZ-TEST',day:'2026-09-30',kind:'statement',amount:1234567890.12,lines:{from:'2026-09-01',date:'2026-11-17',opening:106599890.12,received:3904000000,confirmed:2776032000,system:2776032000,rebate:0,difference:0,docs:Array.from({length:119},(_,i)=>({day:'2026-09-'+String(1+Math.floor(i/4)).padStart(2,'0'),doc:'XSCK-202609'+String(1+Math.floor(i/4)).padStart(2,'0')+'-'+String(i%4+1).padStart(3,'0'),amount:null,system:23328000+((i%7)-3)*3540000}))}}]}}
  if(['history','statement'].includes(body.action))return {data:{accounts:[],more:false,rows:[{customer:1,name:'Demo',doc:'XSCK-TEST',day:'2026-01-01',kind:'sale',lines:[{model:'TILE-199',boxes:1,sqm:2}]}]}}
  window.__directoryCalls =`,
@@ -351,6 +352,8 @@ test('read-only ledger history and reconciliation', async ({ page }) => {
   await expect(dialog.getByText(/2\s776\s032\s000.00 UZS/)).toHaveCount(3)
   await expect(dialog.getByText(/23\s328\s000.00/).first()).toBeVisible()
   expect(await dialog.locator('.dialog-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  await expect(dialog.getByText('收款 · #5142')).toBeVisible()
+  await expect(dialog.getByText('退款 · #5143')).toBeVisible()
   const download = page.waitForEvent('download', { timeout: 12000 })
   await dialog.getByRole('button', { name: '导出 PDF' }).click()
   const file = await download
@@ -358,7 +361,7 @@ test('read-only ledger history and reconciliation', async ({ page }) => {
   const { PDFDocument } = await import('pdf-lib')
   const { readFile } = await import('node:fs/promises')
   const pdf = await PDFDocument.load(await readFile(await file.path()))
-  expect(pdf.getPageCount()).toBe(4)
+  expect(pdf.getPageCount()).toBe(5)
   expect(pdf.getTitle()).toContain('EXAMPLE CERAMICS MCHJ')
   await file.saveAs(test.info().outputPath('sample.pdf'))
   await dialog.screenshot({ path: test.info().outputPath('dialog.png') })

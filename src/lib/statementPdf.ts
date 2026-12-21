@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFPage } from 'pdf-lib'
-import { statementSales, type Statement } from './statement'
+import { statementSales, type Statement, type PaymentDetails } from './statement'
 import { orderMoney } from './orderPricing'
 
 export async function statementPdf(
@@ -10,6 +10,7 @@ export async function statementPdf(
   closing: number | undefined,
   currency: string,
   h: (key: string) => string,
+  payments: PaymentDetails | null,
 ) {
   const pdf = await PDFDocument.create()
   const clean = (v?: string | null) => v?.trim().replace(/\s+/g, ' ') || h('missing')
@@ -122,6 +123,7 @@ export async function statementPdf(
     }
   }
   const rowHeight = 18.3
+  let paymentTop = 0
   let offset = 0
   do {
     const first = offset === 0
@@ -152,6 +154,7 @@ export async function statementPdf(
       y -= rowHeight
     }
     offset += count
+    paymentTop = y - (total ? (data.mismatch ? 74 : 56) : 46)
     if (total && offset === total) {
       box(36, y - 19, 523, 30, '#E7F3ED')
       box(36, y + 11, 523, 1, green)
@@ -160,6 +163,50 @@ export async function statementPdf(
       if (data.mismatch) await text(h('totalMismatch'), 36, y - 35, 10, '#AE520F', true)
     }
   } while (offset < total)
+  let index = 0
+  const count = payments?.rows.length ?? 0
+  do {
+    const remaining = count - index
+    const minimum = remaining > 3 ? 133 : 112 + rowHeight * Math.max(1, remaining)
+    if (paymentTop < minimum) {
+      page = pdf.addPage([595, 842])
+      await header(false)
+      paymentTop = 676
+    }
+    box(36, paymentTop - 9, 523, 27, green)
+    await text('#', 46, paymentTop, 9, white, true)
+    await text(h('payDay'), 82, paymentTop, 10, white, true, false, 100)
+    await text(h('payList'), 190, paymentTop, 10, white, true, false, 165)
+    await text(h('payAmount'), 514, paymentTop, 10, white, true, true, 150)
+    await text(currency, 547, paymentTop, 9, '#C5E9D9', true, true, 30)
+    let y = paymentTop - 32
+    if (!payments || !count) {
+      await text(h(!payments ? 'payUnknown' : 'noPayments'), 46, y, 10, muted)
+      if (payments?.mismatch) await text(h('payMismatch'), 46, y - 19, 10, '#AE520F', true)
+      break
+    }
+    const fits = Math.floor((y - (payments.mismatch ? 111 : 94)) / rowHeight) + 1
+    const take =
+      remaining <= fits ? remaining : Math.max(1, Math.min(Math.floor((y - 63) / rowHeight) + 1, remaining - 2))
+    for (let i = 0; i < take; i++) {
+      const r = payments.rows[index++]!
+      if (i % 2 === 1) box(36, y - 6, 523, rowHeight, '#F3F7F5')
+      await text(pad(index), 46, y, 8.5, muted, false, false, 30)
+      await text(r.day, 82, y, 9.5, muted)
+      await text(h(r.kind), 190, y, 10, ink, false, false, 84)
+      await text(r.doc, 280, y, 10, muted, false, false, 95)
+      await text(amount(r.amount), 547, y, 10, r.amount < 0 ? '#994629' : ink, false, true, 165)
+      y -= rowHeight
+    }
+    if (index === count) {
+      box(36, y - 19, 523, 30, '#E7F3ED')
+      box(36, y + 11, 523, 1, green)
+      await text(h('payTotal') + '  (' + count + ')', 46, y - 8, 11, green, true, false, 245)
+      await text(amount(payments.total) + '  ' + currency, 547, y - 8, 12, green, true, true, 245)
+      if (payments.mismatch) await text(h('payMismatch'), 36, y - 35, 10, '#AE520F', true)
+    }
+    paymentTop = 0
+  } while (index < count)
   const pages = pdf.getPages()
   for (const [i, p] of pages.entries()) {
     page = p

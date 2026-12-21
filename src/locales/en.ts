@@ -1,6 +1,14 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
   ledgerHistory: {
+    payList: 'Payments',
+    payDay: 'Payment date',
+    payTotal: 'Net payments',
+    payAmount: 'Amount',
+    noPayments: 'No payments in this period',
+    payUnknown: 'Period unavailable. Payments could not be verified.',
+    payMismatch: 'Net payments differ from statement receipts.',
+    payError: 'Could not load payments',
     company: 'Company name',
     missing: 'Not on file',
     pdf: 'Export PDF',

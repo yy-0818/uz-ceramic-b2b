@@ -1,5 +1,13 @@
 export default {
   ledgerHistory: {
+    payList: 'Toʻlovlar',
+    payDay: 'Toʻlov sanasi',
+    payTotal: 'Sof toʻlovlar',
+    payAmount: 'Summa',
+    noPayments: 'Bu davrda toʻlovlar yoʻq',
+    payUnknown: 'Davr koʻrsatilmagan, toʻlovlarni tekshirib boʻlmadi',
+    payMismatch: 'Sof toʻlovlar dalolatnomadagi tushumga mos emas',
+    payError: 'Toʻlovlar yuklanmadi',
     company: 'Kompaniya nomi',
     missing: 'Kiritilmagan',
     pdf: 'PDF yuklash',
