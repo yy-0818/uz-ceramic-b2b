@@ -162,6 +162,24 @@ test('手机工作台隐藏退出入口，账户设置保留退出与紧凑的�
     if (width === 320) await page.keyboard.press('Escape')
     else await panel.getByRole('button', { name: '刷新' }).click()
     await expect(bubble).toBeHidden()
+    if (width < 768) {
+      const trigger = panel.getByRole('button', { name: '全部开启', exact: true })
+      const menu = page.getByRole('dialog', { name: '全部开启', exact: true })
+      const row = panel.locator('.line:has(.company)').first()
+      const top = await row.evaluate((el) => el.getBoundingClientRect().top)
+      await trigger.click()
+      await expect(menu.getByRole('button')).toHaveCount(5)
+      await expect(menu).toBeInViewport({ ratio: 0.99 })
+      expect(await row.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(top, 0)
+      if (!process.env.CI)
+        await page.screenshot({ path: '/tmp/bulk-' + width + '.png', scale: 'css', animations: 'disabled' })
+      if (width === 390) {
+        await menu.getByRole('button', { name: /预留库存/ }).click()
+        await expect(page.getByRole('dialog').getByRole('button', { name: '全部开启' })).toBeVisible()
+        await page.getByRole('dialog').getByRole('button', { name: '取消' }).click()
+      } else await page.keyboard.press('Escape')
+      await expect(menu).toBeHidden()
+    }
     if (!process.env.CI)
       await page.screenshot({ path: '/tmp/accounts-' + width + '.png', scale: 'css', animations: 'disabled' })
   }

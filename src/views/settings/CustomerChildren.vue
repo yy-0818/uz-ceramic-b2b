@@ -10,7 +10,7 @@ import { useI18n } from '@/lib/i18n'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent, PopoverArrow } from 'radix-vue'
-import { RefreshCw, Search, Info } from 'lucide-vue-next'
+import { ChevronDown, RefreshCw, Search, Info } from 'lucide-vue-next'
 import { confirmAction, notify } from '@/composables/useFeedback'
 type Child = {
   id: string
@@ -105,6 +105,7 @@ async function applyPermission(targets: string[], permission: Permission, enable
   invalidatePages('children', 'prices', 'balances', 'inventory', 'directory')
 }
 async function enableAll(key: Permission) {
+  showBulk.value = false
   const ids = pending.value[key]
   if (busy.value || !ids.length) return
   if (
@@ -243,25 +244,41 @@ const showBulk = ref(false)
           />
         </label>
 
-        <button
-          type="button"
-          class="bulk-mobile text-xs font-semibold text-primary min-h-11 max-w-[35%]"
-          :aria-expanded="showBulk"
-          @click="showBulk = !showBulk"
-        >
-          {{ t('child.enableAll') }} {{ showBulk ? '−' : '+' }}
-        </button>
-      </div>
-      <div v-if="showBulk" class="bulk-mobile bulk-actions flex-wrap gap-2 pb-2">
-        <button
-          v-for="key in keys"
-          :key="key"
-          class="rounded-lg bg-primary/10 px-3 py-2 text-xs font-medium text-primary disabled:opacity-50"
-          :disabled="busy || !pending[key].length"
-          @click="enableAll(key)"
-        >
-          {{ t('child.' + key) }} · {{ t('child.enableAll') }}
-        </button>
+        <PopoverRoot v-model:open="showBulk">
+          <PopoverTrigger type="button" class="bulk-mobile text-xs font-semibold text-primary min-h-11 max-w-[35%]">
+            {{ t('child.enableAll') }}
+            <ChevronDown class="inline size-4 transition-transform" :class="{ 'rotate-180': showBulk }" />
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent
+              :aria-label="t('child.enableAll')"
+              side="bottom"
+              align="end"
+              :side-offset="4"
+              :collision-padding="12"
+              class="z-[100] w-64 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-1.5 text-card-foreground shadow-lg outline-none"
+            >
+              <PopoverArrow class="fill-card" :width="16" :height="8" />
+              <div
+                class="max-h-[min(55dvh,calc(var(--radix-popover-content-available-height)-1rem))] overflow-y-auto overscroll-contain"
+              >
+                <button
+                  v-for="key in keys"
+                  :key="key"
+                  type="button"
+                  class="flex w-full min-h-11 items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm hover:bg-accent focus-visible:bg-accent disabled:opacity-50"
+                  :disabled="busy || !pending[key].length"
+                  @click="enableAll(key)"
+                >
+                  <span>{{ t('child.' + key) }}</span>
+                  <span class="rounded-full bg-primary/10 px-2 py-1 text-xs text-primary tabular-nums">
+                    {{ pending[key].length }}
+                  </span>
+                </button>
+              </div>
+            </PopoverContent>
+          </PopoverPortal>
+        </PopoverRoot>
       </div>
     </header>
     <div ref="list" class="max-h-[min(62dvh,46rem)] overflow-y-auto divide-y border-t" :aria-busy="busy">
@@ -392,9 +409,6 @@ const showBulk = ref(false)
 @container (max-width: 55rem) {
   .bulk-mobile {
     display: block;
-  }
-  .bulk-actions {
-    display: flex;
   }
   .line {
     grid-template-columns: repeat(5, minmax(0, 1fr));
