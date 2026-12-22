@@ -364,6 +364,7 @@ const onBack = usePageBack()
       class="workspace flex-1 flex flex-col min-w-0"
       :class="{
         'tools-covered': toolsCovered,
+        'gallery-page': route.name === 'showroom',
         'chat-page': route.path === '/chat',
         'bounded-page': ['inventory', 'notifications', 'orders', 'prices', 'balances', 'finance'].includes(
           String(route.name),
@@ -457,7 +458,7 @@ const onBack = usePageBack()
 
       <!-- 移动端底部 nav：精简 4 个 + 工作台 -->
       <nav
-        v-if="!productDetail && route.path !== '/checkout'"
+        v-if="!productDetail && route.path !== '/checkout' && route.name !== 'showroom'"
         ref="mobileNav"
         aria-label="Mobile navigation"
         class="mobile-nav md:hidden fixed inset-x-2 z-40"
@@ -502,10 +503,10 @@ const onBack = usePageBack()
       :key="appUser.id"
       fab-size="sm"
       :hide-mobile-trigger="
+        route.name === 'showroom' ||
         productDetail ||
         route.path === '/notifications' ||
-        ((route.name === 'showroom' ||
-          route.name === 'workspace' ||
+        ((route.name === 'workspace' ||
           route.name === 'receipts' ||
           route.path === '/catalog' ||
           route.path === '/admin/products' ||
@@ -646,6 +647,28 @@ const onBack = usePageBack()
   }
 }
 
+.workspace.gallery-page {
+  height: 100dvh;
+  min-height: 0;
+}
+.gallery-page > main,
+.gallery-page > main > .flow-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.gallery-page > main {
+  padding-bottom: 1rem;
+}
+@media (max-width: 767px) {
+  .gallery-page > .app-header {
+    display: none;
+  }
+  .workspace.gallery-page > main {
+    padding: 0 !important;
+  }
+}
 .app-sidebar.compact {
   width: 4.6rem;
 }

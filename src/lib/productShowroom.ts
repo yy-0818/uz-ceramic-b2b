@@ -131,6 +131,10 @@ export function createShowroom(
   const glow = new T.PointLight(0xffc58a, 1.15, 2.6)
   glow.position.set(2.57, 1.86, -2.18)
   scene.add(sun, sky)
+  if (space === 'kitchen') glow.position.set(-0.33, 1.9, -0.8)
+  if (space === 'bath') glow.position.set(-0.32, 2.4, -1.6)
+  if (space === 'shop') glow.position.set(0, 2, -1.8)
+  if (space === 'bedroom') glow.position.set(1.04, 1.13, -2.28)
   room.add(glow)
   const rake = new T.DirectionalLight(0xffffff, 1.05)
   rake.position.set(4, 3, -2.5)
@@ -413,7 +417,7 @@ export function createShowroom(
     if (skyDome) skyDome.material.color.setScalar(outside.value ? 0.93 : 1.13)
     gardenMap.value = garden.image ? garden : null
   }
-  // Keep the second surface in the living room only. Individual wall and exterior
+  // Pair the wall and floor in furnished rooms. Individual wall and exterior
   // views still inspect the primary tile.
   const wallMaterials: T.MeshStandardMaterial[] = []
   const backdrop = new T.Group()
@@ -477,10 +481,12 @@ export function createShowroom(
       mirror.renderOrder = -1
       floor.add(mirror)
     }
-    furnishings.curtains(room)
-    vase(room, -3.05, 0, -2, 0.32, 0.57, '#c4b59e')
-    tree(room, -3.05, 0.49, -2, 1.88, 15)
-    contactPatch(room, -3.05, -2, 1.15, 0.92)
+    if (space === 'living' || space === 'bedroom') furnishings.curtains(room)
+    if (space === 'living') {
+      vase(room, -3.05, 0, -2, 0.32, 0.57, '#c4b59e')
+      tree(room, -3.05, 0.49, -2, 1.88, 15)
+      contactPatch(room, -3.05, -2, 1.15, 0.92)
+    }
     contactPatch(wall, -0.32, -2.28, 4.3, 1.65)
     if (space === 'living') {
       for (const x of [-1.68, -0.75, 0.18]) contactPatch(floor, x, -1.89, 2.55, 1.8)
@@ -499,46 +505,80 @@ export function createShowroom(
     plainFloor = box(room, surface('planks', '#ede6d5', 7), 8, 0.08, 15, 0, -0.04, 1)
     plainWall = box(room, plaster, 8, 5, 0.12, 0, 2.5, -3.06)
     box(room, plaster, 0.12, 5, 16, 4.06, 2.5, 0)
-    // Oak fins and a recessed light frame the tiled wall.
-    box(room, '#503c31', 2.15, 5, 0.08, 2.95, 2.5, -2.94)
-    for (let i = 0; i < 20; i++) box(room, surface('oak', '#e6b887'), 0.075, 5, 0.095, 1.92 + i * 0.11, 2.5, -2.865)
-    box(room, '#a5865e', 0.03, 5, 0.08, 1.87, 2.5, -2.9)
-    box(room, '#aa9c87', 8, 0.065, 0.045, 0, 0.0325, -2.96)
-    for (let i = 0; i < 7; i++) box(room, bronze, 0.08, 4, 0.065, -4, 2, -3 + i * 1.1)
-    for (const y of [0.055, 3.22]) box(room, bronze, 0.09, 0.09, 7, -4, y, 0.35)
-    put(room, new T.PlaneGeometry(0.045, 5), light, 1.83, 2.5, -2.91)
-    if (space === 'living' || space === 'bedroom') {
+    if (space === 'living') {
+      // Oak fins and a recessed light frame the tiled wall.
+      box(room, '#503c31', 2.15, 5, 0.08, 2.95, 2.5, -2.94)
+      for (let i = 0; i < 20; i++) box(room, surface('oak', '#e6b887'), 0.075, 5, 0.095, 1.92 + i * 0.11, 2.5, -2.865)
+      box(room, '#a5865e', 0.03, 5, 0.08, 1.87, 2.5, -2.9)
+      box(room, '#aa9c87', 8, 0.065, 0.045, 0, 0.0325, -2.96)
+      for (let i = 0; i < 7; i++) box(room, bronze, 0.08, 4, 0.065, -4, 2, -3 + i * 1.1)
+      for (const y of [0.055, 3.22]) box(room, bronze, 0.09, 0.09, 7, -4, y, 0.35)
+      put(room, new T.PlaneGeometry(0.045, 5), light, 1.83, 2.5, -2.91)
+
       // Framed relief above the sofa.
       box(floor, bronze, 1.95, 1.14, 0.045, -0.75, 1.85, -2.96)
       box(floor, '#ede7d8', 1.91, 1.1, 0.012, -0.75, 1.85, -2.93)
       put(floor, new T.PlaneGeometry(1.75, 0.95), surface('print', '#fffaf2'), -0.75, 1.85, -2.918).castShadow = false
     }
-    for (const [x, y] of [
-      [1.52, 1.96],
-      [1.94, 1.56],
-      [2.24, 2.18],
-    ] as const) {
-      round(room, bronze, 0.009, 4 - y, x, (4 + y) / 2, -1.66)
-      round(room, '#af8557', 0.06, 0.14, x, y + 0.14, -1.66)
-      put(room, new T.SphereGeometry(0.135, 20, 14), lamp, x, y, -1.66)
-    }
+    if (space === 'living')
+      for (const [x, y] of [
+        [1.52, 1.96],
+        [1.94, 1.56],
+        [2.24, 2.18],
+      ] as const) {
+        round(room, bronze, 0.009, 4 - y, x, (4 + y) / 2, -1.66)
+        round(room, '#af8557', 0.06, 0.14, x, y + 0.14, -1.66)
+        put(room, new T.SphereGeometry(0.135, 20, 14), lamp, x, y, -1.66)
+      }
     const stone = surface('mineral', '#eee8de')
     const white = '#fcf7ee',
       green = '#536758'
     if (space === 'bedroom') {
+      // Upholstered alcove with a recessed strip, bedside pendants and a low bench.
+      const velvet = surface('soft', '#806556')
+      for (let i = 0; i < 15; i++) box(floor, velvet, 0.277, 1.36, 0.17, -2.46 + 0.28 * i, 0.68, -2.86, 0.045)
+      box(floor, lamp, 4.21, 0.025, 0.04, -0.5, 1.375, -2.78)
+      for (const x of [-2.72, 1.72]) {
+        box(floor, wood, 0.22, 3.6, 0.34, x, 1.8, -2.81)
+        box(floor, bronze, 0.016, 3.6, 0.04, x, 1.8, -2.63)
+      }
+      for (let i = 0; i < 5; i++) {
+        box(floor, '#766859', 0.57, 3.25, 0.62, 2.2 + i * 0.58, 1.625, -2.64, 0.012)
+        box(floor, bronze, 0.025, 0.61, 0.06, 1.99 + i * 0.58, 1.15, -2.31)
+      }
+      for (const x of [-1.2, 0.2]) box(floor, bronze, 0.06, 0.38, 0.43, x, 0.2, -0.08)
+      box(floor, velvet, 1.72, 0.15, 0.53, -0.5, 0.43, -0.08, 0.065)
+      contactPatch(floor, -0.5, -0.08, 2.15, 0.9)
       contactPatch(floor, -0.5, -1.6, 3.1, 3.3)
       box(floor, wood, 2.4, 1.1, 0.15, -0.5, 0.57, -2.85, 0.05)
       box(floor, wood, 2.13, 0.3, 2.2, -0.5, 0.19, -1.65, 0.04)
       box(floor, white, 2.08, 0.27, 2.14, -0.5, 0.47, -1.65, 0.1)
-      box(floor, stone, 2.16, 0.22, 1.68, -0.5, 0.6, -1.34, 0.095)
+      box(floor, surface('soft', '#e5ddd1'), 2.16, 0.22, 1.68, -0.5, 0.6, -1.34, 0.095)
       box(floor, green, 2.17, 0.06, 0.49, -0.5, 0.71, -0.86, 0.025)
       for (const x of [-1.02, 0.02]) cushion(floor, white, 0.93, 0.21, 0.52, x, 0.72, -2.44, 0.16)
       for (const x of [-2.04, 1.04]) {
         box(floor, wood, 0.65, 0.47, 0.57, x, 0.24, -2.6, 0.025)
-        round(floor, bronze, 0.035, 0.35, x, 0.65, -2.6)
-        round(floor, lamp, 0.16, 0.22, x, 0.92, -2.6, 0.22)
+        round(floor, bronze, 0.009, 3, x, 2.6, -2.55)
+        round(floor, lamp, 0.16, 0.32, x, 1.08, -2.55, 0.22)
       }
     } else if (space === 'kitchen') {
+      // Full-height appliance bank, return counter and linear task lights.
+      for (const x of [2.1, 2.84, 3.58]) {
+        box(floor, green, 0.73, 2.48, 0.75, x, 1.24, -2.585, 0.012)
+        box(floor, bronze, 0.023, 0.64, 0.04, x - 0.28, 1.22, -2.19)
+      }
+      for (const y of [0.96, 1.55]) {
+        box(floor, '#21282a', 0.69, 0.56, 0.07, 2.1, y, -2.17, 0.016)
+        box(floor, '#586366', 0.54, 0.31, 0.025, 2.1, y - 0.04, -2.13)
+        box(floor, '#beb9ac', 0.55, 0.026, 0.067, 2.1, y + 0.16, -2.09)
+      }
+      box(floor, lamp, 4.52, 0.024, 0.12, -0.53, 1.68, -2.68)
+      box(floor, green, 0.68, 0.89, 2.2, -3.14, 0.45, -1.82)
+      box(floor, stone, 0.76, 0.06, 2.27, -3.14, 0.91, -1.82)
+      for (const x of [-1.22, 0.55]) round(floor, bronze, 0.009, 2, x, 3.06, -0.8)
+      box(floor, bronze, 2.45, 0.08, 0.12, -0.33, 2.08, -0.8)
+      box(floor, lamp, 2.42, 0.025, 0.1, -0.33, 2.03, -0.8)
+      for (let i = 0; i < 3; i++) box(floor, wood, 0.04, 3.1, 0.04, -3.83, 1.55, -2.7 + i * 1.6)
       for (let i = 0; i < 7; i++) {
         const x = -2.48 + i * 0.65
         box(floor, green, 0.642, 0.86, 0.68, x, 0.45, -2.61, 0.012)
@@ -557,6 +597,29 @@ export function createShowroom(
       }
       contactPatch(floor, -0.33, -0.95, 3, 1.6)
     } else if (space === 'bath') {
+      // Walk-in wet room with frameless glass, rain head and brass fixtures.
+      const glass = new T.MeshPhysicalMaterial({
+        color: 0x9cd8d9,
+        transparent: true,
+        opacity: 0.19,
+        roughness: 0.09,
+        depthWrite: false,
+        side: T.DoubleSide,
+      })
+      const brass = '#ad8751'
+      box(floor, glass, 0.02, 2.34, 1.95, 1.15, 1.17, -1.96).castShadow = false
+      box(floor, glass, 1.25, 2.34, 0.02, 2.95, 1.17, -0.98).castShadow = false
+      for (const x of [1.15, 2.33, 3.57]) box(floor, brass, 0.025, 2.36, 0.025, x, 1.18, -0.98)
+      box(floor, brass, 2.45, 0.03, 0.035, 2.36, 2.35, -0.98)
+      box(floor, brass, 0.032, 2.34, 0.032, 2.28, 1.18, -2.87)
+      box(floor, brass, 0.032, 0.032, 0.63, 2.28, 2.33, -2.56)
+      round(floor, brass, 0.25, 0.045, 2.28, 2.29, -2.27)
+      box(floor, brass, 0.39, 0.08, 0.13, 2.28, 1.04, -2.85, 0.025)
+      box(floor, bronze, 0.73, 0.014, 0.09, 2.28, 0.012, -2.75)
+      box(floor, '#d5e6e4', 0.1, 1.07, 6, -3.31, 0.535, 0)
+      for (let i = 0; i < 16; i++) box(floor, '#b7cdca', 0.05, 2.45, 0.022, -3.31, 2.3, -2.94 + i * 0.36)
+      for (const x of [-0.94, 0.3]) put(floor, new T.CircleGeometry(0.542, 48), lamp, x, 1.78, -2.965)
+
       box(floor, wood, 2.4, 0.44, 0.59, -0.32, 0.58, -2.65, 0.025)
       box(floor, stone, 2.46, 0.06, 0.65, -0.32, 0.83, -2.63)
       for (const x of [-0.94, 0.3]) {
@@ -572,9 +635,24 @@ export function createShowroom(
       contactPatch(floor, -2.05, -1.59, 1.54, 2.45)
       vase(floor, 0.75, 0.86, -2.55, 0.09, 0.22, green)
     } else if (space === 'shop') {
-      for (const x of [-2.1, -0.65, 0.8]) {
-        for (const dx of [-0.65, 0.65]) box(floor, bronze, 0.035, 2.38, 0.35, x + dx, 1.2, -2.69)
-        for (const y of [0.42, 1.03, 1.63, 2.29]) {
+      // High retail arcade, cylindrical display islands and gallery track lights.
+      const clay = surface('soft', '#ac674c')
+      for (const x of [-2.4, 0, 2.4]) {
+        put(floor, new T.TorusGeometry(1.105, 0.105, 12, 48, Math.PI), clay, x, 2.05, -2.47)
+        for (const side of [-1, 1]) round(floor, clay, 0.105, 2.05, x + 1.105 * side, 1.025, -2.47)
+        round(floor, bronze, 0.012, 2.38, x, 3.54, -2.02)
+        round(floor, bronze, 0.24, 0.25, x, 2.26, -2.02, 0.42)
+        round(floor, lamp, 0.39, 0.025, x, 2.13, -2.02)
+      }
+      for (const x of [-2.55, 2.48]) {
+        round(floor, stone, 0.51, 0.93, x, 0.465, 0.25)
+        round(floor, bronze, 0.53, 0.034, x, 0.94, 0.25)
+        vase(floor, x, 0.96, 0.25, 0.24, 0.57, '#ac674c')
+        contactPatch(floor, x, 0.25, 1.7, 1.7)
+      }
+      for (const x of [-2.4, 0, 2.4]) {
+        for (const dx of [-0.65, 0.65]) box(floor, bronze, 0.035, 1.7, 0.35, x + dx, 0.85, -2.69)
+        for (const y of [0.42, 1.03, 1.63]) {
           box(floor, wood, 1.36, 0.045, 0.47, x, y, -2.69)
           if (y < 2) vase(floor, x, y + 0.025, -2.69, 0.14, 0.35, y === 1.03 ? green : '#d2a681')
         }
@@ -1029,13 +1107,22 @@ export function createShowroom(
     controls.maxPolarAngle = outdoor ? 1.78 : single ? 1.63 : 1.55
     const portrait = T.MathUtils.clamp((1.25 - camera.aspect) / 0.7, 0, 1)
     controls.target.set(single ? 0 : -0.1, single ? 0 : ground ? 0.76 : 1.29, single ? 0 : ground ? -0.3 : -2.35)
+    const framing = {
+      living: [-0.1, 0.76, -0.3, 0.42, 2.06, 4.72],
+      bedroom: [-0.48, 0.88, -1.08, 1.75, 1.43, 4.38],
+      kitchen: [-0.13, 1.08, -1.05, -1.85, 1.56, 4.26],
+      bath: [0.25, 1.03, -1.22, 1.67, 1.32, 4.32],
+      shop: [0, 1.27, -0.85, -0.32, 1.17, 5.57],
+    } as const
+    const [tx, ty, tz, dx, dy, dz] = framing[space]
+    if (ground) controls.target.set(tx, ty, tz)
     if (outdoor) controls.target.set(0, 2.87, -3)
     const direction = outdoor
       ? new T.Vector3(2.48, -0.92, 9.9)
       : single
         ? new T.Vector3(0.36, 0.19, 1)
         : ground
-          ? new T.Vector3(0.42, 2.06, 4.72)
+          ? new T.Vector3(dx, dy, dz)
           : new T.Vector3(-0.85, 0.44, 5.05)
     // At the default angle a standing tile fills about 80% of the canvas. Leave both toolbars clear on short screens.
     const verticalFit = T.MathUtils.clamp((1 - 112 / host.clientHeight) / 0.8, 0.55, 1)

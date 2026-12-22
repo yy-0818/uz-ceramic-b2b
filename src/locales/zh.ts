@@ -641,6 +641,7 @@ export default {
     extra: '额外自定义分配',
   },
   plans: {
+    tools: '展厅工具',
     materials: '选材',
     living: '客厅',
     bedroom: '卧室',

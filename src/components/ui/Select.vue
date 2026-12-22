@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
   options: readonly Option[]
+  placeholder?: string
   portalTarget?: HTMLElement
   disabled?: boolean
   class?: string
@@ -46,7 +47,7 @@ const select = (key: string) => {
       "
     >
       <span class="min-w-0 flex-1 truncate">
-        <SelectValue>{{ options.find(({ value }) => value === model)?.label }}</SelectValue>
+        <SelectValue>{{ options.find(({ value }) => value === model)?.label ?? props.placeholder }}</SelectValue>
       </span>
       <slot name="selected-extra" />
       <SelectIcon as-child><ChevronDown class="h-4 w-4 shrink-0 text-muted-foreground" /></SelectIcon>

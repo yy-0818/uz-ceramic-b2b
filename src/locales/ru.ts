@@ -645,6 +645,7 @@ export default {
     extra: 'Дополнительный доступ',
   },
   plans: {
+    tools: 'Инструменты зала',
     materials: 'Плитка',
     living: 'Гостиная',
     bedroom: 'Спальня',

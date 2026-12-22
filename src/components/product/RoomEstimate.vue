@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { useAuth } from '@/composables/useAuth'
 import { allows } from '@/lib/staffPermissions'
@@ -7,7 +8,7 @@ import { useProducts, type ProductWithColors } from '@/composables/useProducts'
 import { useI18n } from '@/lib/i18n'
 import { areas, cartons, type Measure } from '@/lib/roomPlan'
 import Button from '@/components/ui/Button.vue'
-const props = defineProps<{ floor: ProductWithColors; wall?: ProductWithColors }>()
+const props = defineProps<{ floor: ProductWithColors; wall?: ProductWithColors; portalTarget?: HTMLElement }>()
 const measure = defineModel<Measure>({ required: true })
 const { t } = useI18n(),
   { appUser } = useAuth(),
@@ -113,8 +114,13 @@ async function add(side: Side) {
       <strong>{{ t('plans.estimate') }}</strong>
       <RouterLink v-if="canBuy" to="/checkout" class="text-primary">{{ t('customer.cart.checkoutBtn') }}</RouterLink>
     </div>
-    <div class="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-3 gap-2">
-      <label v-for="key in ['length', 'width', 'height', 'openings', 'loss'] as const" :key="key" class="text-xs">
+    <div class="grid grid-cols-6 gap-2 rounded-xl bg-muted/60 p-2">
+      <label
+        v-for="key in ['length', 'width', 'height', 'openings', 'loss'] as const"
+        :key="key"
+        class="text-xs"
+        :class="key === 'loss' || key === 'openings' ? 'col-span-3' : 'col-span-2'"
+      >
         {{ t('plans.' + key) }}
         <input
           v-model.number="measure[key]"
@@ -122,11 +128,11 @@ async function add(side: Side) {
           min="0"
           step="any"
           inputmode="decimal"
-          class="w-full border rounded-xl p-2 bg-background text-base mt-1"
+          class="field-control w-full rounded-xl p-2 bg-background text-base tabular-nums mt-1"
         />
       </label>
     </div>
-    <p class="text-xs text-muted-foreground">{{ t(area ? 'plans.note' : 'plans.invalid') }}</p>
+
     <div v-if="area" class="flex gap-3">
       <svg
         class="hidden sm:block lg:hidden w-24 h-24 self-center text-primary"
@@ -143,35 +149,50 @@ async function add(side: Side) {
           vector-effect="non-scaling-stroke"
         />
       </svg>
-      <div class="flex-1 min-w-0 divide-y">
-        <div v-for="l in lines" :key="l.side" class="py-2 space-y-2">
-          <div class="flex flex-wrap justify-between gap-1">
+      <div class="flex-1 min-w-0 space-y-2">
+        <div v-for="l in lines" :key="l.side" class="p-3 border rounded-2xl space-y-2 bg-background/60">
+          <div class="flex flex-col gap-1">
             <strong>{{ t('gallery.' + l.side) }} · {{ l.item.model }}</strong>
             <span>
               {{ l.sqm.toFixed(2) }} m² · {{ l.rate }} m²/{{ t('plans.box') }} →
-              <b>{{ l.boxes || '–' }} {{ t('plans.box') }}</b>
+              <b class="text-primary text-base">{{ l.boxes || '–' }} {{ t('plans.box') }}</b>
             </span>
           </div>
-          <div v-if="canBuy" class="flex gap-2">
-            <select
+          <div v-if="canBuy" class="flex flex-wrap gap-2">
+            <Select
               v-model="selected[l.side]"
+              :portal-target="portalTarget"
               :aria-label="t('gallery.' + l.side) + ' ' + t('plans.choose')"
-              class="flex-1 min-w-0 rounded-xl border bg-background p-2"
+              :placeholder="t(busy ? 'common.loading' : l.options.length ? 'plans.choose' : 'plans.none')"
+              :disabled="busy || !l.options.length"
+              :options="
+                l.options.map((c) => ({
+                  value: c.key,
+                  label: 'L' + c.stock_level + ' · ' + c.color_code,
+                  left: c.left,
+                }))
+              "
+              class="flex-1 basis-36 rounded-xl bg-background px-2.5"
             >
-              <option disabled value="">
-                {{ t(busy ? 'common.loading' : l.options.length ? 'plans.choose' : 'plans.none') }}
-              </option>
-              <option v-for="c in l.options" :key="c.key" :value="c.key">
-                L{{ c.stock_level }} · {{ c.color_code }} · {{ c.left }} {{ t('plans.box') }}
-              </option>
-            </select>
-            <Button :disabled="busy || !l.ok" @click="add(l.side)">
+              <template #option-extra="{ option }">
+                <span class="rounded-md bg-muted text-muted-foreground px-2 py-1 text-xs tabular-nums">
+                  {{ option.left }} {{ t('plans.box') }}
+                </span>
+              </template>
+              <template #selected-extra>
+                <span v-if="l.color" class="text-xs text-primary tabular-nums">
+                  {{ l.color.left }} {{ t('plans.box') }}
+                </span>
+              </template>
+            </Select>
+            <Button class="grow px-3" :disabled="busy || !l.ok" @click="add(l.side)">
               {{ t(l.color && l.boxes > l.color.left ? 'plans.short' : 'plans.add') }}
             </Button>
           </div>
         </div>
       </div>
     </div>
+    <p class="text-xs text-muted-foreground">{{ t(area ? 'plans.note' : 'plans.invalid') }}</p>
     <p v-if="status" role="status">{{ t(status) }}</p>
   </section>
 </template>

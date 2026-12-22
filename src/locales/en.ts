@@ -643,6 +643,7 @@ export default {
     extra: 'Additional custom access',
   },
   plans: {
+    tools: 'Showroom tools',
     materials: 'Tiles',
     living: 'Living room',
     bedroom: 'Bedroom',

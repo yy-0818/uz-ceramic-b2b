@@ -1,19 +1,21 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { ImagePlus } from 'lucide-vue-next'
 import { useElementSize } from '@vueuse/core'
 import { useI18n } from '@/lib/i18n'
 import { projection } from '@/lib/roomPlan'
 import { loadImage } from '@/lib/roomMatch'
 import { tileFaces } from '@/lib/tilePreviewFaces'
 import { analyzeTilePreviewImage } from '@/lib/tilePreviewTexture'
-const props = defineProps<{ floor: string; wall?: string }>()
+const props = defineProps<{ floor: string; wall?: string; portalTarget?: HTMLElement }>()
 const { t } = useI18n()
 const photo = ref(''),
   tile = ref(''),
   error = ref(false),
   opacity = ref(0.77),
   scale = ref(18),
-  wallMode = ref(false)
+  wallMode = ref('floor')
 const frame = ref<HTMLElement>()
 const { width, height } = useElementSize(frame)
 const corners = () => [
@@ -80,10 +82,10 @@ async function upload(e: Event) {
 watch(
   () => props.wall,
   (v) => {
-    if (!v) wallMode.value = false
+    if (!v) wallMode.value = 'floor'
   },
 )
-watch([photo, () => (wallMode.value && props.wall) || props.floor], async ([src, url], _, cleanup) => {
+watch([photo, () => (wallMode.value === 'wall' && props.wall) || props.floor], async ([src, url], _, cleanup) => {
   tile.value = ''
   if (!src) return
   let expired = false
@@ -110,30 +112,39 @@ watch([photo, () => (wallMode.value && props.wall) || props.floor], async ([src,
 <template>
   <section class="p-3 text-sm space-y-3 min-w-0">
     <div class="flex flex-wrap gap-2 items-center">
-      <strong>{{ t('plans.photo') }}</strong>
-      <input
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        :aria-label="t('plans.photo')"
-        class="max-w-full file:bg-accent file:text-foreground file:rounded-xl file:p-2"
-        @change="upload"
-      />
+      <label
+        class="flex-1 cursor-pointer flex items-center justify-center gap-2 rounded-xl border border-dashed border-primary/50 text-primary bg-accent font-semibold focus-within:ring-2"
+        :class="photo ? 'p-2' : 'py-12 flex-col'"
+      >
+        <ImagePlus :class="photo ? 'size-5' : 'size-9'" />
+        {{ t('plans.photo') }}
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          :aria-label="t('plans.photo')"
+          class="sr-only"
+          @change="upload"
+        />
+      </label>
       <button v-if="photo" class="text-primary p-2" @click="photo = ''">{{ t('plans.remove') }}</button>
     </div>
     <p class="text-muted-foreground text-xs">{{ t('plans.local') }}</p>
     <p v-if="error" role="alert">{{ t('feedback.failed') }}</p>
     <template v-if="photo">
-      <div class="flex flex-wrap gap-3">
-        <select v-model="wallMode" class="bg-background border p-2 rounded-xl" :aria-label="t('plans.photo')">
-          <option :value="false">{{ t('gallery.floor') }}</option>
-          <option v-if="wall" :value="true">{{ t('gallery.wall') }}</option>
-        </select>
+      <div class="grid grid-cols-2 gap-3 [&_input]:w-full [&_input]:accent-primary">
+        <Select
+          v-model="wallMode"
+          class="col-span-2 rounded-xl"
+          :portal-target="portalTarget"
+          :aria-label="t('plans.photo')"
+          :options="(wall ? ['floor', 'wall'] : ['floor']).map((value) => ({ value, label: t('gallery.' + value) }))"
+        />
         <label>
-          {{ t('plans.opacity') }}
+          {{ t('plans.opacity') }} · {{ Math.round(opacity * 100) }}%
           <input v-model.number="opacity" type="range" min=".1" max="1" step=".01" />
         </label>
         <label>
-          {{ t('plans.scale') }}
+          {{ t('plans.scale') }} · {{ scale }}%
           <input v-model.number="scale" type="range" min="5" max="65" />
         </label>
       </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShowroomLoading from './ShowroomLoading.vue'
 import { computed, shallowRef, ref, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch, nextTick } from 'vue'
 import {
   Sun,
@@ -432,7 +433,7 @@ const stageTools = computed(() =>
     },
     {
       key: 'expand',
-      visible: !expanded.value,
+      visible: !expanded.value && !(props.space && mobile.value),
       icon: Maximize2,
       label: t('studio.expand'),
       hint: t('studio.expandHint'),
@@ -471,7 +472,12 @@ const stageTools = computed(() =>
             class="model-host absolute inset-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
           />
           <Transition name="loader" :css="!initialMode">
-            <div v-if="!ready" aria-hidden="true" class="pointer-events-none absolute inset-0 grid place-items-center">
+            <ShowroomLoading v-if="space && !ready" :label="t('plans.' + space) + ' · ' + model" />
+            <div
+              v-else-if="!ready"
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-0 grid place-items-center"
+            >
               <div class="tile-loader">
                 <i v-for="n in 4" :key="n" />
               </div>
@@ -572,7 +578,7 @@ const stageTools = computed(() =>
             </div>
           </div>
           <div
-            v-if="expanded"
+            v-if="expanded && !space"
             class="plate absolute bottom-14 left-1/2 flex -translate-x-1/2 gap-1 rounded-full p-1 sm:bottom-16 lg:bottom-2"
           >
             <button
@@ -668,6 +674,7 @@ const stageTools = computed(() =>
       class="photo-stage min-h-[var(--stage-height)] flex-1"
     />
     <div
+      v-if="!space || failed"
       class="modes relative grid items-stretch bg-card px-1.5 md:gap-1 md:p-3"
       :class="failed ? 'grid-cols-[1fr_auto]' : 'grid-cols-5'"
     >

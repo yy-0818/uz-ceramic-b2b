@@ -645,6 +645,7 @@ export default {
     extra: 'Qoʻshimcha taqsimot',
   },
   plans: {
+    tools: 'Ko‘rgazma vositalari',
     materials: 'Plitka',
     living: 'Mehmonxona',
     bedroom: 'Yotoqxona',
