@@ -163,10 +163,16 @@ function chooseHome(path: string) {
 </script>
 
 <template>
-  <div class="mx-auto w-full min-w-0 space-y-4" :class="managesChildren || canManageStaff ? 'max-w-none' : 'max-w-2xl'">
-    <Card v-if="appUser && homeOptions(appUser).length && route.path === '/settings'" class="p-3 space-y-2">
-      <h2 class="font-semibold text-sm">{{ t('gallery.home') }}</h2>
-      <div class="flex gap-1 rounded-xl bg-muted/60 p-1" role="group" :aria-label="t('gallery.home')">
+  <div
+    class="mx-auto w-full min-w-0 space-y-2 md:space-y-4"
+    :class="managesChildren || canManageStaff ? 'max-w-none' : 'max-w-2xl'"
+  >
+    <Card
+      v-if="appUser && homeOptions(appUser).length && route.path === '/settings'"
+      class="p-2 space-y-1 md:p-3 md:space-y-2"
+    >
+      <h2 class="px-1 text-xs font-medium text-muted-foreground md:text-sm">{{ t('gallery.home') }}</h2>
+      <div class="flex gap-1 rounded-xl bg-muted/60 md:p-1" role="group" :aria-label="t('gallery.home')">
         <Button
           v-for="path in ['', ...homeOptions(appUser)]"
           :key="path"
@@ -180,7 +186,7 @@ function chooseHome(path: string) {
       </div>
       <p v-if="homeError" role="alert">{{ t('feedback.failed') }}</p>
     </Card>
-    <div v-if="managesChildren" class="grid grid-cols-2 rounded-xl border bg-muted p-1 sm:max-w-md">
+    <div v-if="managesChildren" class="grid grid-cols-2 rounded-xl border bg-muted p-0.5 sm:max-w-md">
       <button
         v-for="password in [false, true]"
         :key="String(password)"

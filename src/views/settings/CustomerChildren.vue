@@ -9,7 +9,7 @@ import { manageAccess, useCustomerAuth } from '@/composables/useCustomerAuth'
 import { useI18n } from '@/lib/i18n'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
-import { RefreshCw, Search, UsersRound } from 'lucide-vue-next'
+import { RefreshCw, Search, Info } from 'lucide-vue-next'
 import { confirmAction, notify } from '@/composables/useFeedback'
 type Child = {
   id: string
@@ -180,29 +180,19 @@ async function copy() {
     notify.error(t('feedback.failed'))
   }
 }
+const showHelp = ref(false),
+  showBulk = ref(false)
 </script>
 <template>
   <section class="glass child-panel min-w-0 rounded-2xl border overflow-hidden">
-    <header class="p-4 sm:p-5 space-y-3">
-      <div class="flex items-center gap-2">
-        <UsersRound class="size-5 text-primary" />
-        <h2 class="font-semibold">{{ t('child.title') }}</h2>
-        <button
-          class="ml-auto rounded-full p-2 hover:bg-muted"
-          :disabled="busy"
-          :aria-label="t('child.refresh')"
-          @click="load(true)"
-        >
-          <RefreshCw class="size-4" :class="{ 'animate-spin': busy && !sending }" />
-        </button>
-      </div>
-      <p class="text-xs leading-relaxed text-muted-foreground">{{ t('child.hint') }}</p>
-      <div class="flex flex-wrap items-center gap-3 justify-between">
-        <div class="flex flex-wrap gap-1">
+    <header class="px-2 py-1 sm:px-4 sm:py-2">
+      <h2 class="sr-only">{{ t('child.title') }}</h2>
+      <div class="flex items-center sm:gap-1">
+        <div class="flex flex-1 min-w-0 overflow-x-auto items-center">
           <button
             v-for="g in groups"
             :key="g.key"
-            class="rounded-full px-3 py-2 text-xs font-medium"
+            class="status-filter rounded-full px-1.5 sm:px-3 min-h-10 shrink-0 text-xs font-medium"
             :class="mode === g.key ? 'bg-primary text-primary-foreground' : 'hover:bg-muted text-muted-foreground'"
             :aria-pressed="mode === g.key"
             @click="mode = g.key"
@@ -210,7 +200,27 @@ async function copy() {
             {{ t('child.' + g.key) }} · {{ g.count }}
           </button>
         </div>
-        <label class="relative grow max-w-sm">
+        <button
+          type="button"
+          class="grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted text-muted-foreground"
+          :aria-label="t('child.help')"
+          :aria-expanded="showHelp"
+          @click="showHelp = !showHelp"
+        >
+          <Info class="size-4" />
+        </button>
+        <button
+          class="size-11 grid place-items-center shrink-0 rounded-full hover:bg-muted"
+          :disabled="busy"
+          :aria-label="t('child.refresh')"
+          @click="load(true)"
+        >
+          <RefreshCw class="size-4" :class="{ 'animate-spin': busy && !sending }" />
+        </button>
+      </div>
+      <p v-if="showHelp" class="px-2 pb-2 text-xs leading-relaxed text-muted-foreground">{{ t('child.hint') }}</p>
+      <div class="flex items-center gap-2 pb-1">
+        <label class="relative min-w-0 flex-1">
           <Search class="absolute left-3 top-3 size-4 text-muted-foreground" />
           <input
             v-model="query"
@@ -220,21 +230,27 @@ async function copy() {
             :aria-label="t('child.search')"
           />
         </label>
+
+        <button
+          type="button"
+          class="bulk-mobile text-xs font-semibold text-primary min-h-11 max-w-[35%]"
+          :aria-expanded="showBulk"
+          @click="showBulk = !showBulk"
+        >
+          {{ t('child.enableAll') }} {{ showBulk ? '−' : '+' }}
+        </button>
       </div>
-      <details class="bulk-mobile">
-        <summary class="cursor-pointer text-sm font-medium text-primary">{{ t('child.enableAll') }}</summary>
-        <div class="mt-2 flex flex-wrap gap-2">
-          <button
-            v-for="key in keys"
-            :key="key"
-            class="rounded-lg bg-primary/10 px-3 py-2 text-xs font-medium text-primary disabled:opacity-50"
-            :disabled="busy || !pending[key].length"
-            @click="enableAll(key)"
-          >
-            {{ t('child.' + key) }} · {{ t('child.enableAll') }}
-          </button>
-        </div>
-      </details>
+      <div v-if="showBulk" class="bulk-mobile bulk-actions flex-wrap gap-2 pb-2">
+        <button
+          v-for="key in keys"
+          :key="key"
+          class="rounded-lg bg-primary/10 px-3 py-2 text-xs font-medium text-primary disabled:opacity-50"
+          :disabled="busy || !pending[key].length"
+          @click="enableAll(key)"
+        >
+          {{ t('child.' + key) }} · {{ t('child.enableAll') }}
+        </button>
+      </div>
     </header>
     <div ref="list" class="max-h-[min(62dvh,46rem)] overflow-y-auto divide-y border-t" :aria-busy="busy">
       <div class="line headings sticky top-0 z-10 bg-muted text-xs text-muted-foreground font-medium">
@@ -264,13 +280,13 @@ async function copy() {
         :class="{ 'bg-primary/5': link.id === row.id }"
       >
         <div class="line">
-          <div class="min-w-0">
+          <div class="identity min-w-0">
             <strong class="block text-sm break-words">{{ row.name }}</strong>
             <small v-if="row.inn && row.inn !== '-'" class="text-muted-foreground tabular-nums">
               INN {{ row.inn }}
             </small>
-            <p v-if="row.company" class="mt-1 break-words text-xs leading-relaxed">
-              <span class="text-muted-foreground">{{ t('funds.company') }} ·</span>
+            <p v-if="row.company" class="company text-xs leading-snug text-muted-foreground [overflow-wrap:anywhere]">
+              <span class="sr-only">{{ t('funds.company') }} ·</span>
               {{ row.company }}
             </p>
           </div>
@@ -365,32 +381,77 @@ async function copy() {
   .bulk-mobile {
     display: block;
   }
+  .bulk-actions {
+    display: flex;
+  }
   .line {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    padding: 0.75rem 1rem;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.25rem 0;
+    padding: 0.625rem;
+  }
+  .identity {
+    display: contents;
+  }
+  .identity strong,
+  .identity small {
+    grid-column: 1/4;
+    overflow-wrap: anywhere;
+  }
+  .identity small {
+    font-size: 0.7rem;
+  }
+  .company {
+    grid-row: 3;
+    grid-column: 1/-1;
+    margin-bottom: 0.125rem;
   }
   .action {
-    grid-row: 1;
-    grid-column: 2;
+    grid-row: 1/3;
+    grid-column: 4/6;
     max-width: 100%;
   }
   .action :deep(button) {
     max-width: 100%;
     white-space: normal;
     height: auto;
+    min-height: 2.75rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
   }
   .headings {
     display: none;
   }
   .mobile-label {
     display: inline;
-  }
-  .permission:last-of-type {
-    grid-column: 1 / -1;
+    overflow-wrap: anywhere;
   }
   .permission {
-    justify-content: start;
-    text-align: left;
+    grid-row: 4;
+    align-self: stretch;
+    justify-content: flex-start;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.6875rem;
+    letter-spacing: -0.02em;
+    line-height: 1.3;
+    min-height: 3rem;
+    background: hsl(var(--muted) / 0.55);
+    padding: 0.375rem 0;
+  }
+  .permission:first-of-type {
+    grid-column: 1;
+    border-radius: 0.625rem 0 0 0.625rem;
+  }
+  .permission:last-of-type {
+    border-radius: 0 0.625rem 0.625rem 0;
+  }
+}
+@container (max-width: 21rem) {
+  .status-filter {
+    font-size: 0.6875rem;
+    padding-inline: 0.125rem;
+    word-spacing: -0.06rem;
   }
 }
 </style>

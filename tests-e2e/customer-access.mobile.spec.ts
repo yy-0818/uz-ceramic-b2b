@@ -4,12 +4,15 @@ test.beforeEach(async ({ page, baseURL }) => {
   test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
   await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
   const mock = uiSupabaseModule
-    .replace("id: 'sub-1',", "id: 'sub-1',contract_company:'LOTUS GAZ INVEST',")
+    .replace(
+      "id: 'sub-1',",
+      "id: 'sub-1',contract_company:'LOTUS GAZ INVEST XALQARO IXTISOSLASHGAN MEXANIZMLAR KOLONNASI MCHJ',",
+    )
     .replace("role: 'admin'", "role: 'customer'")
     .replace(
       'rpc: async (name, args) => {',
       `rpc: async (name,args)=>{
- if(name==='customer_children')return {data:[{id:sub.id,name:'internal',active:true,bound:sessionStorage.bound==="yes",balance:false,prices:false},{id:'missing',name:'Offline',active:true,bound:false}]}
+ if(name==='customer_children')return {data:[{id:sub.id,name:'internal',active:true,bound:sessionStorage.bound==="yes",balance:false,prices:false},{id:'missing',name:'Offline',active:true,bound:false},...Array.from({length:window.__manyChildren?162:0},(_,i)=>({id:'extra-'+i,name:'Warehouse '+(i+1),active:true,bound:false}))]}
  if(name==='set_child_permissions' && args.targets.length===1 && args.targets[0]===sub.id)return {data:1}
  if(name==='manage_customer_access' && args.target===sub.id)return {data:args.action==='invite'?'demo-token':'saved'}
  `,
@@ -107,4 +110,45 @@ test('批量开启只影响筛选出的子账户及选中权限', async ({ page 
   await page.getByRole('switch', { name: /可订库存/ }).click()
   await expect(page.getByRole('switch', { name: /可订库存/ })).toHaveAttribute('aria-checked', 'false')
   await expect(reserved).toHaveAttribute('aria-checked', 'true')
+})
+
+test('手机工作台隐藏退出入口，账户设置保留退出与紧凑的子账户权限', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => Reflect.set(window, '__manyChildren', true))
+  await page.goto('/workspace')
+  await expect(page.locator('main')).toBeVisible()
+  await expect(page.locator('header').getByRole('button', { name: '退出登录' })).toHaveCount(0)
+  await page.goto('/settings')
+  const panel = page.locator('.child-panel')
+  await expect(panel.getByRole('button', { name: '未激活 · 164' })).toBeVisible()
+  await expect(page.locator('main').getByRole('button', { name: '退出登录' })).toBeVisible()
+  for (const width of [390, 320, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect
+      .poll(() =>
+        panel.evaluate((p) => p.scrollWidth <= p.clientWidth && document.documentElement.scrollWidth <= innerWidth),
+      )
+      .toBe(true)
+    if (width < 768) {
+      await expect
+        .poll(() =>
+          panel
+            .locator('.status-filter')
+            .last()
+            .evaluate((el) => el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1),
+        )
+        .toBe(true)
+      const row = panel.locator('.line:has(.company)').first()
+      await expect
+        .poll(() => row.evaluate((r) => r.querySelector('.company')!.clientWidth / r.clientWidth))
+        .toBeGreaterThan(0.85)
+      expect(
+        await row
+          .getByRole('switch')
+          .evaluateAll((list) => new Set(list.map((el) => el.getBoundingClientRect().top)).size),
+      ).toBe(1)
+    }
+    if (!process.env.CI)
+      await page.screenshot({ path: '/tmp/accounts-' + width + '.png', scale: 'css', animations: 'disabled' })
+  }
 })

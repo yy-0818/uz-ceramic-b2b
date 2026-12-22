@@ -426,17 +426,6 @@ const onBack = usePageBack()
           <NotificationBell v-if="appUser && allows(appUser, 'notifications') && !isGuest && !isTestCustomer" />
           <LocaleMenu v-if="!isGuest" />
           <ThemeToggle v-if="!isGuest" />
-          <Button
-            v-if="isGuest || isTestCustomer || route.name === 'workspace'"
-            size="icon"
-            variant="ghost"
-            class="h-9 w-9 md:hidden"
-            :title="t('common.logout')"
-            :aria-label="t('common.logout')"
-            @click="onLogout"
-          >
-            <LogOut class="h-4 w-4" />
-          </Button>
         </div>
       </header>
 
@@ -450,6 +439,15 @@ const onBack = usePageBack()
       >
         <div ref="pageContent" class="flow-root" :class="{ 'fill-page': productDetail || route.path === '/chat' }">
           <RouteContent />
+          <Button
+            v-if="route.name === 'settings' || isGuest || isTestCustomer"
+            variant="ghost"
+            class="mx-auto mt-4 flex min-h-11 text-muted-foreground md:hidden"
+            @click="onLogout"
+          >
+            <LogOut class="size-4" />
+            {{ t('common.logout') }}
+          </Button>
           <p v-if="customerReadError && route.path !== '/admin/accounts'" role="alert" class="form-error mt-4">
             {{ customerReadError }}
           </p>

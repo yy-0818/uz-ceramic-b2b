@@ -197,6 +197,7 @@ export default {
     failed: 'Soʻrov bajarilmadi',
   },
   child: {
+    help: 'Taklif va tasdiqlash haqida',
     inventory: 'Mavjud zaxira',
     reservations: 'Band zaxira',
     enableAll: 'Barchasiga yoqish',

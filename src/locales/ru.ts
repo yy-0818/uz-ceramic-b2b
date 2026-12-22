@@ -197,6 +197,7 @@ export default {
     failed: 'Ошибка запроса',
   },
   child: {
+    help: 'Приглашения и согласование',
     inventory: 'Доступный запас',
     reservations: 'Резервы',
     enableAll: 'Включить всем',

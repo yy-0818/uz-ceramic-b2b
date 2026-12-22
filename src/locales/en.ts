@@ -198,6 +198,7 @@ export default {
     failed: 'Request failed',
   },
   child: {
+    help: 'Invitations and approval',
     inventory: 'Orderable stock',
     reservations: 'Reserved stock',
     enableAll: 'Enable all',
