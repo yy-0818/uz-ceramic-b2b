@@ -148,6 +148,20 @@ test('手机工作台隐藏退出入口，账户设置保留退出与紧凑的�
           .evaluateAll((list) => new Set(list.map((el) => el.getBoundingClientRect().top)).size),
       ).toBe(1)
     }
+    const help = panel.getByRole('button', { name: '邀请与审核说明' })
+    const bubble = page.getByRole('dialog', { name: '邀请与审核说明' })
+    const search = panel.getByRole('searchbox')
+    await help.scrollIntoViewIfNeeded()
+    const y = await search.evaluate((el) => el.getBoundingClientRect().top)
+    await help.click()
+    await expect(bubble).toContainText('邀请链接 7 天内有效')
+    await expect(bubble).toBeInViewport({ ratio: 0.99 })
+    expect(await search.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(y, 0)
+    if (!process.env.CI)
+      await page.screenshot({ path: '/tmp/help-' + width + '.png', scale: 'css', animations: 'disabled' })
+    if (width === 320) await page.keyboard.press('Escape')
+    else await panel.getByRole('button', { name: '刷新' }).click()
+    await expect(bubble).toBeHidden()
     if (!process.env.CI)
       await page.screenshot({ path: '/tmp/accounts-' + width + '.png', scale: 'css', animations: 'disabled' })
   }

@@ -9,6 +9,7 @@ import { manageAccess, useCustomerAuth } from '@/composables/useCustomerAuth'
 import { useI18n } from '@/lib/i18n'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
+import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent, PopoverArrow } from 'radix-vue'
 import { RefreshCw, Search, Info } from 'lucide-vue-next'
 import { confirmAction, notify } from '@/composables/useFeedback'
 type Child = {
@@ -180,8 +181,7 @@ async function copy() {
     notify.error(t('feedback.failed'))
   }
 }
-const showHelp = ref(false),
-  showBulk = ref(false)
+const showBulk = ref(false)
 </script>
 <template>
   <section class="glass child-panel min-w-0 rounded-2xl border overflow-hidden">
@@ -200,15 +200,28 @@ const showHelp = ref(false),
             {{ t('child.' + g.key) }} · {{ g.count }}
           </button>
         </div>
-        <button
-          type="button"
-          class="grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted text-muted-foreground"
-          :aria-label="t('child.help')"
-          :aria-expanded="showHelp"
-          @click="showHelp = !showHelp"
-        >
-          <Info class="size-4" />
-        </button>
+        <PopoverRoot>
+          <PopoverTrigger
+            type="button"
+            class="grid size-11 shrink-0 place-items-center rounded-full hover:bg-muted text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-primary"
+            :aria-label="t('child.help')"
+          >
+            <Info class="size-4" />
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent
+              :aria-label="t('child.help')"
+              side="bottom"
+              align="end"
+              :side-offset="5"
+              :collision-padding="12"
+              class="z-[100] w-72 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-3 text-card-foreground shadow-lg outline-none"
+            >
+              <PopoverArrow class="fill-card" :width="16" :height="8" />
+              <p class="max-h-[min(45dvh,16rem)] overflow-y-auto text-sm leading-relaxed">{{ t('child.hint') }}</p>
+            </PopoverContent>
+          </PopoverPortal>
+        </PopoverRoot>
         <button
           class="size-11 grid place-items-center shrink-0 rounded-full hover:bg-muted"
           :disabled="busy"
@@ -218,7 +231,6 @@ const showHelp = ref(false),
           <RefreshCw class="size-4" :class="{ 'animate-spin': busy && !sending }" />
         </button>
       </div>
-      <p v-if="showHelp" class="px-2 pb-2 text-xs leading-relaxed text-muted-foreground">{{ t('child.hint') }}</p>
       <div class="flex items-center gap-2 pb-1">
         <label class="relative min-w-0 flex-1">
           <Search class="absolute left-3 top-3 size-4 text-muted-foreground" />
