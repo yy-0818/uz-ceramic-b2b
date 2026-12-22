@@ -38,6 +38,7 @@ import { analyzeTilePreviewImage, sharperPreview } from '@/lib/tilePreviewTextur
 import ProductImage from './ProductImage.vue'
 const dimensions = defineModel<TileSpecification>('dimensions')
 const props = defineProps<{
+  roomSize?: import('@/lib/roomPlan').RoomSize
   space?: import('@/lib/roomPlan').Space
   initialMode?: Setting
   wallTile?: { url: string; width: number; height: number; finish: Finish }
@@ -282,6 +283,7 @@ function redraw() {
       },
       pairedWall,
       props.space,
+      props.roomSize,
     )
     faceCount.value = scene.faceCount
     face.value %= scene.faceCount
@@ -315,6 +317,13 @@ watch([imageAnalysis, columns, rows, dimensions, () => props.spec], () => {
   clearTimeout(timer)
   timer = window.setTimeout(redraw, 90)
 })
+watch(
+  () => props.roomSize,
+  () => {
+    clearTimeout(timer)
+    timer = window.setTimeout(redraw, 260)
+  },
+)
 watch(grout, (v) => scene?.recolor(v))
 watch(reflection, (v) => scene?.reflect(v))
 function chooseBoardView(top: boolean) {
@@ -471,6 +480,12 @@ const stageTools = computed(() =>
             @keydown.right.prevent="scene?.orbit(1)"
             class="model-host absolute inset-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
           />
+          <span
+            v-if="roomSize && ready"
+            class="plate pointer-events-none absolute left-3 bottom-16 md:bottom-14 px-3 py-1.5 text-xs tabular-nums rounded-full max-md:!bottom-[calc(4.875rem+max(10px,env(safe-area-inset-bottom)))] max-md:max-w-[calc(100%-10rem)] max-md:truncate max-md:px-2 max-md:text-[11px]"
+          >
+            {{ roomSize.length }} × {{ roomSize.width }} × {{ roomSize.height }} m
+          </span>
           <Transition name="loader" :css="!initialMode">
             <ShowroomLoading v-if="space && !ready" :label="t('plans.' + space) + ' · ' + model" />
             <div
@@ -554,7 +569,11 @@ const stageTools = computed(() =>
                 <ChevronRight />
               </button>
             </div>
-            <span v-else-if="!expanded" class="plate hidden rounded-full px-3 py-1.5 text-[11px] sm:inline-flex">
+            <span
+              v-else-if="!expanded"
+              :class="{ 'max-md:!hidden': roomSize }"
+              class="plate hidden rounded-full px-3 py-1.5 text-[11px] sm:inline-flex"
+            >
               {{ t('studio.note') }}
             </span>
             <div class="plate zoom flex rounded-full" :class="view === 'exterior' ? 'sm:ml-auto' : 'ml-auto'">
@@ -611,7 +630,7 @@ const stageTools = computed(() =>
                 <X class="size-4" />
               </button>
             </div>
-            <div v-if="view !== 'board'" class="hidden text-xs md:grid">
+            <div v-if="view !== 'board'" class="text-xs md:grid" :class="space ? 'grid' : 'hidden'">
               <button
                 class="min-h-9 rounded-lg border px-1 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
                 :aria-pressed="topView"

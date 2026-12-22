@@ -79,11 +79,15 @@ test('render each furnished space with paired tiles', async ({ page, isMobile })
       await page.getByRole('option', { name, exact: true }).click()
     } else await g.getByRole('button', { name, exact: true }).first().click()
     await expect(g.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 25000 })
-    if (capturePreviews && page.viewportSize()!.width > 1000) {
+    if (capturePreviews) {
       await page.evaluate(
         () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
       )
-      await page.screenshot({ path: '/tmp/room-' + name + '.png', scale: 'css', animations: 'disabled' })
+      await page.screenshot({
+        path: (isMobile ? '/tmp/phone-' : '/tmp/room-') + name + '.png',
+        scale: 'css',
+        animations: 'disabled',
+      })
     }
   }
 })
@@ -97,13 +101,18 @@ test('restore a plan, project a local photo and add each surface', async ({ page
   await g.getByRole('button', { name: 'B12G002', exact: true }).first().click()
   if (isMobile) await g.getByRole('button', { name: '展厅工具' }).click()
   await g.getByRole('button', { name: '用砖估算' }).click()
+  const canvas = g.locator('.stage canvas').first()
   await g.getByLabel('长 m', { exact: true }).fill('6')
+  await g.getByLabel('宽 m', { exact: true }).fill('5')
+  await g.getByLabel('墙高 m', { exact: true }).fill('3')
+  await expect(canvas).toHaveAttribute('data-room-size', '6x5x3', { timeout: 25000 })
   if (isMobile) await g.getByRole('button', { name: '关闭' }).click()
   await g.getByRole('button', { name: '收藏方案' }).click()
   await g.getByRole('button', { name: '分享链接' }).click()
   const url = await g.locator('input[readonly]').inputValue()
   expect(JSON.parse(new URL(url).searchParams.get('plan')!).measure.length).toBe(6)
   await page.goto(url)
+  await expect(canvas).toHaveAttribute('data-room-size', '6x5x3', { timeout: 25000 })
   await expect(page).toHaveURL(/plan=/)
   if (isMobile) await g.getByRole('button', { name: '展厅工具' }).click()
   await g.getByRole('button', { name: '用砖估算' }).click()
@@ -192,4 +201,77 @@ test('showroom loader waits for texture and honors reduced motion', async ({ pag
   }
   await expect(page.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 25000 })
   await expect(loader).toHaveCount(0)
+})
+
+test('resize a large room and retain the last valid size during input', async ({ page, isMobile }) => {
+  test.setTimeout(90000)
+  const errors: string[] = []
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && msg.text().includes('Shader Error')) errors.push(msg.text())
+  })
+  await page.goto('/showroom')
+  const g = page.locator('.gallery')
+  const canvas = g.locator('.stage[aria-busy=false] canvas').first()
+  const checkSize = (size: string) => expect(canvas).toHaveAttribute('data-room-size', size, { timeout: 25000 })
+  await checkSize('5x4x2.8')
+  if (isMobile) await g.getByRole('button', { name: '展厅工具' }).click()
+  await g.getByRole('button', { name: '用砖估算' }).click()
+  const length = g.getByLabel('长 m', { exact: true })
+  const width = g.getByLabel('宽 m', { exact: true })
+  await length.clear()
+  await width.fill('100')
+  await checkSize('5x4x2.8')
+  await length.fill('120')
+  await checkSize('120x100x2.8')
+  await width.fill('3.5')
+  await length.fill('4.2')
+  await g.getByLabel('墙高 m', { exact: true }).fill('3.4')
+  await checkSize('4.2x3.5x3.4')
+  if (isMobile) await g.getByRole('button', { name: '关闭' }).click()
+  if (capturePreviews)
+    await page.screenshot({ path: '/tmp/resized-' + isMobile + '.png', scale: 'css', animations: 'disabled' })
+  expect(errors).toEqual([])
+})
+
+test('compact showroom actions stay accessible after save and share', async ({ page, isMobile }) => {
+  test.skip(!isMobile)
+  await page.setViewportSize({ width: 320, height: 660 })
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => undefined } }),
+  )
+  await page.goto('/showroom')
+  const g = page.locator('.gallery')
+  await g.getByRole('combobox', { name: '瓷砖展厅' }).click()
+  await page.getByRole('option', { name: '商业空间' }).click()
+  await g.getByRole('button', { name: '收藏方案' }).click()
+  await g.getByRole('button', { name: '分享链接' }).click()
+  await expect(g.getByRole('status').filter({ hasText: '已复制' })).toBeVisible()
+  await expect(g.locator('input[readonly]')).toBeHidden()
+  await expect(g.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 25000 })
+  for (const width of [320, 390, 720]) {
+    await page.setViewportSize({ width, height: width === 720 ? 375 : 740 })
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    await expect
+      .poll(() =>
+        g.evaluate((root) => {
+          const bar = root.querySelector('.scene-bar')!.getBoundingClientRect()
+          const tools = root.querySelector('.stage-tools')!.getBoundingClientRect()
+          const buttons = [
+            ...root.querySelectorAll(
+              '.scene-bar > div > button,.scene-bar summary,.stage-tools button,.zoom button,.surface-strip button,.floating-tools',
+            ),
+          ]
+            .map((b) => b.getBoundingClientRect())
+            .filter((b) => b.width)
+          return (
+            tools.top >= bar.bottom &&
+            buttons.every(
+              (b) => b.width >= 44 && b.height >= 44 && b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight,
+            )
+          )
+        }),
+      )
+      .toBe(true)
+    if (capturePreviews) await page.screenshot({ path: '/tmp/shop-mobile-' + width + '.png', scale: 'css' })
+  }
 })

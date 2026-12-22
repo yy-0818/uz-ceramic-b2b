@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch, defineAsyncComponent } from 'vue'
 import { useAuth } from '@/composables/useAuth'
-import { spaces, defaults, readPlan, areas, type Plan, type Space } from '@/lib/roomPlan'
+import { roomSize, spaces, defaults, readPlan, areas, type Plan, type Space } from '@/lib/roomPlan'
 import RoomEstimate from '@/components/product/RoomEstimate.vue'
 import RoomPhoto from '@/components/product/RoomPhoto.vue'
 import { recommend } from '@/lib/roomMatch'
-import { useMediaQuery } from '@vueuse/core'
+import { useMediaQuery, useTimeoutFn, useElementSize } from '@vueuse/core'
 import { useRouter, useRoute } from 'vue-router'
 import {
   Armchair,
@@ -85,6 +85,8 @@ const tools = [
 ] as const
 const tool = ref<(typeof tools)[number]['id']>('materials')
 const mobile = useMediaQuery('(max-width: 767px)')
+const sceneBar = ref<InstanceType<typeof Card>>()
+const { height: barHeight } = useElementSize(sceneBar, { width: 0, height: 54 }, { box: 'border-box' })
 const drawer = ref<HTMLDialogElement>()
 const router = useRouter()
 function leaveGallery() {
@@ -148,6 +150,14 @@ const primarySpec = computed(() => primary.value && spec(primary.value))
 const space = ref<Space>('living'),
   measure = ref({ ...defaults }),
   version = ref(0)
+const size = shallowRef(roomSize(defaults)!)
+watch(
+  () => [measure.value.length, measure.value.width, measure.value.height],
+  () => {
+    const next = roomSize(measure.value)
+    if (next) size.value = next
+  },
+)
 const saved = ref<Plan[]>([]),
   message = ref(''),
   link = ref('')
@@ -221,6 +231,17 @@ function restoreLink() {
   if (route.query.plan !== undefined) restore(readPlan(String(route.query.plan)))
 }
 watch(() => route.query.plan, restoreLink)
+const feedbackTimer = useTimeoutFn(
+  () => {
+    message.value = ''
+  },
+  2800,
+  { immediate: false },
+)
+watch(message, (value) => {
+  feedbackTimer.stop()
+  if (value === 'plans.copied' || value === 'plans.saved') feedbackTimer.start()
+})
 async function share() {
   if (!readPlan(current.value)) {
     message.value = 'plans.invalid'
@@ -228,12 +249,13 @@ async function share() {
   }
   const url = new URL('/showroom', location.origin)
   url.searchParams.set('plan', current.value)
+  message.value = ''
   link.value = url.href
   try {
     await navigator.clipboard.writeText(url.href)
     if (link.value === url.href) message.value = 'plans.copied'
   } catch {
-    message.value = 'plans.share'
+    if (link.value === url.href) message.value = 'plans.share'
   }
 }
 const suggestions = shallowRef<ProductWithColors[]>([]),
@@ -281,7 +303,7 @@ onMounted(load)
       <p v-else>{{ t('gallery.empty') }}</p>
     </Card>
     <template v-else>
-      <Card class="scene-bar min-w-0 p-1 md:col-span-2">
+      <Card ref="sceneBar" class="scene-bar min-w-0 p-1 md:col-span-2">
         <div class="flex flex-wrap items-center gap-1">
           <Button class="md:hidden" size="icon" variant="ghost" :aria-label="t('studio.exit')" @click="leaveGallery">
             <X class="size-5" />
@@ -355,9 +377,10 @@ onMounted(load)
             </div>
           </details>
         </div>
-        <p role="status" class="text-xs px-2">{{ message ? t(message) : '' }}</p>
+        <p role="status" class="scene-feedback text-xs px-2">{{ message ? t(message) : '' }}</p>
         <input
           v-if="link"
+          v-show="message === 'plans.share'"
           class="border rounded-lg w-full text-sm p-2 bg-background"
           readonly
           :aria-label="t('plans.share')"
@@ -365,10 +388,14 @@ onMounted(load)
           @focus="($event.target as HTMLInputElement).select()"
         />
       </Card>
-      <Card class="scene-card flex flex-col overflow-hidden min-w-0 min-h-0">
+      <Card
+        :style="{ '--toolbar-height': barHeight + 'px' }"
+        class="scene-card flex flex-col overflow-hidden min-w-0 min-h-0"
+      >
         <ProductShowroom
           :key="JSON.stringify([floor, wall, space, version])"
           :space="space"
+          :room-size="size"
           @layout="split = $event"
           initial-mode="floor"
           :wall-tile="pair"
@@ -621,7 +648,61 @@ onMounted(load)
   .scene-bar {
     top: max(8px, env(safe-area-inset-top));
   }
+  .scene-bar > div:first-child {
+    gap: 3px;
+  }
+  .scene-bar :deep(button:not([role='combobox']):not(details button)),
+  .gallery :deep(.zoom button),
+  .gallery :deep(.stage-tools button) {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  .scene-bar :deep([role='combobox']) {
+    min-width: 0;
+    height: 44px;
+    width: 0;
+  }
+  .scene-bar details:not([open]) {
+    padding: 0;
+  }
+  @media (max-width: 360px) {
+    .scene-bar :deep([role='combobox']) {
+      gap: 2px;
+      padding-inline: 4px;
+      font-size: 12px;
+    }
+    .scene-bar :deep([role='combobox'] .order-first) {
+      display: none;
+    }
+    .surface-strip > button {
+      padding-inline: 4px;
+    }
+    .surface-strip strong {
+      font-size: 12px;
+    }
+  }
+  .scene-bar summary {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+  .scene-bar details:not([open]) summary > svg:last-child {
+    display: none;
+  }
+  .scene-feedback:not(:empty) {
+    padding: 6px 10px;
+    line-height: 1.35;
+  }
+  .surface-strip button {
+    min-width: 44px;
+    min-height: 44px;
+  }
   .floating-tools {
+    min-width: 56px;
+    min-height: 56px;
     position: absolute;
     right: 10px;
     bottom: max(11px, calc(env(safe-area-inset-bottom) + 1px));
@@ -632,7 +713,7 @@ onMounted(load)
     bottom: max(10px, env(safe-area-inset-bottom));
   }
   .gallery :deep(.stage-tools) {
-    top: calc(4rem + max(8px, env(safe-area-inset-top)));
+    top: calc(var(--toolbar-height) + 8px + max(8px, env(safe-area-inset-top)));
   }
   .gallery :deep(.stage > .bottom-2) {
     bottom: calc(4.5rem + max(10px, env(safe-area-inset-bottom)));

@@ -119,3 +119,13 @@ export function projection(points: Point[], w: number, h: number) {
     1,
   ]
 }
+
+export type RoomSize = Pick<Measure, 'length' | 'width' | 'height'>
+export function roomSize({ length, width, height }: RoomSize) {
+  if (![length, width, height].every((n) => Number.isFinite(n) && n > 0 && n <= 1000)) return
+  return { length, width, height }
+}
+// The back wall stays at z=-3 so fittings keep a fixed clearance from it.
+export function roomBounds({ length, width, height }: RoomSize) {
+  return { half: length / 2, front: width - 3, center: width / 2 - 3, top: height }
+}

@@ -1,7 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { areas, cartons, defaults, projection, readPlan } from '../src/lib/roomPlan'
+import { roomBounds, roomSize, areas, cartons, defaults, projection, readPlan } from '../src/lib/roomPlan'
 import { defaultPaving } from '../src/lib/tilePreviewFaces'
 describe('showroom plans', () => {
+  it('keeps metric room bounds anchored and ignores incomplete dimensions', () => {
+    expect(roomBounds({ length: 6, width: 5, height: 3 })).toEqual({ half: 3, center: -0.5, front: 2, top: 3 })
+    for (const length of [0, NaN, -1, 1001]) expect(roomSize({ ...defaults, length })).toBeUndefined()
+  })
   it('deducts openings before waste and rounds whole cartons once', () => {
     const a = areas({ ...defaults, openings: 2.4 })!
     expect(a.wall).toBeCloseTo(48)

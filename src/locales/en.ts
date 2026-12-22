@@ -664,7 +664,7 @@ export default {
     height: 'Height m',
     openings: 'Openings m²',
     loss: 'Waste %',
-    note: 'Rectangular floor and four walls. Openings deducted before waste. Dimensions affect estimate and diagram only. 3D is illustrative.',
+    note: 'Length runs along the back wall. Width sets depth. Openings affect only the four-wall estimate before waste. Furniture scales down to fit.',
     box: 'box',
     choose: 'Grade and shade',
     none: 'Out of stock',

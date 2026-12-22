@@ -666,7 +666,7 @@ export default {
     height: 'Balandlik m',
     openings: 'Eshik va deraza m²',
     loss: 'Zaxira %',
-    note: 'To‘rt devor va pol. Avval teshiklar ayriladi. O‘lchamlar hisob va chizma uchun. 3D faqat namuna.',
+    note: 'Uzunlik orqa devor bo‘ylab, kenglik esa chuqurlik. Teshiklar faqat to‘rt devor hisobidan zaxiradan oldin ayriladi. Mebel kichik xonaga moslashadi.',
     box: 'quti',
     choose: 'Nav va tus',
     none: 'Qolmadi',
