@@ -51,6 +51,10 @@ it('isolates child orders, enforces parent review, and rebinds login without los
     await db.exec(await readFile('supabase/migrations/20261218000013_child_inventory.sql', 'utf8'))
     await db.exec('alter table orders add column ledger_progress jsonb')
     await db.exec(await readFile('supabase/migrations/20261218000012_daily_order_numbers.sql', 'utf8'))
+    await db.exec(
+      'create schema staff_access; create function staff_access.permits(text[]) returns boolean language sql as $$select true$$',
+    )
+    await db.exec(await readFile('supabase/migrations/20261222000001_parent_logins.sql', 'utf8'))
     const day = await value("to_char(statement_timestamp() at time zone 'Asia/Tashkent','YYYY-MM-DD')")
     expect(await value('fn_generate_order_no()')).toBe(day + '-001')
     await db.exec('begin;select fn_generate_order_no();rollback')
@@ -150,6 +154,76 @@ it('isolates child orders, enforces parent review, and rebinds login without los
     expect(await value('current_account_id()')).toBeNull()
     await db.exec(`set app.actor='${replacement}'`)
     expect(await price()).toBe('6')
+    await expect(value(`invite_parent_logins('${parent}',2)`)).rejects.toThrow()
+    await db.exec(`set app.actor='${owner}'`)
+    await expect(value(`invite_parent_logins('${child}',2)`)).rejects.toThrow()
+    const codes: string[] = await value(`invite_parent_logins('${parent}',2)`)
+    expect(new Set(codes).size).toBe(2)
+    const members = [crypto.randomUUID(), crypto.randomUUID()]
+    for (const [i, uid] of members.entries()) {
+      expect(await value(`get_customer_invite_info('${codes[i]}')`)).toMatchObject({ account_id: parent })
+      const id = await value(`(select id from customer_invites where token='${codes[i]}')`)
+      const email = 'member' + i + '@example.com'
+      await db.exec(`insert into auth.users(id,email) values('${uid}','${email}')`)
+      await value(`prepare_customer_invite('${id}','${email}')`)
+      await value(`claim_customer_invite_user('${id}','${uid}','${email}')`)
+      for (let retry = 0; retry < 2; retry++)
+        expect(await value(`complete_customer_invite_binding('${id}','${uid}','${email}')`)).toMatchObject({
+          account_id: parent,
+          user_id: uid,
+        })
+      await expect(value(`prepare_customer_invite('${id}','other@example.com')`)).rejects.toThrow()
+      await db.exec(`set app.actor='${uid}'`)
+      expect(await value('current_account_id()')).toBe(parent)
+      expect(await value('customer_children()')).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: child })]),
+      )
+      await db.exec(`set app.actor='${owner}'`)
+    }
+    expect(await value(`(select user_id from accounts where id='${parent}')`)).toBe(members[0])
+    await db.exec(await readFile('supabase/migrations/20261215000002_order_requests.sql', 'utf8'))
+    await db.exec(`
+    create table push_jobs(device uuid,kind text);
+    create table push_devices(id uuid,user_id uuid);
+    create table order_changes(actor uuid,order_id uuid,request jsonb,outcome text);
+    create function order_edit_history(uuid) returns jsonb language plpgsql as $$begin /* then a.account_name end */ return '[]';end$$;
+    `)
+    await db.exec(await readFile('supabase/migrations/20261222000002_collaboration.sql', 'utf8'))
+    await db.exec(`set app.actor='${members[0]}'`)
+    await value(`member_control('save',null,null,'{"name":"A","muted":["chat"]}')`)
+    expect(await value("member_control('get')")).toMatchObject({ name: 'A' })
+    await expect(value(`member_control('disable','${parent}','${members[1]}')`)).rejects.toThrow()
+
+    const priceFlag = await value(`(select can_view_prices from accounts where id='${child}')`)
+    await value(`checked_permissions(array['${child}'::uuid],'prices',${!priceFlag})`)
+    await expect(value(`checked_permissions(array['${child}'::uuid],'prices',${!priceFlag})`)).rejects.toThrow(
+      'PERMISSION_CHANGED',
+    )
+    await db.exec(`insert into push_devices values('${parent}','${members[0]}'),('${other}','${members[1]}');
+    insert into push_jobs values('${parent}','chat'),('${other}','chat')`)
+    expect(await value('(select count(*)::int from push_jobs)')).toBe(1)
+    const priorOrder = crypto.randomUUID()
+    const lines = '[{"product_id":"p","boxes":2}]'
+    await db.exec(`insert into orders(id,account_id,sub_account_id,created_by,status) values('${priorOrder}','${parent}','${child}','${members[0]}','pending');
+    insert into order_requests values('${members[0]}',gen_random_uuid(),'[null,null,${lines}]','${priorOrder}',now());
+    set app.actor='${members[1]}'`)
+    await expect(
+      value(
+        `submit_customer_order('${members[1]}','${parent}','${child}','${lines}',null,'{}','{"items":[{}]}',gen_random_uuid(),'','[{}]')`,
+      ),
+    ).rejects.toThrow('DUPLICATE_ORDER')
+    await db.exec(`set app.actor='${owner}'`)
+    await value(`member_control('disable','${parent}','${members[0]}')`)
+    expect(await value(`(select user_id from accounts where id='${parent}')`)).toBe(members[1])
+    await value(`member_control('enable','${parent}','${members[0]}')`)
+    const pending = await value(`manage_customer_access('${parent}','invite')`)
+    await value(`manage_customer_access('${parent}','reset')`)
+    expect(await value(`get_customer_invite_info('${pending}')`)).toBeNull()
+    expect(
+      await value(
+        `(select count(*)::int from users where account_id='${parent}' and role='customer' and not staff_disabled)`,
+      ),
+    ).toBe(0)
   } finally {
     await db.close()
   }

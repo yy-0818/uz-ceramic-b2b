@@ -20,7 +20,7 @@ it('persists cart edits after the first consumer unmounts and across resets', as
     },
   })
   localStorage.clear()
-  const { useCart, resetCart } = await import('@/composables/useCart')
+  const { useCart, resetCart, selectCart, cartRevision } = await import('@/composables/useCart')
   const wrapper = mount(
     defineComponent({
       setup() {
@@ -39,4 +39,15 @@ it('persists cart edits after the first consumer unmounts and across resets', as
   next.setQty('other', 'other', 1, 2)
   expect(JSON.parse(localStorage.getItem('cart:current')!)).toHaveLength(1)
   expect(JSON.parse(localStorage.getItem('cart:current')!)[0].product_id).toBe('other')
+
+  selectCart('member-a')
+  cart.setQty('tile-a', 'A', 1.44, 3)
+  const a = cartRevision()
+  selectCart('member-b')
+  expect(cart.totalBoxes()).toBe(0)
+  cart.setQty('tile-b', 'B', 1.44, 8)
+  expect(cartRevision()).not.toBe(a)
+  selectCart('member-a')
+  expect(cart.totalBoxes()).toBe(3)
+  expect(cartRevision()).toBe(a)
 })

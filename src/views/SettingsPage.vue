@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MemberPanel from '@/components/MemberPanel.vue'
 import { homeOptions, loginHome, saveLoginHome } from '@/lib/loginHome'
 import StaffPermissionsSkeleton from './settings/StaffPermissionsSkeleton.vue'
 import { ref, computed, defineAsyncComponent, watch } from 'vue'
@@ -226,6 +227,10 @@ function chooseHome(path: string) {
         <StaffPermissions v-else-if="panel === 'permissions'" />
         <TestCustomerAccounts v-else-if="panel === 'testCustomers'" />
         <template v-else>
+          <MemberPanel
+            v-if="appUser?.role === 'customer' && account && !account.parent_id && !passwordPanel"
+            :key="authUser?.id"
+          />
           <CustomerChildren
             :class="{ hidden: passwordPanel }"
             v-if="appUser?.role === 'customer' && account && !account.parent_id"

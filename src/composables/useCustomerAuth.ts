@@ -72,7 +72,7 @@ export function useCustomerAuth() {
   }
 
   // The Edge Function checks administrator or direct parent access.
-  const resetPassword = async (parentId: string): Promise<string> => {
+  const resetPassword = async (parentId: string, memberId?: string): Promise<string> => {
     loading.value = true
     try {
       const fnUrl = (
@@ -91,7 +91,7 @@ export function useCustomerAuth() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${session.access_token}`,
         },
-        body: JSON.stringify({ parent_id: parentId }),
+        body: JSON.stringify({ parent_id: parentId, member_id: memberId }),
       })
       if (!res.ok) {
         const j = await res.json().catch(() => ({}))

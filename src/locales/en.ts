@@ -1,5 +1,28 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
+  members: {
+    duplicate: 'Possible duplicate',
+    repeat: 'Another member ordered the same items within 5 minutes ({number}). Order again?',
+    conflict: 'Permissions changed. Review the refreshed list.',
+    title: 'Login members',
+    preferences: 'Operator and personal push',
+    online: 'Recently active',
+    offline: 'Offline',
+    disabled: 'Disabled',
+    disable: 'Disable',
+    enable: 'Enable',
+    password: 'Reset password',
+    done: 'Saved',
+    audit: 'Recent activity',
+    name: 'Operator name',
+    mute: 'Mute push alerts for',
+    chat: 'Chat',
+    review: 'Review',
+    order_status: 'Orders',
+    stock_receipt: 'Stock',
+    save: 'Save',
+    editing: 'Editing this order',
+  },
   purchase: {
     repeat: 'Buy again',
     review:
@@ -790,6 +813,10 @@ export default {
       colLoginEmail: 'Client email',
       template: 'Message',
       copyTemplate: 'Copy full text',
+      quantity: 'New links',
+      sharedHint:
+        'Each link registers one user with full access to this parent account. Existing links stay valid. Select a number to copy its link.',
+      resetAll: 'Reset disables all logins for this parent account, ends their sessions and revokes pending links.',
       generateAnother: 'Create another',
       statPending: 'Pending',
       statUsed: 'Used',

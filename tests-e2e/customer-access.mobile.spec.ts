@@ -13,7 +13,7 @@ test.beforeEach(async ({ page, baseURL }) => {
       'rpc: async (name, args) => {',
       `rpc: async (name,args)=>{
  if(name==='customer_children')return {data:[{id:sub.id,name:'internal',active:true,bound:sessionStorage.bound==="yes",balance:false,prices:false},{id:'missing',name:'Offline',active:true,bound:false},...Array.from({length:window.__manyChildren?162:0},(_,i)=>({id:'extra-'+i,name:'Warehouse '+(i+1),active:true,bound:false}))]}
- if(name==='set_child_permissions' && args.targets.length===1 && args.targets[0]===sub.id)return {data:1}
+ if(name==='checked_permissions' && args.targets.length===1 && args.targets[0]===sub.id)return {data:1}
  if(name==='manage_customer_access' && args.target===sub.id)return {data:args.action==='invite'?'demo-token':'saved'}
  `,
     )

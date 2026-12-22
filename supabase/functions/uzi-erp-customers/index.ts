@@ -69,6 +69,7 @@ Deno.serve(async (req) => {
     orderId?: string
     revision?: number
     operationId?: string
+    duplicateOf?: string
     expected?: unknown[]
     sitePrice?: boolean
     items?: unknown[]
@@ -517,6 +518,8 @@ Deno.serve(async (req) => {
         return json({ error: '请填写有效车牌号' }, 400)
       Object.assign(snapshot, { truck_no: plate })
       const confirmed = request.operationId !== undefined || request.expected !== undefined
+      if (!confirmed && profile.role === 'customer' && profile.account_id === parent.id)
+        return json({ error: 'INVALID_CONFIRMATION' }, 400)
       if (confirmed && (!request.operationId || !Array.isArray(request.expected)))
         return json({ error: 'INVALID_CONFIRMATION' }, 400)
       const { data: order, error } = await admin.rpc(
@@ -542,7 +545,7 @@ Deno.serve(async (req) => {
           p_sub: sub.id,
           p_items: request.items,
           p_remark: request.remark ?? null,
-          p_snapshot: snapshot,
+          p_snapshot: confirmed && request.duplicateOf ? { ...snapshot, duplicateOf: request.duplicateOf } : snapshot,
           p_quote: quote,
         },
       )

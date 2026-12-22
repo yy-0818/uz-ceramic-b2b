@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { selectCart } from '@/composables/useCart'
+import { memberControl } from '@/lib/members'
 import { cancelConfirmations } from '@/composables/useFeedback'
 import { computed, watch } from 'vue'
 import { useLiveStaffAccess } from '@/composables/useLiveStaffAccess'
@@ -13,7 +15,26 @@ import { useAuth, accessRevision } from '@/composables/useAuth'
 useAppUpdate()
 useLiveStaffAccess()
 
-const { authUser, appUser } = useAuth()
+const { authUser, appUser, account } = useAuth()
+watch(() => authUser.value?.id, selectCart, { immediate: true, flush: 'sync' })
+watch(
+  () => appUser.value,
+  (user, _, cleanup) => {
+    if (user?.role !== 'customer') return
+    function ping() {
+      if (!document.hidden && account.value && !account.value.parent_id) void memberControl('seen').catch(() => {})
+    }
+    const timer = window.setInterval(ping, 45000)
+    const first = window.setTimeout(ping, 4000)
+    document.addEventListener('visibilitychange', ping)
+    cleanup(() => {
+      clearTimeout(first)
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', ping)
+    })
+  },
+  { immediate: true },
+)
 const route = useRoute()
 const router = useRouter()
 watch(() => route.fullPath, cancelConfirmations)

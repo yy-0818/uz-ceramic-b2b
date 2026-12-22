@@ -199,7 +199,11 @@ test('multi-shade order validates all rows and merges the whole grade into the c
   await expect(add).toBeDisabled()
   await d2.fill('1')
   await add.click()
-  const items = await page.evaluate(() => JSON.parse(localStorage.getItem('cart:current')!))
+  const items = await page.evaluate(() =>
+    JSON.parse(
+      localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('cart:current:')) ?? 'cart:current')!,
+    ),
+  )
   expect(items).toHaveLength(2)
   for (const code of ['D1', 'D2'])
     expect(items).toContainEqual(
@@ -243,7 +247,11 @@ test('multi-shade defaults to mixed pallets and boxes and preserves both drafts'
   await expect(form.getByLabel('D1 箱')).toHaveValue('5')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await add.click()
-  const items = await page.evaluate(() => JSON.parse(localStorage.getItem('cart:current')!))
+  const items = await page.evaluate(() =>
+    JSON.parse(
+      localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('cart:current:')) ?? 'cart:current')!,
+    ),
+  )
   expect(items).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ color_code: 'D1', boxes: 145 }),
@@ -1796,7 +1804,16 @@ test('quick order returns to the same filtered list for continuous ordering', as
     await page.locator('#catalog-quantity').fill('1')
     await page.locator('#catalog-specification button[type=submit]').click()
     await expect(page.getByRole('button', { name: '快速采购' })).toHaveAttribute('aria-pressed', 'true')
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cart:current')!)[0].boxes)).toBe(boxes)
+    expect(
+      await page.evaluate(
+        () =>
+          JSON.parse(
+            localStorage.getItem(
+              Object.keys(localStorage).find((k) => k.startsWith('cart:current:')) ?? 'cart:current',
+            )!,
+          )[0].boxes,
+      ),
+    ).toBe(boxes)
   }
   await page.getByRole('button', { name: '商品图册' }).click()
   await expect(page.locator('.tile-card')).toHaveCount(1)

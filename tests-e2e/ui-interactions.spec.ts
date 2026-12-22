@@ -377,12 +377,13 @@ test('test customers complete checkout without contacting order or customer endp
   const search = page.getByRole('searchbox', { name: '搜索全部分类的型号' })
   await search.fill('DEMO-1201')
   await page.getByRole('button', { name: 'DEMO-1201', exact: true }).click()
+  await page.getByRole('textbox', { name: 'D2 箱' }).fill('1')
   await page.locator('#catalog-specification').getByRole('button', { name: '加入购物车' }).click()
   await page.getByRole('button', { name: '购物车', exact: true }).click()
   await page.getByRole('button', { name: '去下单' }).click()
   await page.getByRole('button', { name: /主收货点（测试）/ }).click()
   await page.getByRole('button', { name: '模拟提交订单' }).filter({ visible: true }).first().click()
-  await expect(page.getByRole('status')).toContainText('模拟下单完成')
+  await expect(page.getByRole('status').filter({ hasText: '模拟下单完成' })).toBeVisible()
   expect(await page.evaluate(() => Reflect.get(window, '__directoryCalls'))).toBeUndefined()
   await page.goto('/orders')
   await expect(page).toHaveURL(/\/catalog$/)
@@ -430,4 +431,41 @@ test('mobile inventory checklist scrolls and discards unsaved changes', async ({
   await dialog.getByRole('button', { name: '清空' }).click()
   await dialog.getByRole('button', { name: '保存' }).click()
   await expect(scope).toContainText('仅示例商品')
+})
+
+test('parent invitations keep distinct links and templates for each login', async ({ page }) => {
+  const mock = uiSupabaseModule
+    .replace(
+      'function from(table) {',
+      `
+ records.customer_invites=[]
+ function from(table) {`,
+    )
+    .replace(
+      "if (name === 'catalog_compact')",
+      `
+ if(name==='invite_parent_logins'){
+ const tokens=Array.from({length:args.quantity},(_,i)=>'demo-invite-'+(i+1))
+ records.customer_invites=tokens.map(token=>({id:token,account_id:args.target,token,status:'pending',expires_at:new Date(Date.now()+86400000).toISOString()}))
+ return {data:tokens}
+ }
+ if(name==='catalog_compact')`,
+    )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/admin/accounts')
+  await page.locator('[data-row-menu]').first().click()
+  await page.getByRole('menuitem', { name: '邀请客户登录' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('spinbutton').fill('2')
+  await dialog.getByRole('button', { name: '生成邀请链接' }).click()
+  await expect(dialog.getByRole('textbox')).toHaveValue(/demo-invite-1$/)
+  await dialog.getByRole('button', { name: /#2/ }).click()
+  await expect(dialog.getByRole('textbox')).toHaveValue(/demo-invite-2$/)
+  await expect(dialog).toContainText('token=demo-invite-2')
+  await page.setViewportSize({ width: 375, height: 740 })
+  await dialog.getByRole('button', { name: /#1/ }).click()
+  await expect(dialog).toContainText('token=demo-invite-1')
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
 })

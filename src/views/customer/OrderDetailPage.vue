@@ -104,6 +104,11 @@ let generation = 0
 const filesLoading = ref(false)
 const readyMedia = reactive(new Set<string>())
 const attachmentFailed = ref(false)
+import { useOrderUpdates } from '@/composables/useOrderUpdates'
+useOrderUpdates(
+  () => orderId.value,
+  () => refresh(),
+)
 const refresh = async () => {
   const version = ++generation
   const id = orderId.value

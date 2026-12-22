@@ -7,6 +7,7 @@
   - dialog 内只做模板渲染、tab 切换、多语言模板拼装、复制操作
 -->
 <script setup lang="ts">
+import MemberPanel from '@/components/MemberPanel.vue'
 import { confirmAction, notify } from '@/composables/useFeedback'
 import { computed, ref, watch } from 'vue'
 import { Copy, Loader2, Mail, RefreshCw, X } from 'lucide-vue-next'
@@ -22,6 +23,7 @@ import { loadLocale, localeOptions, type Locale } from '@/lib/i18n'
 import type { Account } from '@/composables/useAccounts'
 
 type InviteResult = {
+  batch?: string[]
   url: string
   expiresAt: string
   token: string
@@ -38,7 +40,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:open', v: boolean): void
-  (e: 'generate'): void // 父级调 createInvite() → 把结果写回 :invite-result
+  (e: 'generate', quantity: number): void // 父级调 createInvite() → 把结果写回 :invite-result
   (e: 'fetch-history'): void // 切到 history Tab 时由父级拉取
   (e: 'revoke', inviteId: string): void // 父级调 invMgr.revokeInvite()
 }>()
@@ -47,25 +49,51 @@ const { t, locale, tForLocale } = useI18n()
 
 type TabKey = 'send' | 'history'
 const inviteTab = ref<TabKey>('send')
-const inviteResult = computed(() => {
-  if (props.inviteResult) return props.inviteResult
-  const current = props.invMgr.invites.value.find(
-    (row) =>
-      row.account_id === props.target?.id &&
-      row.status === 'pending' &&
-      !row.used_at &&
-      row.token &&
-      Date.parse(row.expires_at) > Date.now(),
-  )
-  if (!current) return null
-  return { token: current.token, expiresAt: current.expires_at, url: inviteUrl(current.token) }
+const quantity = ref(1)
+const selected = ref('')
+const pending = computed(() => {
+  if (props.inviteResult && !props.inviteResult.batch) return [props.inviteResult]
+  const rows = props.invMgr.invites.value
+    .filter(
+      (row) =>
+        row.account_id === props.target?.id &&
+        row.status === 'pending' &&
+        !row.used_at &&
+        row.token &&
+        Date.parse(row.expires_at) > Date.now(),
+    )
+    .map((row) => ({ token: row.token, expiresAt: row.expires_at, url: inviteUrl(row.token) }))
+  const fresh = props.inviteResult
+  if (fresh) {
+    const tokens = fresh.batch ?? [fresh.token]
+    return [
+      ...tokens.map((token) => ({ token, expiresAt: fresh.expiresAt, url: inviteUrl(token) })),
+      ...rows.filter((row) => !tokens.includes(row.token)),
+    ]
+  }
+  return rows
 })
+const activeInvite = computed(() => pending.value.find((row) => row.token === selected.value) ?? pending.value[0])
+watch(
+  () => props.inviteResult,
+  () => {
+    selected.value = ''
+  },
+)
 watch(
   () => props.open,
   (v) => {
-    if (v) inviteTab.value = 'send'
+    if (v) {
+      inviteTab.value = 'send'
+      quantity.value = 1
+      selected.value = ''
+    }
   },
 )
+const invalidCount = computed(() => !Number.isInteger(quantity.value) || quantity.value < 1 || quantity.value > 20)
+function generate() {
+  if (!invalidCount.value) emit('generate', props.target?.parent_id ? 1 : quantity.value)
+}
 
 const inviteTabs = computed((): { key: TabKey; label: string }[] => [
   { key: 'send', label: t('admin.invites.tabSend') },
@@ -175,6 +203,7 @@ watch(
   >
     <p v-if="serverError" role="alert" class="form-error mb-4">{{ serverError }}</p>
     <div class="space-y-3">
+      <MemberPanel v-if="open && target && !target.parent_id" :key="target.id" :target="target.id" />
       <!-- Tab -->
       <div class="flex border-b -mx-4 px-1">
         <button
@@ -195,11 +224,38 @@ watch(
 
       <!-- ---------- Tab：发链接 ---------- -->
       <div v-if="inviteTab === 'send'" class="space-y-3">
-        <div v-if="!inviteResult && invMgr.loading.value" role="status">{{ t('common.loading') }}</div>
-        <Button v-else-if="!inviteResult && serverError" variant="outline" @click="switchTab('history')">
+        <div v-if="target && !target.parent_id" class="space-y-2 rounded-xl bg-muted/60 p-3 text-xs">
+          <p class="leading-relaxed">{{ t('admin.invites.sharedHint') }}</p>
+          <label class="flex items-center gap-2 font-medium">
+            {{ t('admin.invites.quantity') }} (1–20)
+            <input
+              v-model.number="quantity"
+              type="number"
+              min="1"
+              max="20"
+              inputmode="numeric"
+              class="field-control h-9 w-20 px-2 text-base"
+              :disabled="loading"
+            />
+          </label>
+          <div v-if="pending.length > 1" class="flex max-h-32 flex-wrap gap-1 overflow-auto">
+            <button
+              v-for="(row, index) in pending"
+              :key="row.token"
+              type="button"
+              :aria-pressed="activeInvite?.token === row.token"
+              class="rounded-lg border px-2 py-2 font-mono aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              @click="selected = row.token"
+            >
+              #{{ index + 1 }} · {{ row.token.slice(-6) }}
+            </button>
+          </div>
+        </div>
+        <div v-if="!activeInvite && invMgr.loading.value" role="status">{{ t('common.loading') }}</div>
+        <Button v-else-if="!activeInvite && serverError" variant="outline" @click="switchTab('history')">
           {{ t('admin.invites.tabHistory') }}
         </Button>
-        <div v-else-if="!inviteResult" class="space-y-2">
+        <div v-else-if="!activeInvite" class="space-y-2">
           <div class="text-xs text-muted-foreground space-y-1">
             <p>{{ t('admin.invites.sendHint1') }}</p>
           </div>
@@ -207,7 +263,7 @@ watch(
             <Button variant="outline" :disabled="loading" @click="emit('update:open', false)">
               {{ t('common.cancel') }}
             </Button>
-            <Button @click="emit('generate')" :disabled="loading">
+            <Button @click="generate" :disabled="loading || invalidCount">
               <Loader2 v-if="loading" class="mr-2 h-4 w-4 animate-spin" />
               <Mail class="mr-2 h-4 w-4" />
               {{ t('admin.invites.generateBtn') }}
@@ -219,17 +275,17 @@ watch(
         <div v-else class="space-y-3">
           <div class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md p-2">
             {{ t('admin.invites.generated') }}
-            {{ t('admin.invites.expiresAt', { d: new Date(inviteResult.expiresAt).toLocaleDateString(locale) }) }}
+            {{ t('admin.invites.expiresAt', { d: new Date(activeInvite.expiresAt).toLocaleDateString(locale) }) }}
           </div>
           <div>
             <Label class="text-xs text-muted-foreground">{{ t('admin.invites.colUrl') }}</Label>
             <div class="flex items-center gap-2 mt-1">
-              <Input :model-value="inviteResult.url" readonly class="font-mono text-xs h-9" />
+              <Input :model-value="activeInvite.url" readonly class="font-mono text-xs h-9" />
               <Button
                 size="sm"
                 variant="outline"
                 :aria-label="t('admin.invites.copyLink')"
-                @click="copy(inviteResult.url)"
+                @click="copy(activeInvite.url)"
               >
                 <Copy class="h-3.5 w-3.5" />
               </Button>
@@ -238,7 +294,7 @@ watch(
           <div>
             <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
               <span class="text-xs text-muted-foreground">{{ t('admin.invites.template') }}</span>
-              <Button type="button" size="sm" :disabled="loading" @click="copy(inviteTemplate(inviteResult))">
+              <Button type="button" size="sm" :disabled="loading" @click="copy(inviteTemplate(activeInvite))">
                 <Copy class="mr-1.5 h-4 w-4" />
                 {{ t('admin.invites.copyTemplate') }}
               </Button>
@@ -259,13 +315,13 @@ watch(
               </button>
             </div>
             <div class="p-3 bg-muted rounded-md font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {{ inviteTemplate(inviteResult) }}
+              {{ inviteTemplate(activeInvite) }}
             </div>
           </div>
           <div class="dialog-actions">
-            <Button variant="outline" :loading="loading" @click="emit('generate')">
+            <Button variant="outline" :loading="loading" @click="generate" :disabled="invalidCount">
               <RefreshCw class="h-3.5 w-3.5 mr-1" />
-              {{ t('admin.invites.generateAnother') }}
+              {{ t(target?.parent_id ? 'admin.invites.generateAnother' : 'admin.invites.generateBtn') }}
             </Button>
             <Button @click="emit('update:open', false)">{{ t('common.confirm') }}</Button>
           </div>

@@ -27,8 +27,24 @@ function keyOf(item: Pick<CartItem, 'product_id' | 'color_code' | 'stock_level'>
   return `${item.product_id}::${item.color_code}::${item.stock_level}`
 }
 
-const STORAGE_KEY = 'cart:current'
-const draftKey = 'cart:revision'
+let STORAGE_KEY = 'cart:current'
+let draftKey = 'cart:revision'
+let switching = false
+export function selectCart(uid: string | undefined) {
+  const suffix = uid ? ':' + uid : ':anonymous'
+  if (STORAGE_KEY === 'cart:current' + suffix) return
+  switching = true
+  try {
+    items.value = []
+    initialized = false
+    draft = ''
+    STORAGE_KEY = 'cart:current' + suffix
+    draftKey = 'cart:revision' + suffix
+    if (uid) load()
+  } finally {
+    switching = false
+  }
+}
 let draft = ''
 export function cartRevision() {
   try {
@@ -70,6 +86,7 @@ function load() {
       watch(
         items,
         (v) => {
+          if (switching) return
           try {
             draft = crypto.randomUUID()
             localStorage.setItem(draftKey, draft)

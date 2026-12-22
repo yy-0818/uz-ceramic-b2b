@@ -5,7 +5,7 @@ import DataLoading from '@/components/ui/DataLoading.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { customerDirectory } from '@/lib/customerDirectory'
 import { supabase } from '@/lib/supabase'
-import { manageAccess, useCustomerAuth } from '@/composables/useCustomerAuth'
+import { useCustomerAuth } from '@/composables/useCustomerAuth'
 import { useI18n } from '@/lib/i18n'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
@@ -95,10 +95,11 @@ const pending = computed(
     ) as Record<Permission, string[]>,
 )
 async function applyPermission(targets: string[], permission: Permission, enabled: boolean) {
-  const { data, error } = await supabase.rpc(
-    'set_child_permissions' as never,
-    { targets, permission, enabled } as never,
-  )
+  const { data, error } = await supabase.rpc('checked_permissions' as never, { targets, permission, enabled } as never)
+  if (error?.message === 'PERMISSION_CHANGED') {
+    await load(true)
+    throw Error(t('members.conflict'))
+  }
   if (error || data !== targets.length) throw new Error(error?.message ?? t('feedback.failed'))
   const ids = new Set(targets)
   for (const row of permissions.value) if (ids.has(row.id)) row[permission] = enabled
@@ -158,14 +159,7 @@ async function change(row: Child, key: Permission | 'resetPassword' | 'invite') 
       link.value = { id: row.id, url: (await auth.createInvite(row.id)).url }
       invalidatePages('children')
     } else {
-      if (key === 'inventory' || key === 'reservations') {
-        await applyPermission([row.id], key, !row[key])
-        return
-      }
-      await manageAccess(row.id, key, !row[key])
-      invalidatePages('children', 'prices', 'balances', 'directory')
-      const current = permissions.value.find((child) => child.id === row.id)
-      if (current) current[key] = !row[key]
+      await applyPermission([row.id], key, !row[key])
     }
   } catch (e) {
     notify.error(e instanceof Error ? e.message : t('feedback.failed'))

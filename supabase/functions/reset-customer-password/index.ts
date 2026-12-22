@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
   if (!ctx.ok) return ctx.response
 
   try {
-    const { parent_id } = await req.json()
+    const { parent_id, member_id } = await req.json()
     if (!parent_id) return json({ error: 'missing parent_id' }, 400)
 
     const supabaseAdmin = createClient(
@@ -52,6 +52,20 @@ Deno.serve(async (req) => {
       if (!parent) return json({ error: 'forbidden' }, 403)
     }
     if (aErr || !acc) return json({ error: 'account not found' }, 404)
+    if (member_id) {
+      if (
+        ctx.profile.role !== 'admin' ||
+        acc.parent_id ||
+        acc.uzi_erp_archived ||
+        acc.legacy_retired_at ||
+        acc.status !== 'active'
+      )
+        return json({ error: 'forbidden' }, 403)
+      acc.user_id = member_id
+      const { data: login, error } = await supabaseAdmin.auth.admin.getUserById(member_id)
+      if (error || !login?.user?.email) return json({ error: 'member unavailable' }, 400)
+      acc.login_email = login.user.email
+    }
     if (!acc.user_id) return json({ error: '该账户尚未绑登录账号，请先邀请客户登录' }, 400)
     if (!acc.login_email) return json({ error: '该账户没有 login_email' }, 400)
 
@@ -70,12 +84,14 @@ Deno.serve(async (req) => {
       return json({ error: '只能重置客户登录账号' }, 403)
     }
 
-    const { error: revokeError } = await supabaseAdmin
-      .from('customer_invites')
-      .update({ status: 'revoked' })
-      .eq('account_id', acc.id)
-      .eq('status', 'pending')
-    if (revokeError) return json({ error: '无法撤销邀请' }, 500)
+    if (acc.parent_id) {
+      const { error: revokeError } = await supabaseAdmin
+        .from('customer_invites')
+        .update({ status: 'revoked' })
+        .eq('account_id', acc.id)
+        .eq('status', 'pending')
+      if (revokeError) return json({ error: '无法撤销邀请' }, 500)
+    }
     // 3. 生成临时密码
     const tempPassword = generatePassword()
 
@@ -83,6 +99,14 @@ Deno.serve(async (req) => {
     const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(acc.user_id, { password: tempPassword })
     if (updErr) return json({ error: updErr.message }, 500)
 
+    if (!acc.parent_id) {
+      const { error } = await supabaseAdmin.rpc('member_password_changed', {
+        operator: ctx.uid,
+        member: acc.user_id,
+        target: acc.id,
+      })
+      if (error) return json({ error: 'Password changed, session cleanup failed' }, 500)
+    }
     return json({ ok: true, temp_password: tempPassword, email: acc.login_email })
   } catch (e) {
     return json({ error: String(e?.message ?? e) }, 500)

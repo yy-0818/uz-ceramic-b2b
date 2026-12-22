@@ -1,4 +1,27 @@
 export default {
+  members: {
+    duplicate: 'Takroriy buyurtma',
+    repeat: 'Boshqa foydalanuvchi 5 daqiqa ichida ayni buyurtmani berdi ({number}). Takrorlaysizmi?',
+    conflict: 'Ruxsatlar oʻzgardi. Tekshiring.',
+    title: 'Foydalanuvchilar',
+    preferences: 'Ism va bildirishnomalar',
+    online: 'Yaqinda faol',
+    offline: 'Oflayn',
+    disabled: 'Faol emas',
+    disable: 'Oʻchirish',
+    enable: 'Yoqish',
+    password: 'Parolni tiklash',
+    done: 'Saqlandi',
+    audit: 'Amallar',
+    name: 'Ism',
+    mute: 'Push xabarlarni oʻchirish',
+    chat: 'Chat',
+    review: 'Tekshiruv',
+    order_status: 'Buyurtmalar',
+    stock_receipt: 'Kirim',
+    save: 'Saqlash',
+    editing: 'Tahrir qilmoqda',
+  },
   purchase: {
     repeat: 'Qayta buyurtma',
     review:
@@ -845,6 +868,11 @@ export default {
       colLoginEmail: 'Mijoz logini',
       template: 'Yuborish shabloni',
       copyTemplate: 'Matnni nusxalash',
+      quantity: 'Havolalar soni',
+      sharedHint:
+        'Har bir havola bitta foydalanuvchiga asosiy hisobga to‘liq kirish beradi. Avvalgi havolalar saqlanadi. Nusxalash uchun raqamni tanlang.',
+      resetAll:
+        'Barcha asosiy hisob loginlari o‘chiriladi, seanslar tugatiladi va ishlatilmagan havolalar bekor qilinadi.',
       generateAnother: 'Yana yaratish',
       statPending: 'Kutilmoqda',
       statUsed: 'Faollashtirilgan',

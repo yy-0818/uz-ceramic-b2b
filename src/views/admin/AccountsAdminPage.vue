@@ -90,7 +90,7 @@ const stockList = ref<StockGroup[]>([])
 const stockCodes = ref<string[]>([])
 const stockTargets = ref<string[]>([])
 const tempPassword = ref<string | null>(null)
-const inviteResult = ref<{ url: string; expiresAt: string; token: string } | null>(null)
+const inviteResult = ref<{ url: string; expiresAt: string; token: string; batch?: string[] } | null>(null)
 const categoryName = (parent: Account) =>
   parent.source === 'ledger' || parent.source === 'uzi_erp'
     ? parent.account_name
@@ -241,7 +241,7 @@ async function resetLogin(row: Account) {
     saving.value ||
     !(await confirmAction({
       title: row.account_name,
-      description: t('child.confirm'),
+      description: t(row.parent_id ? 'child.confirm' : 'admin.invites.resetAll'),
       destructive: true,
       confirmText: t('child.reset'),
     }))
@@ -263,12 +263,30 @@ const openInvite = (parent: Account) => {
   inviteOpen.value = true
   void history()
 }
-const generateInvite = async () => {
+const generateInvite = async (quantity = 1) => {
   if (!target.value || saving.value) return
   saving.value = true
   dialogError.value = null
   try {
     const account = target.value
+    if (!account.parent_id) {
+      const { data, error } = await supabase.rpc(
+        'invite_parent_logins' as never,
+        { target: account.id, quantity } as never,
+      )
+      if (error) throw new Error(error.message)
+      if (target.value !== account) return
+      const batch = data as unknown as string[]
+      const token = batch[0]
+      inviteResult.value = {
+        batch,
+        token,
+        url: window.location.origin + '/customer-invite?token=' + token,
+        expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(),
+      }
+      await invites.fetchForAccount(account.id)
+      return
+    }
     const { url, token } = await customerAuth.createInvite(account.id)
     if (target.value !== account) return
     invites.invites.value = []

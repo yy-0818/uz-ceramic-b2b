@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { confirmAction } from '@/composables/useFeedback'
 import { invalidatePages } from '@/lib/pageCache'
 
 import { orderRpc } from '@/lib/orderRpc'
@@ -279,8 +280,28 @@ const onSubmit = async () => {
       }
     }
     localStorage.setItem(key, id)
-    const order = await orders
-      .submit(account, lines, note, sub, region, { operationId: id, expected, sitePrice: site, truckNo: plate })
+    const submit = (duplicateOf?: string) =>
+      orders.submit(account, lines, note, sub, region, {
+        operationId: id,
+        expected,
+        sitePrice: site,
+        truckNo: plate,
+        duplicateOf,
+      })
+    const order = await submit()
+      .catch(async (error: unknown) => {
+        const match = error instanceof Error && /^DUPLICATE_ORDER:([0-9a-f-]{36}):(.+)$/.exec(error.message)
+        if (!match) throw error
+        const proceed = await confirmAction({
+          title: t('members.duplicate'),
+          description: t('members.repeat', { number: match[2] }),
+        })
+        if (!proceed || !unchanged()) {
+          localStorage.removeItem(key)
+          throw Error(t('common.cancel'))
+        }
+        return submit(match[1])
+      })
       .catch(async (error) => {
         if (
           error instanceof Error &&

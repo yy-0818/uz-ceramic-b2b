@@ -32,9 +32,13 @@ test('repeat preview skips unavailable shades and uses current conversion rate',
   })
   await d.getByRole('button', { name: /加入 1\/2/ }).click()
   await expect(page).toHaveURL(/checkout/)
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cart:current')!))).toEqual([
-    { product_id: 'one', model: 'A12F004', stock_level: 2, color_code: 'D2', boxes: 3, conversion_rate: 1.2 },
-  ])
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(
+        localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('cart:current:')) ?? 'cart:current')!,
+      ),
+    ),
+  ).toEqual([{ product_id: 'one', model: 'A12F004', stock_level: 2, color_code: 'D2', boxes: 3, conversion_rate: 1.2 }])
 })
 test('repeat with stock change requires review without cart edits', async ({ page }) => {
   await page.goto('/orders/tp3')
@@ -43,7 +47,14 @@ test('repeat with stock change requires review without cart edits', async ({ pag
   await page.evaluate(() => Reflect.set(window, 'reduceStock', true))
   await page.getByRole('button', { name: /加入 1\/2/ }).click()
   await expect(page.getByRole('dialog')).toContainText('库存或购物车已变动')
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('cart:current') || '[]'))).toEqual([])
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(
+        localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith('cart:current:')) ?? 'cart:current') ||
+          '[]',
+      ),
+    ),
+  ).toEqual([])
 })
 test('exact keyboard order, dropdown options and rounded area', async ({ page }) => {
   await page.goto('/catalog')
@@ -82,7 +93,16 @@ test('dropdown shade selection respects grade and ignores former flat layout', a
   await expect(form.getByRole('button', { name: /D2/ })).toHaveCount(0)
   await form.getByRole('button', { name: /加入购物车/ }).click()
   await expect
-    .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('cart:current') || '[]')[0]?.color_code))
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(
+            localStorage.getItem(
+              Object.keys(localStorage).find((k) => k.startsWith('cart:current:')) ?? 'cart:current',
+            ) || '[]',
+          )[0]?.color_code,
+      ),
+    )
     .toBe('D3')
   await page.reload()
   await expect(form.getByRole('combobox', { name: '等级' })).toBeVisible()

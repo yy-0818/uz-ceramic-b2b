@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { OrderRow } from '@/composables/useOrders'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { memberControl } from '@/lib/members'
+import { useAuth } from '@/composables/useAuth'
+import { watch, computed, onMounted, onUnmounted, ref } from 'vue'
 import { accountRpc } from '@/lib/accountRpc'
 import { orderMoney } from '@/lib/orderPricing'
 import { fmtQuantity } from '@/lib/formatters'
@@ -22,6 +24,17 @@ const phaseLabel = computed(() => {
 const busy = ref(false)
 const failed = ref(false)
 const edit = ref(false)
+const login = useAuth()
+const editors = ref<string[]>([])
+async function presence(op: string) {
+  if (login.role.value !== 'customer' || login.account.value?.parent_id) return
+  try {
+    editors.value = (await memberControl<string[]>(op, props.id)) ?? []
+  } catch {
+    editors.value = []
+  }
+}
+watch(edit, (v) => void presence(v ? 'edit' : 'leave'))
 function closeEditor() {
   edit.value = false
 }
@@ -163,17 +176,23 @@ async function send() {
 }
 onMounted(() => {
   void refresh()
+  void presence('view')
   timer = window.setInterval(() => {
+    if (!document.hidden && status.value?.editing) void presence(edit.value ? 'edit' : 'view')
     if (!document.hidden && status.value?.phase !== 'cancelled') void refresh()
   }, 15000)
 })
 onUnmounted(() => {
+  if (edit.value) void presence('leave')
   disposed = true
   window.clearInterval(timer)
 })
 </script>
 <template>
   <div v-if="status || failed" class="flex flex-wrap items-center gap-2 border-b px-5 py-3 text-sm" role="status">
+    <span v-if="editors.length" class="w-full text-amber-600">
+      {{ t('members.editing') }} · {{ editors.join(', ') }}
+    </span>
     <template v-if="status">
       <strong>
         {{ t('bridge.title') }} ·

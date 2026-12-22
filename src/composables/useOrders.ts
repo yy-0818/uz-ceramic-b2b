@@ -233,7 +233,13 @@ export function useOrders(childSession: () => boolean = () => false) {
     remark: string | null = null,
     subAccountId: string | null = null,
     country = '',
-    confirmation?: { truckNo: string; operationId: string; expected: unknown[]; sitePrice?: boolean },
+    confirmation?: {
+      duplicateOf?: string
+      truckNo: string
+      operationId: string
+      expected: unknown[]
+      sitePrice?: boolean
+    },
   ): Promise<OrderRow> => {
     if (cartItems.length === 0) throw new Error('购物车为空')
 

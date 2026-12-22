@@ -95,6 +95,11 @@ const refresh = async (more = false, force = false) => {
     }
   }
 }
+import { useOrderUpdates } from '@/composables/useOrderUpdates'
+useOrderUpdates(
+  () => undefined,
+  () => refresh(false, true),
+)
 onMounted(() => refresh())
 onBeforeUnmount(() => clearTimeout(timer))
 
