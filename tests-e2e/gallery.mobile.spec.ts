@@ -1,5 +1,6 @@
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
+const capturePreviews = !process.env.CI
 test.beforeEach(async ({ page, baseURL, isMobile }) => {
   test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local mocks only')
   await page.setViewportSize({ width: isMobile ? 390 : 1366, height: 844 })
@@ -21,11 +22,12 @@ test('choose login home without overriding deep links', async ({ page }) => {
   await page.goto('/settings')
   const group = page.getByRole('group', { name: /登录首页/ })
   await group.getByText('我的工作台').click()
-  await page.screenshot({
-    path: '/tmp/landing-' + page.viewportSize()!.width + '.png',
-    scale: 'css',
-    animations: 'disabled',
-  })
+  if (capturePreviews)
+    await page.screenshot({
+      path: '/tmp/landing-' + page.viewportSize()!.width + '.png',
+      scale: 'css',
+      animations: 'disabled',
+    })
   await page.goto('/')
   await expect(page).toHaveURL(/\/workspace$/)
   await page.goto('/settings')
@@ -43,10 +45,11 @@ test('pair floor and wall, swap and open product', async ({ page, isMobile }) =>
   await gallery.getByRole('button', { name: /墙砖.*原墙面/ }).click()
   await gallery.getByRole('button', { name: 'B12G002', exact: true }).click()
   await expect(gallery.locator('a[href^="/catalog?product"]')).toHaveAttribute('href', '/catalog?product=b')
-  await expect(gallery.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 15000 })
+  await expect(gallery.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 25000 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
   await expect(gallery.locator('.tile-loader')).toHaveCount(0)
-  await page.screenshot({ path: '/tmp/gallery-' + isMobile + '.png', scale: 'css', animations: 'disabled' })
+  if (capturePreviews)
+    await page.screenshot({ path: '/tmp/gallery-' + isMobile + '.png', scale: 'css', animations: 'disabled' })
   await gallery.getByRole('button', { name: '交换墙地砖' }).click()
   await expect(gallery.locator('a[href^="/catalog?product"]')).toHaveAttribute('href', '/catalog?product=a')
 })
@@ -62,28 +65,36 @@ test('catalog permission protects showroom and landing choices', async ({ page }
   await page.goto('/settings')
   await expect(page.getByRole('group', { name: /登录首页/ }).getByText('商品', { exact: true })).toHaveCount(0)
 })
-test('restore a plan, project a local photo and add each surface', async ({ page, isMobile }) => {
-  test.setTimeout(90000)
+test('render each furnished space with paired tiles', async ({ page, isMobile }) => {
+  test.setTimeout(120000)
   await page.goto('/showroom')
   const g = page.locator('.gallery')
   await g.getByRole('button', { name: /墙砖.*原墙面/ }).click()
-  await g.getByText('推荐搭配').click()
-  await expect(g.getByText(/按色调/)).toBeVisible()
-  await g.getByRole('button', { name: 'B12G002', exact: true }).first().click()
+  await g.getByRole('button', { name: 'B12G002', exact: true }).click()
   for (const name of ['厨房', '卫生间', '商业空间', '卧室']) {
     if (isMobile) {
       await g.getByRole('combobox', { name: '瓷砖展厅' }).click()
-      if (name === '厨房') await page.screenshot({ path: '/tmp/scene-menu.png', scale: 'css', animations: 'disabled' })
+      if (capturePreviews && name === '厨房')
+        await page.screenshot({ path: '/tmp/scene-menu.png', scale: 'css', animations: 'disabled' })
       await page.getByRole('option', { name, exact: true }).click()
     } else await g.getByRole('button', { name, exact: true }).first().click()
-    await expect(g.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 15000 })
-    if (page.viewportSize()!.width > 1000) {
+    await expect(g.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 25000 })
+    if (capturePreviews && page.viewportSize()!.width > 1000) {
       await page.evaluate(
         () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
       )
       await page.screenshot({ path: '/tmp/room-' + name + '.png', scale: 'css', animations: 'disabled' })
     }
   }
+})
+test('restore a plan, project a local photo and add each surface', async ({ page, isMobile }) => {
+  test.setTimeout(90000)
+  await page.goto('/showroom')
+  const g = page.locator('.gallery')
+  await g.getByRole('button', { name: /墙砖.*原墙面/ }).click()
+  await g.getByText('推荐搭配').click()
+  await expect(g.getByText(/按色调/)).toBeVisible({ timeout: 15000 })
+  await g.getByRole('button', { name: 'B12G002', exact: true }).first().click()
   if (isMobile) await g.getByRole('button', { name: '展厅工具' }).click()
   await g.getByRole('button', { name: '用砖估算' }).click()
   await g.getByLabel('长 m', { exact: true }).fill('6')
@@ -100,13 +111,13 @@ test('restore a plan, project a local photo and add each surface', async ({ page
   await g.getByLabel('长 m', { exact: true }).fill('9')
   if (isMobile) await g.getByRole('button', { name: '关闭' }).click()
   await g.getByText('本机方案 · 1').click()
-  await g.getByRole('button', { name: /卧室.*A60F001.*B12G002/ }).click()
+  await g.getByRole('button', { name: /客厅.*A60F001.*B12G002/ }).click()
   await expect(g.getByLabel('长 m', { exact: true })).toHaveValue('6')
   if (isMobile) await g.getByRole('button', { name: '展厅工具' }).click()
-  await page.screenshot({ path: '/tmp/estimate-' + isMobile + '.png', scale: 'css' })
+  if (capturePreviews) await page.screenshot({ path: '/tmp/estimate-' + isMobile + '.png', scale: 'css' })
   for (const side of ['地砖', '墙砖']) {
     await g.getByRole('combobox', { name: side + ' 选择等级和色号' }).click()
-    if (side === '地砖')
+    if (capturePreviews && side === '地砖')
       await page.screenshot({ path: '/tmp/grade-menu-' + isMobile + '.png', scale: 'css', animations: 'disabled' })
     await page.getByRole('option', { name: /L1.*D2/ }).click()
     await g
@@ -124,7 +135,7 @@ test('restore a plan, project a local photo and add each surface', async ({ page
   await g.getByRole('combobox', { name: '房间照片试铺' }).click()
   await page.getByRole('option', { name: '墙砖' }).click()
   await expect(g.locator('[style*="matrix3d"]')).toBeVisible()
-  await page.screenshot({ path: '/tmp/photo-' + isMobile + '.png', scale: 'css' })
+  if (capturePreviews) await page.screenshot({ path: '/tmp/photo-' + isMobile + '.png', scale: 'css' })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
 })
 test('dense showroom keeps the material list inside the workspace', async ({ page, isMobile }) => {
@@ -143,7 +154,7 @@ test('dense showroom keeps the material list inside the workspace', async ({ pag
   }
   const grid = gallery.locator('.samples')
   await expect(grid.getByRole('button')).toHaveCount(50)
-  await expect(gallery.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 15000 })
+  await expect(gallery.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 25000 })
   const metrics = await grid.evaluate((el) => ({
     cols: getComputedStyle(el).gridTemplateColumns.split(' ').length,
     scroll: el.scrollHeight > el.clientHeight,
@@ -157,7 +168,8 @@ test('dense showroom keeps the material list inside the workspace', async ({ pag
       (el) => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().bottom <= innerHeight,
     ),
   ).toBeTruthy()
-  await page.screenshot({ path: '/tmp/compact-' + isMobile + '.png', animations: 'disabled', scale: 'css' })
+  if (capturePreviews)
+    await page.screenshot({ path: '/tmp/compact-' + isMobile + '.png', animations: 'disabled', scale: 'css' })
   await grid.getByRole('button').last().click()
   await expect(gallery.getByRole('button', { name: /地砖.*W12P550/ })).toBeVisible()
 })
@@ -174,10 +186,10 @@ test('showroom loader waits for texture and honors reduced motion', async ({ pag
   try {
     await expect(loader).toBeVisible()
     await expect(loader.locator('i').first()).toHaveCSS('animation-name', 'none')
-    await page.screenshot({ path: '/tmp/loader-' + isMobile + '.png', scale: 'css' })
+    if (capturePreviews) await page.screenshot({ path: '/tmp/loader-' + isMobile + '.png', scale: 'css' })
   } finally {
     release()
   }
-  await expect(page.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 25000 })
   await expect(loader).toHaveCount(0)
 })

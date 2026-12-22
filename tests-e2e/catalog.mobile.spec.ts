@@ -732,6 +732,8 @@ for (const [series, width, height] of [
 }
 
 test('showroom applies paving and window light to one canvas across all four scenes', async ({ page }) => {
+  // Software WebGL renders four scenes and rebuilds the texture atlas in this test.
+  test.setTimeout(90000)
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({ contentType: 'application/javascript', body: catalogMock }),
@@ -775,7 +777,7 @@ test('showroom applies paving and window light to one canvas across all four sce
   await expect(tools.getByRole('spinbutton', { name: /砖长/ })).toHaveValue('1200')
   await tools.getByRole('combobox', { name: '拼图列数' }).click()
   await page.getByRole('option', { name: '2', exact: true }).click()
-  await expect(tools.getByText('2 个纹面')).toBeVisible()
+  await expect(tools.getByText('2 个纹面')).toBeVisible({ timeout: 15000 })
   expect(await stage.evaluate((el, first) => el === first, node)).toBe(true)
   await tools.getByRole('button', { name: '关闭' }).click()
   await expect(tools).toBeHidden()
