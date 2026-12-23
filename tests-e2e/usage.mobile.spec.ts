@@ -23,6 +23,16 @@ for (const [lang, width] of [
     await tabs.nth(1).click()
     const group = page.locator('.groupRow').first()
     await expect(group).toContainText('50%')
+    const filters = page.locator('.filters [role=combobox]')
+    await expect(filters).toHaveCount(3)
+    for (const trigger of await filters.all()) {
+      await trigger.click()
+      const menu = page.getByRole('listbox')
+      await expect(menu).toBeVisible()
+      await expect(menu).toBeInViewport({ ratio: 0.98 })
+      await page.keyboard.press('Escape')
+      await expect(menu).toBeHidden()
+    }
     await group.click()
     await expect(page.getByText('child@example.org')).toBeVisible()
     await page.getByText('long-address-for-mobile-check@example.org').click()

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { ChevronDown, RefreshCw } from 'lucide-vue-next'
+import Select from '@/components/ui/Select.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import { useI18n } from '@/lib/i18n'
 import type { Account } from '@/composables/useAccounts'
@@ -24,6 +25,8 @@ const date = (s?: string | null) =>
         timeZone: 'Asia/Tashkent',
       })
     : '—'
+const options = (keys: string[], label: string) =>
+  keys.map((value) => ({ value, label: value === 'all' ? l(label) + ' · ' + l('all') : l(value) }))
 const query = ref(''),
   filter = ref('all'),
   role = ref('all'),
@@ -186,30 +189,30 @@ function manage(a: Account) {
 }
 </script>
 <template>
-  <div class="usage min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain text-sm">
+  <div class="usage usage-scroll min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain text-sm">
     <div v-if="failed" class="box">
       {{ t('feedback.failed') }}
       <button @click="emit('refresh')">↻ {{ l('retry') }}</button>
     </div>
     <div v-else-if="!ready" class="box">…</div>
     <template v-else>
-      <div v-if="!history" class="grid grid-cols-3 gap-2 xl:grid-cols-6">
+      <div v-if="!history" class="metrics grid grid-cols-3 overflow-hidden rounded-xl border bg-card divide-x">
         <button
           v-for="key in metrics"
           :key="key"
-          class="box text-left"
+          class="metric flex items-center justify-between gap-1 text-left"
           :aria-pressed="filter === key"
           @click="choose(key)"
         >
           <small>{{ l(key) }}</small>
-          <strong class="block text-xl">{{ counts[key] }}</strong>
+          <strong class="text-lg tabular-nums">{{ counts[key] }}</strong>
         </button>
       </div>
-      <div class="box flex flex-wrap items-center gap-2">
+      <div class="toolbar box">
         <input
           v-model="query"
           type="search"
-          class="w-full min-w-0 flex-auto sm:w-52"
+          class="w-full min-w-0"
           :placeholder="l('search')"
           :aria-label="l('search')"
         />
@@ -217,27 +220,48 @@ function manage(a: Account) {
           <RefreshCw class="size-4" />
         </button>
         <template v-if="!history">
-          <button v-for="v in [false, true]" :key="String(v)" :aria-pressed="flat === v" @click="flat = v">
-            {{ l(v ? 'people' : 'groups') }}
-          </button>
-          <select v-model="filter" :aria-label="l('state')">
-            <option v-for="k in ['all', ...metrics, 'away', 'offline', 'disabled', 'unknown']" :key="k" :value="k">
-              {{ l(k) }}
-            </option>
-          </select>
-          <select v-model="role" :aria-label="l('role')">
-            <option v-for="k in ['all', 'parent', 'child']" :key="k" :value="k">{{ l(k) }}</option>
-          </select>
-          <select v-model="sort" :aria-label="l('sort')">
-            <option v-for="k in ['seen', 'week', 'today']" :key="k" :value="k">{{ l('sort') }} · {{ l(k) }}</option>
-          </select>
+          <div class="modes">
+            <button v-for="v in [false, true]" :key="String(v)" :aria-pressed="flat === v" @click="flat = v">
+              {{ l(v ? 'people' : 'groups') }}
+            </button>
+          </div>
+          <div class="filters">
+            <Select
+              v-model="filter"
+              :aria-label="l('state')"
+              :title="l('state') + ' · ' + l(filter)"
+              :options="options(['all', ...metrics, 'away', 'offline', 'disabled', 'unknown'], 'state')"
+              class="h-9 px-2 text-xs"
+            />
+            <Select
+              v-model="role"
+              :aria-label="l('role')"
+              :title="l('role') + ' · ' + l(role)"
+              :options="options(['all', 'parent', 'child'], 'role')"
+              class="h-9 px-2 text-xs"
+            />
+            <Select
+              v-model="sort"
+              :aria-label="l('sort')"
+              :title="l('sort') + ' · ' + l(sort)"
+              :options="['seen', 'week', 'today'].map((value) => ({ value, label: l('sort') + ' · ' + l(value) }))"
+              class="h-9 px-2 text-xs"
+            />
+          </div>
         </template>
       </div>
-      <small>{{ l(history ? 'notice' : 'hint') }}</small>
-      <template v-if="!history">
+
+      <div v-if="!history" class="overflow-hidden rounded-xl border bg-card divide-y">
+        <div v-if="!flat" class="columns">
+          <span>{{ t('externalCustomers.categories') }}</span>
+          <span>{{ l('total') }}</span>
+          <span>{{ l('online') }}</span>
+          <span :title="l('hint')">{{ l('week') }}</span>
+          <span>{{ l('seen') }} · UTC+5</span>
+        </div>
         <div v-if="!visible.length && !unbound.size" class="box">{{ l('empty') }}</div>
-        <div v-for="g in groups" :key="g.id" class="overflow-hidden rounded-xl border bg-card">
-          <button v-if="!flat" class="groupRow" :aria-expanded="expanded.has(g.id)" @click="toggle(g.id)">
+        <div v-for="g in groups" :key="g.id" class="overflow-hidden">
+          <button v-if="!flat" class="groupRow summaryRow" :aria-expanded="expanded.has(g.id)" @click="toggle(g.id)">
             <span>
               <b class="flex items-center gap-1">
                 <ChevronDown class="size-4 shrink-0" :class="{ '-rotate-90': !expanded.has(g.id) }" />
@@ -246,18 +270,24 @@ function manage(a: Account) {
               <small>{{ g.children }} {{ t('admin.accounts.subsUnit') }}</small>
             </span>
             <span>
-              {{ l('total') }} {{ g.stats.total }}
-              <small class="block text-primary">{{ l('online') }} {{ g.stats.online }}</small>
+              <span class="mobileLabel">{{ l('total') }}</span>
+              {{ g.stats.total }}
             </span>
             <span>
-              {{ l('week') }} {{ g.stats.active }} · {{ g.stats.rate }}%
+              <small class="text-primary">
+                <span class="mobileLabel">{{ l('online') }}</span>
+                {{ g.stats.online }}
+              </small>
+            </span>
+            <span>
+              <span class="mobileLabel">{{ l('week') }}</span>
+              {{ g.stats.active }} · {{ g.stats.rate }}%
               <i class="mt-1 block h-1 rounded bg-muted">
                 <i class="block h-full rounded bg-primary" :style="{ width: g.stats.rate + '%' }" />
               </i>
             </span>
             <small>
-              {{ l('seen') }}
-              <br />
+              <span class="mobileLabel">{{ l('seen') }}</span>
               {{ date(g.stats.last) }}
             </small>
           </button>
@@ -310,7 +340,7 @@ function manage(a: Account) {
             </details>
           </template>
         </div>
-      </template>
+      </div>
       <component
         :is="history && !selected ? 'div' : Dialog"
         v-if="history || selected"
@@ -395,7 +425,7 @@ function manage(a: Account) {
   overflow-wrap: anywhere;
 }
 .box {
-  @apply rounded-xl border bg-card p-3;
+  @apply rounded-xl border bg-card p-2;
 }
 button,
 input,
@@ -416,9 +446,145 @@ small {
   @apply text-xs text-muted-foreground;
 }
 button.groupRow {
-  @apply grid w-full grid-cols-2 items-center gap-3 rounded-none p-3 text-left text-xs lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:text-sm;
+  @apply grid w-full grid-cols-2 items-center gap-x-3 gap-y-1 rounded-none px-3 py-2 text-left text-xs lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:text-sm;
 }
 h3 {
   @apply mb-2 mt-5 font-semibold;
+}
+
+.usage-scroll {
+  container-type: inline-size;
+}
+.toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+}
+.filters,
+.modes {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.filters > :last-child {
+  grid-column: 1/-1;
+}
+.filters :deep(button > span:first-child) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.filters :deep(button) {
+  height: auto;
+  min-height: 40px;
+  padding-block: 4px;
+}
+.modes {
+  @apply rounded-lg bg-muted/60 p-0.5;
+}
+button.metric {
+  border-radius: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+}
+.columns {
+  display: none;
+}
+button.summaryRow {
+  grid-template-columns: 1fr 1fr;
+}
+.summaryRow > :first-child {
+  grid-column: 1/-1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.summaryRow > :nth-child(4) {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.summaryRow > :nth-child(4) > i {
+  flex: 1;
+  margin: 0;
+}
+.summaryRow > :last-child {
+  grid-column: 1/-1;
+}
+@container (min-width: 520px) {
+  .filters {
+    grid-template-columns: 1fr 1fr 1.2fr;
+  }
+  .filters > :last-child {
+    grid-column: auto;
+  }
+  .modes {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .toolbar:has(.modes) {
+    grid-template-columns: minmax(0, 1fr) auto minmax(200px, 40%);
+  }
+}
+@container (min-width: 700px) {
+  .metrics {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .columns,
+  button.summaryRow {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) 1fr 0.8fr 1.45fr 1.55fr;
+    gap: 12px;
+    align-items: center;
+    padding: 6px 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .columns {
+    @apply bg-muted/50 text-xs text-muted-foreground;
+  }
+  .summaryRow > :first-child,
+  .summaryRow > :nth-child(4),
+  .summaryRow > :last-child {
+    grid-column: auto;
+  }
+  .summaryRow > :first-child {
+    justify-content: start;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .summaryRow .mobileLabel {
+    display: none;
+  }
+  .summaryRow > :nth-child(4) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .summaryRow i {
+    flex: 1;
+    margin-top: 0;
+  }
+}
+@container (min-width: 940px) {
+  .toolbar:has(.modes) {
+    grid-template-columns: minmax(0, 1fr) auto 24% 42%;
+  }
+  .filters {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .toolbar button,
+  .filters :deep(button),
+  .toolbar input {
+    min-height: 34px;
+  }
+}
+@media (max-width: 767px) {
+  .usage-scroll {
+    flex: none;
+    overflow: visible;
+  }
 }
 </style>

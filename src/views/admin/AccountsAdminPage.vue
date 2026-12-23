@@ -415,16 +415,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="accounts-admin-page">
-    <header class="glass flex shrink-0 items-center justify-between gap-3 p-3">
-      <div class="min-w-0">
-        <h1 class="truncate text-lg font-semibold tracking-tight sm:text-xl">
+    <header class="glass flex shrink-0 items-center justify-between gap-2 px-3 py-2">
+      <div class="min-w-0 flex flex-wrap items-center gap-x-3">
+        <h1 class="truncate text-base font-semibold tracking-tight">
           {{ t('admin.accounts.title') }}
         </h1>
-        <p class="hidden truncate text-xs text-muted-foreground sm:block">
-          {{ t('externalCustomers.description') }}
-        </p>
-        <div v-if="loaded" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <Badge variant="secondary" class="hidden sm:inline-flex">Ledger</Badge>
+        <div v-if="loaded" class="hidden sm:flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
           <span>{{ t('externalCustomers.count', { parents: parents.length, customers: subs.length }) }}</span>
           <span class="tabular-nums">{{ t('externalCustomers.updated', { time: updatedAt }) }}</span>
         </div>
@@ -469,7 +465,7 @@ onBeforeUnmount(() => {
     <p v-if="error" role="alert" class="form-error">{{ error }} {{ t('externalCustomers.retryHint') }}</p>
     <div class="accounts-workspace min-w-0">
       <aside class="accounts-sidebar min-w-0 rounded-xl border bg-card">
-        <div class="border-b px-4 py-3">
+        <div class="hidden lg:flex flex-wrap items-center justify-between gap-1 border-b px-3 py-2">
           <h2 :title="ranked ? t('activity.rule') : undefined" class="text-sm font-semibold">
             {{ t('externalCustomers.categories') }}
           </h2>
@@ -484,14 +480,14 @@ onBeforeUnmount(() => {
           v-if="initialLoading"
           :aria-label="t('externalCustomers.categories')"
           aria-busy="true"
-          class="accounts-category-nav flex gap-1 p-2"
+          class="accounts-category-nav flex gap-0.5 p-1"
         >
           <div v-for="index in 12" :key="index" aria-hidden="true" class="category-item shrink-0">
             <Skeleton class="h-4 w-14 bg-muted-foreground/15" />
             <Skeleton class="h-5 w-6 rounded-full bg-muted-foreground/15" />
           </div>
         </nav>
-        <nav v-else class="accounts-category-nav flex gap-1 p-2" :aria-label="t('externalCustomers.categories')">
+        <nav v-else class="accounts-category-nav flex gap-0.5 p-1" :aria-label="t('externalCustomers.categories')">
           <button
             type="button"
             class="category-item"
@@ -535,7 +531,7 @@ onBeforeUnmount(() => {
           <button
             v-for="key in ['manage', 'usage', 'history']"
             :key="key"
-            class="min-h-10 min-w-0 flex-1 rounded-lg px-1 [overflow-wrap:anywhere]"
+            class="min-h-10 lg:min-h-8 min-w-0 flex-1 rounded-lg px-1 [overflow-wrap:anywhere]"
             :class="tab === key ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'"
             :aria-pressed="tab === key"
             @click="changeTab(key)"
@@ -556,9 +552,9 @@ onBeforeUnmount(() => {
           @manage="openInvite"
         />
         <template v-else>
-          <section class="rounded-xl border bg-card p-3 sm:p-4">
+          <section class="rounded-xl border bg-card px-3 py-2">
             <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <div class="min-w-0">
+              <div class="flex min-w-0 items-center gap-2">
                 <h2 class="truncate text-base font-semibold tracking-tight">
                   {{ selectedCategory ?? t('externalCustomers.allCustomers') }}
                 </h2>
@@ -572,12 +568,12 @@ onBeforeUnmount(() => {
                 <span>{{ t('activity.paid') }} · {{ currentStats.receipts_usd.toLocaleString(numberLocale) }} USD</span>
                 <span>{{ t('activity.recent') }} · {{ currentStats.last_sale ?? '—' }}</span>
               </div>
-              <label class="flex min-h-10 items-center gap-2 text-xs text-muted-foreground sm:ml-auto">
+              <label class="flex min-h-7 items-center gap-2 text-xs text-muted-foreground sm:ml-auto">
                 <input v-model="includeArchived" type="checkbox" />
                 {{ t('externalCustomers.showUnavailable') }}
               </label>
             </div>
-            <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+            <div class="mt-1 flex flex-col gap-2 sm:flex-row">
               <div class="relative min-w-0 flex-1">
                 <Search class="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -614,7 +610,7 @@ onBeforeUnmount(() => {
           </div>
           <div v-else-if="filtered.length" class="accounts-list overflow-hidden rounded-xl border bg-card">
             <section v-for="parent in visibleParents" :key="parent.id" class="border-b last:border-b-0">
-              <div class="group flex items-center gap-2 p-3 transition-colors hover:bg-muted/20 sm:px-4">
+              <div class="group flex items-center gap-2 px-3 py-1 transition-colors hover:bg-muted/20">
                 <input
                   v-if="!parent.uzi_erp_archived"
                   v-model="selected"
@@ -685,7 +681,7 @@ onBeforeUnmount(() => {
                     <DropdownMenuContent
                       align="end"
                       :collision-padding="12"
-                      class="z-[60] min-w-44 rounded-xl border bg-popover p-1 shadow-xl"
+                      class="z-[110] max-h-[var(--radix-dropdown-menu-content-available-height)] max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain min-w-44 rounded-xl border bg-popover p-1 shadow-xl"
                     >
                       <DropdownMenuItem class="account-action" @select="editLogin(parent)">
                         {{ t('externalCustomers.loginSettings') }}
@@ -908,7 +904,7 @@ onBeforeUnmount(() => {
   height: max(0px, calc(100dvh - 8.25rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
   min-height: 0;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.5rem;
   overflow: hidden;
 }
 .accounts-admin-page > header,
@@ -920,7 +916,7 @@ onBeforeUnmount(() => {
   min-height: 0;
   flex: 1 1 0%;
   grid-template-rows: auto minmax(0, 1fr);
-  gap: 1rem;
+  gap: 0.5rem;
   overflow: hidden;
 }
 .accounts-sidebar {
@@ -943,7 +939,7 @@ onBeforeUnmount(() => {
   display: flex;
   min-height: 0;
   flex-direction: column;
-  gap: 0.75rem;
+  gap: 0.5rem;
   overflow: hidden;
 }
 .accounts-main > section,
@@ -969,7 +965,7 @@ onBeforeUnmount(() => {
 }
 @media (min-width: 1024px) {
   .accounts-workspace {
-    grid-template-columns: 15rem minmax(0, 1fr);
+    grid-template-columns: 13rem minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
   .accounts-category-nav {
@@ -984,7 +980,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.5rem;
   min-height: 2.75rem;
   min-width: max-content;
   padding: 0.5rem 0.75rem;
@@ -1027,6 +1023,8 @@ onBeforeUnmount(() => {
 }
 @media (min-width: 1024px) {
   .category-item {
+    min-height: 2.125rem;
+    padding: 0.25rem 0.5rem;
     width: 100%;
     min-width: 0;
   }
