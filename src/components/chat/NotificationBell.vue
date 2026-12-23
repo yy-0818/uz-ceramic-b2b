@@ -15,7 +15,7 @@ import { useNotifications, type Notification } from '@/composables/useNotificati
 import { useI18n } from '@/lib/i18n'
 
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const notif = useNotifications()
 
 const open = ref(false)
@@ -138,10 +138,10 @@ const formatTime = (iso: string) => {
   try {
     const d = new Date(iso)
     const diff = Date.now() - d.getTime()
-    if (diff < 60_000) return '刚刚'
-    if (diff < 3600_000) return `${Math.floor(diff / 60_000)} 分钟前`
-    if (diff < 86400_000) return `${Math.floor(diff / 3600_000)} 小时前`
-    return d.toLocaleDateString()
+    if (diff < 60_000) return t('chat.justNow')
+    if (diff < 3600_000) return new Intl.RelativeTimeFormat(locale.value).format(-Math.floor(diff / 60000), 'minute')
+    if (diff < 86400_000) return new Intl.RelativeTimeFormat(locale.value).format(-Math.floor(diff / 3600000), 'hour')
+    return d.toLocaleDateString(locale.value)
   } catch {
     return ''
   }

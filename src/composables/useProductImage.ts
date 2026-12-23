@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
@@ -20,7 +21,7 @@ export async function uploadProductImageSet(
 ): Promise<string> {
   for (const key of IMAGE_VARIANTS) {
     if (files[key].type !== 'image/webp' || files[key].size > MAX_IMAGE_BYTES || !files[key].size) {
-      throw new Error('展示图必须为不超过 5 MB 的 WebP 图片')
+      throw new Error(msgText('clientErrors.webp'))
     }
   }
   const id = await productImageAssetId(files)
@@ -40,7 +41,7 @@ export async function uploadProductImageSet(
         .download(`${directory}/${key}.webp`)
       if (readError) throw readError
       if (!data || (await sha256(await data.arrayBuffer())) !== (await sha256(await files[key].arrayBuffer()))) {
-        throw new Error('已有图片内容校验失败，请重试或联系管理员')
+        throw new Error(msgText('clientErrors.verify'))
       }
     }
     onProgress?.(Math.round(((index + 1) / IMAGE_VARIANTS.length) * 90))

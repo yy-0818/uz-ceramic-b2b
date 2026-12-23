@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { shadeLabel } from '@/lib/shadeLabel'
+
 import { ref, computed, watch, onActivated } from 'vue'
 import { supabase } from '@/lib/supabase'
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
@@ -173,7 +175,7 @@ async function change(row: Mark, remove = false) {
           >
             {{ models.get(row.product_id) }}
             <span v-if="row.grade" class="ml-2 text-xs text-primary">
-              L{{ row.grade }}{{ row.shade ? ' · ' + row.shade : '' }}
+              L{{ row.grade }}{{ row.shade ? ' · ' + shadeLabel(row.shade, t) : '' }}
             </span>
           </RouterLink>
           <span v-else class="flex-1">{{ t('desk.noStockData') }}</span>

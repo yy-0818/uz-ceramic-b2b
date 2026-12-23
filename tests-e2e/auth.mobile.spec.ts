@@ -4,9 +4,9 @@ test('auth pages share the mobile language picker and desktop buttons', async ({
   await page.setViewportSize({ width: 375, height: 812 })
   for (const path of ['/login', '/forgot-password', '/reset-password', '/customer-invite']) {
     await page.goto(path)
-    const picker = page.getByRole('combobox', { name: 'Language' })
+    const picker = page.getByRole('combobox', { name: /^(Language|语言|Язык|Til)$/ })
     await expect(picker).toBeVisible()
-    await expect(page.getByRole('group', { name: 'Language' })).toBeHidden()
+    await expect(page.getByRole('group', { name: /^(Language|语言|Язык|Til)$/ })).toBeHidden()
     await picker.selectOption('en')
     await expect(picker).toHaveValue('en')
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)

@@ -6,6 +6,8 @@
   父级拿提交结果后调 stockGroups.assignForParent()（单）或循环（批量）
 -->
 <script setup lang="ts">
+import { useI18n } from '@/lib/i18n'
+const { t } = useI18n()
 import { computed, ref, watch } from 'vue'
 import { Loader2, Check } from 'lucide-vue-next'
 
@@ -20,7 +22,7 @@ const props = defineProps<{
   open: boolean
   target: Account | null // null = 批量模式
   stockGroups: StockGroup[] // 已加载的全量库存组
-  initialCodes: string[] // 打开时的初始勾选（单 = 该账号已分配；批量 = 首个选中的已分配）
+  initialCodes: string[] // 打开时的初始勾选（单 = 该账号{{ t('interfaceText.assigned') }}；批量 = 首个选中的{{ t('interfaceText.assigned') }}）
   applyCount: number // 批量模式：会应用到的账号数
   loading: boolean
 }>()
@@ -62,27 +64,29 @@ const selectNone = () => {
     :open="open"
     :busy="loading"
     @update:open="emit('update:open', $event)"
-    :title="target ? `分配库存组：${target.account_name}` : '批量分配库存组'"
-    :description="
-      target ? '勾选该主账号能看到的库存组（= 库存表 A 列客户组）' : `将 ${applyCount} 个主账号绑定到相同库存组`
-    "
+    :title="target ? t('interfaceText.assign', { name: target.account_name }) : t('interfaceText.bulk')"
+    :description="target ? t('interfaceText.choose') : t('interfaceText.bind', { n: applyCount })"
   >
     <p v-if="serverError" role="alert" class="form-error mb-4">{{ serverError }}</p>
-    <div v-if="isEmpty" class="text-sm text-muted-foreground">暂无已同步的库存组</div>
+    <div v-if="isEmpty" class="text-sm text-muted-foreground">{{ t('admin.assignPage.emptyGrp') }}</div>
     <div v-else class="space-y-2">
       <div class="flex items-center justify-between">
         <p class="text-xs text-muted-foreground">
-          已分配:
+          {{ t('interfaceText.assigned') }}:
           <strong>{{ selected.length }}</strong>
           / {{ stockGroups.length }}
           <span class="ml-2">
-            触及 SKU 总数:
+            {{ t('interfaceText.sku') }}:
             <strong>{{ skuTouched }}</strong>
           </span>
         </p>
         <div class="flex gap-1">
-          <Button size="sm" variant="ghost" class="h-7 text-xs" @click="selectAll">全选</Button>
-          <Button size="sm" variant="ghost" class="h-7 text-xs" @click="selectNone">清空</Button>
+          <Button size="sm" variant="ghost" class="h-7 text-xs" @click="selectAll">
+            {{ t('admin.assignPage.selectAll') }}
+          </Button>
+          <Button size="sm" variant="ghost" class="h-7 text-xs" @click="selectNone">
+            {{ t('admin.assignPage.clear') }}
+          </Button>
         </div>
       </div>
       <div class="flex flex-wrap gap-2 max-h-80 overflow-y-auto border rounded-md p-3">
@@ -106,10 +110,12 @@ const selectNone = () => {
         </button>
       </div>
       <div class="dialog-actions">
-        <Button variant="outline" :disabled="loading" @click="emit('update:open', false)">取消</Button>
+        <Button variant="outline" :disabled="loading" @click="emit('update:open', false)">
+          {{ t('common.cancel') }}
+        </Button>
         <Button @click="emit('submit', { codes: [...selected] })" :disabled="loading">
           <Loader2 v-if="loading" class="mr-2 h-4 w-4 animate-spin" />
-          {{ target ? '保存' : `应用到 ${applyCount} 个主账号` }}
+          {{ target ? t('common.save') : t('interfaceText.applyAccounts', { n: applyCount }) }}
         </Button>
       </div>
     </div>

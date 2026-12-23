@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 /**
  * 聊天消息表情反应管理
  *
@@ -65,7 +66,7 @@ export async function toggleMessageReaction(
   currentReactions: ChatMessageReaction[] = [],
 ): Promise<ChatMessageReaction[]> {
   const me = await getCurrentUser()
-  if (!me) throw new Error('未登录')
+  if (!me) throw new Error(msgText('interfaceText.login'))
 
   const myId = me.id
   const existing = currentReactions.find((r) => r.emoji === emoji)
@@ -84,9 +85,7 @@ export async function toggleMessageReaction(
       }
     } else {
       // 没加过 → 添加 user_id
-      updated = currentReactions.map((r) =>
-        r.emoji === emoji ? { ...r, user_ids: [...r.user_ids, myId] } : r,
-      )
+      updated = currentReactions.map((r) => (r.emoji === emoji ? { ...r, user_ids: [...r.user_ids, myId] } : r))
     }
   } else {
     // 新 emoji
@@ -100,10 +99,7 @@ export async function toggleMessageReaction(
  * 写入 reactions 到 metadata
  * 使用 upsert 保证记录存在
  */
-export async function saveMessageReactions(
-  messageId: string,
-  reactions: ChatMessageReaction[],
-): Promise<void> {
+export async function saveMessageReactions(messageId: string, reactions: ChatMessageReaction[]): Promise<void> {
   // payload 类型在 Database 中是 never[]，需要绕开类型校验
   // 运行时正确性由后端 RLS 保证
   const payload = { reactions } as unknown as Record<string, unknown>
@@ -123,10 +119,7 @@ const reactionSummaryCache = ref<Record<string, ReactionSummary[]>>({})
 export function useMessageReactions() {
   const { appUser } = useAuth()
 
-  const getSummary = (
-    messageId: string,
-    metadataByMessage: Record<string, ChatMessageMetadata>,
-  ): ReactionSummary[] => {
+  const getSummary = (messageId: string, metadataByMessage: Record<string, ChatMessageMetadata>): ReactionSummary[] => {
     return groupReactionsByMessage(metadataByMessage, appUser.value?.id)[messageId] ?? []
   }
 

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { shadeLabel } from '@/lib/shadeLabel'
+
 import Select from '@/components/ui/Select.vue'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { useAuth } from '@/composables/useAuth'
@@ -168,7 +170,7 @@ async function add(side: Side) {
               :options="
                 l.options.map((c) => ({
                   value: c.key,
-                  label: 'L' + c.stock_level + ' · ' + c.color_code,
+                  label: 'L' + c.stock_level + ' · ' + shadeLabel(c.color_code, t),
                   left: c.left,
                 }))
               "

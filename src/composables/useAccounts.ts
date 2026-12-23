@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 import { invalidatePages } from '@/lib/pageCache'
 /**
  * 客户目录读取流水账，本地仅维护身份关联、登录邮箱和主联系选择。
@@ -65,7 +66,8 @@ export function useAccounts() {
         subs: all.filter((account) => account.parent_id !== null),
       }
     } catch (cause) {
-      if (request === treeRequest) error.value = cause instanceof Error ? cause.message : '无法读取外部客户资料'
+      if (request === treeRequest)
+        error.value = cause instanceof Error ? cause.message : msgText('clientErrors.directory')
       throw cause
     } finally {
       if (request === treeRequest) loading.value = false

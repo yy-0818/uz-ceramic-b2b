@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { shadeLabel } from '@/lib/shadeLabel'
+
 import { computed, ref, onBeforeUnmount, onDeactivated, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Repeat2 } from 'lucide-vue-next'
@@ -77,7 +79,7 @@ async function preview(confirm = false) {
       <p v-if="changed" role="alert" class="mb-2 text-sm text-destructive">{{ t('purchase.changed') }}</p>
       <ul class="divide-y">
         <li v-for="r in rows" :key="r.id" class="space-y-1 py-3 text-sm tabular-nums [overflow-wrap:anywhere]">
-          <strong>{{ r.model }} · L{{ r.level }} · {{ r.color || t('orderingUi.noColor') }}</strong>
+          <strong>{{ r.model }} · L{{ r.level }} · {{ shadeLabel(r.color, t) }}</strong>
           <p>
             {{ t('purchase.previous') }} {{ fmtBoxes(r.requested) }}
             <span v-if="r.existing">· {{ t('orderingUi.inCart', { n: r.existing }) }}</span>

@@ -21,7 +21,7 @@ import { supabase } from '@/lib/supabase'
 import { useMessaging, rpc, mergeEntries, type Room, type Entry } from '@/composables/chat/messaging'
 import ChatComposer from './ChatComposer.vue'
 const props = defineProps<{ room: Room; order: string }>()
-const { t } = useI18n(),
+const { t, locale } = useI18n(),
   route = useRoute(),
   router = useRouter()
 const { owner, outbox, submit, failed, refresh } = useMessaging()
@@ -203,7 +203,7 @@ function author(m: Entry) {
   return m.author
 }
 function versionTime(value: string) {
-  return new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+  return new Date(value).toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 async function change(m: Entry, action: string, value_ = '') {
   menu.value = ''
@@ -219,8 +219,9 @@ async function change(m: Entry, action: string, value_ = '') {
     error.value = true
   }
 }
-const time = (m: Entry) => new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-const day = (m: Entry) => new Date(m.created_at).toLocaleDateString()
+const time = (m: Entry) =>
+  new Date(m.created_at).toLocaleTimeString(locale.value, { hour: '2-digit', minute: '2-digit' })
+const day = (m: Entry) => new Date(m.created_at).toLocaleDateString(locale.value)
 const description = (m?: Entry) =>
   m?.removed ? t('chat.deleted') : m?.body || m?.order_no || (m?.images.some(isVoice) ? t('chat.voice') : '…')
 </script>

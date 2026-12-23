@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { shadeLabel } from '@/lib/shadeLabel'
+
 import CustomerBookmarks from '@/views/CustomerBookmarks.vue'
 import { useAuth } from '@/composables/useAuth'
 import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
@@ -73,13 +75,13 @@ const colorCode = ref(props.initialColor ?? defaultColor.value)
 const colorOptions = computed(() => {
   const options = gradeColors.value.map((option) => ({
     value: option.color_code,
-    label: option.color_code || t('orderingUi.noColor'),
+    label: shadeLabel(option.color_code, t),
     available: option.available,
     disabled: false,
   }))
   const code = colorCode.value
   if (code !== undefined && !options.some((option) => option.value === code))
-    options.unshift({ value: code, label: code || t('orderingUi.noColor'), available: 0, disabled: true })
+    options.unshift({ value: code, label: shadeLabel(code, t), available: 0, disabled: true })
   return options
 })
 const specification = computed(() => gradeColors.value.find((color) => color.color_code === colorCode.value))
@@ -449,7 +451,7 @@ const addSpecification = () => {
           >
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-x-2">
-                <strong class="break-all text-sm">{{ row.color_code || t('orderingUi.noColor') }}</strong>
+                <strong class="break-all text-sm">{{ shadeLabel(row.color_code, t) }}</strong>
                 <span class="text-primary">
                   {{ t('orderingUi.available', { n: row.available.toLocaleString(numberLocale) }) }}
                 </span>
@@ -469,7 +471,7 @@ const addSpecification = () => {
               inputmode="numeric"
               :placeholder="row.perPallet ? '0' : '—'"
               autocomplete="off"
-              :aria-label="(row.color_code || t('orderingUi.noColor')) + ' ' + t('orderingUi.pallet')"
+              :aria-label="shadeLabel(row.color_code, t) + ' ' + t('orderingUi.pallet')"
               :aria-invalid="row.invalid"
               :disabled="(!row.perPallet || row.available < row.perPallet) && !row.draft.pallets"
               class="px-1 text-center font-semibold aria-[invalid=true]:border-destructive disabled:bg-muted"
@@ -481,7 +483,7 @@ const addSpecification = () => {
               inputmode="numeric"
               placeholder="0"
               autocomplete="off"
-              :aria-label="(row.color_code || t('orderingUi.noColor')) + ' ' + t('customer.catalog.box')"
+              :aria-label="shadeLabel(row.color_code, t) + ' ' + t('customer.catalog.box')"
               :aria-invalid="row.invalid"
               :disabled="!row.available && !row.draft.boxes"
               class="px-1 text-center font-semibold aria-[invalid=true]:border-destructive"
@@ -506,7 +508,7 @@ const addSpecification = () => {
           class="text-destructive underline"
           @click="drafts.delete(code)"
         >
-          {{ code }} · {{ t('share.unavailable') }} · {{ t('orderingUi.removeLine') }}
+          {{ shadeLabel(code, t) }} · {{ t('share.unavailable') }} · {{ t('orderingUi.removeLine') }}
         </button>
       </div>
       <div v-else>

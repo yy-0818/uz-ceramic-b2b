@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { shadeLabel } from '@/lib/shadeLabel'
+
 import { confirmAction } from '@/composables/useFeedback'
 import { invalidatePages } from '@/lib/pageCache'
 
@@ -547,7 +549,7 @@ const onSubmit = async () => {
                     {{ i.model }}
                   </p>
                   <p class="mt-1 text-xs leading-relaxed text-muted-foreground tabular-nums break-words">
-                    {{ t('customer.checkout.colorCode') }} {{ i.color_code }}
+                    {{ t('customer.checkout.colorCode') }} {{ shadeLabel(i.color_code, t) }}
                     <span class="opacity-50 mx-1">·</span>
                     {{ t('customer.checkout.stockLevel') }} {{ i.stock_level }}
                     <span class="opacity-50 mx-1">·</span>

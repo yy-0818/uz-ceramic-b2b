@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { shadeLabel } from '@/lib/shadeLabel'
+
 import DataLoading from '@/components/ui/DataLoading.vue'
 
 import { computed, ref, watch } from 'vue'
@@ -300,7 +302,7 @@ function printSheet(el: HTMLElement) {
                 </RouterLink>
               </td>
               <td>{{ item.level }}</td>
-              <td>{{ item.color || '—' }}</td>
+              <td>{{ shadeLabel(item.color, t) }}</td>
               <td class="text-right font-bold">{{ fmt(item.boxes) }}</td>
             </tr>
           </tbody>

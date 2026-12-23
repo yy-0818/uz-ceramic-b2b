@@ -47,14 +47,14 @@ function leave() {
       <div class="auth-lens languages text-sm">
         <label class="language-picker">
           <Globe2 aria-hidden="true" class="absolute left-3 size-4 pointer-events-none" />
-          <select v-model="language" aria-label="Language">
+          <select v-model="language" :aria-label="t('interfaceText.language')">
             <option v-for="option in localeOptions" :key="option.code" :value="option.code" :lang="option.code">
               {{ option.native }}
             </option>
           </select>
           <ChevronDown aria-hidden="true" class="absolute right-3 size-4 pointer-events-none" />
         </label>
-        <div class="language-buttons" role="group" aria-label="Language">
+        <div class="language-buttons" role="group" :aria-label="t('interfaceText.language')">
           <button
             v-for="option in localeOptions"
             :key="option.code"

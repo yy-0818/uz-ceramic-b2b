@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { shadeLabel, gradeLabel } from '@/lib/shadeLabel'
+
 import type { OrderRow } from '@/composables/useOrders'
 import { memberControl } from '@/lib/members'
 import { useAuth } from '@/composables/useAuth'
@@ -250,7 +252,8 @@ onUnmounted(() => {
         >
           <div v-for="i in order.items" :key="i.id" class="flex flex-wrap items-center gap-2">
             <label :for="i.id" class="flex-1">
-              {{ i.product?.model }} · L{{ i.stock_level }} · {{ i.color_code }} · {{ t('orders.colBoxes') }}
+              {{ i.product?.model }} · L{{ i.stock_level }} · {{ shadeLabel(i.color_code, t) }} ·
+              {{ t('orders.colBoxes') }}
             </label>
             <input
               :id="i.id"
@@ -287,7 +290,7 @@ onUnmounted(() => {
           :key="index"
           class="flex flex-wrap justify-between gap-2 border-t py-2 tabular-nums"
         >
-          <span>{{ l.model }} · {{ l.grade }} · {{ l.color }} · {{ l.bin }}</span>
+          <span>{{ l.model }} · {{ gradeLabel(l.grade) }} · {{ shadeLabel(l.color, t) }} · {{ l.bin }}</span>
           <span>{{ t('orders.colBoxes') }} {{ fmtQuantity(l.boxes) }} · {{ fmtQuantity(l.sqm) }} ㎡</span>
           <span v-if="status.visible">{{ l.price }} USD/㎡ · {{ l.usd }} USD</span>
         </div>

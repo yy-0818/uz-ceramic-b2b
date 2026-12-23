@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { shadeLabel, gradeLabel } from '@/lib/shadeLabel'
+
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
@@ -332,9 +334,16 @@ const matches = computed(() => {
       (r) =>
         (!filter.value || r[filterKey.value] === filter.value) &&
         (!q ||
-          [r.model, r.series, r.group, r.customer, r.no, r.color, ...(r.shades ?? []).map((s) => s.code)].some((v) =>
-            v?.toLowerCase().includes(q),
-          )),
+          [
+            r.model,
+            r.series,
+            r.group,
+            r.customer,
+            r.no,
+            r.color,
+            r.color && shadeLabel(r.color, t),
+            ...(r.shades ?? []).flatMap((s) => [s.code, shadeLabel(s.code, t)]),
+          ].some((v) => v?.toLowerCase().includes(q))),
     )
     .sort(
       (a, b) =>
@@ -373,6 +382,8 @@ const detailFields = computed(() =>
   ),
 )
 function cell(row: Row, k: Field) {
+  if (k === 'color') return shadeLabel(row.color, t)
+  if (k === 'grade') return gradeLabel(row.grade)
   return numeric.has(k) ? format(Number(row[k] ?? 0)) : row[k] || '—'
 }
 const shades = computed(() =>
@@ -468,7 +479,7 @@ function clearFilters() {
           v-model="filter"
           :options="[
             { value: '', label: label(filterKey) + ' · ' + t('child.all') },
-            ...options.map((value) => ({ value, label: value })),
+            ...options.map((value) => ({ value, label: filterKey === 'grade' ? gradeLabel(value) : value })),
           ]"
           :aria-label="label(filterKey)"
           class="h-11 w-[34%] max-w-32 gap-1 px-2 text-xs sm:w-48 sm:max-w-none sm:gap-2 sm:px-3.5 sm:text-sm"
@@ -614,7 +625,7 @@ function clearFilters() {
                 <div v-if="row.shades?.length" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2">
                   <span class="text-muted-foreground">{{ label('color') }}</span>
                   <span v-for="shade in row.shades" :key="shade.code">
-                    {{ shade.code }}
+                    {{ shadeLabel(shade.code, t) }}
                     <b class="ml-1 text-primary">{{ format(shade.boxes) }}</b>
                   </span>
                 </div>
@@ -633,7 +644,7 @@ function clearFilters() {
                     <span v-else>{{ desc ? '↓' : '↑' }}</span>
                   </button>
                 </th>
-                <th v-for="code in shades" :key="'c' + code">{{ code }}</th>
+                <th v-for="code in shades" :key="'c' + code">{{ shadeLabel(code, t) }}</th>
               </tr>
             </thead>
             <tbody>

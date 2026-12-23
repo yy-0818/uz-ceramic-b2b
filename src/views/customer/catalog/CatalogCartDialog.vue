@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { shadeLabel } from '@/lib/shadeLabel'
+
 import { computed, reactive, watch } from 'vue'
 import { Minus, Plus, Trash2, ShoppingCart } from 'lucide-vue-next'
 import ProductImage from '@/components/product/ProductImage.vue'
@@ -87,7 +89,7 @@ watch(open, (value) => {
           <div class="min-w-0">
             <p class="font-mono text-sm font-semibold [overflow-wrap:anywhere]" :title="item.model">{{ item.model }}</p>
             <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
-              <span class="font-mono">{{ item.color_code || t('orderingUi.noColor') }}</span>
+              <span class="font-mono">{{ shadeLabel(item.color_code, t) }}</span>
               · L{{ item.stock_level }}
               <span class="block tabular-nums">{{ item.conversion_rate }} {{ t('customer.checkout.m2PerBox') }}</span>
               <strong class="block text-primary tabular-nums">≈ {{ fmtM2(item.boxes * item.conversion_rate) }}</strong>

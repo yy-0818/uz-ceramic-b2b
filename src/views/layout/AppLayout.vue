@@ -458,7 +458,7 @@ const onBack = usePageBack()
       <nav
         v-if="!productDetail && route.path !== '/checkout' && route.name !== 'showroom'"
         ref="mobileNav"
-        aria-label="Mobile navigation"
+        :aria-label="t('interfaceText.mobileNav')"
         class="mobile-nav md:hidden fixed inset-x-2 z-40"
         :class="{ 'mobile-nav--over-content': mobileNavOverContent }"
       >

@@ -30,7 +30,10 @@ vi.mock('@/lib/supabase', () => ({
 const files = Object.fromEntries(
   ['list', 'detail', 'zoom'].map((k) => [k, new File(['RIFF-content'], `${k}.webp`, { type: 'image/webp' })]),
 ) as ProductImageFiles
-beforeEach(() => {
+import { loadLocale, setLocale } from '@/lib/i18n'
+beforeEach(async () => {
+  await loadLocale('zh')
+  setLocale('zh')
   vi.clearAllMocks()
   api.upload.mockResolvedValue({ error: null })
   api.single.mockResolvedValue({ error: null })

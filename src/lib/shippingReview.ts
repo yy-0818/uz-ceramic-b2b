@@ -1,3 +1,4 @@
+import { shadeLabel } from '@/lib/shadeLabel'
 import { confirmAction } from '@/composables/useFeedback'
 import type { OrderRow } from '@/composables/useOrders'
 import { useI18n } from './i18n'
@@ -10,7 +11,7 @@ export function reviewShipping(order: OrderRow) {
     [
       i.product?.model || i.product_id,
       t('share.grade') + ' ' + i.stock_level,
-      t('share.color') + ' ' + (i.color_code || '—'),
+      t('share.color') + ' ' + shadeLabel(i.color_code, t),
       i.boxes + ' ' + t('share.boxes'),
     ].join(' · '),
   )

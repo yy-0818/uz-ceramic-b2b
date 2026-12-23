@@ -9,7 +9,7 @@ import { getAuthState } from '@/composables/useAuth'
 import type { Database } from '@/types/database'
 
 const props = defineProps<{ parents: { id: string; account_name: string }[] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { appUser } = getAuthState()
 const writable = computed(() => appUser.value?.is_super_admin === true)
 const open = ref(false)
@@ -62,7 +62,7 @@ async function request(save = false) {
     <p v-if="busy" role="status">{{ t('common.loading') }}</p>
     <template v-if="state">
       <p class="text-xs text-muted-foreground">
-        {{ t('bridge.checked') }} · {{ state.checked_at ? new Date(state.checked_at).toLocaleString() : '—' }}
+        {{ t('bridge.checked') }} · {{ state.checked_at ? new Date(state.checked_at).toLocaleString(locale) : '—' }}
       </p>
       <details
         v-if="Object.keys(state.issues).length"

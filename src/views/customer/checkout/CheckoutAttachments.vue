@@ -43,7 +43,7 @@ const onFiles = (files: FileList | null) => {
   attachmentError.value = null
   const accountId = props.parentAccountId
   if (!accountId) {
-    attachmentError.value = '缺少主账号 id, 无法添加附件'
+    attachmentError.value = t('interfaceText.noParent')
     return
   }
   const remaining = MAX_ATTACHMENTS - attCount.value
@@ -62,7 +62,7 @@ const onFiles = (files: FileList | null) => {
   }
   if (warnHeic.length > 0) {
     // 追加而非覆盖
-    const msg = `以下图片浏览器无法本地预览 (但仍会上传): ${warnHeic.join(', ')}`
+    const msg = `${t('interfaceText.uploadAnyway')} · ${warnHeic.join(', ')}`
     attachmentError.value = attachmentError.value ? `${attachmentError.value}\n${msg}` : msg
   }
   if (fileInput.value) fileInput.value.value = '' // 清空 input 允许重选同一文件
@@ -77,7 +77,7 @@ const onFiles = (files: FileList | null) => {
         3
       </span>
       <Paperclip class="h-3.5 w-3.5 text-primary" />
-      <h2 class="text-sm font-semibold text-foreground">附件与备注</h2>
+      <h2 class="text-sm font-semibold text-foreground">{{ t('interfaceText.attachments') }}</h2>
       <Badge class="ml-auto text-[10px] tabular-nums">{{ attCount }} / {{ MAX_ATTACHMENTS }}</Badge>
     </div>
 
@@ -164,10 +164,10 @@ const onFiles = (files: FileList | null) => {
                 </div>
                 <div class="text-center px-4">
                   <p class="text-[12px] font-semibold text-amber-900 dark:text-amber-200">
-                    {{ (it.mime || '').replace('image/', '').toUpperCase() || '未知格式' }}
+                    {{ (it.mime || '').replace('image/', '').toUpperCase() || t('interfaceText.format') }}
                   </p>
                   <p class="text-[10px] text-amber-700/80 dark:text-amber-400/80 mt-0.5">
-                    浏览器无法预览 · 提交时仍会上传
+                    {{ t('interfaceText.uploadAnyway') }}
                   </p>
                 </div>
               </div>
@@ -250,9 +250,11 @@ const onFiles = (files: FileList | null) => {
             <span
               v-if="!isBrowserRenderable(it.mime)"
               class="absolute inset-0 bg-amber-500/85 flex items-center justify-center p-1"
-              title="浏览器无法本地预览此格式 (提交时仍会上传)"
+              :title="t('interfaceText.uploadAnyway')"
             >
-              <span class="text-white text-[9px] font-bold text-center leading-tight">浏览器无法预览</span>
+              <span class="text-white text-[9px] font-bold text-center leading-tight">
+                {{ t('interfaceText.preview') }}
+              </span>
             </span>
             <span v-if="it.error" class="absolute inset-0 bg-destructive/70 flex items-center justify-center">
               <AlertCircle class="h-3.5 w-3.5 text-white" />

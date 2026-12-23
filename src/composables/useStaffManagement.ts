@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 import { accountRpc } from '@/lib/accountRpc'
 import { ref, type Ref } from 'vue'
 import { sessionFetch, supabase } from '@/lib/supabase'
@@ -45,7 +46,7 @@ export async function provisionAccount(
     const { data: sessionData } = await supabase.auth.getSession()
     const accessToken = sessionData.session?.access_token
     if (!accessToken) {
-      return { ok: false, error: '当前未登录' }
+      return { ok: false, error: msgText('interfaceText.login') }
     }
 
     // 2. 调用 edge function
@@ -66,7 +67,7 @@ export async function provisionAccount(
     return { ok: true, userId: result.user_id }
   } catch (e: any) {
     reportIfInteresting(e, { phase: 'provisionAccount', email: input.email })
-    return { ok: false, error: e?.message ?? '创建失败' }
+    return { ok: false, error: e?.message ?? msgText('clientErrors.create') }
   }
 }
 
@@ -92,7 +93,7 @@ export function useStaffManagement(): UseStaffManagement {
         last_sign_in_at: null,
       }))
     } catch (e: any) {
-      error.value = e?.message ?? '拉取员工列表失败'
+      error.value = e?.message ?? msgText('clientErrors.staff')
       reportIfInteresting(e, { phase: 'fetchStaffMembers' })
     } finally {
       loading.value = false
@@ -117,7 +118,7 @@ export function useStaffManagement(): UseStaffManagement {
       const { data: sessionData } = await supabase.auth.getSession()
       const accessToken = sessionData.session?.access_token
       if (!accessToken) {
-        return { ok: false, error: '当前未登录' }
+        return { ok: false, error: msgText('interfaceText.login') }
       }
       const fnUrl = `${import.meta.env.VITE_SUPABASE_FUNCTIONS_URL}/reset-staff-password`
       const resp = await sessionFetch(fnUrl, {
@@ -136,7 +137,7 @@ export function useStaffManagement(): UseStaffManagement {
       return { ok: true, tempPassword: result.temp_password, email: result.email }
     } catch (e: any) {
       reportIfInteresting(e, { phase: 'resetStaffPassword', userId })
-      return { ok: false, error: e?.message ?? '重置密码失败' }
+      return { ok: false, error: e?.message ?? msgText('clientErrors.reset') }
     }
   }
 

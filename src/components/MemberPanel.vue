@@ -5,8 +5,30 @@ import { useCustomerAuth } from '@/composables/useCustomerAuth'
 import { confirmAction, notify } from '@/composables/useFeedback'
 import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
+const eventKeys = new Map(
+  Object.entries({
+    enable: 'members.enable',
+    disable: 'members.disable',
+    password: 'members.password',
+    reset: 'child.reset',
+    permission: 'members.permission',
+    save: 'members.preferences',
+    submitted: 'orders.submitted',
+    edit: 'dispatch.edit',
+    replace_items: 'dispatch.edit',
+    cancel: 'dispatch.cancel',
+    approved: 'child.approved',
+    approve: 'child.approved',
+    rejected: 'child.rejected',
+    pending: 'child.pending',
+    accounted: 'orders.status.accounted',
+    shipped: 'orders.status.shipped',
+    cancelled: 'orders.status.cancelled',
+    update: 'common.edit',
+  }),
+)
 const props = defineProps<{ target?: string }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const auth = useCustomerAuth()
 type Member = { id: string; name: string; email: string; disabled: boolean; online: boolean; seen: string }
 const members = ref<Member[]>([])
@@ -87,7 +109,7 @@ onUnmounted(() => clearInterval(timer))
           <div v-if="m.name !== m.email">{{ m.email }}</div>
           <small :class="m.online ? 'text-primary' : 'text-muted-foreground'">
             {{ t('members.' + (m.disabled ? 'disabled' : m.online ? 'online' : 'offline')) }} ·
-            {{ m.seen ? new Date(m.seen).toLocaleString() : '—' }}
+            {{ m.seen ? new Date(m.seen).toLocaleString(locale) : '—' }}
           </small>
         </div>
         <Button variant="outline" :disabled="busy" @click="act(m.disabled ? 'enable' : 'disable', m)">
@@ -103,8 +125,8 @@ onUnmounted(() => clearInterval(timer))
       <details v-if="events.length" class="mt-3">
         <summary>{{ t('members.audit') }}</summary>
         <div v-for="(e, i) in events" :key="i" class="break-all border-t py-1 text-xs">
-          {{ new Date(e.at).toLocaleString() }} · {{ e.label || '—' }} ·
-          {{ e.actor ? '#' + e.actor.slice(0, 8) : '' }} · {{ e.event }} ·
+          {{ new Date(e.at).toLocaleString(locale) }} · {{ e.label || '—' }} ·
+          {{ e.actor ? '#' + e.actor.slice(0, 8) : '' }} · {{ t(eventKeys.get(e.event) ?? 'members.audit') }} ·
           {{ e.details?.number || members.find((m) => m.id === e.subject)?.email || e.subject }}
         </div>
       </details>

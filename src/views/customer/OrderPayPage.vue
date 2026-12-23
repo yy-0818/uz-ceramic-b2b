@@ -2,7 +2,7 @@
   src/views/customer/OrderPayPage.vue
   下单后跳转的"去支付"页（收据 + 结算指引）
 
-  核心要素：下单子账户（这是客户视角下"谁下的单"，是订单的归属方，
+  核心要素：下单子账户（这是客户视角下"谁下的单"，是订单的{{ t('interfaceText.owner') }}，
   也是后续结算时的抬头依据——财务记账、仓库发货都对着这个
   sub_account_id 走流程）。
 
@@ -34,7 +34,7 @@ import { fmtQuantity, fmtBoxes, fmtM2 } from '@/lib/formatters'
 import { useOrders, type OrderRow } from '@/composables/useOrders'
 import { useAuth } from '@/composables/useAuth'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const login = useAuth()
@@ -66,7 +66,7 @@ const isPricePending = computed(() => (order.value?.items ?? []).some((i) => i.u
 
 const fmtMoney = (n: number | null) => orderMoney(n, order.value?.currency ?? 'UZS')
 
-const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString() : '—')
+const fmtDate = (s: string | null) => (s ? new Date(s).toLocaleString(locale.value) : '—')
 
 const goBack = usePageBack('/orders')
 
@@ -116,7 +116,7 @@ const statusVariant = (s?: string) => {
       <CardContent class="py-10 text-center text-sm text-muted-foreground space-y-3">
         <p>{{ t('orders.detail.notFound') }}</p>
         <p class="text-xs text-muted-foreground/70">
-          订单可能尚未同步、或你无权限查看。 订单 id:
+          {{ t('interfaceText.notFound') }}
           <code class="font-mono text-[11px]">{{ orderId }}</code>
         </p>
         <p v-if="ordersApi.error.value" class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed">
@@ -124,7 +124,7 @@ const statusVariant = (s?: string) => {
         </p>
         <Button size="sm" variant="outline" class="mt-2" @click="router.push('/orders')">
           <ArrowLeft class="mr-1 h-3.5 w-3.5" />
-          返回订单列表
+          {{ t('customer.pay.btnBackList') }}
         </Button>
       </CardContent>
     </Card>
@@ -141,7 +141,7 @@ const statusVariant = (s?: string) => {
             <h2 class="text-sm font-semibold text-foreground">{{ t('customer.pay.subAccount') }}</h2>
             <Badge variant="secondary" class="ml-auto text-[10px]">
               <Receipt class="h-3 w-3 mr-0.5" />
-              归属方
+              {{ t('interfaceText.owner') }}
             </Badge>
           </div>
           <p class="font-mono text-lg font-semibold truncate">

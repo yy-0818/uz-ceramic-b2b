@@ -138,7 +138,7 @@ export function tForLocale(lang: Locale, key: string, values?: Record<string, an
 /**
  * 解析当前 locale 下 key 对应的字符串，找不到则走 ru → uz → en → zh 兜底。
  */
-function translate(key: string, values?: Record<string, any>): string {
+export function translate(key: string, values?: Record<string, any>): string {
   return tForLocale(currentLocale.value, key, values)
 }
 

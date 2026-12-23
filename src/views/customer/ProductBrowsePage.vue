@@ -7,6 +7,8 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import { shadeLabel } from '@/lib/shadeLabel'
+
 import { catalogUnit } from '@/lib/catalogUnit'
 import { allows } from '@/lib/staffPermissions'
 import { useAuth, catalogPainted } from '@/composables/useAuth'
@@ -795,7 +797,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
         <div v-else-if="!canOrder" class="divide-y p-4 text-sm">
           <div v-for="(color, i) in selectedModel.colors" :key="i" class="flex justify-between gap-3 py-2">
             <span>
-              {{ color.color_code }} ·
+              {{ shadeLabel(color.color_code, t) }} ·
               {{ t(color.stock_level === 1 ? 'catalogUi.firstStock' : 'catalogUi.secondStock') }}
             </span>
             <strong>{{ fmtQuantity(color.boxes) }} {{ t('customer.catalog.box') }}</strong>

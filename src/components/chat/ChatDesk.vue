@@ -10,7 +10,7 @@ import { useMediaQuery } from '@vueuse/core'
 import ThreadView from './ThreadView.vue'
 const props = defineProps<{ compact?: boolean }>()
 const emit = defineEmits<{ selected: [room: string] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { appUser } = useAuth()
 const wide = useMediaQuery('(min-width: 1280px)')
 const staff = computed(() => appUser.value?.role === 'admin')
@@ -140,7 +140,7 @@ watch(selected, (id) => emit('selected', id), { immediate: true })
               <strong class="truncate flex-1">{{ title(r) }}</strong>
               <time v-if="r.stamp" class="text-[11px] text-muted-foreground">
                 {{ new Date(r.stamp).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' }) }}
-                {{ new Date(r.stamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }}
+                {{ new Date(r.stamp).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' }) }}
               </time>
             </span>
             <span v-if="r.company" class="block text-xs truncate text-muted-foreground">{{ r.company }}</span>

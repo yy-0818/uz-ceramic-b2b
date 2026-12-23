@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { shadeLabel } from '@/lib/shadeLabel'
+
 import Skeleton from '@/components/ui/Skeleton.vue'
 import { displayIdentity, orderCustomer } from '@/lib/orderCustomer'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
@@ -15,7 +17,7 @@ import Select from '@/components/ui/Select.vue'
 import Button from '@/components/ui/Button.vue'
 const props = defineProps<{ order: OrderRow; revision: number; history: boolean; visible: boolean }>()
 const emit = defineEmits<{ close: []; submitted: [] }>()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 type Spec = Awaited<ReturnType<typeof accountRpc<'order_edit_catalog'>>>[number]
 type Row = { key: string; spec: Spec; boxes: number; original?: Spec; initial: number; removed: boolean }
 const dialog = ref<HTMLDialogElement>()
@@ -42,7 +44,7 @@ const query = ref(''),
   limit = ref(36),
   keepArea = ref(false)
 const id = (s: Spec) => JSON.stringify([s.product_id, s.stock_level, s.color_code])
-const label = (s: Spec) => [s.model, 'L' + s.stock_level, s.color_code].join(' · ')
+const label = (s: Spec) => [s.model, 'L' + s.stock_level, shadeLabel(s.color_code, t)].join(' · ')
 const customer = computed(() => {
   const identity = records.value[0]?.customer
   const saved = orderCustomer(props.order)
@@ -56,7 +58,10 @@ const customer = computed(() => {
 })
 const matches = computed(() =>
   catalog.value.filter((s) =>
-    [s.model, s.category, s.color_code].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()),
+    [s.model, s.category, s.color_code, shadeLabel(s.color_code, t)]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.value.trim().toLowerCase()),
   ),
 )
 const byProduct = computed(() => {
@@ -83,7 +88,7 @@ function colors(r: Row) {
   if (!specs.includes(r.spec)) specs.unshift(r.spec)
   return specs.map((s) => ({
     value: s.color_code,
-    label: s.color_code,
+    label: shadeLabel(s.color_code, t),
     disabled: s.available < 1,
     available: s.available,
   }))
@@ -322,7 +327,7 @@ async function submit(previewOnly = false) {
                 {{ t('modify.' + (h.outcome ?? 'pending')) }}
               </span>
               <time v-if="h.at" class="ml-auto text-xs text-muted-foreground">
-                {{ new Date(h.at).toLocaleString() }}
+                {{ new Date(h.at).toLocaleString(locale) }}
               </time>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
@@ -349,7 +354,7 @@ async function submit(previewOnly = false) {
                 <div v-for="(line, index) in part.lines" :key="index" class="mt-1 flex justify-between gap-2">
                   <span>
                     {{ line.model }} · {{ t('share.grade') }} L{{ line.level }}
-                    <template v-if="line.color">· {{ t('share.color') }} {{ line.color }}</template>
+                    <template v-if="line.color">· {{ t('share.color') }} {{ shadeLabel(line.color, t) }}</template>
                   </span>
                   <b class="tabular-nums whitespace-nowrap">×{{ fmtQuantity(line.boxes) }} {{ t('share.boxes') }}</b>
                 </div>
@@ -449,7 +454,7 @@ async function submit(previewOnly = false) {
                   class="h-9 w-[5.5rem] gap-1 px-2"
                   :model-value="r.spec.color_code"
                   :options="colors(r)"
-                  :aria-label="r.spec.model + ' · ' + r.spec.color_code"
+                  :aria-label="r.spec.model + ' · ' + shadeLabel(r.spec.color_code, t)"
                   @update:model-value="changeSpec(r, r.spec.stock_level, String($event))"
                 >
                   <template #option-extra="{ option }">

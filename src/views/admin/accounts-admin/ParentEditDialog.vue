@@ -51,11 +51,11 @@ watch(
 
 const validate = (): boolean => {
   if (!form.value.account_name.trim()) {
-    errorMsg.value = '请填写主账号名'
+    errorMsg.value = t('interfaceText.nameRequired')
     return false
   }
   if (form.value.login_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.value.login_email)) {
-    errorMsg.value = '登录邮箱格式不正确'
+    errorMsg.value = t('interfaceText.invalidEmail')
     return false
   }
   errorMsg.value = null
@@ -79,20 +79,20 @@ const onSubmit = () => {
     <p v-if="serverError" role="alert" class="form-error mb-4">{{ serverError }}</p>
     <form class="space-y-5" @submit.prevent="onSubmit">
       <div>
-        <Label for="parent-name">主账号名 *</Label>
+        <Label for="parent-name">{{ t('interfaceText.parent') }} *</Label>
         <Input
           id="parent-name"
           :disabled="true"
           v-model="form.account_name"
-          placeholder="例如：贾汉 / I客户 / W客户"
+          :placeholder="t('interfaceText.example')"
           class="h-9"
         />
       </div>
       <div>
         <Label for="parent-email">
-          客户登录邮箱
+          {{ t('admin.invites.colLoginEmail') }}
           <span class="text-xs text-muted-foreground">
-            （可留空，客户激活时自行填写。已激活账户请通过重置登录更换邮箱）
+            {{ t('interfaceText.optional') }}
           </span>
         </Label>
         <Input
@@ -107,7 +107,9 @@ const onSubmit = () => {
       </div>
       <p v-if="errorMsg" role="alert" class="form-error">{{ errorMsg }}</p>
       <div class="dialog-actions">
-        <Button type="button" variant="outline" :disabled="loading" @click="emit('update:open', false)">取消</Button>
+        <Button type="button" variant="outline" :disabled="loading" @click="emit('update:open', false)">
+          {{ t('common.cancel') }}
+        </Button>
         <Button type="submit" :disabled="loading">
           <Loader2 v-if="loading" class="mr-2 h-4 w-4 animate-spin" />
           {{ t('common.save') }}

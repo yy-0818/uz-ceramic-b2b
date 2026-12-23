@@ -26,7 +26,9 @@ for (const theme of ['light', 'dark']) {
     await page.keyboard.press('Escape')
     if (!isMobile) await expect(create).toBeFocused()
     await page.setViewportSize({ width: 320, height: 740 })
-    await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toBeInViewport()
+    await expect(
+      page.getByRole('navigation', { name: /^(Mobile navigation|移动端导航|Мобильная навигация|Mobil navigatsiya)$/ }),
+    ).toBeInViewport()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
     await create.click()
     const dialog = page.getByRole('dialog')

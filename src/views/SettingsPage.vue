@@ -67,7 +67,14 @@ const newPwdStrength = computed(() => {
   if (/[A-Z]/.test(p) && /[a-z]/.test(p)) score++
   if (/\d/.test(p)) score++
   if (/[^A-Za-z0-9]/.test(p)) score++
-  const labels = ['', '太弱', '弱', '一般', '强', '很强']
+  const labels = [
+    '',
+    t('interfaceText.weakest'),
+    t('interfaceText.weak'),
+    t('interfaceText.fair'),
+    t('interfaceText.strong'),
+    t('interfaceText.strongest'),
+  ]
   return { score, label: labels[Math.min(score, labels.length - 1)] }
 })
 
@@ -106,22 +113,22 @@ const onSubmit = async () => {
   errorMsg.value = null
   successMsg.value = null
   if (!canSubmit.value) {
-    if (newPwd.value.length < 8) errorMsg.value = '新密码长度至少 8 位'
-    else if (newPwd.value !== newPwd2.value) errorMsg.value = '两次输入的新密码不一致'
-    else if (currentPwd.value === newPwd.value) errorMsg.value = '新密码不能与旧密码相同'
+    if (newPwd.value.length < 8) errorMsg.value = t('interfaceText.min')
+    else if (newPwd.value !== newPwd2.value) errorMsg.value = t('auth.passwordMismatch')
+    else if (currentPwd.value === newPwd.value) errorMsg.value = t('interfaceText.same')
     return
   }
   submitting.value = true
   try {
     const fnUrl = (import.meta.env.VITE_SUPABASE_FUNCTIONS_URL as string | undefined)?.trim()
     if (!fnUrl) {
-      throw new Error('修改密码功能未启用（缺 VITE_SUPABASE_FUNCTIONS_URL）')
+      throw new Error(t('interfaceText.unavailable'))
     }
     const {
       data: { session },
     } = await supabase.auth.getSession()
     if (!session?.access_token) {
-      throw new Error('需要登录')
+      throw new Error(t('interfaceText.login'))
     }
     const res = await sessionFetch(`${fnUrl}/change-own-password`, {
       method: 'POST',
@@ -136,9 +143,15 @@ const onSubmit = async () => {
     })
     if (!res.ok) {
       const j = await res.json().catch(() => ({}))
-      throw new Error(j.error || '修改失败')
+      const reason = new Map([
+        ['当前密码不正确', 'wrongPassword'],
+        ['新密码长度至少 8 位', 'min'],
+        ['新密码不能与旧密码相同', 'same'],
+        ['invalid token', 'login'],
+      ])
+      throw new Error(t('interfaceText.' + (reason.get(j.error) ?? 'failed')))
     }
-    successMsg.value = '密码修改成功'
+    successMsg.value = t('interfaceText.changed')
     reset()
   } catch (e: any) {
     errorMsg.value = e?.message ?? String(e)
@@ -267,20 +280,20 @@ function chooseHome(path: string) {
               </p>
               <form class="space-y-3" @submit.prevent="onSubmit">
                 <div>
-                  <Label for="current-pwd">当前密码 *</Label>
+                  <Label for="current-pwd">{{ t('interfaceText.current') }} *</Label>
                   <div class="relative">
                     <Input
                       id="current-pwd"
                       v-model="currentPwd"
                       :type="showPwd ? 'text' : 'password'"
                       autocomplete="current-password"
-                      placeholder="请输入当前密码"
+                      :placeholder="t('interfaceText.enterCurrent')"
                       class="h-9 pr-10"
                     />
                     <button
                       type="button"
                       class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
-                      :aria-label="showPwd ? '隐藏密码' : '显示密码'"
+                      :aria-label="showPwd ? t('interfaceText.hide') : t('auth.showPassword')"
                       @click="showPwd = !showPwd"
                     >
                       <component :is="showPwd ? EyeOff : Eye" class="h-3.5 w-3.5" />
@@ -290,8 +303,8 @@ function chooseHome(path: string) {
 
                 <div>
                   <Label for="new-pwd">
-                    新密码 *
-                    <span class="text-xs text-muted-foreground">（≥8 位）</span>
+                    {{ t('auth.newPassword') }} *
+                    <span class="text-xs text-muted-foreground">{{ t('interfaceText.minimum') }}</span>
                   </Label>
                   <div class="relative">
                     <Input
@@ -299,13 +312,13 @@ function chooseHome(path: string) {
                       v-model="newPwd"
                       :type="showPwd ? 'text' : 'password'"
                       autocomplete="new-password"
-                      placeholder="请输入新密码"
+                      :placeholder="t('interfaceText.enterNew')"
                       class="h-9 pr-10"
                     />
                     <button
                       type="button"
                       class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground"
-                      :aria-label="showPwd ? '隐藏密码' : '显示密码'"
+                      :aria-label="showPwd ? t('interfaceText.hide') : t('auth.showPassword')"
                       @click="showPwd = !showPwd"
                     >
                       <component :is="showPwd ? EyeOff : Eye" class="h-3.5 w-3.5" />
@@ -324,23 +337,27 @@ function chooseHome(path: string) {
                 </div>
 
                 <div>
-                  <Label for="new-pwd2">确认新密码 *</Label>
+                  <Label for="new-pwd2">{{ t('auth.confirmNewPassword') }} *</Label>
                   <Input
                     id="new-pwd2"
                     v-model="newPwd2"
                     :type="showPwd ? 'text' : 'password'"
                     autocomplete="new-password"
-                    placeholder="再次输入新密码"
+                    :placeholder="t('interfaceText.again')"
                     class="h-9"
                   />
-                  <p v-if="newPwd2 && newPwd !== newPwd2" class="text-xs text-destructive mt-1">两次输入不一致</p>
+                  <p v-if="newPwd2 && newPwd !== newPwd2" class="text-xs text-destructive mt-1">
+                    {{ t('auth.passwordMismatch') }}
+                  </p>
                 </div>
 
                 <p v-if="errorMsg" class="text-xs text-destructive">{{ errorMsg }}</p>
                 <p v-if="successMsg" class="text-xs text-emerald-600">{{ successMsg }}</p>
 
                 <div class="flex justify-end gap-2 pt-2">
-                  <Button type="button" variant="outline" @click="reset">重置</Button>
+                  <Button type="button" variant="outline" @click="reset">
+                    {{ t('customer.productsAll.import.reset') }}
+                  </Button>
                   <Button type="submit" :disabled="!canSubmit">
                     <Loader2 v-if="submitting" class="mr-2 h-4 w-4 animate-spin" />
                     {{ t('child.password') }}

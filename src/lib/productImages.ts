@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 /** Immutable, shared product image sets. image_url stores the detail URL. */
 export const IMAGE_VARIANTS = ['list', 'detail', 'zoom'] as const
 export type ImageVariant = (typeof IMAGE_VARIANTS)[number]
@@ -62,7 +63,7 @@ export function productModelIndex(models: Map<string, string>): Map<string, stri
 /** Read dimensions before allocating a decoded bitmap, including JPEGs with large ICC blocks. */
 export async function productImageDimensions(file: File): Promise<[number, number]> {
   const header = new DataView(await file.slice(0, 32).arrayBuffer())
-  if (header.byteLength < 10) throw new Error('图片文件不完整')
+  if (header.byteLength < 10) throw new Error(msgText('clientErrors.incomplete'))
   if (header.getUint16(0) === 0xffd8) {
     let offset = 2
     for (let segments = 0; segments < 4096 && offset + 9 <= file.size; segments++) {
@@ -104,19 +105,19 @@ export async function productImageDimensions(file: File): Promise<[number, numbe
       return [header.getUint16(26, true) & 0x3fff, header.getUint16(28, true) & 0x3fff]
     }
   }
-  throw new Error('无法读取图片尺寸，请使用本地图片处理工具')
+  throw new Error(msgText('clientErrors.dimensions'))
 }
 
 export async function createProductImageFiles(file: File): Promise<ProductImageFiles> {
   if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
-    throw new Error('请选择 JPG、PNG、WebP 或 GIF 图片')
+    throw new Error(msgText('clientErrors.extensions'))
   }
-  if (file.size > 20 * 1024 * 1024) throw new Error('图片超过 20 MB，请先使用本地图片处理工具生成展示图')
+  if (file.size > 20 * 1024 * 1024) throw new Error(msgText('clientErrors.large'))
   const [width, height] = await productImageDimensions(file)
-  if (!width || !height || width * height > 80_000_000) throw new Error('图片像素过大，请使用本地图片处理工具')
+  if (!width || !height || width * height > 80_000_000) throw new Error(msgText('clientErrors.pixels'))
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image', colorSpaceConversion: 'default' })
   try {
-    if (bitmap.width * bitmap.height > 80_000_000) throw new Error('图片像素过大，请使用本地图片处理工具')
+    if (bitmap.width * bitmap.height > 80_000_000) throw new Error(msgText('clientErrors.pixels'))
     const files = {} as ProductImageFiles
     for (const key of IMAGE_VARIANTS) {
       const scale = Math.min(1, IMAGE_EDGES[key] / Math.max(bitmap.width, bitmap.height))
@@ -124,14 +125,17 @@ export async function createProductImageFiles(file: File): Promise<ProductImageF
       canvas.width = Math.max(1, Math.round(bitmap.width * scale))
       canvas.height = Math.max(1, Math.round(bitmap.height * scale))
       const context = canvas.getContext('2d', { colorSpace: 'srgb' })
-      if (!context) throw new Error('浏览器不支持图片处理，请使用本地图片处理工具')
+      if (!context) throw new Error(msgText('clientErrors.browser'))
       context.imageSmoothingQuality = 'high'
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
       const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob((value) => (value ? resolve(value) : reject(new Error('图片转换失败'))), 'image/webp', 0.9)
+        canvas.toBlob(
+          (value) => (value ? resolve(value) : reject(new Error(msgText('clientErrors.convert')))),
+          'image/webp',
+          0.9,
+        )
       })
-      if (blob.type !== 'image/webp' || blob.size > MAX_IMAGE_BYTES)
-        throw new Error('展示图生成失败，请使用本地图片处理工具')
+      if (blob.type !== 'image/webp' || blob.size > MAX_IMAGE_BYTES) throw new Error(msgText('clientErrors.preview'))
       files[key] = new File([blob], `${key}.webp`, { type: 'image/webp' })
       canvas.width = canvas.height = 1
     }

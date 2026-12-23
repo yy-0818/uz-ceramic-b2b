@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 /**
  * useChatUpload —— 聊天图片上传
  *
@@ -20,12 +21,7 @@ import { supabase } from '@/lib/supabase'
 
 const BUCKET = 'chat-attachments'
 const MAX_SIZE = 5 * 1024 * 1024
-const ALLOWED_MIMES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-]
+const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic']
 const SIGNED_TTL = 300
 
 export interface ChatImageMeta {
@@ -40,10 +36,10 @@ export interface ChatImageMeta {
 
 export function validateChatImage(file: File): void {
   if (!ALLOWED_MIMES.includes(file.type)) {
-    throw new Error(`不支持的图片格式: ${file.type || '未知'}`)
+    throw new Error(`${msgText('clientErrors.imageFormat')}: ${file.type || msgText('interfaceText.format')}`)
   }
   if (file.size > MAX_SIZE) {
-    throw new Error(`图片过大: ${(file.size / 1024 / 1024).toFixed(1)} MB（上限 5 MB）`)
+    throw new Error(`${msgText('clientErrors.size')}: ${(file.size / 1024 / 1024).toFixed(1)} MB`)
   }
 }
 
@@ -109,9 +105,10 @@ export function useChatUpload() {
   const uploadImage = async (params: UploadImageParams): Promise<UploadImageResult> => {
     validateChatImage(params.file)
     const ext = safeExt(params.file)
-    const uuid = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+    const uuid =
+      typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
     const path = `${params.accountId}/${params.conversationId}/${uuid}.${ext}`
     uploadProgress.value = 0.1
 
@@ -119,31 +116,33 @@ export function useChatUpload() {
     const sha = await sha256Hex(params.file).catch(() => '')
     uploadProgress.value = 0.3
 
-    const { error: upErr } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, params.file, {
-        cacheControl: '3600',
-        upsert: false,
-        contentType: params.file.type,
-      })
+    const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, params.file, {
+      cacheControl: '3600',
+      upsert: false,
+      contentType: params.file.type,
+    })
     if (upErr) throw upErr
     uploadProgress.value = 0.7
 
     const dims = await loadImageDims(params.file).catch(() => ({ width: 0, height: 0 }))
 
-    const { data, error: rpcErr } = await (supabase as any)
-      .rpc('rpc_chat_create_image_message', {
-        p_conversation: params.conversationId,
-        p_storage_path: path,
-        p_mime: params.file.type,
-        p_size: params.file.size,
-        p_width: dims.width || null,
-        p_height: dims.height || null,
-        p_client_message_id: params.clientMessageId ?? null,
-      })
+    const { data, error: rpcErr } = await (supabase as any).rpc('rpc_chat_create_image_message', {
+      p_conversation: params.conversationId,
+      p_storage_path: path,
+      p_mime: params.file.type,
+      p_size: params.file.size,
+      p_width: dims.width || null,
+      p_height: dims.height || null,
+      p_client_message_id: params.clientMessageId ?? null,
+    })
     if (rpcErr) {
       // 上传成功了但写库失败, 尝试删除 storage 对象, 不阻塞用户
-      supabase.storage.from(BUCKET).remove([path]).catch(() => { /* ignore */ })
+      supabase.storage
+        .from(BUCKET)
+        .remove([path])
+        .catch(() => {
+          /* ignore */
+        })
       throw rpcErr
     }
     uploadProgress.value = 1
@@ -154,7 +153,9 @@ export function useChatUpload() {
       await (supabase as any)
         .from('chat_message_metadata')
         .upsert({ message_id: row.message_id, payload: { sha } })
-        .catch(() => { /* ignore */ })
+        .catch(() => {
+          /* ignore */
+        })
     }
 
     return {
@@ -178,9 +179,7 @@ export function useChatUpload() {
     if (!force && cached && cached.exp - now > 30_000) {
       return cached.url
     }
-    const { data, error } = await supabase.storage
-      .from(BUCKET)
-      .createSignedUrl(path, SIGNED_TTL)
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, SIGNED_TTL)
     if (error || !data?.signedUrl) return null
     signedUrlCache.set(path, { url: data.signedUrl, exp: now + SIGNED_TTL * 1000 })
     return data.signedUrl

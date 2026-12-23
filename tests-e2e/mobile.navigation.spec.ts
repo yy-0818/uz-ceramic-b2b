@@ -148,7 +148,9 @@ test('obsolete ERP accounts are hidden by default and can be inspected explicitl
 test('mobile navigation reveals dot openings only over page content', async ({ page }) => {
   await page.goto('/settings')
   const header = page.locator('header.app-header')
-  const toolbar = page.getByRole('navigation', { name: 'Mobile navigation' })
+  const toolbar = page.getByRole('navigation', {
+    name: /^(Mobile navigation|移动端导航|Мобильная навигация|Mobil navigatsiya)$/,
+  })
 
   // Control the content boundary independently of the main element and its bottom padding.
   const content = page.locator('main > .flow-root')
@@ -180,7 +182,9 @@ test('mobile navigation reveals dot openings only over page content', async ({ p
 
 test('bottom tab selection slides to the current route and follows Back', async ({ page }) => {
   await page.goto('/admin/accounts')
-  const toolbar = page.getByRole('navigation', { name: 'Mobile navigation' })
+  const toolbar = page.getByRole('navigation', {
+    name: /^(Mobile navigation|移动端导航|Мобильная навигация|Mobil navigatsiya)$/,
+  })
   const accounts = toolbar.getByRole('link', { name: '账号', exact: true })
   const products = toolbar.getByRole('link', { name: '产品大全', exact: true })
   const selection = toolbar.locator('.mobile-nav-selection')

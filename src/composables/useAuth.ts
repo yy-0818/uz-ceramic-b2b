@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 import { allows, grants, type Grant } from '@/lib/staffPermissions'
 import { disablePush, markPushLogin } from '@/lib/webPush'
 import { beginLoginTrace, loginMetrics } from '@/lib/loginMetrics'
@@ -258,7 +259,7 @@ async function loadProfile(uid: string, revision: number) {
         }
       }
     }
-    if (!userRow) throw new Error('未找到用户档案。请联系管理员。')
+    if (!userRow) throw new Error(msgText('clientErrors.noProfile'))
     const customer = ['customer', 'fin_customer'].includes(userRow.role)
     if (customer) {
       // Only a fresh, caller-bound Ledger snapshot may unblock navigation.
@@ -286,7 +287,7 @@ async function loadProfile(uid: string, revision: number) {
         live = (await readCustomerDirectory()).find((row) => row.id === userRow.account_id) as unknown as
           Account | undefined
       }
-      if (!live || live.status !== 'active') throw new Error('客户已停用或不在流水账客户库中，请联系管理员。')
+      if (!live || live.status !== 'active') throw new Error(msgText('clientErrors.inactive'))
       if (matched && Array.isArray(boot.categories)) seedPreview(boot.categories)
       accountRow = live as unknown as Account
     } else if (!accountRow && !['guest', 'test_customer'].includes(userRow.role)) {
@@ -462,7 +463,7 @@ export function useAuth() {
     }
     if (!appUser.value) {
       if (authUser.value) void reportSample(current, 'profile_error')
-      throw new Error(error.value ?? '未找到用户档案。请联系管理员。')
+      throw new Error(error.value ?? msgText('clientErrors.noProfile'))
     }
     markPushLogin(appUser.value.id)
     if (['customer', 'fin_customer'].includes(appUser.value.role)) sample = current

@@ -218,7 +218,7 @@ const modelToProductId = computed(() => {
 const existingImageProductIds = computed(() => new Set(items.value.filter((p) => p.image_url).map((p) => p.product_id)))
 const openBulkImport = () => {
   if (items.value.length === 0) {
-    error.value = '商品列表为空, 请先刷新页面'
+    error.value = t('interfaceText.empty')
     return
   }
   bulkDialogOpen.value = true
@@ -502,7 +502,7 @@ const onBulkDone = async () => {
     <Card v-else>
       <CardContent class="py-10 text-center text-sm text-muted-foreground">
         <Database class="h-8 w-8 mx-auto mb-2 opacity-40" />
-        {{ t('admin.products.allEmpty') }}
+        {{ t('interfaceText.noProducts') }}
       </CardContent>
     </Card>
 

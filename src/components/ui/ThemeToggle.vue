@@ -4,6 +4,8 @@
   24/24 button，不带文字标签，节省 chrome 空间
 -->
 <script setup lang="ts">
+import { useI18n } from '@/lib/i18n'
+const { t } = useI18n()
 import { Sun, Moon } from 'lucide-vue-next'
 import { useTheme } from '@/composables/useTheme'
 import Button from '@/components/ui/Button.vue'
@@ -16,8 +18,8 @@ const { isDark, toggle } = useTheme()
     size="sm"
     variant="ghost"
     class="h-9 w-9 p-0"
-    :title="isDark ? '切换到浅色' : '切换到深色'"
-    :aria-label="isDark ? '切换到浅色' : '切换到深色'"
+    :title="isDark ? t('interfaceText.light') : t('interfaceText.dark')"
+    :aria-label="isDark ? t('interfaceText.light') : t('interfaceText.dark')"
     @click="toggle"
   >
     <Sun v-if="isDark" class="h-4 w-4" />

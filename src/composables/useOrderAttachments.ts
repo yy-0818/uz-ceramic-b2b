@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 /** Stage files locally. Persist each file independently after the order commits. */
 import { ref, computed, getCurrentScope, onScopeDispose } from 'vue'
 import { supabase } from '@/lib/supabase'
@@ -63,10 +64,12 @@ export function isBrowserRenderable(mime: string): boolean {
  */
 export function validateAttachment(file: File): void {
   if (!ALLOWED_MIMES.includes(file.type)) {
-    throw new Error(`不支持的图片格式: ${file.type || '未知'}（仅 jpg / png / webp / heic）`)
+    throw new Error(
+      `${msgText('clientErrors.imageFormat')}: ${file.type || msgText('interfaceText.format')} (JPG / PNG / WebP / HEIC)`,
+    )
   }
   if (file.size > MAX_SIZE) {
-    throw new Error(`图片过大: ${(file.size / 1024 / 1024).toFixed(1)} MB（上限 5 MB）`)
+    throw new Error(`${msgText('clientErrors.size')}: ${(file.size / 1024 / 1024).toFixed(1)} MB`)
   }
 }
 
@@ -200,7 +203,7 @@ export function useOrderAttachments() {
    */
   const add = (file: File, _unusedAccountId: string, caption?: string) => {
     if (items.value.length >= MAX_ATTACHMENTS) {
-      throw new Error(`最多 ${MAX_ATTACHMENTS} 张图片`)
+      throw new Error(msgText('clientErrors.limit', { n: MAX_ATTACHMENTS }))
     }
     validateAttachment(file)
     const entry: PendingAttachment & { progress?: number; error?: string } = {

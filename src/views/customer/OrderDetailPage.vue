@@ -5,6 +5,8 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import { shadeLabel } from '@/lib/shadeLabel'
+
 import { historyStatus, historyLabel, orderProgress } from '@/lib/orderProgress'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import { displayIdentity, orderCustomer } from '@/lib/orderCustomer'
@@ -423,7 +425,10 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
                 <TableRow v-for="i in order.items" :key="i.id">
                   <TableCell :data-label="t('orders.colModel')">
                     <p class="font-mono text-sm">{{ i.product?.model }}</p>
-                    <p>{{ t('share.grade') }} {{ i.stock_level }} · {{ t('share.color') }} {{ i.color_code || '—' }}</p>
+                    <p>
+                      {{ t('share.grade') }} {{ i.stock_level }} · {{ t('share.color') }}
+                      {{ shadeLabel(i.color_code, t) }}
+                    </p>
                     <p class="text-xs text-muted-foreground">{{ i.product?.category }}</p>
                   </TableCell>
                   <TableCell :data-label="t('orders.colBoxes')" class="tabular-nums">
@@ -524,7 +529,7 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
                 <span class="h-4 w-4 rounded-full bg-muted text-muted-foreground flex items-center justify-center">
                   <MessageSquare class="h-2.5 w-2.5" />
                 </span>
-                <h3 class="text-xs font-semibold text-foreground">{{ t('orders.detail.remark') ?? '备注' }}</h3>
+                <h3 class="text-xs font-semibold text-foreground">{{ t('orders.detail.remark') }}</h3>
               </div>
               <p class="text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">{{ order.remark }}</p>
             </div>
@@ -604,7 +609,7 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
                       <ImageIcon class="h-6 w-6 opacity-40" />
                     </div>
                     <p class="text-[9px] text-muted-foreground mt-1">
-                      {{ t('orders.detail.attachmentLost') ?? '附件丢失' }}
+                      {{ t('orders.detail.attachmentLost') }}
                     </p>
                   </div>
                 </template>

@@ -12,6 +12,8 @@
     />
 -->
 <script setup lang="ts">
+import { shadeLabel } from '@/lib/shadeLabel'
+
 import { Loader2, Image as ImageIcon, UploadCloud, AlertTriangle, Trash2, CheckCircle2 } from 'lucide-vue-next'
 
 import Badge from '@/components/ui/Badge.vue'
@@ -181,7 +183,7 @@ const extraColorsCount = () => Math.max(0, (props.product.colors ?? []).length -
           variant="outline"
           class="font-mono text-[9px] sm:text-[10px] h-4 sm:h-5 px-1 sm:px-1.5"
         >
-          {{ c.color_code }}
+          {{ shadeLabel(c.color_code, t) }}
           <span class="tabular-nums text-muted-foreground">{{ fmtQuantity(c.boxes) }}</span>
         </Badge>
         <Badge

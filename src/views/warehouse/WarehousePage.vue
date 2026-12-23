@@ -3,6 +3,8 @@
   仓库：对 accounted 订单进行发货（点击后状态机转移至 shipped，整单校验预占）
 -->
 <script setup lang="ts">
+import { shadeLabel } from '@/lib/shadeLabel'
+
 import { reviewShipping } from '@/lib/shippingReview'
 import { notify } from '@/composables/useFeedback'
 import { ref, onMounted } from 'vue'
@@ -100,7 +102,7 @@ const totalM2 = (o: OrderRow) => (o.items ?? []).reduce((s, i) => s + Number(i.m
               <TableCell :data-label="t('orders.colItems')" class="tabular-nums">
                 <p v-for="line in o.items" :key="line.id" class="whitespace-normal break-words">
                   {{ line.product?.model || line.product_id }} · {{ t('share.grade') }} {{ line.stock_level }} ·
-                  {{ t('share.color') }} {{ line.color_code || '—' }} · {{ fmtQuantity(line.boxes) }}
+                  {{ t('share.color') }} {{ shadeLabel(line.color_code, t) }} · {{ fmtQuantity(line.boxes) }}
                   {{ t('share.boxes') }}
                 </p>
               </TableCell>

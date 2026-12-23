@@ -166,7 +166,7 @@ const savingBind = ref(false)
 
 const getAccountName = (id: string) => {
   const a = accounts.items.value.find((x) => x.id === id)
-  return a?.account_name ?? '(未知账户)'
+  return a?.account_name ?? t('interfaceText.unknown')
 }
 
 const openBindModal = (group: string) => {
@@ -298,7 +298,7 @@ const onSubmit = async () => {
               >
                 <Loader2 v-if="submitting" class="mr-1.5 h-3.5 w-3.5 animate-spin" />
                 <Send v-else class="mr-1.5 h-3.5 w-3.5" />
-                一键写入 · {{ expectedSummary.rows }} 行
+                {{ t('interfaceText.apply', { n: expectedSummary.rows }) }}
               </Button>
             </div>
           </div>
@@ -331,11 +331,9 @@ const onSubmit = async () => {
             <AlertTriangle class="h-4 w-4" />
           </div>
           <div class="leading-relaxed">
-            {{
-              t('admin.assignPage.warningUnbound', { n: selectedUnmappedGroups.length })
-            }}主账号（提交时这些组将被跳过）：
+            {{ t('admin.assignPage.warningUnbound', { n: selectedUnmappedGroups.length }) }}
             <span class="font-mono">{{ selectedUnmappedGroups.slice(0, 6).join('、') }}</span>
-            <span v-if="selectedUnmappedGroups.length > 6">等</span>
+            <span v-if="selectedUnmappedGroups.length > 6">{{ t('admin.assignPage.warningSuffix') }}</span>
             {{ t('admin.assignPage.warningHint') }}
           </div>
         </div>
@@ -346,7 +344,9 @@ const onSubmit = async () => {
             <div class="flex items-center gap-2">
               <Layers class="h-4 w-4 text-muted-foreground" />
               <CardTitle class="text-sm">{{ t('admin.assignPage.grpList') }}</CardTitle>
-              <span class="text-[11px] text-muted-foreground">· {{ allGroups.length }} 个</span>
+              <span class="text-[11px] text-muted-foreground">
+                · {{ allGroups.length }} {{ t('admin.assignPage.grpUnit') }}
+              </span>
             </div>
             <div class="flex items-center gap-2 text-xs">
               <button
@@ -390,10 +390,10 @@ const onSubmit = async () => {
                     class="truncate font-mono text-sm font-semibold"
                     :class="isGroupSelected(g) ? 'text-foreground' : 'text-foreground/80'"
                   >
-                    {{ g.group }}
+                    {{ g.group === '未分组' ? t('accountPricing.ungrouped') : g.group }}
                   </span>
                   <Badge :variant="isGroupSelected(g) ? 'default' : 'secondary'" class="shrink-0 text-[10px]">
-                    {{ g.productModels.length }} 型号
+                    {{ t('interfaceText.models') }} · {{ g.productModels.length }}
                   </Badge>
                 </div>
 
@@ -451,7 +451,10 @@ const onSubmit = async () => {
             {{ t('admin.assignPage.resultBound') }}
             <b class="font-semibold">{{ result.rows }}</b>
             {{ t('admin.assignPage.resultUnit') }}
-            <span class="text-emerald-700/80">（{{ result.accounts }} 账户 × {{ result.groups }} 客户组）</span>
+            <span class="text-emerald-700/80">
+              {{ t('interfaceText.accounts') }} · {{ result.accounts }} × {{ t('inventory.group') }} ·
+              {{ result.groups }}
+            </span>
           </div>
         </div>
 

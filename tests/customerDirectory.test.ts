@@ -8,7 +8,10 @@ import {
   resetCustomerDirectory,
 } from '@/lib/customerDirectory'
 
-beforeEach(() => {
+import { loadLocale, setLocale } from '@/lib/i18n'
+beforeEach(async () => {
+  await loadLocale('zh')
+  setLocale('zh')
   resetCustomerDirectory()
   invoke.mockReset()
 })

@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 import type { JSZipObject } from 'jszip'
 import { catalogImageMatches } from '@/lib/productImageMatching.mjs'
 import { attachProductImage, attachProductGallery, uploadProductImageSet } from './useProductImage'
@@ -93,7 +94,7 @@ function suggest(rows: ImageImportRow[], models: Map<string, string>) {
 
 /** Validate and preview locally. This function never writes to storage or the database. */
 export async function prepareProductImageImport(file: File, models: Map<string, string>): Promise<PreparedImageImport> {
-  if (file.size > MAX_TOTAL_BYTES) throw new Error('ZIP 超过 200 MB，请使用本地工具分批生成展示图包')
+  if (file.size > MAX_TOTAL_BYTES) throw new Error(msgText('clientErrors.zip'))
   const { default: JSZip } = await import('jszip')
   const zip = await JSZip.loadAsync(await file.arrayBuffer())
   const entries = Object.values(zip.files).filter((e) => !e.dir)
@@ -102,12 +103,12 @@ export async function prepareProductImageImport(file: File, models: Map<string, 
     entries.some((e) => !Number.isFinite(entrySize(e))) ||
     entries.reduce((sum, e) => sum + entrySize(e), 0) > MAX_TOTAL_BYTES
   ) {
-    throw new Error('ZIP 解压后超过 200 MB 或文件数过多，请拆分后重试')
+    throw new Error(msgText('clientErrors.unzip'))
   }
   const manifestEntry = zip.file('product-images.json')
   const rows: ImageImportRow[] = []
   if (manifestEntry) {
-    if (entrySize(manifestEntry) > 2 * 1024 * 1024) throw new Error('图片清单过大')
+    if (entrySize(manifestEntry) > 2 * 1024 * 1024) throw new Error(msgText('clientErrors.manifest'))
     const manifest = JSON.parse(await manifestEntry.async('string'))
     if (
       manifest.version !== 1 ||
@@ -115,7 +116,7 @@ export async function prepareProductImageImport(file: File, models: Map<string, 
       !manifest.assets.length ||
       manifest.assets.length > 200
     ) {
-      throw new Error('不支持的展示图清单，请重新生成图片包')
+      throw new Error(msgText('clientErrors.regenerate'))
     }
     const seen = new Set<string>()
     for (const asset of manifest.assets) {
@@ -128,17 +129,17 @@ export async function prepareProductImageImport(file: File, models: Map<string, 
         asset.sources.length > 5000 ||
         asset.sources.some((s: { path?: unknown }) => typeof s?.path !== 'string')
       )
-        throw new Error('图片资产清单无效或重复')
+        throw new Error(msgText('clientErrors.duplicate'))
       seen.add(asset.id)
       const files = {} as ProductImageFiles
       for (const key of IMAGE_VARIANTS) {
         const metadata = asset.variants?.[key]
         const expected = `assets/v1/${asset.id}/${key}.webp`
         if (metadata?.path !== expected || !/^[a-f0-9]{64}$/.test(metadata?.sha256))
-          throw new Error('展示图路径或校验值无效')
+          throw new Error(msgText('clientErrors.path'))
         const entry = zip.file(expected)
         if (!entry || entrySize(entry) > MAX_IMAGE_BYTES || entrySize(entry) !== metadata.bytes)
-          throw new Error('展示图缺失或超过 5 MB')
+          throw new Error(msgText('clientErrors.missing'))
         const bytes = await entry.async('arraybuffer')
         const signature = new TextDecoder('ascii').decode(bytes.slice(0, 12))
         if (
@@ -146,15 +147,15 @@ export async function prepareProductImageImport(file: File, models: Map<string, 
           signature.slice(8) !== 'WEBP' ||
           (await sha256(bytes)) !== metadata.sha256
         ) {
-          throw new Error(`展示图校验失败: ${key}`)
+          throw new Error(`${msgText('clientErrors.checksum')}: ${key}`)
         }
         files[key] = new File([bytes], `${key}.webp`, { type: 'image/webp' })
         const [width, height] = await productImageDimensions(files[key])
         if (!width || !height || Math.max(width, height) > IMAGE_EDGES[key]) {
-          throw new Error(`展示图尺寸超出限制: ${key}`)
+          throw new Error(`${msgText('clientErrors.oversize')}: ${key}`)
         }
       }
-      if ((await productImageAssetId(files)) !== asset.id) throw new Error('图片资产哈希不一致')
+      if ((await productImageAssetId(files)) !== asset.id) throw new Error(msgText('clientErrors.hash'))
       const sources = asset.sources as { path: string }[]
       rows.push({
         key: asset.id,
@@ -178,9 +179,9 @@ export async function prepareProductImageImport(file: File, models: Map<string, 
         !e.name.split('/').pop()?.startsWith('._') &&
         ALLOWED.has(e.name.split('.').pop()?.toLowerCase() ?? ''),
     )
-    if (!images.length || images.length > 200) throw new Error('每批需要 1–200 张图片')
+    if (!images.length || images.length > 200) throw new Error(msgText('clientErrors.batch'))
     for (const entry of images) {
-      if (entrySize(entry) > 20 * 1024 * 1024) throw new Error('包含超过 20 MB 的原图，请先在本地生成展示图包')
+      if (entrySize(entry) > 20 * 1024 * 1024) throw new Error(msgText('clientErrors.original'))
       const type = ALLOWED.get(entry.name.split('.').pop()!.toLowerCase())!
       rows.push({
         key: entry.name,
@@ -213,16 +214,16 @@ export function resolveImageImport(rows: ImageImportRow[], models: Map<string, s
       ),
     ]
     if (!names.length) {
-      errors.set(row.key, '请填写商品型号')
+      errors.set(row.key, msgText('clientErrors.model'))
       continue
     }
     const ids: string[] = []
     for (const name of names) {
       const matches = index.get(name) ?? []
-      if (matches.length !== 1) errors.set(row.key, `型号不存在或不唯一: ${name}`)
+      if (matches.length !== 1) errors.set(row.key, `${msgText('clientErrors.ambiguous')}: ${name}`)
       else ids.push(matches[0])
     }
-    if (ids.length > 1 && !row.confirmed) errors.set(row.key, '请确认多个型号共用这张图片')
+    if (ids.length > 1 && !row.confirmed) errors.set(row.key, msgText('clientErrors.confirm'))
     selections.set(row.key, ids)
   }
   return { errors, selections }
@@ -236,7 +237,7 @@ export async function uploadPreparedProductImages(
   onProgress?: (progress: BulkProgress) => void,
 ): Promise<BulkResult> {
   const { errors, selections } = resolveImageImport(rows, models)
-  if (errors.size) throw new Error('请先解决图片匹配冲突')
+  if (errors.size) throw new Error(msgText('clientErrors.conflicts'))
   const results: BulkFileResult[] = []
   const names = new Map([...models].map(([name, id]) => [id, name]))
   const selected = rows.filter((r) => r.include)
@@ -250,7 +251,7 @@ export async function uploadPreparedProductImages(
       model: null,
       productId: null,
       status: row.models ? 'skipped' : 'unmatched',
-      message: row.models ? '未选择导入' : '待关联型号，图片保留在本地包中',
+      message: row.models ? msgText('clientErrors.skip') : msgText('clientErrors.pending'),
     })
   }
   // Upload each selected asset once, then atomically attach every slide for a product.
@@ -297,7 +298,7 @@ export async function uploadPreparedProductImages(
           model: names.get(id)!,
           productId: id,
           status: 'skipped',
-          message: '保留已有图库',
+          message: msgText('clientErrors.keep'),
         })
       continue
     }

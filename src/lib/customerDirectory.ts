@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 import { FunctionRegion } from '@supabase/supabase-js'
 import { pageRead, invalidatePages } from '@/lib/pageCache'
 import { shallowRef } from 'vue'
@@ -34,9 +35,7 @@ export async function invokeCustomerService<T>(body: Record<string, unknown>): P
   if (error) {
     if (error.name === 'FunctionsFetchError') {
       throw new Error(
-        body.action === 'create-order'
-          ? '未收到订单提交结果，请先在订单列表中核对，避免重复提交。'
-          : '未收到客户服务响应，请检查网络连接后重试。',
+        body.action === 'create-order' ? msgText('clientErrors.unknownOrder') : msgText('clientErrors.connection'),
       )
     }
     const response = (error as { context?: Response }).context
@@ -47,16 +46,14 @@ export async function invokeCustomerService<T>(body: Record<string, unknown>): P
             .json()
             .catch(() => null)
         : null
-    const message = detail?.error ?? error.message ?? '无法读取外部客户资料'
+    const message = detail?.error ?? error.message ?? msgText('clientErrors.directory')
     // Older deployed functions use this legacy message for every unknown action.
     // A new pricing page cannot fix that server mismatch by refreshing itself.
     if (
       ['quote', 'price-config', 'save-price-links'].includes(String(body.action)) &&
       message === '客户资料已改为外部读取，请刷新页面使用最新版本'
     ) {
-      throw new Error(
-        '价格后台尚未更新：当前服务不支持价格查询或映射。需要应用价格数据库迁移并部署 uzi-erp-customers；刷新页面无法解决。客户资料仍由外部系统读取。',
-      )
+      throw new Error(msgText('clientErrors.pricing'))
     }
     throw Object.assign(new Error(message), { code: detail?.code })
   }
@@ -89,7 +86,7 @@ function requestCustomerDirectory(includeArchived: boolean, sync: boolean, inclu
         includeArchived,
         ...(includePricing ? { includePricing } : {}),
       })
-      if (!Array.isArray(response?.accounts)) throw new Error('外部客户资料格式错误')
+      if (!Array.isArray(response?.accounts)) throw new Error(msgText('clientErrors.invalid'))
       return response
     },
     sync || !reuse,

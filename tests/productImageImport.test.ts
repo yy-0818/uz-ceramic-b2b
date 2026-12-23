@@ -1,5 +1,10 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadLocale, setLocale } from '@/lib/i18n'
+beforeEach(async () => {
+  await loadLocale('zh')
+  setLocale('zh')
+})
 import JSZip from 'jszip'
 import {
   prepareProductImageImport,

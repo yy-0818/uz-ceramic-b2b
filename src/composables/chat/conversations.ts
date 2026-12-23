@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import { getCurrentUser } from '../useSharedAuthUser'
 import type { ChatConversation, ChatConversationStatus, ChatMemberType } from '@/types/chat'
@@ -100,7 +101,7 @@ export const ensureConversation = async (params: {
 
     // 3. 加入会话成员 (客户自己 + 当前 staff 员工)
     const me = await getCurrentUser()
-    if (!me) throw new Error('未登录')
+    if (!me) throw new Error(msgText('interfaceText.login'))
     const { data: myRow } = (await supabase.from('users').select('role').eq('id', me.id).single()) as {
       data: { role: string } | null
     }

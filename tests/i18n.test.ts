@@ -5,6 +5,7 @@ import uz from '@/locales/uz'
 import zh from '@/locales/zh'
 import { loadLocale, useI18n, setLocale, tForLocale, reportMissingTranslations } from '@/lib/i18n'
 
+import { shadeLabel, gradeLabel } from '@/lib/shadeLabel'
 beforeAll(async () => {
   await Promise.all([loadLocale('ru'), loadLocale('zh'), loadLocale('en'), loadLocale('uz')])
 })
@@ -143,4 +144,22 @@ it('keeps every locale key and interpolation parameter aligned', () => {
       expect(params(messages[key]), key).toEqual(params(value))
     }
   }
+})
+
+it('translates ERP no-shade values and keeps model and stock identifiers intact', () => {
+  const { t } = useI18n()
+  for (const [lang, expected] of [
+    ['zh', '无色号'],
+    ['ru', 'Без тона'],
+    ['uz', 'Rang kodisiz'],
+    ['en', 'No shade'],
+  ] as const) {
+    setLocale(lang)
+    for (const code of ['无色号', ' 无色号 ', '', null, undefined]) expect(shadeLabel(code, t)).toBe(expected)
+    expect(shadeLabel('D55', t)).toBe('D55')
+    expect(shadeLabel('0', t)).toBe('0')
+    expect(gradeLabel('2级')).toBe('L2')
+    expect(t('members.permission')).not.toContain('__MISSING')
+  }
+  setLocale('ru')
 })

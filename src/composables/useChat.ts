@@ -1,3 +1,4 @@
+import { useI18n } from '@/lib/i18n'
 /** 客服公共入口。各页面共享会话列表和缓存，退出登录时统一清理。 */
 import { resetChatUpload } from './useChatUpload'
 import {
@@ -37,17 +38,18 @@ export function relativeTime(iso: string | null | undefined): string {
   if (!iso) return ''
   const t = new Date(iso).getTime()
   if (Number.isNaN(t)) return ''
+  const { locale, t: label } = useI18n()
   const diff = Date.now() - t
-  if (diff < 0) return '刚刚'
+  if (diff < 0) return label('chat.justNow')
   const s = Math.floor(diff / 1000)
-  if (s < 60) return '刚刚'
+  if (s < 60) return label('chat.justNow')
   const m = Math.floor(s / 60)
-  if (m < 60) return `${m} 分钟前`
+  if (m < 60) return new Intl.RelativeTimeFormat(locale.value).format(-m, 'minute')
   const h = Math.floor(m / 60)
-  if (h < 24) return `${h} 小时前`
+  if (h < 24) return new Intl.RelativeTimeFormat(locale.value).format(-h, 'hour')
   const d = Math.floor(h / 24)
-  if (d < 30) return `${d} 天前`
-  return new Date(iso).toLocaleDateString()
+  if (d < 30) return new Intl.RelativeTimeFormat(locale.value).format(-d, 'day')
+  return new Date(iso).toLocaleDateString(locale.value)
 }
 
 export function useChat() {

@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 import { historyFilter } from '@/lib/orderProgress'
 import { pageRead, invalidatePages } from '@/lib/pageCache'
 /**
@@ -241,7 +242,7 @@ export function useOrders(childSession: () => boolean = () => false) {
       sitePrice?: boolean
     },
   ): Promise<OrderRow> => {
-    if (cartItems.length === 0) throw new Error('购物车为空')
+    if (cartItems.length === 0) throw new Error(msgText('clientErrors.emptyCart'))
 
     const { order } = await invokeCustomerService<{ order: OrderRow }>({
       action: 'create-order',

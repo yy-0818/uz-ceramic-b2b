@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 import { markPushLogin } from '@/lib/webPush'
 import { ref } from 'vue'
 import { sessionFetch, supabase } from '@/lib/supabase'
@@ -49,7 +50,7 @@ export function useCustomerAuth() {
       const fnUrl = (import.meta.env.VITE_SUPABASE_FUNCTIONS_URL as string | undefined)?.trim()
       const anonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim()
       if (!fnUrl) {
-        throw new Error('邀请完成功能未启用（缺 VITE_SUPABASE_FUNCTIONS_URL）。请管理员先帮客户设密码。')
+        throw new Error(msgText('clientErrors.invite'))
       }
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
       // apikey header：complete-invite 网关 verify_jwt=false，但仍透传 apikey
@@ -64,7 +65,19 @@ export function useCustomerAuth() {
         const j = await res.json().catch(() => ({}))
         // 诊断日志：完整暴露 server 返回的 error，方便定位 function 内 500 的根因
         console.error('[complete-invite] non-ok:', res.status, j)
-        throw new Error(j.error || `邀请完成失败 (HTTP ${res.status})`)
+        const key =
+          res.status === 429
+            ? 'interfaceText.retryLater'
+            : res.status === 410 || res.status === 404
+              ? 'invite.errInvalidOrExpired'
+              : j.error === 'invalid email'
+                ? 'interfaceText.invalidEmail'
+                : j.error === 'password too short (>=8)'
+                  ? 'invite.errPasswordShort'
+                  : /already (registered|in use)|邮箱已/.test(j.error ?? '')
+                    ? 'interfaceText.emailTaken'
+                    : 'clientErrors.activate'
+        throw new Error(msgText(key))
       }
     } finally {
       loading.value = false
@@ -83,7 +96,7 @@ export function useCustomerAuth() {
         data: { session },
       } = await supabase.auth.getSession()
       if (!session?.access_token) {
-        throw new Error('请登录后重置密码')
+        throw new Error(msgText('interfaceText.login'))
       }
       const res = await sessionFetch(`${fnUrl}/reset-customer-password`, {
         method: 'POST',
@@ -95,7 +108,7 @@ export function useCustomerAuth() {
       })
       if (!res.ok) {
         const j = await res.json().catch(() => ({}))
-        throw new Error(j.error || '重置失败')
+        throw new Error(j.error || msgText('clientErrors.reset'))
       }
       const { temp_password } = await res.json()
       return temp_password
@@ -113,13 +126,13 @@ export function useCustomerAuth() {
     try {
       const fnUrl = (import.meta.env.VITE_SUPABASE_FUNCTIONS_URL as string | undefined)?.trim()
       if (!fnUrl) {
-        throw new Error('绑定邮箱功能未启用')
+        throw new Error(msgText('clientErrors.email'))
       }
       const {
         data: { session },
       } = await supabase.auth.getSession()
       if (!session?.access_token) {
-        throw new Error('需要登录管理员账号')
+        throw new Error(msgText('clientErrors.admin'))
       }
       const res = await sessionFetch(`${fnUrl}/bind-customer-email`, {
         method: 'POST',
@@ -131,7 +144,7 @@ export function useCustomerAuth() {
       })
       if (!res.ok) {
         const j = await res.json().catch(() => ({}))
-        throw new Error(j.error || '绑定失败')
+        throw new Error(j.error || msgText('clientErrors.bind'))
       }
     } finally {
       loading.value = false

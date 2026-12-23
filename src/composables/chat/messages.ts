@@ -1,3 +1,4 @@
+import { translate as msgText } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import { getCurrentUser } from '../useSharedAuthUser'
 import type { ChatMember, ChatMessage, ChatMessageAttachment, ChatMessageMetadata, ChatSearchHit } from '@/types/chat'
@@ -120,9 +121,9 @@ export const sendMessage = async (
   replyToId: string | null = null,
 ): Promise<ChatMessage> => {
   const me = await getCurrentUser()
-  if (!me) throw new Error('未登录')
+  if (!me) throw new Error(msgText('interfaceText.login'))
   const trimmed = body.trim()
-  if (!trimmed) throw new Error('消息内容为空')
+  if (!trimmed) throw new Error(msgText('clientErrors.blank'))
 
   const { data, error } = await supabase
     .from('chat_messages')

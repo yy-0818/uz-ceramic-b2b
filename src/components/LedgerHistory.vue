@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gradeLabel, shadeLabel } from '@/lib/shadeLabel'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
@@ -308,7 +309,12 @@ onBeforeUnmount(() => {
               >
                 <div>
                   <strong>{{ l.model }}</strong>
-                  · {{ [l.grade, l.color, l.spec].filter(Boolean).join(' · ') }}
+                  ·
+                  {{
+                    [l.grade && gradeLabel(l.grade), l.color && shadeLabel(l.color, t), l.spec]
+                      .filter(Boolean)
+                      .join(' · ')
+                  }}
                   <p v-if="l.boxes != null" class="text-xs text-muted-foreground">
                     {{ l.boxes }} {{ t('orders.colBoxes') }} · {{ l.sqm }} m²
                   </p>

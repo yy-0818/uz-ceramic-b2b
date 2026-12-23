@@ -12,7 +12,7 @@ import {
 import { Globe, Check } from 'lucide-vue-next'
 import { useI18n, setLocale, localeOptions, type Locale } from '@/lib/i18n'
 
-const { locale } = useI18n()
+const { locale, t } = useI18n()
 const options = localeOptions
 const current = computed(() => options.find((option) => option.code === locale.value) ?? options[0]!)
 const pick = (value: string) => {
@@ -25,7 +25,7 @@ const pick = (value: string) => {
     <DropdownMenuTrigger
       data-locale-menu
       type="button"
-      :aria-label="`语言 / Language: ${current.native}`"
+      :aria-label="`${t('interfaceText.language')}: ${current.native}`"
       class="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-xl px-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <Globe class="h-4 w-4" />
@@ -37,7 +37,7 @@ const pick = (value: string) => {
         :side-offset="8"
         :collision-padding="12"
         class="z-[120] min-w-44 surface-float rounded-2xl border border-border/60 bg-popover p-1.5 text-popover-foreground"
-        aria-label="语言 / Language"
+        :aria-label="t('interfaceText.language')"
       >
         <DropdownMenuRadioGroup :model-value="locale" @update:model-value="pick">
           <DropdownMenuRadioItem
