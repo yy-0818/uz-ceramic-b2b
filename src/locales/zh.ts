@@ -114,6 +114,7 @@ export default {
     selectFile: '选择 {file}',
     matchPreview: '图片匹配预览',
     overlap: '其他包也包含这些型号，请合并导入以保留完整图库',
+    productModelLabel: '商品型号 · {file}',
     modelHint: '填写准确型号，留空则暂不关联',
     sharePhoto: '确认这些型号共用这张图片',
     unmatched: '未匹配，填写型号后可选择导入。图片保留在本地。',

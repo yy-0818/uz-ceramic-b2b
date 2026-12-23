@@ -239,7 +239,7 @@ function download() {
                 <Input
                   v-model="row.models"
                   :disabled="busy"
-                  :aria-label="t('share.model') + ' ' + row.filename"
+                  :aria-label="t('interfaceText.productModelLabel', { file: row.filename })"
                   :placeholder="t('interfaceText.modelHint')"
                   @update:model-value="row.confirmed = false"
                 />

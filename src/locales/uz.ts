@@ -118,6 +118,7 @@ export default {
     selectFile: '{file} ni tanlash',
     matchPreview: 'Mos rasmni ko‘rish',
     overlap: 'Boshqa arxivlardagi rasmlarni saqlash uchun modellarni birga import qiling',
+    productModelLabel: 'Mahsulot modeli · {file}',
     modelHint: 'Aniq model, o‘tkazish uchun bo‘sh qoldiring',
     sharePhoto: 'Bu rasmni barcha ko‘rsatilgan modellarga biriktirish',
     unmatched: 'Moslik yo‘q. Import uchun modelni kiriting. Rasmlar qurilmada qoladi.',

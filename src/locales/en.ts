@@ -119,6 +119,7 @@ export default {
     selectFile: 'Select {file}',
     matchPreview: 'Image match preview',
     overlap: 'Import these models together to keep all photos from other archives',
+    productModelLabel: 'Product model · {file}',
     modelHint: 'Exact model, leave blank to skip',
     sharePhoto: 'Use this image for all listed models',
     unmatched: 'No match. Enter a model to import. Images remain local.',
