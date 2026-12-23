@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import UsagePanel from './accounts-admin/UsagePanel.vue'
+import { useSummary, summary } from '@/lib/accountUsage'
 import { invalidatePages } from '@/lib/pageCache'
 
 import { rankCategories } from '@/lib/categoryActivity'
@@ -43,6 +45,12 @@ import AccountPriceDetails from './accounts-admin/AccountPriceDetails.vue'
 import ResetPasswordDialog from './accounts-admin/ResetPasswordDialog.vue'
 
 const { t, locale, numberLocale } = useI18n()
+const tab = ref('manage')
+const { rows, failed, ready, refresh } = useSummary()
+function changeTab(key: string) {
+  tab.value = key
+  void refresh()
+}
 const accounts = useAccounts()
 const stocks = useStockGroups()
 const customerAuth = useCustomerAuth()
@@ -120,6 +128,24 @@ const categories = computed(() => {
   })
 })
 const ranked = computed(() => categories.value[0]?.score != null)
+const scopedParents = computed(() =>
+  parents.value.filter(
+    (p) => !p.uzi_erp_archived && (selectedCategory.value === null || categoryName(p) === selectedCategory.value),
+  ),
+)
+const usageStats = computed(() => {
+  const ids = new Map(subs.value.map((a) => [a.id, a.parent_id]))
+  const byParent = new Map<string, typeof rows.value>()
+  for (const row of rows.value) {
+    const key = ids.get(row.account_id) ?? row.account_id
+    if (!byParent.has(key)) byParent.set(key, [])
+    byParent.get(key)!.push(row)
+  }
+  return Object.fromEntries(parents.value.map((p) => [p.id, summary(byParent.get(p.id) ?? [], Date.now())]))
+})
+watch(inviteOpen, (open) => {
+  if (!open) void refresh()
+})
 const currentStats = computed(() => categories.value.find((c) => c.name === selectedCategory.value)?.activity)
 const positions = computed(() => new Map(categories.value.map((c, i) => [c.name, i])))
 const allCustomerCount = computed(() => categories.value.reduce((sum, category) => sum + category.count, 0))
@@ -505,228 +531,285 @@ onBeforeUnmount(() => {
       </aside>
 
       <main class="accounts-main min-w-0">
-        <section class="rounded-xl border bg-card p-3 sm:p-4">
-          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <div class="min-w-0">
-              <h2 class="truncate text-base font-semibold tracking-tight">
-                {{ selectedCategory ?? t('externalCustomers.allCustomers') }}
-              </h2>
-              <p v-if="loaded" class="mt-0.5 text-xs text-muted-foreground">
-                {{ filtered.length }} {{ t('externalCustomers.customerGroupUnit') }}
-              </p>
+        <nav class="flex shrink-0 rounded-xl border bg-card p-1 text-xs font-medium sm:text-sm">
+          <button
+            v-for="key in ['manage', 'usage', 'history']"
+            :key="key"
+            class="min-h-10 min-w-0 flex-1 rounded-lg px-1 [overflow-wrap:anywhere]"
+            :class="tab === key ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'"
+            :aria-pressed="tab === key"
+            @click="changeTab(key)"
+          >
+            {{ t('usage.' + key) }}
+          </button>
+        </nav>
+        <UsagePanel
+          v-if="tab !== 'manage'"
+          :key="tab"
+          :history="tab === 'history'"
+          :rows="rows"
+          :parents="scopedParents"
+          :subs="subs"
+          :failed="failed"
+          :ready="ready"
+          @refresh="refresh"
+          @manage="openInvite"
+        />
+        <template v-else>
+          <section class="rounded-xl border bg-card p-3 sm:p-4">
+            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <div class="min-w-0">
+                <h2 class="truncate text-base font-semibold tracking-tight">
+                  {{ selectedCategory ?? t('externalCustomers.allCustomers') }}
+                </h2>
+                <p v-if="loaded" class="mt-0.5 text-xs text-muted-foreground">
+                  {{ filtered.length }} {{ t('externalCustomers.customerGroupUnit') }}
+                </p>
+              </div>
+              <div v-if="currentStats && ranked" class="flex flex-wrap gap-x-5 gap-y-1 text-xs tabular-nums">
+                <span>{{ t('activity.days') }} · {{ currentStats.sale_days }}</span>
+                <span>{{ t('activity.sales') }} · {{ currentStats.sales_usd.toLocaleString(numberLocale) }} USD</span>
+                <span>{{ t('activity.paid') }} · {{ currentStats.receipts_usd.toLocaleString(numberLocale) }} USD</span>
+                <span>{{ t('activity.recent') }} · {{ currentStats.last_sale ?? '—' }}</span>
+              </div>
+              <label class="flex min-h-10 items-center gap-2 text-xs text-muted-foreground sm:ml-auto">
+                <input v-model="includeArchived" type="checkbox" />
+                {{ t('externalCustomers.showUnavailable') }}
+              </label>
             </div>
-            <div v-if="currentStats && ranked" class="flex flex-wrap gap-x-5 gap-y-1 text-xs tabular-nums">
-              <span>{{ t('activity.days') }} · {{ currentStats.sale_days }}</span>
-              <span>{{ t('activity.sales') }} · {{ currentStats.sales_usd.toLocaleString(numberLocale) }} USD</span>
-              <span>{{ t('activity.paid') }} · {{ currentStats.receipts_usd.toLocaleString(numberLocale) }} USD</span>
-              <span>{{ t('activity.recent') }} · {{ currentStats.last_sale ?? '—' }}</span>
-            </div>
-            <label class="flex min-h-10 items-center gap-2 text-xs text-muted-foreground sm:ml-auto">
-              <input v-model="includeArchived" type="checkbox" />
-              {{ t('externalCustomers.showUnavailable') }}
-            </label>
-          </div>
-          <div class="mt-3 flex flex-col gap-2 sm:flex-row">
-            <div class="relative min-w-0 flex-1">
-              <Search class="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-              <Input
-                v-model="search"
-                class="pl-9"
-                :placeholder="t('externalCustomers.search')"
-                :aria-label="t('externalCustomers.search')"
-              />
-            </div>
-            <div v-if="selected.length" class="flex justify-end">
-              <Button variant="outline" :disabled="saving" @click="editStock(null)">
-                {{ t('externalCustomers.batchStock', { n: selected.length }) }}
-              </Button>
-            </div>
-          </div>
-        </section>
-
-        <div v-if="initialLoading" role="status" class="divide-y rounded-xl border bg-card">
-          <span class="sr-only">{{ t('common.loading') }}</span>
-          <div v-for="index in 6" :key="index" aria-hidden="true" class="flex items-center gap-3 p-4">
-            <Skeleton class="h-4 w-4 shrink-0 rounded" />
-            <div class="flex-1 space-y-2">
-              <Skeleton class="h-4 w-2/5 max-w-44" />
-              <Skeleton class="h-3 w-1/4 max-w-24" />
-            </div>
-            <Skeleton class="h-6 w-12 rounded-full" />
-          </div>
-        </div>
-        <div
-          v-else-if="!filtered.length && !error"
-          class="accounts-list rounded-xl border border-dashed bg-card p-8 text-center text-muted-foreground"
-        >
-          {{ search ? t('externalCustomers.noResults') : t('externalCustomers.empty') }}
-        </div>
-        <div v-else-if="filtered.length" class="accounts-list overflow-hidden rounded-xl border bg-card">
-          <section v-for="parent in visibleParents" :key="parent.id" class="border-b last:border-b-0">
-            <div class="group flex items-center gap-2 p-3 transition-colors hover:bg-muted/20 sm:px-4">
-              <input
-                v-if="!parent.uzi_erp_archived"
-                v-model="selected"
-                type="checkbox"
-                class="h-4 w-4 shrink-0 accent-primary"
-                :value="parent.id"
-                :aria-label="parent.account_name"
-              />
-              <button
-                class="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
-                :aria-expanded="expanded.has(parent.id)"
-                @click="toggle(parent.id)"
-              >
-                <ChevronDown
-                  class="h-4 w-4 shrink-0 transition-transform"
-                  :class="{ '-rotate-90': !expanded.has(parent.id) }"
+            <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+              <div class="relative min-w-0 flex-1">
+                <Search class="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Input
+                  v-model="search"
+                  class="pl-9"
+                  :placeholder="t('externalCustomers.search')"
+                  :aria-label="t('externalCustomers.search')"
                 />
-                <span class="min-w-0">
-                  <span class="block break-words text-sm font-semibold">{{ parent.account_name }}</span>
-                  <span class="block text-xs text-muted-foreground">
-                    {{ categoryName(parent) }} · {{ children(parent.id).length }} {{ t('admin.accounts.subsUnit') }}
-                  </span>
-                </span>
-              </button>
-              <Badge :variant="parent.status === 'active' ? 'secondary' : 'outline'">
-                {{ parent.status === 'active' ? t('admin.accounts.active') : t('admin.accounts.inactive') }}
-              </Badge>
-              <DropdownMenuRoot v-if="!parent.uzi_erp_archived">
-                <DropdownMenuTrigger
-                  data-row-menu
-                  :aria-label="t('externalCustomers.actions', { name: parent.account_name })"
-                  class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-muted"
-                >
-                  <MoreHorizontal class="h-5 w-5" />
-                </DropdownMenuTrigger>
-                <DropdownMenuPortal>
-                  <DropdownMenuContent
-                    align="end"
-                    :collision-padding="12"
-                    class="z-[60] min-w-44 rounded-xl border bg-popover p-1 shadow-xl"
-                  >
-                    <DropdownMenuItem class="account-action" @select="editLogin(parent)">
-                      {{ t('externalCustomers.loginSettings') }}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem class="account-action" @select="editStock(parent)">
-                      {{ t('admin.accounts.menuAssign') }}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem class="account-action" @select="resetLogin(parent)">
-                      {{ t('child.reset') }}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem class="account-action" @select="openInvite(parent)">
-                      {{ t('admin.accounts.menuInvite') }}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem class="account-action" @select="openReset(parent)">
-                      {{ t('admin.accounts.menuReset') }}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenuPortal>
-              </DropdownMenuRoot>
-            </div>
-            <div v-if="expanded.has(parent.id)" class="border-t bg-muted/10 px-3 sm:px-4">
-              <div class="ml-4 divide-y border-l border-border/80 pl-3 sm:ml-6 sm:pl-4">
-                <div v-for="sub in children(parent.id)" :key="sub.id" class="flex flex-wrap items-center gap-2 py-3">
-                  <div class="min-w-0 flex-1 basis-40">
-                    <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                      <span class="min-w-0 break-words text-sm font-medium">{{ sub.account_name }}</span>
-                      <span v-if="sub.inn && sub.inn !== '-'" class="whitespace-nowrap text-xs text-muted-foreground">
-                        {{ t('admin.accounts.subInnLabel') }} {{ sub.inn }}
-                      </span>
-                    </div>
-                    <div
-                      v-if="sub.account_type !== '2_cash' && !sub.uzi_erp_archived"
-                      class="mt-1 space-y-1 text-xs leading-relaxed break-words"
-                    >
-                      <p>
-                        <span class="text-muted-foreground">{{ t('funds.company') }} ·</span>
-                        {{ sub.contract_company || '—' }}
-                      </p>
-                      <p>
-                        <span class="text-muted-foreground">{{ t('funds.contract') }} ·</span>
-                        {{ sub.contract_no || '—' }}
-                        <span v-if="sub.contract_no && sub.contract_date" class="text-muted-foreground">
-                          · {{ sub.contract_date }}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    v-if="!sub.uzi_erp_archived && sub.status === 'active'"
-                    variant="outline"
-                    size="sm"
-                    @click="openInvite(sub)"
-                  >
-                    {{ t('admin.accounts.menuInvite') }}
-                  </Button>
-                  <Button v-if="sub.user_id" size="sm" variant="outline" @click="resetLogin(sub)">
-                    {{ t('child.reset') }}
-                  </Button>
-                  <Badge :variant="sub.status === 'active' ? 'secondary' : 'outline'">
-                    {{ sub.status === 'active' ? t('admin.accounts.active') : t('admin.accounts.inactive') }}
-                  </Badge>
-                  <Button
-                    v-if="!sub.uzi_erp_archived && sub.status === 'active'"
-                    size="sm"
-                    variant="outline"
-                    :aria-expanded="priceAccount === sub.id"
-                    :aria-controls="`account-price-${sub.id}`"
-                    @click="priceAccount = priceAccount === sub.id ? null : sub.id"
-                  >
-                    {{ t('pricing.mappingTitle') }}
-                  </Button>
-                  <Button
-                    v-if="!sub.uzi_erp_archived"
-                    size="icon"
-                    variant="ghost"
-                    :disabled="saving"
-                    :aria-label="t('admin.accounts.setMain')"
-                    @click="setMain(parent.id, sub.id)"
-                  >
-                    <Star class="h-4 w-4" :class="{ 'fill-amber-400 text-amber-500': sub.is_main }" />
-                  </Button>
-                  <div
-                    v-if="priceAccount === sub.id && !sub.uzi_erp_archived && sub.status === 'active'"
-                    :id="`account-price-${sub.id}`"
-                    class="w-full rounded-lg border bg-background p-3 sm:p-4"
-                  >
-                    <AccountPriceDetails
-                      :key="sub.id"
-                      :data="pricing"
-                      :account-id="sub.id"
-                      :exchange-rate="exchangeRate"
-                    />
-                  </div>
-                </div>
+              </div>
+              <div v-if="selected.length" class="flex justify-end">
+                <Button variant="outline" :disabled="saving" @click="editStock(null)">
+                  {{ t('externalCustomers.batchStock', { n: selected.length }) }}
+                </Button>
               </div>
             </div>
           </section>
-        </div>
-        <nav
-          v-if="!isMobile && pageCount > 1"
-          class="accounts-pagination flex items-center justify-center gap-3"
-          :aria-label="t('externalCustomers.pagination')"
-        >
-          <Button
-            variant="outline"
-            size="icon"
-            :disabled="page <= 1"
-            :aria-label="t('externalCustomers.previous')"
-            @click="page--"
+
+          <div v-if="initialLoading" role="status" class="divide-y rounded-xl border bg-card">
+            <span class="sr-only">{{ t('common.loading') }}</span>
+            <div v-for="index in 6" :key="index" aria-hidden="true" class="flex items-center gap-3 p-4">
+              <Skeleton class="h-4 w-4 shrink-0 rounded" />
+              <div class="flex-1 space-y-2">
+                <Skeleton class="h-4 w-2/5 max-w-44" />
+                <Skeleton class="h-3 w-1/4 max-w-24" />
+              </div>
+              <Skeleton class="h-6 w-12 rounded-full" />
+            </div>
+          </div>
+          <div
+            v-else-if="!filtered.length && !error"
+            class="accounts-list rounded-xl border border-dashed bg-card p-8 text-center text-muted-foreground"
           >
-            <ChevronLeft class="h-4 w-4" />
-          </Button>
-          <span class="text-sm">{{ page }} / {{ pageCount }}</span>
-          <Button
-            variant="outline"
-            size="icon"
-            :disabled="page >= pageCount"
-            :aria-label="t('externalCustomers.next')"
-            @click="page++"
+            {{ search ? t('externalCustomers.noResults') : t('externalCustomers.empty') }}
+          </div>
+          <div v-else-if="filtered.length" class="accounts-list overflow-hidden rounded-xl border bg-card">
+            <section v-for="parent in visibleParents" :key="parent.id" class="border-b last:border-b-0">
+              <div class="group flex items-center gap-2 p-3 transition-colors hover:bg-muted/20 sm:px-4">
+                <input
+                  v-if="!parent.uzi_erp_archived"
+                  v-model="selected"
+                  type="checkbox"
+                  class="h-4 w-4 shrink-0 accent-primary"
+                  :value="parent.id"
+                  :aria-label="parent.account_name"
+                />
+                <button
+                  class="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
+                  :aria-expanded="expanded.has(parent.id)"
+                  @click="toggle(parent.id)"
+                >
+                  <ChevronDown
+                    class="h-4 w-4 shrink-0 transition-transform"
+                    :class="{ '-rotate-90': !expanded.has(parent.id) }"
+                  />
+                  <span class="min-w-0">
+                    <span class="block break-words text-sm font-semibold">{{ parent.account_name }}</span>
+                    <span class="block text-xs text-muted-foreground">
+                      {{ categoryName(parent) }} · {{ children(parent.id).length }} {{ t('admin.accounts.subsUnit') }}
+                    </span>
+                    <span
+                      v-if="ready && !failed && !parent.uzi_erp_archived"
+                      class="block text-xs text-primary lg:hidden"
+                    >
+                      {{ t('usage.online') }} {{ usageStats[parent.id].online }} · {{ t('usage.week') }}
+                      {{ usageStats[parent.id].active }}/{{ usageStats[parent.id].total }}
+                    </span>
+                  </span>
+                  <span
+                    v-if="ready && !failed && !parent.uzi_erp_archived"
+                    class="ml-auto hidden min-w-0 flex-wrap justify-end gap-x-4 text-xs text-muted-foreground lg:flex"
+                  >
+                    <span>
+                      {{ t('usage.total') }}
+                      <b>{{ usageStats[parent.id].total }}</b>
+                    </span>
+                    <span class="text-primary">{{ t('usage.online') }} {{ usageStats[parent.id].online }}</span>
+                    <span>
+                      {{ t('usage.week') }} {{ usageStats[parent.id].active }} · {{ usageStats[parent.id].rate }}%
+                    </span>
+                    <span>
+                      {{
+                        usageStats[parent.id].last
+                          ? new Date(usageStats[parent.id].last!).toLocaleString(numberLocale, {
+                              dateStyle: 'short',
+                              timeStyle: 'short',
+                              timeZone: 'Asia/Tashkent',
+                            })
+                          : '—'
+                      }}
+                    </span>
+                  </span>
+                </button>
+                <Badge :variant="parent.status === 'active' ? 'secondary' : 'outline'">
+                  {{ parent.status === 'active' ? t('usage.enabled') : t('admin.accounts.inactive') }}
+                </Badge>
+                <DropdownMenuRoot v-if="!parent.uzi_erp_archived">
+                  <DropdownMenuTrigger
+                    data-row-menu
+                    :aria-label="t('externalCustomers.actions', { name: parent.account_name })"
+                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-muted"
+                  >
+                    <MoreHorizontal class="h-5 w-5" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuPortal>
+                    <DropdownMenuContent
+                      align="end"
+                      :collision-padding="12"
+                      class="z-[60] min-w-44 rounded-xl border bg-popover p-1 shadow-xl"
+                    >
+                      <DropdownMenuItem class="account-action" @select="editLogin(parent)">
+                        {{ t('externalCustomers.loginSettings') }}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem class="account-action" @select="editStock(parent)">
+                        {{ t('admin.accounts.menuAssign') }}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem class="account-action" @select="resetLogin(parent)">
+                        {{ t('child.reset') }}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem class="account-action" @select="openInvite(parent)">
+                        {{ t('admin.accounts.menuInvite') }}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem class="account-action" @select="openReset(parent)">
+                        {{ t('admin.accounts.menuReset') }}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenuPortal>
+                </DropdownMenuRoot>
+              </div>
+              <div v-if="expanded.has(parent.id)" class="border-t bg-muted/10 px-3 sm:px-4">
+                <div class="ml-4 divide-y border-l border-border/80 pl-3 sm:ml-6 sm:pl-4">
+                  <div v-for="sub in children(parent.id)" :key="sub.id" class="flex flex-wrap items-center gap-2 py-3">
+                    <div class="min-w-0 flex-1 basis-40">
+                      <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <span class="min-w-0 break-words text-sm font-medium">{{ sub.account_name }}</span>
+                        <span v-if="sub.inn && sub.inn !== '-'" class="whitespace-nowrap text-xs text-muted-foreground">
+                          {{ t('admin.accounts.subInnLabel') }} {{ sub.inn }}
+                        </span>
+                      </div>
+                      <div
+                        v-if="sub.account_type !== '2_cash' && !sub.uzi_erp_archived"
+                        class="mt-1 space-y-1 text-xs leading-relaxed break-words"
+                      >
+                        <p>
+                          <span class="text-muted-foreground">{{ t('funds.company') }} ·</span>
+                          {{ sub.contract_company || '—' }}
+                        </p>
+                        <p>
+                          <span class="text-muted-foreground">{{ t('funds.contract') }} ·</span>
+                          {{ sub.contract_no || '—' }}
+                          <span v-if="sub.contract_no && sub.contract_date" class="text-muted-foreground">
+                            · {{ sub.contract_date }}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      v-if="!sub.uzi_erp_archived && sub.status === 'active'"
+                      variant="outline"
+                      size="sm"
+                      @click="openInvite(sub)"
+                    >
+                      {{ t('admin.accounts.menuInvite') }}
+                    </Button>
+                    <Button v-if="sub.user_id" size="sm" variant="outline" @click="resetLogin(sub)">
+                      {{ t('child.reset') }}
+                    </Button>
+                    <Badge :variant="sub.status === 'active' ? 'secondary' : 'outline'">
+                      {{ sub.status === 'active' ? t('admin.accounts.active') : t('admin.accounts.inactive') }}
+                    </Badge>
+                    <Button
+                      v-if="!sub.uzi_erp_archived && sub.status === 'active'"
+                      size="sm"
+                      variant="outline"
+                      :aria-expanded="priceAccount === sub.id"
+                      :aria-controls="`account-price-${sub.id}`"
+                      @click="priceAccount = priceAccount === sub.id ? null : sub.id"
+                    >
+                      {{ t('pricing.mappingTitle') }}
+                    </Button>
+                    <Button
+                      v-if="!sub.uzi_erp_archived"
+                      size="icon"
+                      variant="ghost"
+                      :disabled="saving"
+                      :aria-label="t('admin.accounts.setMain')"
+                      @click="setMain(parent.id, sub.id)"
+                    >
+                      <Star class="h-4 w-4" :class="{ 'fill-amber-400 text-amber-500': sub.is_main }" />
+                    </Button>
+                    <div
+                      v-if="priceAccount === sub.id && !sub.uzi_erp_archived && sub.status === 'active'"
+                      :id="`account-price-${sub.id}`"
+                      class="w-full rounded-lg border bg-background p-3 sm:p-4"
+                    >
+                      <AccountPriceDetails
+                        :key="sub.id"
+                        :data="pricing"
+                        :account-id="sub.id"
+                        :exchange-rate="exchangeRate"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+          <nav
+            v-if="!isMobile && pageCount > 1"
+            class="accounts-pagination flex items-center justify-center gap-3"
+            :aria-label="t('externalCustomers.pagination')"
           >
-            <ChevronRight class="h-4 w-4" />
-          </Button>
-        </nav>
+            <Button
+              variant="outline"
+              size="icon"
+              :disabled="page <= 1"
+              :aria-label="t('externalCustomers.previous')"
+              @click="page--"
+            >
+              <ChevronLeft class="h-4 w-4" />
+            </Button>
+            <span class="text-sm">{{ page }} / {{ pageCount }}</span>
+            <Button
+              variant="outline"
+              size="icon"
+              :disabled="page >= pageCount"
+              :aria-label="t('externalCustomers.next')"
+              @click="page++"
+            >
+              <ChevronRight class="h-4 w-4" />
+            </Button>
+          </nav>
+        </template>
       </main>
     </div>
     <Dialog

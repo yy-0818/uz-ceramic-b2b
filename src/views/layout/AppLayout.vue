@@ -4,6 +4,7 @@
 -->
 <script setup lang="ts">
 import { allows, accessible } from '@/lib/staffPermissions'
+import { useUsageTracking } from '@/lib/accountUsage'
 import { deskKey } from '@/lib/desk'
 import { provide, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { readCustomerDirectory } from '@/lib/customerDirectory'
@@ -51,6 +52,9 @@ const router = useRouter()
 const route = useRoute()
 const productDetail = computed(() => route.path === '/catalog' && !!(route.query.product || route.query.model))
 const { account, appUser, authUser, isAdmin, signOut } = useAuth()
+useUsageTracking(() =>
+  ['customer', 'fin_customer'].includes(appUser.value?.role ?? '') ? appUser.value?.id : undefined,
+)
 const { badge: chatUnread } = provideMessaging(() =>
   allows(appUser.value, 'chat') && ['admin', 'customer', 'fin_customer'].includes(appUser.value?.role ?? '')
     ? appUser.value!.id
