@@ -981,7 +981,6 @@ export default {
     customerGroups: 'Groups',
     accounts: 'Accounts',
 
-    fulfillment: 'Ship',
     finance: 'Finance',
     admin: 'Admin',
   },
@@ -1478,15 +1477,11 @@ export default {
   },
   warehouse: {
     review: 'Review shipment',
-    ready: 'Ready to ship',
     shortage: 'Insufficient stock. Check grade, shade and available boxes.',
     unknown: 'Stock snapshot unavailable.',
     scope: 'Check the shipping allocation.',
     stale: 'Order changed. Refresh the page.',
     retryUpload: 'Retry upload',
-    title: 'Shipping',
-    hint: 'Stock is reserved at checkout. Ship the entire order together.',
-    empty: 'No orders to ship',
     shipBtn: 'Ship',
     shipFail: 'Shipping failed',
   },

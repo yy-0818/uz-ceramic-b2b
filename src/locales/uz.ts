@@ -985,7 +985,6 @@ export default {
     customerGroups: 'Guruhlar',
     accounts: 'Hisoblar',
 
-    fulfillment: "Jo'natish",
     finance: 'Moliya',
     admin: 'Admin',
   },
@@ -1466,15 +1465,11 @@ export default {
   },
   warehouse: {
     review: 'Joʻnatmani tekshiring',
-    ready: 'Joʻnatishga tayyor',
     shortage: 'Zaxira yetarli emas. Nav, rang va qutilar sonini tekshiring.',
     unknown: 'Zaxira maʼlumoti mavjud emas.',
     scope: 'Joʻnatish uchun zaxira manbasini tekshiring.',
     stale: 'Holat oʻzgardi. Yangilang.',
     retryUpload: 'Qayta yuklash',
-    title: "Jo'natish",
-    hint: 'Buyurtma berilganda zaxiralanadi. Faqat toʻliq joʻnatiladi.',
-    empty: "Jo'natish uchun buyurtmalar yo'q",
     shipBtn: "Jo'natish",
     shipFail: 'Jo‘natishda xato',
   },

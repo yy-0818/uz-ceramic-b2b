@@ -22,7 +22,6 @@ import {
   Filter,
   FileText,
   Landmark,
-  Truck,
   Database,
   Users,
   Headphones,
@@ -97,7 +96,6 @@ const navItems = computed<NavItem[]>(() => {
     items.push({ name: t('nav.assign'), to: '/admin/assign', icon: Filter })
     items.push({ name: t('nav.accounts'), to: '/admin/accounts', icon: Users })
     items.push({ name: t('nav.finance'), to: '/finance', icon: Landmark })
-    items.push({ name: t('nav.fulfillment'), to: '/warehouse', icon: Truck })
   }
   if (appUser.value) {
     items.push({

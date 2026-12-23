@@ -109,7 +109,7 @@ for (const admin of [true, false]) {
     await desk.getByRole('button', { name: /待办/ }).click()
     await expect(desk.locator('a[href^="/orders/"]')).toHaveCount(admin ? 2 : 1)
     await expect(desk.locator('a[href="/orders/tp0"]')).toHaveCount(admin ? 0 : 1)
-    await expect(desk.locator('a[href="/warehouse"]')).toHaveCount(admin ? 1 : 0)
+    await expect(desk.locator('a[href="/warehouse"]')).toHaveCount(0)
     if (admin) await expect(desk.getByText('采购分析')).toHaveCount(0)
     else {
       await desk.getByText('采购分析').click()

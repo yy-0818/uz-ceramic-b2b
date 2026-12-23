@@ -177,13 +177,7 @@ const routes: RouteRecordRaw[] = [
         meta: { title: 'nav.finance', roles: ['admin'] },
       },
 
-      // 仓库
-      {
-        path: 'warehouse',
-        name: 'warehouse',
-        component: () => import('@/views/warehouse/WarehousePage.vue'),
-        meta: { title: 'nav.fulfillment', roles: ['admin'] },
-      },
+      { path: 'warehouse', redirect: '/orders' },
 
       // 在线客服聊天 (Phase 1 - 客户 / 员工共用)
       // Phase 7: unified - 按角色自动切客户一对一 / 后台一对多

@@ -85,8 +85,14 @@ test('order columns align on desktop and become labeled fields on mobile', async
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
 })
 
-test('warehouse verifies grade, shade and boxes before shipping', async ({ page }) => {
+test('legacy warehouse links open the order center', async ({ page }) => {
   await page.goto('/warehouse')
+  await expect(page).toHaveURL(/\/orders$/)
+  await expect(page.locator('a[href="/warehouse"]')).toHaveCount(0)
+})
+
+test('order detail verifies grade, shade and boxes before shipping', async ({ page }) => {
+  await page.goto('/orders/BOOKED')
   await page.getByRole('button', { name: '发货', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('等级 1')
@@ -94,7 +100,7 @@ test('warehouse verifies grade, shade and boxes before shipping', async ({ page 
   await expect(dialog).toContainText('10 箱')
   expect(await page.evaluate(() => Reflect.get(window, '__lastOrderUpdate'))).toBeUndefined()
   await dialog.getByRole('button', { name: '发货' }).click()
-  await expect(page.getByText('BOOKED', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '发货', exact: true })).toHaveCount(0)
   expect(await page.evaluate(() => Reflect.get(window, '__lastOrderUpdate'))).toMatchObject({ status: 'shipped' })
 })
 

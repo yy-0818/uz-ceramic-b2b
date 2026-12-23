@@ -976,7 +976,6 @@ export default {
     customerGroups: '客户组映射',
     accounts: '账号',
 
-    fulfillment: '发货',
     finance: '财务',
     admin: '管理',
   },
@@ -1485,15 +1484,11 @@ export default {
   },
   warehouse: {
     review: '核对发货明细',
-    ready: '待发货订单',
     shortage: '库存不足，请核对等级、色号和可用箱数。',
     unknown: '未找到对应的库存快照。',
     scope: '请先确认客户发货库存来源。',
     stale: '订单状态已变化，请刷新。',
     retryUpload: '重试上传',
-    title: '仓库发货',
-    hint: '下单即预占库存，只能整单发货。',
-    empty: '暂无待发货订单',
     shipBtn: '发货',
     shipFail: '发货失败',
   },

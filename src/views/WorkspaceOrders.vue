@@ -131,13 +131,6 @@ function label(row: OrderRow) {
           <div class="flex items-center gap-2 bg-muted/50 px-4 py-3">
             <h3 class="font-semibold">{{ t('desk.' + kind) }}</h3>
             <span>{{ rows.length }}</span>
-            <RouterLink
-              v-if="kind === 'ship' && rows.some((o) => !o.ledger_progress)"
-              class="ml-auto text-primary"
-              to="/warehouse"
-            >
-              {{ t('nav.fulfillment') }} →
-            </RouterLink>
           </div>
           <RouterLink
             v-for="row in rows"

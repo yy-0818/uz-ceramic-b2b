@@ -64,7 +64,7 @@ const pins = computed(() => {
   const role = appUser.value?.role
   const defaults =
     role === 'admin'
-      ? ['/orders', '/warehouse', '/admin/accounts', '/inventory']
+      ? ['/orders', '/admin/accounts', '/inventory']
       : role === 'fin_customer'
         ? ['/finance/balances', '/orders', '/prices', '/chat']
         : ['/catalog', '/orders', '/receipts', '/chat']
