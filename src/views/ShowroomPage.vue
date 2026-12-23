@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch, defineAsyncComponent } from 'vue'
 import { useAuth } from '@/composables/useAuth'
-import { roomSize, spaces, defaults, readPlan, areas, type Plan, type Space } from '@/lib/roomPlan'
+import { roomSize, spaces, defaults, readPlan, areas, type Plan } from '@/lib/roomPlan'
 import RoomEstimate from '@/components/product/RoomEstimate.vue'
 import RoomPhoto from '@/components/product/RoomPhoto.vue'
 import { recommend } from '@/lib/roomMatch'
@@ -13,6 +13,7 @@ import {
   CookingPot,
   Bath,
   Store,
+  Building2,
   Search,
   Layers,
   ChevronDown,
@@ -40,6 +41,7 @@ import Select from '@/components/ui/Select.vue'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
+const Facade = defineAsyncComponent(() => import('@/components/product/FacadeShowroom.vue'))
 const Preview = defineAsyncComponent(() => import('@/components/product/ProductMaterialPreview.vue'))
 const { t } = useI18n()
 const route = useRoute()
@@ -76,7 +78,14 @@ const pair = computed(() => {
   const size = spec(p)
   return { url: image(p), width: size?.width ?? 600, height: size?.height ?? 600, finish: finish(p).finish ?? 'satin' }
 })
-const roomIcons = { living: Armchair, bedroom: BedDouble, kitchen: CookingPot, bath: Bath, shop: Store }
+const roomIcons = {
+  living: Armchair,
+  bedroom: BedDouble,
+  kitchen: CookingPot,
+  bath: Bath,
+  shop: Store,
+  facade: Building2,
+}
 const roomChoices = computed(() => spaces.map((value) => ({ value, label: t('plans.' + value) })))
 const tools = [
   { id: 'materials', icon: LayoutGrid },
@@ -147,9 +156,14 @@ async function load() {
 }
 const { appUser } = useAuth()
 const primarySpec = computed(() => primary.value && spec(primary.value))
-const space = ref<Space>('living'),
+const space = ref<Plan['space']>('living'),
   measure = ref({ ...defaults }),
   version = ref(0)
+const facade = computed(() => space.value === 'facade')
+watch(facade, () => {
+  tool.value = 'materials'
+  target.value = 'floor'
+})
 const size = shallowRef(roomSize(defaults)!)
 watch(
   () => [measure.value.length, measure.value.width, measure.value.height],
@@ -369,7 +383,7 @@ onMounted(load)
                     .map((id) => rows.find((x) => x.product_id === id)?.model || '—')
                     .join(' / ')
                 }}
-                · {{ p.measure.length }} × {{ p.measure.width }} m
+                <span v-if="p.space !== 'facade'">· {{ p.measure.length }} × {{ p.measure.width }} m</span>
               </button>
               <Button variant="ghost" size="sm" @click="persist(saved.filter((_, j) => j !== i))">
                 {{ t('plans.remove') }}
@@ -392,7 +406,13 @@ onMounted(load)
         :style="{ '--toolbar-height': barHeight + 'px' }"
         class="scene-card flex flex-col overflow-hidden min-w-0 min-h-0"
       >
+        <Facade
+          v-if="space === 'facade'"
+          :main="{ url: image(primary), size: primarySpec, finish: finish(primary).finish }"
+          :accent="secondary && { url: image(secondary), size: spec(secondary), finish: finish(secondary).finish }"
+        />
         <ProductShowroom
+          v-else
           :key="JSON.stringify([floor, wall, space, version])"
           :space="space"
           :room-size="size"
@@ -434,9 +454,15 @@ onMounted(load)
               />
               <span v-else class="size-8 hidden sm:block bg-muted border border-dashed rounded-lg" />
               <span class="min-w-0">
-                <span class="block text-xs text-muted-foreground">{{ t('gallery.' + slot) }}</span>
+                <span class="block text-xs text-muted-foreground">
+                  {{ t((facade ? 'plans.facade_' : 'gallery.') + slot) }}
+                </span>
                 <strong class="block text-sm truncate">
-                  {{ slot === 'floor' ? primary.model : secondary?.model || t('gallery.plain') }}
+                  {{
+                    slot === 'floor'
+                      ? primary.model
+                      : secondary?.model || t(facade ? 'plans.original' : 'gallery.plain')
+                  }}
                 </strong>
               </span>
             </button>
@@ -481,7 +507,7 @@ onMounted(load)
               <X class="size-5" />
             </button>
             <button
-              v-for="entry in tools"
+              v-for="entry in facade ? tools.slice(0, 1) : tools"
               :key="entry.id"
               :aria-pressed="tool === entry.id"
               class="flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg px-1 min-h-10 text-xs font-medium aria-pressed:bg-accent aria-pressed:text-primary"
@@ -493,7 +519,7 @@ onMounted(load)
           </div>
           <div v-show="tool === 'materials'" class="flex flex-col min-h-0 flex-1">
             <div class="flex flex-wrap items-center gap-1 px-2 pt-2 pb-1.5">
-              <strong class="text-xs text-primary">{{ t('gallery.' + target) }}</strong>
+              <strong class="text-xs text-primary">{{ t((facade ? 'plans.facade_' : 'gallery.') + target) }}</strong>
 
               <div class="relative order-last basis-full">
                 <Search
@@ -513,7 +539,7 @@ onMounted(load)
                 </span>
               </div>
               <Button v-if="target === 'wall' && wall" variant="ghost" size="sm" @click="wall = ''">
-                {{ t('gallery.plain') }}
+                {{ t(facade ? 'plans.original' : 'gallery.plain') }}
               </Button>
               <RouterLink
                 v-if="target === 'floor' || wall"

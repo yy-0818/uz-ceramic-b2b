@@ -1,9 +1,15 @@
 import { defaultPaving, type ShowroomLayout } from './tilePreviewFaces'
-export const spaces = ['living', 'bedroom', 'kitchen', 'bath', 'shop'] as const
-export type Space = (typeof spaces)[number]
+export const spaces = ['living', 'bedroom', 'kitchen', 'bath', 'shop', 'facade'] as const
+export type Space = Exclude<(typeof spaces)[number], 'facade'>
 export const defaults = { length: 5, width: 4, height: 2.8, loss: 8, openings: 0 }
 export type Measure = typeof defaults
-export type Plan = { floor: string; wall: string; space: Space; measure: Measure; split: ShowroomLayout }
+export type Plan = {
+  floor: string
+  wall: string
+  space: (typeof spaces)[number]
+  measure: Measure
+  split: ShowroomLayout
+}
 export function areas(m: Measure) {
   if (
     !Object.values(m).every(Number.isFinite) ||
