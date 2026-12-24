@@ -245,6 +245,9 @@ export default {
     shadeFew: 'цвета',
   },
   ledgerHistory: {
+    week: 'За 7 дней',
+    month: 'Этот месяц',
+    previousMonth: 'Прошлый месяц',
     payList: 'Платежи',
     payDay: 'Дата платежа',
     payTotal: 'Итого с возвратами',
@@ -1425,6 +1428,8 @@ export default {
   },
 
   funds: {
+    details: 'Детали',
+    spec: 'Размер',
     export: 'Экспорт Excel',
     exportFailed: 'Ошибка экспорта. Повторите попытку.',
     customer: 'Клиент',

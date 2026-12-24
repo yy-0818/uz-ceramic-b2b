@@ -357,11 +357,9 @@ test('read-only ledger history and reconciliation', async ({ page }) => {
   )
   for (const [path, title] of [
     ['/orders', '历史单据'],
-    ['/finance/balances', '对账明细'],
+    ['/finance/balances', '明细'],
   ] as const) {
     await page.goto(path)
-    if (path.includes('finance') && page.viewportSize()!.width < 768)
-      await page.locator('.funds-details summary').first().click()
     await page.getByRole('button', { name: title }).first().click()
     await page.getByText('XSCK-TEST', { exact: true }).first().click()
     await expect(page.getByText('TILE-199')).toBeVisible()

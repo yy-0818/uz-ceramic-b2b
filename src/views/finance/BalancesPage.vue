@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { createStatementReader, ledgerQuery } from '@/lib/financeHistory'
 import LedgerHistory from '@/components/LedgerHistory.vue'
 import Select from '@/components/ui/Select.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
@@ -45,9 +46,14 @@ const desktop = useMediaQuery('(min-width: 768px)')
 function balanceColor(value: Row['balance']) {
   return !value ? 'text-muted-foreground' : value < 0 ? 'text-destructive' : 'text-primary'
 }
+const reader = createStatementReader()
+function warm(r: Row) {
+  if (r.active && canReconcile.value) void reader.read(ledgerQuery(r.id)).catch(() => {})
+}
 let revision = 0
 async function load(force = false) {
   if (busy.value || !appUser.value) return
+  reader.clear()
   const ticket = ++revision
   busy.value = true
   try {
@@ -82,8 +88,11 @@ watch(
       identity.value?.status,
       identity.value?.parent_id,
       identity.value?.can_view_balance,
+      identity.value?.can_view_prices,
     ].join('/'),
   () => {
+    selectedHistory.value = undefined
+    reader.clear()
     revision++
     busy.value = false
     rows.value = []
@@ -228,7 +237,12 @@ async function exportBalances() {
 </script>
 <template>
   <section class="space-y-3 min-w-0 tabular-nums md:flex md:flex-col md:flex-1 md:min-h-0">
-    <LedgerHistory v-if="selectedHistory" :account="selectedHistory" @close="selectedHistory = undefined" />
+    <LedgerHistory
+      v-if="selectedHistory"
+      :reader="reader"
+      :account="selectedHistory"
+      @close="selectedHistory = undefined"
+    />
     <p v-if="failed" role="alert" class="text-destructive text-sm">{{ t('funds.failed') }}</p>
     <p v-if="exportFailed" role="alert" class="text-destructive text-sm">{{ t('funds.exportFailed') }}</p>
     <div ref="list" class="glass scroll-mt-28 funds-panel shrink-0">
@@ -325,10 +339,20 @@ async function exportBalances() {
           {{ busy ? t('common.loading') : failed ? '—' : t('externalCustomers.noResults') }}
         </p>
         <ul v-else-if="!desktop" class="divide-y px-3 [overflow-wrap:anywhere]">
-          <li v-for="r in shown" :key="r.id">
-            <details class="group">
+          <li v-for="r in shown" :key="r.id" class="relative">
+            <Button
+              v-if="r.active && canReconcile"
+              variant="outline"
+              size="sm"
+              class="absolute right-0 top-1 h-11 w-16 px-1 text-xs text-primary"
+              @pointerdown="warm(r)"
+              @click="selectedHistory = r"
+            >
+              {{ t('funds.details') }}
+            </Button>
+            <details class="group" @toggle="($event.currentTarget as HTMLDetailsElement).open && warm(r)">
               <summary class="cursor-pointer list-none py-3 [&::-webkit-details-marker]:hidden">
-                <div class="flex items-center gap-2">
+                <div class="flex min-h-7 items-center gap-2" :class="r.active && canReconcile && 'pr-[4.5rem]'">
                   <span class="min-w-0 flex-1 text-sm font-semibold">{{ r.name }}</span>
                   <span class="text-xs text-muted-foreground">#{{ r.id }}</span>
                   <ChevronDown aria-hidden="true" class="size-4 shrink-0 text-muted-foreground group-open:rotate-180" />
@@ -346,9 +370,6 @@ async function exportBalances() {
               </summary>
               <div class="mb-3 rounded-xl bg-muted/50 p-3 text-xs">
                 <p class="mb-2 font-medium">{{ r.category }} · {{ t('funds.level' + r.level) }}</p>
-                <Button v-if="r.active && canReconcile" size="sm" class="mb-2" @click="selectedHistory = r">
-                  {{ t('ledgerHistory.center') }}
-                </Button>
                 <dl class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
                   <dt class="text-muted-foreground">{{ t('funds.company') }}</dt>
                   <dd class="text-right">{{ companyName(r) || '—' }}</dd>
@@ -387,9 +408,10 @@ async function exportBalances() {
                   size="sm"
                   variant="outline"
                   class="ml-2"
+                  @pointerdown="warm(r)"
                   @click="selectedHistory = r"
                 >
-                  {{ t('ledgerHistory.center') }}
+                  {{ t('funds.details') }}
                 </Button>
                 <div class="mt-0.5 text-xs font-normal text-muted-foreground">
                   {{ r.category }} · {{ t('funds.level' + r.level) }} · #{{ r.id }}

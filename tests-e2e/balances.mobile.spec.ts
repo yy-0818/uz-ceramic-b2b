@@ -273,3 +273,84 @@ test('customer exports all filtered balances with text tax IDs and hidden cash c
   await page.getByRole('searchbox').fill('No matches')
   await expect(button).toBeDisabled()
 })
+
+test('details reuse requests, export all pages and refresh on explicit search', async ({ page }) => {
+  const body = mock.replace("role: 'admin'", "role: 'customer'").replace(
+    'window.__directoryCalls =',
+    `
+    if(body.action==='statement'){
+      if(body.mode==='statements')return {data:{accounts:[],more:false,rows:[]}}
+      const calls=Number(sessionStorage.getItem('calls')||0)+1
+      sessionStorage.setItem('calls',String(calls))
+      return {data:{accounts:[],more:body.page===1,rows:[{customer:body.customer,day:'2026-12-01',doc:'TEST-'+body.page,kind:'sale',amount:-25,lines:[{model:'MODEL-'+body.page,boxes:2,sqm:3}]}]}}
+    }
+    window.__directoryCalls =`,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto('/finance/balances')
+  await page.getByRole('button', { name: '明细', exact: true }).first().click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('TEST-1')).toBeVisible()
+  await expect(dialog.locator('.dialog-body').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).resolves.toBe(
+    true,
+  )
+  await dialog.getByRole('button', { name: '下一页' }).click()
+  await expect(dialog.getByText('TEST-2')).toBeVisible()
+  const download = page.waitForEvent('download', { timeout: 8000 })
+  const button = dialog.getByRole('button', { name: '导出 Excel' })
+  await button.click()
+  const file = await download
+  const { readFile } = await import('node:fs/promises')
+  const { default: JSZip } = await import('jszip')
+  const zip = await JSZip.loadAsync(await readFile(await file.path()))
+  const strings = await zip.file('xl/sharedStrings.xml')!.async('string')
+  for (const label of ['TEST-1', 'TEST-2', 'MODEL-1', 'MODEL-2']) expect(strings).toContain(label)
+  await dialog.getByRole('button', { name: '上一页' }).click()
+  await expect(dialog.getByText('TEST-1')).toBeVisible()
+  expect(await page.evaluate(() => sessionStorage.getItem('calls'))).toBe('2')
+  await dialog.getByRole('searchbox').fill('TEST')
+  await expect(button).toBeDisabled()
+  await dialog.getByRole('searchbox').press('Enter')
+  await expect(button).toBeEnabled()
+  await dialog.getByRole('button', { name: '筛选', exact: true }).click()
+  await dialog.getByRole('button', { name: '近 7 天' }).click()
+  await expect(dialog.getByText(/\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}/)).toBeVisible()
+  await expect(button).toBeEnabled()
+})
+
+test('complete ledger serves finance tabs locally and preloads statements once', async ({ page }) => {
+  const body = mock.replace("role: 'admin'", "role: 'customer'").replace(
+    'window.__directoryCalls =',
+    `
+ if(body.action==='statement'){
+ sessionStorage.setItem('modes',(sessionStorage.getItem('modes')||'')+body.mode+',')
+ const kinds=body.mode==='statements'?['statement']:['sale','return','receipt','refund']
+ return {data:{more:false,accounts:[],rows:kinds.map((kind,i)=>({customer:body.customer,kind,doc:'DOC-'+kind,day:'2026-12-01',amount:i,unsettled:i===1||i===3}))}}
+ }
+ window.__directoryCalls =`,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  await page.goto('/finance/balances')
+  await page.getByRole('button', { name: '明细', exact: true }).first().click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toHaveCSS('animation-name', 'finance-history-enter')
+  await expect(dialog.locator('summary strong').filter({ hasText: 'DOC-' })).toHaveCount(4)
+  for (const [name, kinds] of [
+    ['销售与退货', ['sale', 'return']],
+    ['收付款', ['receipt', 'refund']],
+    ['未对账', ['return', 'refund']],
+    ['历史对账单', ['statement']],
+    ['资金流水', ['sale', 'return', 'receipt', 'refund']],
+  ] as const) {
+    await dialog.getByRole('button', { name, exact: true }).click()
+    await expect(dialog.locator('summary strong').filter({ hasText: 'DOC-' })).toHaveText(kinds.map((k) => 'DOC-' + k))
+  }
+  expect(await page.evaluate(() => sessionStorage.getItem('modes'))).toBe('ledger,statements,')
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+})

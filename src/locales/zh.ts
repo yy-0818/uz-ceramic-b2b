@@ -240,6 +240,9 @@ export default {
     shadeFew: '个色号',
   },
   ledgerHistory: {
+    week: '近 7 天',
+    month: '本月',
+    previousMonth: '上月',
     payList: '打款明细',
     payDay: '打款日期',
     payTotal: '打款净额',
@@ -1423,6 +1426,8 @@ export default {
   },
 
   funds: {
+    details: '明细',
+    spec: '规格',
     export: '导出 Excel',
     exportFailed: '导出失败，请重试。',
     customer: '客户',

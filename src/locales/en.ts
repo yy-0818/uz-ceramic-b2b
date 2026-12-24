@@ -246,6 +246,9 @@ export default {
     shadeFew: 'shades',
   },
   ledgerHistory: {
+    week: 'Last 7 days',
+    month: 'This month',
+    previousMonth: 'Last month',
     payList: 'Payments',
     payDay: 'Payment date',
     payTotal: 'Net payments',
@@ -1417,6 +1420,8 @@ export default {
   },
 
   funds: {
+    details: 'Details',
+    spec: 'Size',
     export: 'Export Excel',
     exportFailed: 'Export failed. Please retry.',
     customer: 'Customer',

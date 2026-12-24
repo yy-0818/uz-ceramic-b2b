@@ -7,45 +7,11 @@ import { useAuth } from '@/composables/useAuth'
 import { useI18n } from '@/lib/i18n'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 import { orderMoney } from '@/lib/orderPricing'
-type Line = {
-  model: string
-  grade: string
-  color: string
-  spec: string
-  boxes: number
-  sqm: number
-  price?: number
-  usd?: number
-  rate?: number
-}
-import type { Statement } from '@/lib/statement'
 import StatementDetail from './StatementDetail.vue'
-import { ChevronDown, Search, SlidersHorizontal } from 'lucide-vue-next'
-type Entry = {
-  customer: number
-  name: string
-  currency: string
-  doc: string
-  origin?: string
-  day: string
-  kind: string
-  plate?: string
-  boxes?: number
-  sqm?: number
-  amount?: number
-  usd?: number
-  running?: number
-  matched?: boolean
-  unsettled?: boolean
-  lines?: Line[] | Statement
-}
-type Result = {
-  rows: Entry[]
-  more: boolean
-  accounts: { id: number; name: string }[]
-  summary?: { balance: number; asOf: string; cutoff: string; opening: number; sales: number; received: number }
-}
+import { ChevronDown, Search, SlidersHorizontal, Download, LoaderCircle } from 'lucide-vue-next'
+import type { Result, Query, createStatementReader } from '@/lib/financeHistory'
 const props = defineProps<{
+  reader?: ReturnType<typeof createStatementReader>
   account?: { id: number; name: string; currency: string; company?: string | null; tax_number?: string | null }
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -84,38 +50,106 @@ function toggleStatement(event: Event, i: number) {
 }
 let ticket = 0
 function changeMode(value: string) {
+  if (value === mode.value && !failed.value) return
+  filters.value = false
   mode.value = value
   void load()
 }
+function query(n: number): Query {
+  return {
+    mode: mode.value,
+    customer: customer.value,
+    start: start.value || undefined,
+    end: end.value || undefined,
+    search: term.value.trim(),
+    page: n,
+  }
+}
+const applied = ref<Query>()
+const dirty = computed(() => JSON.stringify(applied.value) !== JSON.stringify(query(page.value)))
+const exporting = ref(false),
+  exportFailed = ref(false)
+async function download() {
+  if (!props.account || !props.reader || !applied.value || dirty.value || exporting.value || !result.value?.rows.length)
+    return
+  const id = ticket
+  const request = applied.value
+  const account = props.account
+  exporting.value = true
+  exportFailed.value = false
+  try {
+    const rows = []
+    let n = 1
+    for (;;) {
+      const data = await props.reader.read({ ...request, page: n })
+      if (id !== ticket) return
+      if (!data.rows.length && (data.more || n === 1)) throw Error()
+      rows.push(...data.rows)
+      if (!data.more) break
+      n++
+    }
+    const { exportHistory } = await import('@/lib/exportHistory')
+    if (id === ticket) await exportHistory(rows, account, request, t, () => id === ticket)
+  } catch {
+    if (id === ticket) exportFailed.value = true
+  } finally {
+    exporting.value = false
+  }
+}
 async function load(n = 1) {
+  if (closing) return
   const id = ++ticket
   page.value = n
+  const request = query(n)
   top.value?.closest('.dialog-body')?.scrollTo(0, 0)
-  busy.value = true
-  failed.value = false
-  result.value = undefined
+  const ready = props.reader?.peek(request)
+  busy.value = !ready
+  failed.value = exportFailed.value = false
+  result.value = ready
   expanded.value.clear()
   try {
-    const response = await invokeCustomerService<Result>({
-      action: props.account ? 'statement' : 'history',
-      mode: mode.value,
-      customer: customer.value,
-      start: start.value || undefined,
-      end: end.value || undefined,
-      search: term.value.trim(),
-      page: n,
-    })
+    const response =
+      ready ??
+      (props.account && props.reader
+        ? await props.reader.read(request)
+        : await invokeCustomerService<Result>({ action: props.account ? 'statement' : 'history', ...request }))
     if (id !== ticket) return
     if (!Array.isArray(response.rows)) throw Error()
+    applied.value = request
     result.value = response
-    accounts.value = response.accounts
+    accounts.value = response.accounts ?? []
+    if (n === 1 && request.mode === 'ledger' && props.reader)
+      void props.reader.read({ ...request, mode: 'statements' }).catch(() => {})
+    if (response.more && props.reader) void props.reader.read({ ...request, page: n + 1 }).catch(() => {})
   } catch {
     if (id === ticket) failed.value = true
   } finally {
     if (id === ticket) busy.value = false
   }
 }
+function searchHistory() {
+  filters.value = false
+  props.reader?.clear()
+  void load()
+}
+function period(range: 'week' | 'month' | 'previousMonth') {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tashkent' }).format(new Date())
+  const date = new Date(today + 'T00:00:00Z')
+  end.value = today
+  if (range === 'week') date.setUTCDate(date.getUTCDate() - 6)
+  else {
+    date.setUTCDate(1)
+    if (range === 'previousMonth') {
+      date.setUTCDate(0)
+      end.value = date.toISOString().slice(0, 10)
+      date.setUTCDate(1)
+    }
+  }
+  start.value = date.toISOString().slice(0, 10)
+  searchHistory()
+}
 function reset() {
+  filters.value = false
   term.value = ''
   start.value = ''
   end.value = ''
@@ -131,6 +165,24 @@ watch(
   ],
   () => emit('close'),
 )
+let closing = false
+async function dismiss() {
+  if (closing) return
+  closing = true
+  ticket++
+  const panel = top.value?.closest<HTMLElement>('.dialog-content')
+  if (props.account && panel?.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const exit = panel.animate(
+      [
+        { opacity: 1, transform: 'none' },
+        { opacity: 0, transform: 'translateY(18px) scale(.99)' },
+      ],
+      { duration: 150, easing: 'ease-in', fill: 'forwards' },
+    )
+    await exit.finished.catch(() => {})
+  }
+  emit('close')
+}
 onMounted(() => load())
 onBeforeUnmount(() => {
   ticket++
@@ -140,28 +192,36 @@ onBeforeUnmount(() => {
   <Dialog
     open
     mobile-fullscreen
+    :lightbox="!!account"
     size="xl"
     :title="account ? h('center') + ' · ' + account.name : h('archive')"
     :description="account ? undefined : h('hint')"
     focus-content
-    class="![--opacity:1] max-sm:[&>header]:py-3 max-sm:[&>.dialog-body]:p-3 max-sm:[&>footer]:py-2"
-    @update:open="emit('close')"
+    :class="
+      [
+        account && 'finance-history-panel',
+        '![--opacity:1] max-sm:[&>header]:py-3 max-sm:[&>.dialog-body]:p-3 max-sm:[&>.dialog-body]:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:[&>footer]:py-2',
+      ].join(' ')
+    "
+    @update:open="dismiss"
   >
     <div ref="top" class="space-y-2.5 text-sm tabular-nums">
-      <nav :class="account ? 'grid grid-cols-5 rounded-xl bg-muted p-1' : 'flex flex-wrap gap-1'">
-        <button
-          v-for="m in modes"
-          :key="m"
-          :aria-pressed="mode === m"
-          :aria-label="h(m)"
-          :title="h(m)"
-          class="min-h-11 min-w-0 rounded-lg px-0.5 text-xs font-medium [overflow-wrap:anywhere] aria-pressed:bg-primary aria-pressed:text-primary-foreground sm:px-2 sm:text-sm"
-          @click="changeMode(m)"
-        >
-          <span v-if="account" class="sm:hidden">{{ h(compactLabels[m]!) }}</span>
-          <span :class="{ 'hidden sm:inline': account }">{{ h(m) }}</span>
-        </button>
-      </nav>
+      <div :class="account && 'sticky -top-3 z-10 bg-card py-1 sm:-top-5'">
+        <nav :class="account ? 'grid grid-cols-5 rounded-xl bg-muted p-1' : 'flex flex-wrap gap-1'">
+          <button
+            v-for="m in modes"
+            :key="m"
+            :aria-pressed="mode === m"
+            :aria-label="h(m)"
+            :title="h(m)"
+            class="min-h-11 min-w-0 rounded-lg px-0.5 text-xs font-medium [overflow-wrap:anywhere] aria-pressed:bg-primary aria-pressed:text-primary-foreground sm:px-2 sm:text-sm"
+            @click="changeMode(m)"
+          >
+            <span v-if="account" class="sm:hidden">{{ h(compactLabels[m]!) }}</span>
+            <span :class="{ 'hidden sm:inline': account }">{{ h(m) }}</span>
+          </button>
+        </nav>
+      </div>
       <details v-if="summary && mode !== 'statements'" class="group rounded-xl bg-primary/5 px-3">
         <summary
           class="flex cursor-pointer list-none items-center justify-between gap-1 py-2 [&::-webkit-details-marker]:hidden"
@@ -193,7 +253,7 @@ onBeforeUnmount(() => {
           <p class="text-xs text-muted-foreground">{{ h('scope') }}</p>
         </div>
       </details>
-      <form class="space-y-2" @submit.prevent="load()">
+      <form class="space-y-2" @submit.prevent="searchHistory">
         <select
           v-if="!account"
           v-model="customer"
@@ -211,7 +271,7 @@ onBeforeUnmount(() => {
             maxlength="80"
             :placeholder="mode === 'statements' ? h('docNo') : h('query')"
             :aria-label="h('query')"
-            class="field-control h-11 min-w-0 flex-1 px-3"
+            class="field-control h-11 min-w-0 flex-1 px-2 text-base sm:text-sm"
           />
           <Button
             type="button"
@@ -226,15 +286,50 @@ onBeforeUnmount(() => {
           <Button type="submit" :disabled="busy" class="size-11 shrink-0 p-0" :aria-label="t('common.search')">
             <Search class="size-4" />
           </Button>
+          <Button
+            v-if="account && reader"
+            type="button"
+            variant="outline"
+            class="size-11 shrink-0 p-0 sm:w-auto sm:px-3"
+            :aria-label="t('funds.export')"
+            :title="t('funds.export')"
+            :disabled="busy || exporting || dirty || !result?.rows.length"
+            @click="download"
+          >
+            <LoaderCircle v-if="exporting" class="size-4 animate-spin" />
+            <Download v-else class="size-4" />
+            <span class="hidden sm:inline">{{ t('funds.export') }}</span>
+          </Button>
         </div>
+        <button
+          v-if="account && !filters && (start || end)"
+          type="button"
+          class="flex min-h-10 w-full items-center justify-between rounded-lg bg-primary/5 px-3 text-xs text-primary"
+          @click="filters = true"
+        >
+          <span>{{ start || '…' }} – {{ end || '…' }}</span>
+          {{ h('filters') }}
+        </button>
         <div v-show="filters" class="grid grid-cols-2 gap-2">
+          <div v-if="account" class="col-span-2 grid grid-cols-3 gap-1">
+            <Button
+              v-for="range in ['week', 'month', 'previousMonth'] as const"
+              :key="range"
+              type="button"
+              variant="outline"
+              class="min-h-11 h-auto px-1 text-xs whitespace-normal"
+              @click="period(range)"
+            >
+              {{ h(range) }}
+            </Button>
+          </div>
           <label class="min-w-0 text-xs">
             {{ h('start') }}
             <input
               v-model="start"
               type="date"
               :max="end || undefined"
-              class="field-control block h-11 w-full min-w-0 px-1"
+              class="field-control block h-11 w-full min-w-0 px-1 text-base sm:text-sm"
             />
           </label>
           <label class="min-w-0 text-xs">
@@ -243,13 +338,14 @@ onBeforeUnmount(() => {
               v-model="end"
               type="date"
               :min="start || undefined"
-              class="field-control block h-11 w-full min-w-0 px-1"
+              class="field-control block h-11 w-full min-w-0 px-1 text-base sm:text-sm"
             />
           </label>
           <Button type="button" variant="outline" @click="reset">{{ h('clear') }}</Button>
           <Button type="submit" :disabled="busy">{{ t('common.search') }}</Button>
         </div>
       </form>
+      <p v-if="exportFailed" role="alert" class="text-destructive">{{ t('funds.exportFailed') }}</p>
       <div v-if="busy" role="status" class="space-y-2 motion-safe:animate-pulse">
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div v-for="i in 5" :key="i" class="grid grid-cols-2 gap-3 rounded-xl border p-3" aria-hidden="true">
@@ -269,7 +365,7 @@ onBeforeUnmount(() => {
           v-for="(r, i) in result.rows"
           :key="ticket + '-' + i"
           @toggle="toggleStatement($event, i)"
-          class="group rounded-xl border [overflow-wrap:anywhere]"
+          class="group rounded-xl border open:border-primary/40 open:bg-primary/5 [overflow-wrap:anywhere]"
         >
           <summary class="cursor-pointer list-none p-3 [&::-webkit-details-marker]:hidden">
             <div class="flex flex-wrap items-center gap-1.5">
@@ -298,7 +394,7 @@ onBeforeUnmount(() => {
               {{ h('running') }} · {{ money(r.running) }}
             </p>
           </summary>
-          <div class="space-y-2 border-t bg-muted/20 p-3">
+          <div v-if="expanded.has(i)" class="space-y-2 border-t bg-muted/20 p-3">
             <p v-if="r.origin">{{ h('linked') }} · {{ r.origin }}</p>
             <p v-if="r.plate">{{ t('workspace.plate') }} · {{ r.plate }}</p>
             <template v-if="Array.isArray(r.lines)">
@@ -351,15 +447,33 @@ onBeforeUnmount(() => {
       </template>
     </div>
     <template v-if="page > 1 || result?.more" #footer>
-      <div class="flex items-center justify-center gap-4">
-        <Button variant="outline" :disabled="busy || page === 1" @click="load(page - 1)">
+      <div class="flex items-center justify-center gap-4 pb-[env(safe-area-inset-bottom)] sm:pb-0">
+        <Button variant="outline" :disabled="busy || page === 1 || dirty" @click="load(page - 1)">
           {{ t('externalCustomers.previous') }}
         </Button>
         <span>{{ page }}</span>
-        <Button variant="outline" :disabled="busy || !result?.more" @click="load(page + 1)">
+        <Button variant="outline" :disabled="busy || !result?.more || dirty" @click="load(page + 1)">
           {{ t('externalCustomers.next') }}
         </Button>
       </div>
     </template>
   </Dialog>
 </template>
+
+<style>
+@media (prefers-reduced-motion: no-preference) {
+  .dialog-content.finance-history-panel[data-state='open'] {
+    animation: finance-history-enter 240ms cubic-bezier(0.2, 0.8, 0.25, 1);
+  }
+  @keyframes finance-history-enter {
+    from {
+      opacity: 0;
+      transform: translateY(24px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+</style>

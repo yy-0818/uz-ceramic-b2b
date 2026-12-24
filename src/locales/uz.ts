@@ -246,6 +246,9 @@ export default {
     shadeFew: 'ta rang',
   },
   ledgerHistory: {
+    week: '7 kun',
+    month: 'Shu oy',
+    previousMonth: 'O‘tgan oy',
     payList: 'Toʻlovlar',
     payDay: 'Toʻlov sanasi',
     payTotal: 'Sof toʻlovlar',
@@ -1427,6 +1430,8 @@ export default {
   },
 
   funds: {
+    details: 'Tafsilot',
+    spec: 'O‘lcham',
     export: 'Excelga eksport',
     exportFailed: 'Eksport amalga oshmadi. Qayta urining.',
     customer: 'Mijoz',
