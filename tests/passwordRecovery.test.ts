@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 
 const authMocks = vi.hoisted(() => ({
+  locale: { value: 'zh' },
   resetPasswordForEmail: vi.fn(),
   initialize: vi.fn(),
   verifyOtp: vi.fn(),
@@ -15,7 +16,7 @@ const authMocks = vi.hoisted(() => ({
 vi.mock('@/lib/supabase', () => ({ supabase: { auth: authMocks } }))
 vi.mock('@/lib/i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/i18n')>()),
-  useI18n: () => ({ locale: 'zh', t: (key: string) => key }),
+  useI18n: () => ({ locale: authMocks.locale, t: (key: string) => key }),
 }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 
@@ -41,14 +42,15 @@ describe('password recovery pages', () => {
     authMocks.signOut.mockResolvedValue({ error: null })
   })
 
-  it('sends the reset email with the app password form as redirect target', async () => {
+  it.each(['ru', 'uz', 'en', 'zh'])('uses the selected language %s when sending recovery mail', async (lang) => {
     const wrapper = mount(ForgotPasswordPage)
+    authMocks.locale.value = lang
     await wrapper.get('input[type="email"]').setValue('staff@example.com')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
     expect(authMocks.resetPasswordForEmail).toHaveBeenCalledWith('staff@example.com', {
-      redirectTo: new URL('/reset-password', window.location.origin).toString(),
+      redirectTo: new URL(`/reset-password?lang=${lang}`, window.location.origin).toString(),
     })
     expect(wrapper.text()).toContain('auth.recoveryEmailSent')
   })

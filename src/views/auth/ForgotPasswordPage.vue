@@ -12,7 +12,7 @@ import CardContent from '@/components/ui/CardContent.vue'
 import CardHeader from '@/components/ui/CardHeader.vue'
 import CardTitle from '@/components/ui/CardTitle.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const router = useRouter()
 const email = ref('')
 const submitting = ref(false)
@@ -24,7 +24,14 @@ const submit = async () => {
   submitting.value = true
   errorMessage.value = null
   try {
-    const redirectTo = new URL('/reset-password', window.location.origin).toString()
+    // Supabase accepts query parameters on the Site URL host, but the alias is allowlisted by exact path.
+    const origin =
+      window.location.origin === 'https://uz-ceramic-b2b.vercel.app'
+        ? 'https://tileport.vercel.app'
+        : window.location.origin
+    const url = new URL('/reset-password', origin)
+    url.searchParams.set('lang', locale.value)
+    const redirectTo = url.toString()
     const { error } = await supabase.auth.resetPasswordForEmail(email.value.trim(), { redirectTo })
     if (error) throw error
     sent.value = true
