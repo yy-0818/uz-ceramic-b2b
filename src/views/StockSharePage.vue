@@ -1,4 +1,37 @@
 <script setup lang="ts">
+import ProductNav from '@/components/finder/ProductNav.vue'
+import { useWords } from '@/components/finder/tools'
+const fw = useWords()
+import { useFavoriteFilter } from '@/components/finder/useFavoriteFilter'
+import { useProducts } from '@/composables/useProducts'
+import { useAuth } from '@/composables/useAuth'
+import { allows } from '@/lib/staffPermissions'
+const { appUser } = useAuth()
+const favorites = useFavoriteFilter()
+const { fetchCatalogSummary, fetchCatalogDetails } = useProducts()
+const current = ref<Record<string, string>>({})
+const lookupKey = (i: Item) => JSON.stringify([i.model, i.level, i.color])
+async function check(i: Item) {
+  const key = lookupKey(i),
+    user = appUser.value?.id
+  current.value[key] = '…'
+  try {
+    const list = (await fetchCatalogSummary()).filter((p) => p.model === i.model)
+    if (list.length !== 1) throw Error()
+    const p = (await fetchCatalogDetails([list[0].product_id])).find((row) => row.product_id === list[0].product_id)
+    if (user !== appUser.value?.id || !p) throw Error()
+    const boxes =
+      p.colors.find((c) => c.stock_level === Number(i.level) && c.color_code === (i.color || '无色号'))?.boxes ?? 0
+    current.value[key] = fw('available') + ' ' + boxes
+  } catch {
+    current.value[key] = fw('fail')
+  }
+}
+watch(
+  () => appUser.value?.id,
+  () => (current.value = {}),
+)
+
 import { shadeLabel } from '@/lib/shadeLabel'
 
 import DataLoading from '@/components/ui/DataLoading.vue'
@@ -57,6 +90,7 @@ const loading = ref(false)
 const error = ref('')
 let revision = 0
 async function load(force = false) {
+  current.value = {}
   const version = ++revision
   error.value = ''
   sheets.value = []
@@ -103,10 +137,26 @@ const rows = computed(() =>
 )
 const fmt = (value = 0) => value.toLocaleString(numberLocale.value)
 const total = computed(() => rows.value.reduce((sum, row) => sum + row.boxes, 0))
-const filter = ref('')
+const filter = ref(typeof route.query.q === 'string' ? route.query.q : '')
+watch(
+  () => route.query.q,
+  (v) => {
+    if (route.path === '/receipts' && typeof v === 'string') filter.value = v
+  },
+)
 const term = computed(() => filter.value.trim().toLowerCase())
 const matches = (item: Item) => item.model.toLowerCase().includes(term.value)
-const visible = computed(() => (term.value ? rows.value.filter((row) => row.items.some(matches)) : rows.value))
+const visible = computed(() => {
+  const filtered = favorites.only.value
+    ? rows.value
+        .map((row) => {
+          const items = row.items.filter((i) => favorites.models.value.has(i.model))
+          return { ...row, items, boxes: items.reduce((n, i) => n + i.boxes, 0) }
+        })
+        .filter((row) => row.items.length)
+    : rows.value
+  return term.value ? filtered.filter((row) => row.items.some(matches)) : filtered
+})
 const expanded = ref(new Set<number>())
 const allOpen = computed(() => visible.value.length > 0 && visible.value.every((row) => expanded.value.has(row.index)))
 function toggle(index: number) {
@@ -119,7 +169,7 @@ function toggleAll() {
     else expanded.value.add(row.index)
   }
 }
-watch([sheets, term], () => {
+watch([sheets, term, favorites.models, favorites.only], () => {
   expanded.value = new Set(term.value || visible.value.length === 1 ? visible.value.map((row) => row.index) : [])
 })
 function printSheet(el: HTMLElement) {
@@ -130,7 +180,7 @@ function printSheet(el: HTMLElement) {
   title.textContent = popup.document.title + ' ' + (el.dataset.name ?? '')
   const style = popup.document.createElement('style')
   style.textContent =
-    'body{font:14px sans-serif} table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;text-align:left;padding:8px} th:last-child,td:last-child{text-align:right} a{color:inherit;text-decoration:none}'
+    'button{display:none}body{font:14px sans-serif} table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;text-align:left;padding:8px} th:last-child,td:last-child{text-align:right} a{color:inherit;text-decoration:none}'
   popup.document.body.append(style, title, el.querySelector('table')!.cloneNode(true))
   popup.print()
 }
@@ -189,6 +239,15 @@ function printSheet(el: HTMLElement) {
     </div>
   </Card>
   <section v-else class="flex min-w-0 flex-col gap-2.5" :aria-busy="loading">
+    <ProductNav :term="filter" />
+    <button
+      v-if="favorites.allowed.value"
+      class="w-fit text-sm rounded-xl px-3 min-h-10 text-primary hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:font-semibold"
+      :aria-pressed="favorites.only.value"
+      @click="favorites.toggle"
+    >
+      {{ favorites.only.value ? '★' : '☆' }} {{ fw('fav') }} {{ favorites.error.value ? fw('fail') : '' }}
+    </button>
     <Card class="space-y-3 p-3 sm:p-5">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 class="flex items-center gap-2 text-lg font-semibold">
@@ -207,9 +266,9 @@ function printSheet(el: HTMLElement) {
           class="flex flex-wrap items-center gap-2 rounded-full bg-primary/10 px-3 py-2 text-sm font-semibold tabular-nums text-primary"
           aria-live="polite"
         >
-          {{ t('share.count', { n: fmt(rows.length) }) }}
+          {{ t('share.count', { n: fmt(favorites.only.value ? visible.length : rows.length) }) }}
           <span class="h-3 border-l border-primary/25"></span>
-          {{ fmt(total) }} {{ t('share.boxes') }}
+          {{ fmt(favorites.only.value ? visible.reduce((n, s) => n + s.boxes, 0) : total) }} {{ t('share.boxes') }}
         </div>
         <label class="relative order-last w-full sm:order-none sm:ml-auto sm:w-60">
           <Search class="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
@@ -300,6 +359,13 @@ function printSheet(el: HTMLElement) {
                 >
                   {{ item.model }}
                 </RouterLink>
+                <button
+                  v-if="!sheet.receiptOnly && allows(appUser, 'catalog')"
+                  class="block text-xs py-1 text-primary"
+                  @click="check(item)"
+                >
+                  {{ current[lookupKey(item)] || fw('check') }}
+                </button>
               </td>
               <td>{{ item.level }}</td>
               <td>{{ shadeLabel(item.color, t) }}</td>

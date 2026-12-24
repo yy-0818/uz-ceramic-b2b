@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import ProductNav from '@/components/finder/ProductNav.vue'
+import { useWords } from '@/components/finder/tools'
+const fw = useWords()
+import { useRoute } from 'vue-router'
+import { fits, sizeOf } from '@/components/finder/tools'
+const libraryRoute = useRoute()
+const incomplete = ref(false)
+const missing = (p: ProductWithColors) => !p.image_url || !sizeOf(p) || !(p.conversion_rate > 0)
+
 import { useAuth } from '@/composables/useAuth'
 import { allows } from '@/lib/staffPermissions'
 import { invalidatePages } from '@/lib/pageCache'
@@ -45,7 +54,7 @@ const items = ref<ProductWithColors[]>([])
 const loading = ref(true)
 const showSkeleton = computed(() => loading.value && items.value.length === 0)
 const error = ref<string | null>(null)
-const search = ref('')
+const search = ref(typeof libraryRoute.query.q === 'string' ? libraryRoute.query.q : '')
 const categoryFilter = ref<string>('all')
 const onlyWithStock = ref(false)
 const { appUser } = useAuth()
@@ -98,13 +107,10 @@ const filtered = computed(() => {
   const results = items.value.filter((p) => {
     if (cat !== 'all' && p.category !== cat) return false
     if (stock && p.total_boxes_level1 + p.total_boxes_level2 <= 0) return false
+    if (incomplete.value && !missing(p)) return false
     if (missingImage.value && p.image_url) return false
     if (!q) return true
-    return (
-      p.model.toLowerCase().includes(q) ||
-      (p.remark?.toLowerCase().includes(q) ?? false) ||
-      p.category.toLowerCase().includes(q)
-    )
+    return fits(p, q) || (p.remark?.toLowerCase().includes(q) ?? false) || p.category.toLowerCase().includes(q)
   })
   return q ? results.sort((a, b) => Number(b.model.toLowerCase() === q) - Number(a.model.toLowerCase() === q)) : results
 })
@@ -113,7 +119,7 @@ const page = ref(1)
 const pageSize = 48
 const pagedProducts = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
 watch(
-  [search, categoryFilter, onlyWithStock, missingImage],
+  [search, incomplete, categoryFilter, onlyWithStock, missingImage],
   () => {
     page.value = 1
   },
@@ -231,6 +237,17 @@ const onBulkDone = async () => {
 
 <template>
   <div class="collection space-y-3">
+    <ProductNav :term="search" />
+    <button
+      v-if="editable"
+      class="rounded-xl hover:bg-muted min-h-10 px-3 text-sm text-muted-foreground aria-pressed:bg-primary/10"
+      :class="{ 'text-primary ring-1 ring-primary': incomplete }"
+      :aria-pressed="incomplete"
+      @click="incomplete = !incomplete"
+    >
+      {{ fw('quality') }}
+      <span class="bg-muted rounded-full px-2 tabular-nums">{{ items.filter(missing).length }}</span>
+    </button>
     <CollectionCover :title="t('nav.allProducts')" />
     <header
       class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 grid items-center gap-x-2 gap-y-1 rounded-[16px] border border-border/60 bg-card px-3 py-2 shadow-sm"
@@ -512,6 +529,13 @@ const onBulkDone = async () => {
       class="self-end sm:self-auto"
       @update:open="!$event && (detailId = null)"
     >
+      <RouterLink
+        v-if="detail && allows(appUser, 'catalog')"
+        class="block text-primary text-sm py-2"
+        :to="{ path: '/catalog', query: { product: detail.product_id } }"
+      >
+        {{ t('nav.catalog') }} · {{ detail.model }} ›
+      </RouterLink>
       <ProductCard
         v-if="detail"
         :editable="editable"

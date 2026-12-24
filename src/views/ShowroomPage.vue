@@ -1,4 +1,12 @@
 <script setup lang="ts">
+import { fits, demand, useWords } from '@/components/finder/tools'
+import { useFavoriteFilter } from '@/components/finder/useFavoriteFilter'
+const favorites = useFavoriteFilter()
+const fw = useWords()
+const inStock = ref(false),
+  planArea = ref(0),
+  planLoss = ref(5)
+
 import { computed, onMounted, ref, shallowRef, watch, defineAsyncComponent } from 'vue'
 import { useAuth } from '@/composables/useAuth'
 import { roomSize, spaces, defaults, readPlan, areas, type Plan } from '@/lib/roomPlan'
@@ -65,7 +73,12 @@ const secondary = computed(() =>
   rows.value.find((p) => p.product_id === (facade.value ? wall.value : legacyWall.value)),
 )
 const matches = computed(() =>
-  rows.value.filter((p) => p.model.toLowerCase().includes(query.value.trim().toLowerCase())),
+  rows.value.filter(
+    (p) =>
+      (!favorites.only.value || favorites.models.value.has(p.model)) &&
+      fits(p, query.value) &&
+      (!inStock.value || p.total_boxes_level1 + p.total_boxes_level2 > 0),
+  ),
 )
 const split = ref<ShowroomLayout>({ columns: 0, rows: 0 })
 const dimensions = ref<TileSpecification>()
@@ -622,6 +635,57 @@ onMounted(load)
                 <ChevronRight class="size-4" />
               </RouterLink>
             </div>
+            <div class="flex flex-wrap gap-2 items-center text-xs px-2">
+              <label class="inline-flex items-center gap-2 min-h-10 cursor-pointer">
+                <input class="size-4 accent-primary" type="checkbox" v-model="inStock" />
+                {{ fw('stock') }}
+              </label>
+              <button
+                v-if="favorites.allowed.value"
+                :aria-pressed="favorites.only.value"
+                class="w-fit text-sm rounded-xl px-3 min-h-10 text-primary hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:font-semibold"
+                @click="favorites.toggle"
+              >
+                {{ favorites.only.value ? '★' : '☆' }} {{ fw('fav') }} {{ favorites.error.value ? fw('fail') : '' }}
+              </button>
+              <template v-for="material in [target === 'floor' ? primary : secondary]" :key="material?.product_id">
+                <details class="min-w-0 rounded-xl bg-muted/50 p-2 tabular-nums" v-if="material">
+                  <summary class="cursor-pointer text-primary">
+                    {{ fw('plan') }} · L1 {{ material.total_boxes_level1 }} / L2 {{ material.total_boxes_level2 }}
+                  </summary>
+                  <div class="flex flex-wrap gap-2 items-center py-2">
+                    <label>
+                      {{ fw('area') }}
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        class="w-16 rounded border bg-card p-1"
+                        v-model.number="planArea"
+                      />
+                    </label>
+                    <label>
+                      {{ fw('loss') }}
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        class="w-14 rounded border bg-card p-1"
+                        v-model.number="planLoss"
+                      />
+                    </label>
+                    <RouterLink
+                      v-for="l in [1, 2]"
+                      :key="l"
+                      :to="{ path: '/catalog', query: { product: material.product_id, level: l } }"
+                      class="text-primary font-semibold"
+                    >
+                      L{{ l }} · {{ demand(material, l, planArea, planLoss) || '—' }} {{ t('customer.catalog.box') }} ›
+                    </RouterLink>
+                  </div>
+                </details>
+              </template>
+            </div>
             <div
               v-if="facade && (target === 'wall' || secondary)"
               class="pb-1 px-2 flex flex-wrap gap-1 text-xs items-center"
@@ -665,7 +729,14 @@ onMounted(load)
             </div>
           </div>
           <div v-show="tool === 'estimate'" class="overflow-y-auto">
-            <RoomEstimate v-if="primary" :space="space" :portal-target="drawer" v-model="measure" :floor="primary" />
+            <RoomEstimate
+              v-if="primary"
+              :space="space"
+              :portal-target="drawer"
+              v-model="measure"
+              :floor="primary"
+              :wall="secondary"
+            />
           </div>
           <div v-show="tool === 'photo'" class="overflow-y-auto">
             <RoomPhoto :portal-target="drawer" :floor="floorImage" />

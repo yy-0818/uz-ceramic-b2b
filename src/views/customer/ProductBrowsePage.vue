@@ -7,6 +7,14 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import { useWords } from '@/components/finder/tools'
+import { Compass } from 'lucide-vue-next'
+const fw = useWords(),
+  productMenu = ref<HTMLDialogElement>()
+import { invalidatePages } from '@/lib/pageCache'
+import ProductNav from '@/components/finder/ProductNav.vue'
+const Finder = defineAsyncComponent(() => import('@/components/finder/Finder.vue'))
+
 import { shadeLabel } from '@/lib/shadeLabel'
 
 import { catalogUnit } from '@/lib/catalogUnit'
@@ -93,6 +101,23 @@ const {
   pagedModels,
 } = useCatalogInventory()
 
+const finderQuery = ref('')
+const hub = computed<boolean>(
+  (previous) =>
+    role.value !== 'test_customer' &&
+    (route.path === '/catalog' ? ['find', 'fav', 'area', 'recent'].includes(String(route.query.hub)) : !!previous),
+)
+const recent = useLocalStorage<string[]>('finder:' + appUser.value?.id + ':recent', [])
+watch(selectedModel, (p) => {
+  if (p && appUser.value && role.value !== 'test_customer')
+    recent.value = [p.product_id, ...recent.value.filter((id) => id !== p.product_id)].slice(0, 32)
+})
+watch(
+  () => route.query.hub,
+  () => {
+    if (route.path === '/catalog' && !route.query.product) clearSelection()
+  },
+)
 const initialCategories = takePreview()
 const previewVisible = computed(
   () =>
@@ -159,6 +184,7 @@ onActivated(() => {
   void refresh()
 })
 onDeactivated(() => {
+  productMenu.value?.close()
   if (sheetOpen.value) dismissSheet()
   materialPreviewOpen.value = false
   cartDetailOpen.value = false
@@ -214,6 +240,7 @@ const narrow = useMediaQuery('(max-width: 639px)')
 const hasList = computed(() => selectedCategory.value !== undefined || (products.value.length > 0 && !!query.value))
 // Only a deliberate quick-order selection gets the split view. Shared links still open the full product.
 const splitOrder = computed(() => wide.value && quick.value && quickOrder.value && hasList.value)
+const finderSplit = computed(() => hub.value && wide.value && view.value === 'colors')
 const fullDetail = computed(() => view.value === 'colors' && !splitOrder.value)
 const showModels = computed(() => !fullDetail.value && hasList.value)
 const listBack = computed(() => selectedCategory.value !== undefined && !fullDetail.value)
@@ -391,9 +418,27 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     :class="{
       '!space-y-2.5 sm:!space-y-4 max-md:flex max-md:flex-col max-md:grow': fullDetail,
       'split-order': splitOrder,
+      'finder-split': finderSplit,
     }"
   >
+    <ProductNav v-if="hub && !fullDetail && role !== 'test_customer'" :term="finderQuery" />
+    <Finder
+      v-if="hub && appUser && fetched"
+      v-show="!fullDetail || finderSplit"
+      :key="appUser.id"
+      :uid="appUser.id"
+      :products="products"
+      :groups="groups"
+      @term="finderQuery = $event"
+      @refresh="
+        () => {
+          invalidatePages('inventory')
+          refresh()
+        }
+      "
+    />
     <header
+      v-if="!hub || fullDetail"
       class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 rounded-[16px] border border-border/60 bg-card shadow-sm"
       :class="fullDetail ? 'space-y-2 p-1.5 sm:px-3 sm:py-2' : ['browse-tools', { 'catalog-home': !showModels }]"
     >
@@ -413,8 +458,21 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           :class="{ 'sm:flex sm:items-center sm:gap-3': fullDetail, 'max-sm:sr-only': !fullDetail && !showModels }"
         >
           <h1 v-if="!fullDetail && !showModels" class="sr-only">{{ t('customer.catalog.title') }}</h1>
-          <h1 v-else class="truncate text-base sm:text-xl font-semibold">
-            <span v-if="fullDetail" class="font-mono tracking-tight sm:text-xl">{{ selectedModel?.model }}</span>
+          <h1
+            v-else
+            :aria-label="fullDetail ? selectedModel?.model : undefined"
+            class="truncate text-base sm:text-xl font-semibold"
+          >
+            <button
+              v-if="fullDetail && role !== 'test_customer'"
+              class="inline-flex items-center gap-1 max-w-full font-mono tracking-tight sm:text-xl"
+              :aria-label="fw('hub') + ' ' + selectedModel?.model"
+              @click="productMenu?.showModal()"
+            >
+              <span class="truncate">{{ selectedModel?.model }}</span>
+              <Compass class="shrink-0 text-primary" :size="16" />
+            </button>
+            <span v-else-if="fullDetail">{{ selectedModel?.model }}</span>
             <span v-else-if="query">{{ t(narrow ? 'workspace.results' : 'catalogUi.searchResults') }}</span>
             <span v-else>{{ selectedCategory || t('customer.catalog.title') }}</span>
           </h1>
@@ -504,6 +562,16 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             </button>
           </div>
         </div>
+        <RouterLink
+          v-if="role !== 'test_customer'"
+          :class="{ 'max-sm:hidden': showModels }"
+          class="inline-flex h-11 min-w-10 items-center justify-center gap-1 rounded-xl bg-primary/10 px-2 text-sm text-primary shrink-0"
+          :to="{ path: '/catalog', query: { hub: 'find', q: search || undefined } }"
+          :aria-label="fw('hub')"
+        >
+          <Compass :size="18" />
+          <span class="hidden xl:inline">{{ fw('hub') }}</span>
+        </RouterLink>
         <Button
           variant="outline"
           class="relative h-11 shrink-0 gap-1.5 max-lg:w-11 max-lg:px-0"
@@ -565,7 +633,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     </div>
 
     <!-- 第 1 级：分类网格 -->
-    <div v-else-if="view === 'categories' && !showModels">
+    <div v-else-if="!hub && view === 'categories' && !showModels">
       <div v-if="categoriesWithCount.length === 0" class="space-y-3 py-10">
         <div v-if="products.length > 0" class="text-center">
           <p class="mb-3 text-sm text-muted-foreground">{{ t('catalogUi.noStockMatch') }}</p>
@@ -621,7 +689,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     </div>
 
     <!-- 第 2 级：型号卡片网格（含图片） -->
-    <div v-else-if="showModels" ref="listPanel" class="model-list min-w-0">
+    <div v-else-if="!hub && showModels" ref="listPanel" class="model-list min-w-0">
       <div v-if="matchingModels.length === 0" class="py-12 text-center">
         <div class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
           <Search class="h-5 w-5" />
@@ -818,6 +886,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
           @added="added"
         />
       </Card>
+
       <p v-if="selectedModel.remark" class="px-1 text-sm leading-relaxed text-muted-foreground">
         {{ selectedModel.remark }}
       </p>
@@ -885,11 +954,52 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
       :model="selectedModel.model"
       @close="materialPreviewOpen = false"
     />
+    <dialog
+      v-if="selectedModel"
+      ref="productMenu"
+      class="w-[min(92vw,26rem)] m-auto bg-card text-foreground rounded-2xl p-4 backdrop:bg-black/40"
+    >
+      <div class="flex items-center justify-between mb-2">
+        <strong>{{ selectedModel.model }}</strong>
+        <button class="size-10" @click="productMenu?.close()">×</button>
+      </div>
+      <ProductNav
+        class="!flex-wrap"
+        @click="productMenu?.close()"
+        v-if="role !== 'test_customer'"
+        :model="selectedModel.model"
+        :product="selectedModel.product_id"
+        :category="selectedModel.category"
+      />
+    </dialog>
     <CatalogCartDialog v-if="canOrder" v-model:open="cartDetailOpen" :products="productsById" @checkout="goCheckout" />
   </div>
 </template>
 
 <style scoped>
+.catalog-search :is(input, button) {
+  height: 2.75rem;
+  transition-property: color, background-color, border-color, box-shadow;
+}
+.finder-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(24rem, 43%);
+  gap: 1rem;
+  align-items: start;
+}
+.finder-split > .finder {
+  grid-area: 1/1/4/2;
+  max-height: calc(100dvh - 8rem);
+  overflow: auto;
+}
+.finder-split > .catalog-tools,
+.finder-split > .product-panel {
+  grid-column: 2;
+}
+.finder-split > .product-panel > div:first-child {
+  grid-template-columns: 1fr;
+}
+
 :global(.dialog-content.quick-order-sheet) {
   --opacity: 0.99;
   --shade-list-limit: clamp(8rem, 30dvh, 17rem);
@@ -1032,9 +1142,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
   .catalog-heading:has(> button:first-child) + .catalog-search {
     grid-column: 2;
   }
-  .catalog-search :is(input, button) {
-    height: 2.5rem;
-  }
+
   .catalog-stock {
     grid-row: 2;
     grid-column: 3;

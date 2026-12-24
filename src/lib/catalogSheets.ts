@@ -51,13 +51,23 @@ export function sampleStyle(url: string) {
   return fitRegion(region, true)
 }
 
-export function fitCatalogImage(image: HTMLImageElement) {
+export function fitCatalogImage(image: HTMLImageElement, showcase = false) {
   if (catalogSheet(image.src)) return 1
   const h = visibleTileFraction(image)
   const aspect = image.naturalWidth / image.naturalHeight / h
   const { '--cover-width': coverWidth, ...style } = fitRegion({ x: 0, y: 0, w: 1, h, aspect }, false)
   image.style.setProperty('--cover-width', coverWidth)
-  Object.assign(image.style, style)
+  // A single uncropped photo should keep the zoom target's full rectangle
+  // while decoding. Preserve orientation, sheet cropping and thumbnail cover.
+  if (showcase && h === 1) {
+    const axis = aspect > 1.05 ? 'face' : aspect < 1 / 1.05 ? 'portrait' : ''
+    Object.assign(image.style, style, {
+      width: axis ? `var(--${axis}-width, 100cqw)` : '100cqw',
+      height: axis ? `var(--${axis}-height, 100cqh)` : '100cqh',
+      objectFit: 'contain',
+      objectPosition: 'center',
+    })
+  } else Object.assign(image.style, style)
   return h
 }
 

@@ -7,6 +7,7 @@ export const labels = {
   pins: 'desk.pins',
   recent: 'desk.recent',
   messages: 'desk.messages',
+  finder: 'finderTitle',
   favorites: 'desk.saved',
   analysis: 'desk.analysis',
   balance: 'funds.title',
@@ -24,7 +25,7 @@ export function layoutFor(ids: Module[], mobile: boolean, raw?: Layout): Layout 
     blocks.push({
       id,
       right: item ? !!item.right : !['tasks', 'progress', 'recent', 'analysis'].includes(id),
-      hidden: !!item?.hidden,
+      hidden: item ? !!item.hidden : id === 'finder',
       fold: item ? !!item.fold : id === 'analysis',
     })
   }

@@ -43,7 +43,10 @@ const current = computed(() => gallery.value[index.value])
 function cropCatalogImage(event: Event) {
   if (!props.catalog && !props.showcase) return
   const image = event.currentTarget as HTMLImageElement
-  image.style.setProperty('--tile-visible', String(fitCatalogImage(image)))
+  image.style.setProperty(
+    '--tile-visible',
+    String(fitCatalogImage(image, props.showcase && !image.closest('.tile-thumbnail'))),
+  )
 }
 function openViewer(event: MouseEvent) {
   if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true })

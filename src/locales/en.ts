@@ -1,5 +1,7 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
+  finderTitle: 'Product finder',
+  finderRecent: 'Recently viewed',
   usage: {
     unbound: 'Not set up',
     monthOrders: 'Orders placed · 30d',

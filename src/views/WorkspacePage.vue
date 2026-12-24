@@ -47,6 +47,7 @@ const icons = {
   messages: MessagesSquare,
   tools: Warehouse,
   favorites: Star,
+  finder: LayoutGrid,
   tasks: ListChecks,
   progress: Truck,
 }
@@ -79,6 +80,7 @@ const ids = computed<Module[]>(() => {
   if (tools.value.length) out.push('tools')
   if (has('/finance/balances') && !out.includes('balance')) out.push('balance')
   if (orders && customer.value) out.push('analysis')
+  if (has('/catalog')) out.push('finder')
   return out
 })
 const identity = computed(() =>
@@ -625,7 +627,21 @@ watch(
                     :compact="layout.compact"
                     :tick="tick"
                   />
-                  <CustomerBookmarks v-else-if="b.id === 'favorites'" :user="uid" embedded />
+                  <div
+                    v-else-if="b.id === 'finder'"
+                    class="p-2 flex flex-wrap gap-1 text-sm text-primary [&_a]:rounded-xl [&_a]:p-3 [&_a:hover]:bg-muted"
+                  >
+                    <RouterLink to="/catalog?hub=find">{{ t('nav.catalog') }} ›</RouterLink>
+                    <RouterLink to="/catalog?hub=area">{{ t('orderingUi.targetArea') }} ›</RouterLink>
+                    <RouterLink to="/catalog?hub=recent">{{ t('finderRecent') }} ›</RouterLink>
+                    <RouterLink v-if="customer" to="/catalog?hub=fav">{{ t('desk.saved') }} ›</RouterLink>
+                  </div>
+                  <div v-else-if="b.id === 'favorites'">
+                    <RouterLink class="inline-block p-2 text-sm text-primary" to="/catalog?hub=fav">
+                      {{ t('nav.catalog') }} · ★ ›
+                    </RouterLink>
+                    <CustomerBookmarks :user="uid" embedded />
+                  </div>
                   <MessageLinks
                     v-else-if="b.id === 'messages'"
                     :chat="has('/chat')"

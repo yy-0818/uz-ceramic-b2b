@@ -1,4 +1,11 @@
 <script setup lang="ts">
+import ProductNav from '@/components/finder/ProductNav.vue'
+import { useWords } from '@/components/finder/tools'
+const fw = useWords()
+import { useRoute } from 'vue-router'
+import { allows } from '@/lib/staffPermissions'
+const priceRoute = useRoute()
+
 import Card from '@/components/ui/Card.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Input from '@/components/ui/Input.vue'
@@ -122,8 +129,23 @@ const columns = computed(() =>
 )
 const query = ref('')
 const selected = ref('')
+const priceMin = ref(''),
+  priceMax = ref('')
+watch([currency, sheet], () => {
+  priceMin.value = ''
+  priceMax.value = ''
+})
+function inRange(total?: number) {
+  if (!priceMin.value && !priceMax.value) return true
+  if (total == null) return false
+  const shown = displayValue(total, rate.value, true)
+  return (
+    (!priceMin.value || shown >= Number(priceMin.value.replace(',', '.'))) &&
+    (!priceMax.value || shown <= Number(priceMax.value.replace(',', '.')))
+  )
+}
 const visibleRows = computed(() =>
-  rows.value.filter((r) => r.code.toUpperCase().includes(query.value.trim().toUpperCase())),
+  rows.value.filter((r) => inRange(r.total) && r.code.toUpperCase().includes(query.value.trim().toUpperCase())),
 )
 const trends = computed(() => new Map(sheet.value?.trends?.map((t) => [t.code, t.points])))
 const hasPriceChanges = computed(() =>
@@ -167,9 +189,9 @@ const points = computed(() => {
     .map((p, i) => ({ ...p, delta: change(p.value, list[i - 1]?.value) }))
     .filter((p) => !months.value || p.from >= start.toISOString().slice(0, 10))
 })
-watch(sheet, () => {
+watch([sheet, () => priceRoute.query.code], () => {
   selected.value = ''
-  query.value = ''
+  query.value = typeof priceRoute.query.code === 'string' ? priceRoute.query.code : ''
 })
 const chart = computed(() => {
   const values = points.value.map((p) => p.value)
@@ -262,6 +284,40 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section class="flex min-w-0 flex-col gap-3 md:min-h-[25rem] md:flex-1 md:gap-4">
+    <div class="flex gap-2 min-w-0 shrink-0 items-center">
+      <ProductNav class="flex-1" />
+      <details v-if="sheet" class="relative text-sm">
+        <summary class="cursor-pointer whitespace-nowrap rounded-xl min-h-10 p-2.5 bg-muted hover:text-primary">
+          {{ currency }} {{ priceMin || priceMax ? '●' : '' }}
+        </summary>
+        <div class="absolute right-0 z-30 bg-card border shadow-lg p-3 rounded-xl mt-2 w-56 max-w-[80vw] space-y-2">
+          <input
+            :aria-label="fw('minimum')"
+            v-model.trim="priceMin"
+            class="w-full p-2 rounded-lg border bg-background"
+            inputmode="decimal"
+            :placeholder="fw('minimum')"
+          />
+          <input
+            :aria-label="fw('maximum')"
+            v-model.trim="priceMax"
+            class="w-full p-2 rounded-lg border bg-background"
+            inputmode="decimal"
+            :placeholder="fw('maximum')"
+          />
+          <button
+            @click="
+              () => {
+                priceMin = ''
+                priceMax = ''
+              }
+            "
+          >
+            {{ fw('reset') }}
+          </button>
+        </div>
+      </details>
+    </div>
     <Card class="flex min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1" :aria-busy="busy">
       <div
         class="grid shrink-0 border-b p-2 sm:p-3 grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_2.75rem] items-center gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-2"
@@ -371,6 +427,14 @@ onBeforeUnmount(() => {
                   {{ latest(r.code) }} USD
                 </small>
               </component>
+              <RouterLink
+                v-if="allows(appUser, 'catalog')"
+                class="text-primary p-2"
+                :aria-label="fw('match') + ' ' + r.code"
+                :to="{ path: '/catalog', query: { hub: 'find', code: r.code } }"
+              >
+                ›
+              </RouterLink>
             </li>
           </ul>
         </div>
@@ -399,6 +463,13 @@ onBeforeUnmount(() => {
                     <span class="font-sans text-xs">{{ t('accountPricing.graph') }}</span>
                   </button>
                   <template v-else>{{ r.code }}</template>
+                  <RouterLink
+                    v-if="allows(appUser, 'catalog')"
+                    class="block text-xs font-medium text-primary py-1"
+                    :to="{ path: '/catalog', query: { hub: 'find', code: r.code } }"
+                  >
+                    {{ fw('match') }} ›
+                  </RouterLink>
                 </th>
                 <td
                   v-for="key in columns"

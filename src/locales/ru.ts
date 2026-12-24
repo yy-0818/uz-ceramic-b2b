@@ -1,4 +1,6 @@
 export default {
+  finderTitle: 'Подбор плитки',
+  finderRecent: 'Недавние',
   usage: {
     unbound: 'Без логина',
     monthOrders: 'Заказов за 30 дней',

@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import ProductNav from '@/components/finder/ProductNav.vue'
+import { useWords } from '@/components/finder/tools'
+const fw = useWords()
+import { useLocalStorage } from '@vueuse/core'
+import { allows } from '@/lib/staffPermissions'
+
 import { shadeLabel, gradeLabel } from '@/lib/shadeLabel'
 
 import { computed, ref, shallowRef, watch } from 'vue'
@@ -18,6 +24,8 @@ import Input from '@/components/ui/Input.vue'
 import Card from '@/components/ui/Card.vue'
 
 type Row = {
+  rates?: [number, number]
+
   model: string
   group?: string
   series?: string
@@ -39,7 +47,7 @@ type Row = {
   color?: string
   boxes?: number
 }
-type Field = Exclude<keyof Row, 'shades' | 'heldByGrade'>
+type Field = Exclude<keyof Row, 'shades' | 'heldByGrade' | 'rates'>
 const { t, locale, numberLocale } = useI18n()
 const { appUser, account, isAdmin: admin } = useAuth()
 const fullWarehouse = computed(() => admin.value || appUser.value?.role === 'guest')
@@ -174,7 +182,7 @@ const sort = ref<Field>('model'),
   desc = ref(false)
 const grid = ref<HTMLElement>()
 const desktop = useMediaQuery('(min-width: 768px)')
-const canOpenModel = computed(() => !fullWarehouse.value && (!reserved.value || includeReservations.value))
+const canOpenModel = computed(() => allows(appUser.value, 'catalog') && (!reserved.value || includeReservations.value))
 function catalogLink(row: Row) {
   return {
     name: 'catalog',
@@ -218,6 +226,7 @@ async function load() {
       const products = parent ? await groupProducts(parent, !!account.value?.parent_id) : []
       result = products.map((p) => ({
         model: p.model,
+        rates: [p.conversion_rate, p.conversion_rate_level2 ?? p.conversion_rate],
         series: p.category,
         held: (p.colors ?? []).reduce((n, c) => n + (c.reserved_boxes ?? 0), 0),
         first:
@@ -260,7 +269,7 @@ watch(
   [() => appUser.value?.id, () => appUser.value?.role, () => account.value?.id, access, reserved],
   () => {
     filter.value = ''
-    search.value = reserved.value && typeof route.query.q === 'string' ? route.query.q : ''
+    search.value = typeof route.query.q === 'string' ? route.query.q : ''
     sort.value = reserved.value ? 'date' : 'model'
     desc.value = reserved.value
     page.value = 1
@@ -297,6 +306,23 @@ const fields = computed<Field[]>(() =>
           'available',
         ]
       : ['model', 'series', 'first', 'second', ...(includeReservations.value ? (['held'] as const) : []), 'available'],
+)
+const fieldKey = computed(() => 'finder:columns:' + appUser.value?.id + ':' + reserved.value + ':' + desktop.value)
+const columns = useLocalStorage<Record<string, string[]>>('finder:stock-columns', {})
+const hidden = computed({
+  get: () => columns.value[fieldKey.value] || [],
+  set: (v: string[]) => {
+    columns.value[fieldKey.value] = v
+  },
+})
+const displayFields = computed(() =>
+  fields.value.filter((k) => ['model', mobileQuantity.value].includes(k) || !hidden.value.includes(k)),
+)
+watch(
+  () => route.query.q,
+  (v) => {
+    if (route.path === '/inventory' && typeof v === 'string') search.value = v
+  },
 )
 const labels: Partial<Record<Field, string>> = {
   model: 'share.model',
@@ -368,7 +394,9 @@ const indicators = computed<Field[]>(() =>
 )
 const mobileQuantity = computed<Field>(() => (reserved.value ? 'boxes' : 'available'))
 const mobileColumns = computed<Field[]>(() => {
-  const secondary = reserved.value ? 'date' : fields.value.includes('held') ? 'held' : 'first'
+  const secondary =
+    displayFields.value.find((k) => k !== 'model' && k !== mobileQuantity.value && hidden.value.length > 0) ??
+    (reserved.value ? 'date' : fields.value.includes('held') ? 'held' : 'first')
   return [
     'model',
     sort.value === 'model' || sort.value === mobileQuantity.value ? secondary : sort.value,
@@ -381,7 +409,21 @@ const detailFields = computed(() =>
     (k) => !mobileColumns.value.includes(k) && !(fullWarehouse.value && grades.some((grade) => grade === k)),
   ),
 )
+const square = ref(false)
+function areaFor(row: Row, k: Field) {
+  if (!row.rates) return
+  const [r1, r2] = row.rates
+  if (k === 'first' && r1 > 0) return (row.first ?? 0) * r1
+  if (k === 'second' && r2 > 0) return (row.second ?? 0) * r2
+  if (k === 'available' && r1 > 0 && r2 > 0 && (!row.held || r1 === r2))
+    return (row.first ?? 0) * r1 + (row.second ?? 0) * r2 + (row.held ?? 0) * r1
+}
 function cell(row: Row, k: Field) {
+  if (square.value && row.rates) {
+    const area = areaFor(row, k)
+    if (area != null) return format(Math.round(area * 1000) / 1000) + ' ㎡'
+    if (numeric.has(k)) return format(Number(row[k] ?? 0)) + ' ' + t('customer.catalog.box')
+  }
   if (k === 'color') return shadeLabel(row.color, t)
   if (k === 'grade') return gradeLabel(row.grade)
   return numeric.has(k) ? format(Number(row[k] ?? 0)) : row[k] || '—'
@@ -418,6 +460,42 @@ function clearFilters() {
 </script>
 <template>
   <section v-if="modes.length" class="min-w-0 space-y-2 sm:space-y-3 md:flex md:min-h-[22rem] md:flex-1 md:flex-col">
+    <ProductNav :term="reserved ? '' : search" />
+    <div class="flex items-center gap-3 shrink-0">
+      <button
+        v-if="!reserved && !fullWarehouse"
+        class="rounded-lg bg-muted p-2 text-xs font-semibold"
+        :aria-pressed="square"
+        @click="square = !square"
+      >
+        {{ t('customer.catalog.box') }} ⇄ ㎡
+      </button>
+      <RouterLink
+        v-if="allows(appUser, 'catalog') && !reserved"
+        class="text-sm text-primary"
+        :to="{ path: '/catalog', query: { hub: 'area', q: search || undefined } }"
+      >
+        {{ fw('find') }} ›
+      </RouterLink>
+      <details class="text-sm max-w-full open:bg-muted/50 rounded-xl">
+        <summary class="cursor-pointer text-primary p-2.5">{{ fw('columns') }}</summary>
+        <div class="flex flex-wrap gap-3 p-2">
+          <span class="basis-full text-xs text-muted-foreground">{{ fw('local') }}</span>
+          <label
+            class="inline-flex items-center gap-2 min-h-10 cursor-pointer"
+            v-for="k in fields.filter((c) => c !== 'model' && c !== mobileQuantity)"
+            :key="k"
+          >
+            <input
+              type="checkbox"
+              :checked="!hidden.includes(k)"
+              @change="hidden = hidden.includes(k) ? hidden.filter((x) => x !== k) : [...hidden, k]"
+            />
+            {{ label(k) }}
+          </label>
+        </div>
+      </details>
+    </div>
     <div class="flex flex-wrap items-center gap-2">
       <div class="flex flex-1 basis-max flex-wrap gap-1 text-sm font-medium">
         <button
@@ -528,6 +606,7 @@ function clearFilters() {
               :class="(total[k] ?? 0) < 0 ? 'text-destructive' : k === 'available' ? 'text-primary' : 'text-foreground'"
             >
               {{ format(total[k] ?? 0) }}
+              <small v-if="square && !reserved && !fullWarehouse">{{ t('customer.catalog.box') }}</small>
             </strong>
           </div>
         </div>
@@ -637,7 +716,11 @@ function clearFilters() {
           <table class="w-full whitespace-nowrap text-right text-sm tabular-nums">
             <thead>
               <tr>
-                <th v-for="k in fields" :key="k" :aria-sort="sort === k ? (desc ? 'descending' : 'ascending') : 'none'">
+                <th
+                  v-for="k in displayFields"
+                  :key="k"
+                  :aria-sort="sort === k ? (desc ? 'descending' : 'ascending') : 'none'"
+                >
                   <button class="inline-flex items-center gap-1 py-3" @click="reorder(k)">
                     {{ label(k) }}
                     <ArrowUpDown v-if="sort !== k" class="size-3 opacity-50" />
@@ -650,7 +733,7 @@ function clearFilters() {
             <tbody>
               <tr v-for="(row, index) in visible" :key="index">
                 <td
-                  v-for="k in fields"
+                  v-for="k in displayFields"
                   :key="k"
                   :class="{
                     'text-primary font-bold bg-primary/5': k === 'available' || k === 'boxes',

@@ -1,0 +1,143 @@
+import { test, expect } from './fixtures'
+import { uiSupabaseModule } from './support/ui-supabase.mock'
+for (const role of ['admin', 'clerk', 'customer', 'child', 'fin_customer', 'guest', 'test_customer']) {
+  test('finder permissions and demand ' + role, async ({ page, isMobile, baseURL }) => {
+    test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
+    const width = isMobile ? 390 : 1440
+    await page.setViewportSize({ width, height: isMobile ? 844 : 930 })
+    await page.addInitScript((role) => {
+      localStorage.setItem('app:locale', 'zh')
+      if (role === 'guest') Reflect.set(window, '__catalogGuest', true)
+      if (role === 'test_customer') Reflect.set(window, '__testCustomer', true)
+    }, role)
+    const mock = uiSupabaseModule
+      .replace(
+        'function from(table)',
+        `
+admin.role='${role === 'child' ? 'customer' : role === 'clerk' ? 'admin' : role}'
+admin.account_id=${role === 'child' ? 'sub' : 'parent'}.id
+admin.is_super_admin=${role === 'admin'}
+admin.full_name='Aziz Karimov'
+admin.is_clerk=${role === 'clerk'}
+if(admin.is_clerk)admin.staff_permissions=['products','catalog','inventory','prices','checkout','orders']
+records.customer_bookmarks=[0,2,3].map(i=>({product_id:'p'+i,user_id:admin.id,grade:0,shade:''}))
+records.v_products_with_colors=Array.from({length:15},(_,i)=>{
+const a=[180,70,320,80,480,160,560,350][i%8],b=i===1?80:40
+const category=['60F','60F','12P','36E','60P'][i%5]
+return {product_id:'p'+i,model:'A'+category+String(101+i),category,conversion_rate:1.44,conversion_rate_level2:1.2,
+image_url:'/showroom/'+['mineral','oak','soft','planks','mineral'][i%5]+'.webp',
+total_boxes_level1:a+b,total_boxes_level2:36,colors:[{stock_level:1,color_code:'D1',boxes:a},{stock_level:1,color_code:'D2',boxes:b},{stock_level:2,color_code:'D2',boxes:36}]}
+})
+function from(table)`,
+      )
+      .replace(
+        'window.__directoryCalls =',
+        `
+if(body.action==='stock-share')return {data:{day:body.day,sheets:[{name:'Tashkent',items:[{model:'A60F101',level:1,color:'D1',boxes:300},{model:'A60F102',level:1,color:'D2',boxes:60},{model:'A12P103',level:1,color:'D1',boxes:240}]}]},error:null}
+if(body.action==='prices')return {data:{date:new Date(Date.now()+18000000).toISOString().slice(0,10),accounts:[{id:'p1',name:'Tashkent Ceramics',category:'UZ',company:'Tashkent Ceramics',inn:'123456789',level:1,sheets:[{id:1,no:'N01',grade:1,country:'UZ',from:'2026-12-01'}]}],prices:['60F','60P','36E','12P'].map((code,i)=>({table:1,code,kind:'标准',value:5.25+i}))},error:null}
+if(body.action==='inventory') return {data:{rows:records.v_products_with_colors.map(p=>({model:p.model,series:p.category,group:'Tashkent',physical:p.total_boxes_level1+48,held:12,first:p.total_boxes_level1,second:36,available:p.total_boxes_level1+36}))},error:null}
+window.__directoryCalls =`,
+      )
+    await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
+      r.fulfill({ contentType: 'application/javascript', body: mock }),
+    )
+    const shot = async (name: string) => {
+      await page.waitForFunction(() =>
+        [...document.images].every((i) => !i.offsetWidth || i.getBoundingClientRect().top >= innerHeight || i.complete),
+      )
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+      if (process.env.FINDER_PREVIEW)
+        await page.screenshot({
+          path: process.env.FINDER_PREVIEW + '/' + name + '-' + (isMobile ? 'phone' : 'desktop') + '.png',
+          scale: 'css',
+          animations: 'disabled',
+        })
+    }
+    await page.goto('/catalog?hub=find')
+    if (role === 'test_customer') {
+      await expect(page.locator('.catalog-tools')).toBeVisible()
+      await expect(page.locator('.finder')).toHaveCount(0)
+      return
+    }
+    const finder = page.locator('.finder')
+    await expect(finder.locator('article')).toHaveCount(15)
+    const nav = page.locator('.finder-nav').first()
+    if (['child', 'guest'].includes(role)) await expect(nav.locator('[href^="/prices"]')).toHaveCount(0)
+    if (role === 'guest') await expect(nav.locator('[href^="/showroom"]')).toHaveCount(0)
+    if (role === 'customer' || role === 'fin_customer' || role === 'child')
+      await expect(finder.locator('.star').first()).toHaveAttribute('aria-pressed', 'true')
+    await shot(role)
+    await finder.getByText('按需求找货').click()
+    await finder.getByPlaceholder('180').fill('180')
+    await finder.getByText('查找', { exact: true }).click()
+    await expect(finder.locator('#finder-p0')).toContainText('132')
+    await expect(finder.locator('#finder-p1')).toHaveCount(0)
+    if (role === 'customer' || role === 'clerk') await shot(role + '-demand')
+    if (isMobile) await finder.getByText('按需求找货').click()
+    await finder.getByText('同一色号', { exact: true }).click()
+    await finder.getByText('查找', { exact: true }).click()
+    await expect(finder.locator('#finder-p1')).toContainText('150')
+    if (role === 'customer') {
+      await finder.getByText('展示模式').click()
+      await expect(page.locator('dialog[open]')).not.toContainText('L1')
+      await shot('display')
+      await page.getByText('退出展示').click()
+      await nav.getByText('我的收藏').click()
+      await expect(finder.locator('article')).toHaveCount(3)
+      await shot('favorites')
+      await finder.getByRole('button', { name: '数量提醒 ›' }).click()
+      await expect(page.locator('dialog[open] form')).toBeVisible()
+      await shot('alerts')
+      await page.locator('dialog[open] button').first().click()
+      await finder.locator('.tile').first().click()
+      await expect(page.locator('.product-panel')).toBeVisible()
+      await expect(page.locator('.product-panel [aria-busy="false"]').first()).toBeVisible()
+      await shot('detail')
+      await page.goBack()
+      await expect(finder.locator('article')).toHaveCount(3)
+    }
+    if (role === 'fin_customer') {
+      await page.goto('/prices')
+      await expect(page.getByText('60F', { exact: true }).first()).toBeVisible()
+      await shot('prices')
+      await page.locator('a[href*="code=60F"]').first().click()
+      await expect(finder.locator('article')).toHaveCount(6)
+    }
+    if (role === 'customer') {
+      await page.goto('/receipts')
+      await page.getByText('查询明细', { exact: true }).first().click()
+      await expect(page.getByText('目录库存 180')).toBeVisible()
+      await shot('receipts')
+      await page.getByRole('button', { name: /☆ 我的收藏/ }).click()
+      await expect(page.getByText('A60F102', { exact: true })).toHaveCount(0)
+      await expect(page.getByText('A60F101', { exact: true })).toBeVisible()
+    }
+    if (role === 'admin') {
+      await nav.locator('[href^="/inventory"]').click()
+      await expect(page.getByText('A60F101', { exact: true }).first()).toBeVisible()
+      await shot('inventory')
+    }
+  })
+}
+test('finder wraps small phone filters and permits only authorized links in four locales', async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
+    r.fulfill({
+      contentType: 'application/javascript',
+      body: uiSupabaseModule.replace('!window.__ordinaryAdmin', "false,staff_permissions:['catalog']"),
+    }),
+  )
+  for (const locale of ['ru', 'uz', 'zh', 'en']) {
+    await page.addInitScript((lang) => {
+      localStorage.setItem('app:locale', lang)
+    }, locale)
+    await page.goto('/catalog?hub=area')
+    await expect(page.locator('.finder .demand')).toBeVisible()
+    await expect(page.locator('.finder-nav a[href^="/inventory"]')).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+  }
+})

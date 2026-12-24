@@ -1,3 +1,4 @@
+import { fits } from '@/components/finder/tools'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useAuth } from '@/composables/useAuth'
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
@@ -125,7 +126,7 @@ export function useCatalogInventory() {
     return filtered.value
       .filter((p) =>
         q
-          ? p.model.toLowerCase().includes(q) ||
+          ? fits(p, q) ||
             (p.remark ?? '').toLowerCase().includes(q) ||
             p.color_codes?.some((code) => code.toLowerCase().includes(q)) ||
             p.colors?.some((color) => color.color_code.toLowerCase().includes(q))

@@ -1,4 +1,6 @@
 export default {
+  finderTitle: '选品中心',
+  finderRecent: '最近浏览',
   usage: {
     unbound: '未开通',
     monthOrders: '30天提交订单',

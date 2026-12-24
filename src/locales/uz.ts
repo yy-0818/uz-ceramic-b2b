@@ -1,4 +1,6 @@
 export default {
+  finderTitle: 'Mahsulot tanlash',
+  finderRecent: 'Yaqinda ko‘rilgan',
   usage: {
     unbound: 'Login ochilmagan',
     monthOrders: '30 kunlik buyurtmalar',
