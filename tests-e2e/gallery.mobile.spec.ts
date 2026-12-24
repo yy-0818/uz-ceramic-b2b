@@ -39,10 +39,11 @@ test('choose login home without overriding deep links', async ({ page }) => {
   await page.goto('/')
   await expect(page).toHaveURL(/\/admin\/products$/)
 })
-test('pair floor and wall, swap and open product', async ({ page, isMobile }) => {
+test('select a floor tile and open its product without wall controls', async ({ page, isMobile }) => {
   await page.goto('/showroom')
   const gallery = page.locator('.gallery')
-  await gallery.getByRole('button', { name: /墙砖.*原墙面/ }).click()
+  await expect(gallery.locator('.surface-strip button')).toHaveCount(1)
+  if (isMobile) await gallery.locator('.floor-only button').click()
   await gallery.getByRole('button', { name: 'B12G002', exact: true }).click()
   await expect(gallery.locator('a[href^="/catalog?product"]')).toHaveAttribute('href', '/catalog?product=b')
   await expect(gallery.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 25000 })
@@ -50,7 +51,8 @@ test('pair floor and wall, swap and open product', async ({ page, isMobile }) =>
   await expect(gallery.locator('.tile-loader')).toHaveCount(0)
   if (capturePreviews)
     await page.screenshot({ path: '/tmp/gallery-' + isMobile + '.png', scale: 'css', animations: 'disabled' })
-  await gallery.getByRole('button', { name: '交换墙地砖' }).click()
+  await gallery.locator('.floor-only button').click()
+  await gallery.getByRole('button', { name: 'A60F001', exact: true }).click()
   await expect(gallery.locator('a[href^="/catalog?product"]')).toHaveAttribute('href', '/catalog?product=a')
 })
 
@@ -65,12 +67,10 @@ test('catalog permission protects showroom and landing choices', async ({ page }
   await page.goto('/settings')
   await expect(page.getByRole('group', { name: /登录首页/ }).getByText('商品', { exact: true })).toHaveCount(0)
 })
-test('render each furnished space with paired tiles', async ({ page, isMobile }) => {
+test('render each furnished space with a compact floor selector', async ({ page, isMobile }) => {
   test.setTimeout(120000)
   await page.goto('/showroom')
   const g = page.locator('.gallery')
-  await g.getByRole('button', { name: /墙砖.*原墙面/ }).click()
-  await g.getByRole('button', { name: 'B12G002', exact: true }).click()
   for (const name of ['厨房', '卫生间', '商业空间', '卧室']) {
     if (isMobile) {
       await g.getByRole('combobox', { name: '瓷砖展厅' }).click()
@@ -91,14 +91,10 @@ test('render each furnished space with paired tiles', async ({ page, isMobile })
     }
   }
 })
-test('restore a plan, project a local photo and add each surface', async ({ page, isMobile }) => {
+test('restore a plan, project a local photo and add floor tiles', async ({ page, isMobile }) => {
   test.setTimeout(90000)
   await page.goto('/showroom')
   const g = page.locator('.gallery')
-  await g.getByRole('button', { name: /墙砖.*原墙面/ }).click()
-  await g.getByText('推荐搭配').click()
-  await expect(g.getByText(/按色调/)).toBeVisible({ timeout: 15000 })
-  await g.getByRole('button', { name: 'B12G002', exact: true }).first().click()
   if (isMobile) await g.getByRole('button', { name: '展厅工具' }).click()
   await g.getByRole('button', { name: '用砖估算' }).click()
   const canvas = g.locator('.stage canvas').first()
@@ -120,11 +116,11 @@ test('restore a plan, project a local photo and add each surface', async ({ page
   await g.getByLabel('长 m', { exact: true }).fill('9')
   if (isMobile) await g.getByRole('button', { name: '关闭' }).click()
   await g.getByText('本机方案 · 1').click()
-  await g.getByRole('button', { name: /客厅.*A60F001.*B12G002/ }).click()
+  await g.getByRole('button', { name: /客厅.*A60F001/ }).click()
   await expect(g.getByLabel('长 m', { exact: true })).toHaveValue('6')
   if (isMobile) await g.getByRole('button', { name: '展厅工具' }).click()
   if (capturePreviews) await page.screenshot({ path: '/tmp/estimate-' + isMobile + '.png', scale: 'css' })
-  for (const side of ['地砖', '墙砖']) {
+  for (const side of ['地砖']) {
     await g.getByRole('combobox', { name: side + ' 选择等级和色号' }).click()
     if (capturePreviews && side === '地砖')
       await page.screenshot({ path: '/tmp/grade-menu-' + isMobile + '.png', scale: 'css', animations: 'disabled' })
@@ -141,9 +137,7 @@ test('restore a plan, project a local photo and add each surface', async ({ page
     .and(page.locator('input'))
     .setInputFiles('public/showroom/oak.webp')
   await expect(g.locator('[style*="matrix3d"]')).toBeVisible()
-  await g.getByRole('combobox', { name: '房间照片试铺' }).click()
-  await page.getByRole('option', { name: '墙砖' }).click()
-  await expect(g.locator('[style*="matrix3d"]')).toBeVisible()
+  await expect(g.getByRole('combobox', { name: '房间照片试铺' })).toHaveCount(0)
   if (capturePreviews) await page.screenshot({ path: '/tmp/photo-' + isMobile + '.png', scale: 'css' })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
 })
@@ -328,14 +322,14 @@ test('shared models open without a session or catalog access', async ({ page, br
   await mockAnonymous(visitor)
   await page.goto('/showroom')
   const g = page.locator('.gallery')
-  await g.getByRole('button', { name: /墙砖.*原墙面/ }).click()
-  await g.getByRole('button', { name: 'B12G002', exact: true }).first().click()
   for (const facade of [false, true]) {
     if (facade) {
       if (isMobile) {
         await g.getByRole('combobox', { name: '瓷砖展厅' }).click()
         await page.getByRole('option', { name: '大厦外墙' }).click()
       } else await g.getByRole('button', { name: '大厦外墙' }).first().click()
+      await g.getByRole('button', { name: /配砖.*原/ }).click()
+      await g.getByRole('button', { name: 'B12G002', exact: true }).first().click()
       await g.locator('.toolbar button').first().click()
     }
     await g.getByRole('button', { name: '分享链接' }).click()
@@ -360,7 +354,7 @@ test('shared models open without a session or catalog access', async ({ page, br
   await visitor.close()
 })
 
-test('terrace renders paired paving and shares the outdoor scene', async ({ page, isMobile, browser, baseURL }) => {
+test('terrace renders three perspectives and shares the tiled stairs', async ({ page, isMobile, browser, baseURL }) => {
   test.setTimeout(90000)
   await page.goto('/showroom')
   const g = page.locator('.gallery')
@@ -380,18 +374,41 @@ test('terrace renders paired paving and shares the outdoor scene', async ({ page
       timeout: 30000,
     })
   }
-  await g.getByRole('button', { name: /墙砖.*原墙面/ }).click()
-  await g.getByRole('button', { name: 'B12G002', exact: true }).first().click()
+  await expect(g.locator('.floor-only button')).toHaveAccessibleName(/地砖.*(A60F001|B12G002)/)
+  await g.locator('.floor-only button').click()
+  await g.getByRole('button', { name: '用砖估算' }).click()
+  await expect(g.getByLabel('长 m', { exact: true })).toBeVisible()
+  await g.getByRole('button', { name: '选材', exact: true }).click()
+  await g.getByRole('button', { name: 'A60F001', exact: true }).first().click()
+  await expect(g.locator('.surface-strip button')).toHaveCount(1)
   await expect(model).toBeVisible({ timeout: 25000 })
+  for (const [label, angle] of [
+    ['铺贴', 'paving'],
+    ['全景', 'garden'],
+    ['台阶', 'steps'],
+  ] as const) {
+    await g.getByRole('button', { name: label, exact: true }).click()
+    await expect(model).toHaveAttribute('data-patio-view', angle)
+  }
+  if (capturePreviews) {
+    await page.waitForFunction(() => !document.querySelector('.stage canvas')?.getAnimations().length)
+    await page.screenshot({ path: '/tmp/stair-ui-' + isMobile + '.png', scale: 'css', timeout: 30000 })
+  }
   await g.getByRole('button', { name: '分享链接' }).click()
   const url = await g.locator('input[readonly]').inputValue()
-  expect(JSON.parse(new URL(url).searchParams.get('plan')!)).toMatchObject({ space: 'terrace', wall: 'b', floor: 'a' })
+  expect(JSON.parse(new URL(url).searchParams.get('plan')!)).toMatchObject({
+    space: 'terrace',
+    wall: '',
+    floor: 'a',
+    patioView: 'steps',
+  })
   const visitor = await browser.newPage({ baseURL, viewport: page.viewportSize()! })
   await mockAnonymous(visitor)
   await visitor.goto(url)
   await expect(visitor.locator('.shared-showroom .stage[aria-busy=false] canvas').first()).toBeVisible({
     timeout: 25000,
   })
+  await expect(visitor.locator('.stage canvas').first()).toHaveAttribute('data-patio-view', 'steps')
   await expect(visitor.locator('button,input,nav,aside,.gallery,.app-sidebar')).toHaveCount(0)
   await visitor.close()
 })

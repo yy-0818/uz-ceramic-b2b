@@ -3,7 +3,13 @@ export const spaces = ['living', 'bedroom', 'kitchen', 'bath', 'shop', 'terrace'
 export type Space = Exclude<(typeof spaces)[number], 'facade'>
 export const defaults = { length: 5, width: 4, height: 2.8, loss: 8, openings: 0 }
 export type Measure = typeof defaults
+export const patioViews = ['garden', 'steps', 'paving'] as const
+export type PatioView = (typeof patioViews)[number]
+export function patioStairs(length: number) {
+  return { width: Math.min(4.8, length * 0.72), run: 0.35, rise: 0.16, count: 3 }
+}
 export type Plan = {
+  patioView?: PatioView
   floor: string
   wall: string
   space: (typeof spaces)[number]
@@ -22,7 +28,9 @@ export function areas(m: Measure, space?: Plan['space']) {
     return
   const wall = (space === 'terrace' ? m.length : 2 * (m.length + m.width)) * m.height - m.openings
   if (wall < 0) return
-  return { floor: m.length * m.width, wall }
+  const stairs = patioStairs(m.length)
+  const extra = space === 'terrace' ? stairs.width * stairs.run * stairs.count : 0
+  return { floor: m.length * m.width + extra, wall }
 }
 export function cartons(area: number, loss: number, rate: number) {
   if (
@@ -39,7 +47,7 @@ export function cartons(area: number, loss: number, rate: number) {
 export function readPlan(raw: string): Plan | undefined {
   try {
     if (raw.length > 2400) return
-    const { floor, wall, space, measure, split } = JSON.parse(raw)
+    const { floor, wall, space, measure, split, patioView } = JSON.parse(raw)
     if (typeof floor !== 'string' || !floor || typeof wall !== 'string' || !spaces.includes(space)) return
     const { length, width, height, loss, openings } = measure
     const m = { length, width, height, loss, openings }
@@ -76,6 +84,7 @@ export function readPlan(raw: string): Plan | undefined {
       return
     if (size && ![size.width, size.height].every((n) => Number.isFinite(n) && n >= 50 && n <= 6000)) return
     return {
+      ...(space === 'terrace' && patioViews.includes(patioView) ? { patioView } : {}),
       floor,
       wall,
       space,

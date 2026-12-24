@@ -26,6 +26,7 @@ const plan = computed(() => sharedShowroom(route.query.plan))
       v-else
       readonly
       :space="plan.space"
+      :patio-view="plan.patioView"
       :room-size="roomSize(plan.measure)"
       initial-mode="floor"
       :initial-light="plan.light"

@@ -58,7 +58,12 @@ const query = ref(''),
   wall = ref('')
 const image = (p: ProductWithColors) => p.image_url || p.image_urls?.[0] || ''
 const primary = computed(() => rows.value.find((p) => p.product_id === floor.value))
-const secondary = computed(() => rows.value.find((p) => p.product_id === wall.value))
+const floorLabel = computed(() => primary.value?.model ?? '')
+const floorImage = computed(() => (primary.value ? image(primary.value) : ''))
+const legacyWall = ref('')
+const secondary = computed(() =>
+  rows.value.find((p) => p.product_id === (facade.value ? wall.value : legacyWall.value)),
+)
 const matches = computed(() =>
   rows.value.filter((p) => p.model.toLowerCase().includes(query.value.trim().toLowerCase())),
 )
@@ -135,7 +140,9 @@ function selectSurface(slot: 'floor' | 'wall') {
 function pick(id: string) {
   closeTools()
   if (target.value === 'wall') wall.value = id
-  else floor.value = id
+  else {
+    floor.value = id
+  }
 }
 function swap() {
   if (!wall.value) return
@@ -158,15 +165,28 @@ async function load() {
   }
 }
 const { appUser } = useAuth()
+const floorSurface = computed(() => primary.value && finish(primary.value))
 const primarySpec = computed(() => primary.value && spec(primary.value))
 const space = ref<Plan['space']>('living'),
   measure = ref({ ...defaults }),
   version = ref(0)
+watch(
+  space,
+  () => {
+    legacyWall.value = ''
+  },
+  { flush: 'sync' },
+)
+const patioView = ref<NonNullable<Plan['patioView']>>('garden')
 const facade = computed(() => space.value === 'facade')
-watch(facade, () => {
-  tool.value = 'materials'
-  target.value = 'floor'
-})
+watch(
+  facade,
+  () => {
+    tool.value = 'materials'
+    target.value = 'floor'
+  },
+  { flush: 'sync' },
+)
 const size = shallowRef(roomSize(defaults)!)
 watch(
   () => [measure.value.length, measure.value.width, measure.value.height],
@@ -196,7 +216,8 @@ watch(
 const current = computed(() =>
   JSON.stringify({
     floor: floor.value,
-    wall: wall.value,
+    wall: facade.value ? wall.value : legacyWall.value,
+    patioView: space.value === 'terrace' ? patioView.value : undefined,
     split: split.value,
     space: space.value,
     measure: measure.value,
@@ -243,9 +264,11 @@ function restore(p?: Plan, snapshot?: Snapshot) {
     message.value = 'plans.missing'
     return
   }
-  floor.value = p.floor
-  wall.value = p.wall
   space.value = p.space
+  floor.value = p.floor
+  if (p.space === 'facade') wall.value = p.wall
+  else legacyWall.value = p.wall
+  patioView.value = p.patioView ?? 'garden'
   measure.value = { ...p.measure }
   split.value = { ...p.split, settings: p.split.settings ? { ...p.split.settings } : undefined }
   if (library.value) library.value.open = false
@@ -338,7 +361,7 @@ onMounted(load)
         <X />
       </Button>
     </Card>
-    <Card v-else-if="failed || !primary" class="p-8 text-center md:col-span-2">
+    <Card v-else-if="failed || !primary || !floorSurface" class="p-8 text-center md:col-span-2">
       <Button class="md:hidden" @click="leaveGallery">{{ t('studio.exit') }}</Button>
       <Button v-if="failed" @click="load">{{ t('feedback.failed') }} · {{ t('common.refresh') }}</Button>
       <p v-else>{{ t('gallery.empty') }}</p>
@@ -444,32 +467,44 @@ onMounted(load)
           :key="version"
           :initial-light="preset?.light"
           :initial-view="preset?.view"
-          v-if="space === 'facade'"
+          v-if="space === 'facade' && primary"
           :main="{ url: image(primary), size: primarySpec, finish: finish(primary).finish }"
           :accent="secondary && { url: image(secondary), size: spec(secondary), finish: finish(secondary).finish }"
         />
         <ProductShowroom
           ref="indoor"
           :initial-light="preset?.light"
-          v-else
+          v-else-if="space !== 'facade'"
           :key="JSON.stringify([floor, wall, space, version])"
           :space="space"
           :room-size="size"
           @layout="split = $event"
           initial-mode="floor"
           :wall-tile="pair"
-          :model="primary.model"
-          :url="image(primary)"
-          :urls="primary.image_urls"
+          v-model:patio-view="patioView"
+          :model="floorLabel"
+          :url="floorImage"
+          :urls="primary?.image_urls"
           :paused="preview"
           :split="split"
           :spec="primarySpec"
-          :finish="finish(primary).finish"
-          :span="finish(primary).span"
+          :finish="floorSurface.finish"
+          :span="floorSurface.span"
           v-model:dimensions="dimensions"
           @preview="preview = true"
         />
-        <div class="surface-strip absolute rounded-2xl p-1 flex items-center gap-1">
+        <div v-if="!facade" class="surface-strip floor-only absolute">
+          <button
+            :aria-label="t('gallery.floor') + ' ' + floorLabel"
+            class="flex items-center rounded-full text-left"
+            @click="selectSurface('floor')"
+          >
+            <ProductThumbnail :url="floorImage" class="size-8 shrink-0 rounded-full" />
+            <span class="truncate text-xs font-semibold">{{ floorLabel }}</span>
+            <ChevronRight class="size-3.5 shrink-0 opacity-60" />
+          </button>
+        </div>
+        <div v-else class="surface-strip absolute rounded-2xl p-1 flex items-center gap-1">
           <template v-for="slot in ['floor', 'wall'] as const" :key="slot">
             <Button
               v-if="slot === 'wall'"
@@ -488,7 +523,7 @@ onMounted(load)
             >
               <ProductThumbnail
                 v-if="slot === 'floor' || secondary"
-                :url="image(slot === 'floor' ? primary : secondary!)"
+                :url="slot === 'floor' ? floorImage : image(secondary!)"
                 class="size-8 max-[359px]:hidden"
               />
               <span v-else class="size-8 max-[359px]:hidden bg-muted border border-dashed rounded-lg" />
@@ -498,9 +533,7 @@ onMounted(load)
                 </span>
                 <strong class="block text-sm truncate">
                   {{
-                    slot === 'floor'
-                      ? primary.model
-                      : secondary?.model || t(facade ? 'plans.original' : 'gallery.plain')
+                    slot === 'floor' ? floorLabel : secondary?.model || t(facade ? 'plans.original' : 'gallery.plain')
                   }}
                 </strong>
               </span>
@@ -581,7 +614,7 @@ onMounted(load)
                 {{ t(facade ? 'plans.original' : 'gallery.plain') }}
               </Button>
               <RouterLink
-                v-if="target === 'floor' || wall"
+                v-if="target === 'floor' || !!wall"
                 class="ml-auto shrink-0 text-xs text-primary flex items-center min-h-8"
                 :to="{ path: '/catalog', query: { product: target === 'floor' ? floor : wall } }"
               >
@@ -589,7 +622,10 @@ onMounted(load)
                 <ChevronRight class="size-4" />
               </RouterLink>
             </div>
-            <div v-if="target === 'wall' || secondary" class="pb-1 px-2 flex flex-wrap gap-1 text-xs items-center">
+            <div
+              v-if="facade && (target === 'wall' || secondary)"
+              class="pb-1 px-2 flex flex-wrap gap-1 text-xs items-center"
+            >
               <Button variant="outline" size="sm" :disabled="matching" @click="match">
                 <Sparkles class="size-4" />
                 {{ t(matching ? 'common.loading' : 'plans.match') }}
@@ -629,10 +665,10 @@ onMounted(load)
             </div>
           </div>
           <div v-show="tool === 'estimate'" class="overflow-y-auto">
-            <RoomEstimate :space="space" :portal-target="drawer" v-model="measure" :floor="primary" :wall="secondary" />
+            <RoomEstimate v-if="primary" :space="space" :portal-target="drawer" v-model="measure" :floor="primary" />
           </div>
           <div v-show="tool === 'photo'" class="overflow-y-auto">
-            <RoomPhoto :portal-target="drawer" :floor="image(primary)" :wall="secondary && image(secondary)" />
+            <RoomPhoto :portal-target="drawer" :floor="floorImage" />
           </div>
         </dialog>
       </div>
@@ -641,10 +677,10 @@ onMounted(load)
         v-model:split="split"
         v-model:dimensions="dimensions"
         :spec="primarySpec"
-        :finish="finish(primary).finish"
-        :span="finish(primary).span"
-        :url="image(primary)"
-        :model="primary.model"
+        :finish="floorSurface.finish"
+        :span="floorSurface.span"
+        :url="floorImage"
+        :model="floorLabel"
         @close="closePreview"
       />
     </template>
@@ -943,6 +979,25 @@ onMounted(load)
         transform: translateY(100%);
       }
     }
+  }
+}
+.surface-strip.floor-only {
+  width: fit-content;
+  max-width: min(15rem, calc(100% - var(--tools-width) - 156px));
+  right: auto;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.floor-only button {
+  max-width: 100%;
+  padding: 5px 10px 5px 5px;
+  min-height: 44px;
+  gap: 7px;
+}
+@media (max-width: 767px) {
+  .surface-strip.floor-only {
+    max-width: calc(100% - 94px);
+    bottom: max(16px, calc(env(safe-area-inset-bottom) + 6px));
   }
 }
 </style>

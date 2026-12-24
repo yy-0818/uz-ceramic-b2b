@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { patioViews, type PatioView } from '@/lib/roomPlan'
 import ShowroomLoading from './ShowroomLoading.vue'
 import { computed, shallowRef, ref, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch, nextTick } from 'vue'
 import {
@@ -36,6 +37,7 @@ import PavingSettings from './PavingSettings.vue'
 import PavingControls from './PavingControls.vue'
 import { analyzeTilePreviewImage, sharperPreview } from '@/lib/tilePreviewTexture'
 import ProductImage from './ProductImage.vue'
+const patioView = defineModel<PatioView>('patioView', { default: 'garden' })
 const dimensions = defineModel<TileSpecification>('dimensions')
 const props = defineProps<{
   readonly?: boolean
@@ -294,6 +296,7 @@ function redraw() {
     faceCount.value = scene.faceCount
     face.value %= scene.faceCount
     lightTile.value = scene.lightTile
+    scene.patio(patioView.value)
     scene.panel(panel.value)
     scene.showFace(face.value)
     if (view.value !== 'photo') scene.switchTo(view.value)
@@ -333,6 +336,10 @@ watch(
     timer = window.setTimeout(redraw, 260)
   },
 )
+watch(patioView, (value) => {
+  topView.value = false
+  scene?.patio(value)
+})
 watch(grout, (v) => scene?.recolor(v))
 watch(reflection, (v) => scene?.reflect(v))
 function chooseBoardView(top: boolean) {
@@ -515,6 +522,16 @@ const stageTools = computed(() =>
               <Minimize2 />
               {{ t('studio.tools.exit') }}
             </button>
+            <div v-else-if="space === 'terrace'" class="patio-views plate mr-auto rounded-full flex p-0.5">
+              <button
+                v-for="angle in patioViews"
+                :key="angle"
+                :aria-pressed="patioView === angle"
+                @click="patioView === angle ? resetView() : (patioView = angle)"
+              >
+                {{ t('plans.patio_' + angle) }}
+              </button>
+            </div>
             <span
               v-else
               class="stage-hint plate mr-auto flex min-w-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-medium sm:text-xs"
@@ -998,6 +1015,20 @@ const stageTools = computed(() =>
     border-radius: 2rem;
     font-size: 0.75rem;
     font-weight: 600;
+  }
+}
+.stage .patio-views button {
+  width: auto;
+  min-width: 44px;
+  height: 36px;
+  padding-inline: 9px;
+  font-size: 12px;
+  border-radius: 999px;
+}
+@container (max-width:520px) {
+  .stage .patio-views button {
+    padding-inline: 5px;
+    font-size: 11px;
   }
 }
 .stage button.angle {

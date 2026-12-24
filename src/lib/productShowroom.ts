@@ -1,4 +1,4 @@
-import { roomBounds, type RoomSize, type Space } from './roomPlan'
+import { patioStairs, type PatioView, roomBounds, type RoomSize, type Space } from './roomPlan'
 import { batchBoxes, decor } from './showroomDecor'
 import { tileReflection } from './tileReflection'
 import { finishes, type Finish } from './tileFinish'
@@ -135,7 +135,9 @@ export function createShowroom(
   sun.shadow.bias = -0.0002
   let warmLight = false
   function roomSun() {
-    if (warmLight) sun.position.set(-5, 2.35, 4.8)
+    if (space === 'terrace') {
+      sun.position.set(-4.8, warmLight ? 2.7 : reflecting ? 6 : 4.1, 3.6)
+    } else if (warmLight) sun.position.set(-5, 2.35, 4.8)
     else if (reflecting) sun.position.set(-3.6, 5, 3.9)
     else sun.position.set(-6, 3.4, 2.7)
     sun.shadow.needsUpdate = true
@@ -518,10 +520,10 @@ export function createShowroom(
   function buildTerrace() {
     const half = breadth / 2,
       center = -3 + depth / 2
-    const oak = surface('oak', '#dfb582'),
+    const oak = surface('oak', '#edc79a'),
       stone = surface('mineral', '#cabfae', 2)
     const frame = '#343331',
-      linen = '#eee1ca'
+      linen = '#d1cac0'
     const trim = Math.min(0.06, breadth * 0.02, depth * 0.02, elevation * 0.03)
     box(floor, grout, breadth, 0.16, depth, 0, -0.08, center)
     plainFloor = box(room, stone, breadth, 0.16, depth, 0, -0.08, center)
@@ -554,83 +556,162 @@ export function createShowroom(
     panel.opacity = 0.16
     panel.depthWrite = false
     box(leftShell, panel, 0.01, rail, depth, -half, rail / 2, center).castShadow = false
+    // Keep the measured back wall intact behind a timber privacy screen.
+    if (!pairedWall) {
+      const screen = breadth * 0.34
+      for (let i = 0; i < 24; i++)
+        box(room, oak, screen, elevation / 32, trim, half - screen / 2, ((i + 0.5) * elevation) / 24, -2.905)
+      for (const x of [half - screen + trim, half - trim])
+        box(room, frame, trim, elevation, trim, x, elevation / 2, -2.96)
+    }
     for (let i = 0; i < 5; i++) box(room, oak, breadth, trim, trim, 0, elevation + trim * (i * 1.55 + 0.6), -3.05)
     for (const x of [-half, 0, half]) box(room, frame, trim, trim * 7.3, trim, x, elevation + trim * 3.6, -3.11)
     const scale = Math.min(1, breadth / 5, depth / 4, elevation / 2.8)
-    // Two stone treads outside the measured tile field lead down to the lawn.
+    // Recessed risers, projecting stone nosings and planted cheek walls.
     const front = depth - 3
-    box(room, surface('soft', '#738648', 9), breadth + 15, 0.1, depth + 16, 0, -0.54, center)
-    for (let i = 0; i < 2; i++) {
-      box(room, stone, breadth * 0.76, 0.16, 0.35, 0, -0.24 - 0.16 * i, front + 0.175 + 0.35 * i)
-      box(room, stone, breadth * 0.76 + 0.04, 0.036, 0.38, 0, -0.16 - 0.16 * i, front + 0.19 + 0.35 * i, 0.009)
+    const { width, run, rise, count } = patioStairs(breadth)
+    const landing = front + run * count
+    const base = -(count + 1) * rise
+    box(room, surface('soft', '#738648', 9), breadth + 15, 0.1, depth + 16, 0, base - 0.05, center)
+    const concrete = surface('mineral', '#827f79')
+    const coping = surface('mineral', '#ded2bd')
+    box(room, concrete, breadth, -base - 0.16, depth, 0, (base - 0.16) / 2, center)
+    for (let i = 0; i <= count; i++) {
+      const y = -i * rise
+      const z = front + i * run
+      if (i) box(room, concrete, width, y - base, run, 0, (y + base) / 2, z - run / 2)
+      box(room, coping, width, 0.032, 0.047, 0, y - 0.016, z + 0.011, 0.003)
     }
+    const cheek = (breadth - width) / 2
     for (const sign of [-1, 1]) {
-      const x = sign * breadth * 0.445
-      box(room, stone, breadth * 0.11, 0.73, 0.69, x, -0.12, front + 0.35)
-      box(room, '#403a30', breadth * 0.099, 0.03, 0.62, x, 0.24, front + 0.35)
-      tree(room, x, 0.24, front + 0.35, 0.84 * scale, sign + 5)
+      const x = (sign * (width + cheek)) / 2
+      const d = run * count + 0.07
+      box(room, concrete, cheek, 0.32 - base, d, x, (base + 0.32) / 2, front + d / 2)
+      box(room, coping, cheek + 0.026, 0.045, d + 0.04, x, 0.342, front + d / 2, 0.005)
+      box(room, '#423931', cheek * 0.86, 0.015, d * 0.91, x, 0.37, front + d / 2)
+      for (let j = 0; j < 3; j++)
+        tree(room, x, 0.37, front + 0.2 + j * 0.35, scale * (0.62 + 0.16 * (j % 2)), j + 7 + sign)
+      box(room, frame, 0.135, 0.135, 0.024, x, -0.06, landing + 0.082)
+      box(room, light, 0.095, 0.038, 0.026, x, -0.08, landing + 0.086)
     }
+    box(room, stone, breadth + 1, 0.095, 2.8, 0, base - 0.044, landing + 1.4)
+    for (let i = -3; i <= 3; i++)
+      box(room, '#857f75', 0.006, 0.004, 2.8, (i * (breadth + 1)) / 7, base + 0.004, landing + 1.4)
+    for (let i = 1; i < 4; i++) box(room, '#857f75', breadth + 1, 0.004, 0.006, 0, base + 0.004, landing + i * 0.7)
     const lounge = new T.Group()
     lounge.scale.setScalar(scale)
     lounge.position.set(0, 0, -3)
     floor.add(lounge)
     box(lounge, stone, 4.85, 0.38, 0.51, 0, 0.19, 0.27, 0.024)
     box(lounge, '#493d2c', 4.75, 0.02, 0.43, 0, 0.38, 0.27)
-    // Tapered blades share one draw call. Keep each clump stable across tile changes.
-    const grasses = new T.InstancedMesh(new T.ConeGeometry(1, 1, 4), paint('#718343'), 1050)
-    const pose = new T.Object3D()
-    for (let i = 0; i < grasses.count; i++) {
-      const clump = i % 21,
-        theta = i * 2.39996
-      const length = 0.35 + 0.38 * Math.sin(i * 13) ** 2 + 0.38 * Math.cos(clump * 1.3) ** 2
-      pose.rotation.set(0.55 * Math.sin(theta), 0, 0.72 * Math.cos(theta))
-      pose.scale.set(0.017, length, 0.012)
-      pose.position.set((clump - 10) * 0.22 + 0.08 * Math.sin(theta), 0.37, 0.26 + 0.09 * Math.cos(theta))
-      pose.translateY(length / 2)
-      pose.updateMatrix()
-      grasses.setMatrixAt(i, pose.matrix)
-      grasses.setColorAt(i, new T.Color().setScalar(0.45 + 0.9 * Math.sin(i * 7) ** 2))
+    // Layer alpha-tested grasses at different depths so they occlude one another as the camera orbits.
+    const leaves = surface('meadow', '#c9d1b2')
+    leaves.alphaTest = 0.42
+    leaves.side = T.DoubleSide
+    const bed = (g: T.Group, x: number, y: number, z: number, w: number, h: number, angle: number) => {
+      const clump = put(g, new T.PlaneGeometry(w, h), leaves, x, y + h / 2, z)
+      clump.rotation.y = angle
     }
-    grasses.castShadow = grasses.receiveShadow = true
-    lounge.add(grasses)
-    const border = grasses.clone()
-    border.rotation.y = Math.PI / 2
-    border.scale.set(depth / 4.85, 1.25, 1)
-    border.position.set(-half - 0.62, -0.95, center)
-    leftShell.add(border)
+    bed(lounge, 0, 0.35, 0.18, 4.84, 1.29, 0)
+    bed(lounge, 0.86, 0.36, 0.42, 3.04, 0.81, Math.PI)
+    bed(lounge, -1.52, 0.36, 0.41, 1.76, 0.74, 0)
+    bed(leftShell, -half - 0.35, -0.46, center, depth, 1.75, Math.PI / 2)
+    bed(leftShell, -half - 0.65, -0.46, center, depth, 2.1, -Math.PI / 2)
     for (const [x, z, r, h] of [
-      [-1.94, 0.91, 0.32, 2.42],
-      [1.75, 0.94, 0.31, 1.54],
+      [-2.21, 0.91, 0.245, 2.26],
+      [1.65, 0.91, 0.295, 1.88],
       [1.98, 1.54, 0.19, 0.64],
-      [-2.12, 1.57, 0.22, 0.82],
+      [1.08, 0.85, 0.205, 0.52],
     ] as const) {
       round(lounge, stone, r, r * 1.6, x, r * 0.8, z, r * 0.69)
       round(lounge, '#413729', r * 0.92, 0.018, x, r * 1.6, z)
       tree(lounge, x, r * 1.6, z, h, Math.round(h * 100))
       contactPatch(lounge, x, z, r * 3, r * 3)
     }
-    // Slatted teak daybed, linen cushions and a low planked table.
-    for (const x of [-1.33, 1.12]) for (const z of [0.69, 1.36]) box(lounge, oak, 0.075, 0.23, 0.075, x, 0.115, z)
-    box(lounge, oak, 2.73, 0.11, 0.92, -0.1, 0.24, 1.02, 0.026)
-    for (let i = 0; i < 24; i++) box(lounge, oak, 0.09, 0.66, 0.052, -1.4 + i * 0.113, 0.57, 0.61)
-    for (let i = 0; i < 3; i++) {
-      const x = -1 + i * 0.9
-      cushion(lounge, linen, 0.89, 0.19, 0.84, x, 0.39, 1.05, 0, 0)
-      cushion(lounge, '#dfd7c9', 0.88, 0.58, 0.17, x, 0.74, 0.79, 0, -0.14)
+    // Teak sectional with a chaise and individually stitched back panels.
+    const sofa = new T.Group()
+    sofa.position.set(-0.68, 0, 1.1)
+    lounge.add(sofa)
+    const fabric = surface('soft', linen)
+    const seat = (x: number, d: number) => {
+      const z = d / 2 - 0.51
+      for (const dx of [-0.39, 0.39])
+        for (const dz of [-1, 1]) box(sofa, frame, 0.042, 0.16, 0.042, x + dx, 0.08, z + dz * (d / 2 - 0.085))
+      box(sofa, oak, 0.932, 0.075, d, x, 0.18, z, 0.012)
+      box(sofa, fabric, 0.93, 0.24, d - 0.055, x, 0.325, z + 0.015, 0.079)
+      box(sofa, oak, 0.91, 0.45, 0.073, x, 0.51, -0.46, 0.026)
+      for (let j = 0; j < 19; j++) box(sofa, oak, 0.028, 0.52, 0.085, x - 0.414 + j * 0.046, 0.52, -0.45)
+      cushion(sofa, '#b8b0a5', 0.89, 0.465, 0.175, x, 0.65, -0.285, 0, -0.18)
+      contactPatch(sofa, x, z, 1.62, d * 1.45)
     }
-    for (const x of [-1.38, 1.18]) {
-      box(lounge, oak, 0.074, 0.35, 0.074, x, 0.44, 1.39)
-      box(lounge, oak, 0.11, 0.064, 0.86, x, 0.62, 1.02, 0.015)
-      cushion(lounge, x < 0 ? '#74826c' : '#b78058', 0.41, 0.4, 0.16, x * 0.8, 0.66, 1.04, -0.34)
+    seat(-0.94, 0.99)
+    seat(0, 0.99)
+    seat(0.94, 1.47)
+    cushion(sofa, '#777874', 0.43, 0.435, 0.165, -0.97, 0.65, -0.035, -0.16)
+    cushion(sofa, '#a29b90', 0.435, 0.44, 0.17, -0.43, 0.65, -0.068, 0.075)
+    cushion(sofa, '#e6d8c3', 0.455, 0.42, 0.175, 0.79, 0.64, -0.06, -0.18)
+    // Fold the woven throw over the rounded front of the chaise.
+    const cloth = new T.PlaneGeometry(1, 1, 52, 44)
+    const pos = cloth.attributes.position!
+    const weave = []
+    const drape = new T.CatmullRomCurve3([
+      new T.Vector3(0, 0.46, 0.05),
+      new T.Vector3(0, 0.466, 0.69),
+      new T.Vector3(0, 0.456, 0.885),
+      new T.Vector3(0, 0.391, 0.963),
+      new T.Vector3(0, 0.09, 1.01),
+    ])
+    for (let i = 0; i < pos.count; i++) {
+      const u = pos.getX(i),
+        v = 0.5 - pos.getY(i)
+      const point = drape.getPointAt(v)
+      const fold = 0.009 * Math.sin(u * 32 + v * 2) + 0.006 * Math.cos(u * 19 - v)
+      pos.setXYZ(i, 0.665 + u * 0.34 + 0.1 * v, point.y + fold, point.z + fold * v)
+      const stripe = i % 53
+      const shade = stripe % 6 < 2 || Math.floor(i / 53) % 8 === 0 ? 0.55 : 0.054
+      weave.push(shade, shade * 0.91, shade * 0.75)
     }
-    contactPatch(lounge, -0.1, 1.02, 3.7, 1.61)
-    for (const x of [-0.78, 0.16]) for (const z of [1.88, 2.41]) box(lounge, frame, 0.038, 0.31, 0.038, x, 0.155, z)
-    for (let i = 0; i < 6; i++) box(lounge, oak, 1.14, 0.073, 0.114, -0.31, 0.32, 1.84 + i * 0.119, 0.008)
-    contactPatch(lounge, -0.31, 2.14, 1.57, 1)
-    vase(lounge, -0.56, 0.358, 2.09, 0.087, 0.17, '#918976')
-    tree(lounge, -0.56, 0.5, 2.09, 0.25, 12)
-    round(lounge, linen, 0.135, 0.016, -0.04, 0.366, 2.19)
-    round(lounge, linen, 0.049, 0.094, -0.04, 0.42, 2.19, 0.04)
+    cloth.setAttribute('color', new T.Float32BufferAttribute(weave, 3))
+    cloth.computeVertexNormals()
+    const woven = paint('#ece7de')
+    woven.vertexColors = true
+    woven.side = T.DoubleSide
+    put(sofa, cloth, woven, 0, 0, 0)
+    batchBoxes(sofa)
+    const table = new T.Group()
+    table.position.set(-0.39, 0, 2.46)
+    table.rotation.y = -0.08
+    lounge.add(table)
+    for (const x of [-0.62, 0.62]) for (const z of [-0.315, 0.315]) box(table, oak, 0.039, 0.24, 0.039, x, 0.12, z)
+    box(table, oak, 1.32, 0.065, 0.69, 0, 0.248, 0, 0.012)
+    for (let i = 0; i < 3; i++) box(table, oak, 0.433, 0.038, 0.688, (i - 1) * 0.438, 0.301, 0, 0.006)
+    box(table, frame, 0.43, 0.05, 0.66, 0.431, 0.346, 0, 0.008)
+    box(table, stone, 0.423, 0.04, 0.65, 0.431, 0.39, 0, 0.006)
+    for (let i = 0; i < 2; i++)
+      box(table, i ? '#ede6da' : '#574d42', 0.22, 0.033, 0.155, -0.405, 0.338 + i * 0.035, -0.04, 0.004).rotation.y =
+        0.13 * i
+    contactPatch(table, 0, 0, 1.83, 1.07)
+    round(table, stone, 0.094, 0.118, -0.067, 0.38, 0.104, 0.072)
+    tree(table, -0.067, 0.421, 0.104, 0.219, 12)
+    vase(table, 0.4, 0.41, -0.042, 0.058, 0.16, '#fffaef')
+    round(table, '#fff8e8', 0.041, 0.086, 0.51, 0.453, 0.08, 0.034)
+    round(table, '#62351c', 0.036, 0.002, 0.51, 0.4965, 0.08)
+    put(table, new T.TorusGeometry(0.023, 0.005, 6, 16), '#fff8e8', 0.55, 0.455, 0.08)
+    round(table, '#efece5', 0.078, 0.006, 0.51, 0.413, 0.08)
+    batchBoxes(table)
+    const chair = new T.Group()
+    lounge.add(chair)
+    chair.position.set(1.55, 0, 2.15)
+    chair.rotation.y = -1.94
+    for (const x of [-0.361, 0.361]) {
+      for (const z of [-0.318, 0.318]) box(chair, oak, 0.043, 0.62, 0.043, x, 0.31, z)
+      box(chair, oak, 0.063, 0.048, 0.76, x, 0.61, 0, 0.012)
+    }
+    box(chair, oak, 0.76, 0.062, 0.75, 0, 0.262, 0)
+    box(chair, fabric, 0.68, 0.17, 0.74, 0, 0.378, 0, 0.06)
+    cushion(chair, '#b9b0a3', 0.69, 0.522, 0.18, 0, 0.626, -0.267, 0, -0.19)
+    contactPatch(chair, 0, 0, 1.34, 1.32)
+    batchBoxes(chair)
     const cable = new T.CatmullRomCurve3([
       new T.Vector3(-2.47, 2.74, 0.62),
       new T.Vector3(0, 2.29, 0.62),
@@ -642,7 +723,7 @@ export function createShowroom(
       round(lounge, frame, 0.022, 0.065, p.x, p.y - 0.03, p.z)
       put(lounge, new T.SphereGeometry(0.046, 12, 8), lamp, p.x, p.y - 0.098, p.z)
     }
-    glow.position.set(0, 2.16 * scale, -3 + 0.62 * scale)
+    glow.position.set(-1.12 * scale, 2.16 * scale, -3 + 0.62 * scale)
     batchBoxes(lounge)
     batchBoxes(leftShell)
     batchBoxes(rightShell)
@@ -1259,6 +1340,45 @@ export function createShowroom(
     update()
     return map
   }
+  // Continue the deck's physical tile grid across each tread. Clip the tiles
+  // at the two cheeks and at the nosing instead of stretching a full image.
+  function paveSteps(tw: number, th: number) {
+    const { width, run, rise, count } = patioStairs(breadth)
+    for (let level = 0; level < count; level++) {
+      const start = depth + level * run
+      const planes = [
+        new T.Plane(new T.Vector3(1, 0, 0), width / 2),
+        new T.Plane(new T.Vector3(-1, 0, 0), width / 2),
+        new T.Plane(new T.Vector3(0, 0, 1), 3 - start),
+        new T.Plane(new T.Vector3(0, 0, -1), start + run - 3),
+      ]
+      const poses = glazes.map(() => [] as T.Matrix4[])
+      for (let j = Math.floor(start / th); j < Math.ceil((start + run) / th); j++) {
+        for (let i = -Math.ceil(width / (2 * tw)) - 1; i < Math.ceil(width / (2 * tw)); i++) {
+          const m = new T.Matrix4().makeRotationX(-Math.PI / 2)
+          if ((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & 8) m.multiply(new T.Matrix4().makeRotationZ(Math.PI))
+          m.setPosition(
+            (i + 0.5 + (staggered && j % 2 ? 0.5 : 0)) * tw,
+            0.002 - rise * (level + 1),
+            -3 + (j + 0.5) * th,
+          )
+          poses[patternFace(i, j, glazes.length, patternSeed)]!.push(m)
+        }
+      }
+      poses.forEach((list, i) => {
+        if (!list.length) return
+        const source = glazes[i]!
+        const mat = source.clone()
+        mat.onBeforeCompile = source.onBeforeCompile
+        mat.clippingPlanes = planes
+        simplified.add(mat)
+        const mesh = new T.InstancedMesh(new T.PlaneGeometry(tw, th), mat, list.length)
+        list.forEach((pose, k) => mesh.setMatrixAt(k, pose))
+        mesh.receiveShadow = true
+        floor.add(mesh)
+      })
+    }
+  }
   function pave(group: T.Group) {
     paved.add(group)
     const flat = group === floor
@@ -1270,6 +1390,7 @@ export function createShowroom(
       joint = seam * scale,
       tw = (pair ? pair.width / 1000 : w * scale) + joint,
       th = (pair ? pair.height / 1000 : h * scale) + joint
+    if (flat && space === 'terrace') paveSteps(tw, th)
     if (flat && wallMaterials.length) {
       pave(backdrop)
       if (bounds && space !== 'terrace') pave(returnWall)
@@ -1340,6 +1461,7 @@ export function createShowroom(
     })
   }
   const views = previous?.views ?? new Map<View, T.Spherical>()
+  let patioView: PatioView = 'garden'
   let baseDistance = 0
   let mode: View = 'tile'
   const ceiling = { value: 1 }
@@ -1556,7 +1678,7 @@ export function createShowroom(
     sun.shadow.needsUpdate = true
     exterior.visible = outside.value = outdoor
     sun.intensity = outdoor ? 2.72 : single || mode === 'board' ? 0.97 : 2.52
-    sky.intensity = outdoor ? 1.31 : single || mode === 'board' ? 2.24 : 1.44
+    sky.intensity = space === 'terrace' ? 1.12 : outdoor ? 1.31 : single || mode === 'board' ? 2.24 : 1.44
     const extent = outdoor ? 10 : 6
     Object.assign(sun.shadow.camera, {
       left: -extent,
@@ -1635,7 +1757,7 @@ export function createShowroom(
         bedroom: [0.34, 0.51],
         kitchen: [-0.38, 0.66],
         bath: [0.3, 0.76],
-        terrace: [0.29, 0.52],
+        terrace: [-0.23, 0.34],
         shop: [-0.26, 0.44],
       }
       const [yaw, rise] = angles[space]
@@ -1664,9 +1786,13 @@ export function createShowroom(
           }
       if (space === 'terrace') {
         const scale = Math.min(breadth / 5, depth / 4, elevation / 2.8)
-        controls.target.set(0, 0.38 * scale, -3 + depth * 0.56)
-        baseDistance = 3.66 * scale
-        camera.zoom = T.MathUtils.clamp(camera.aspect * 0.87, 0.48, 0.88)
+        const stairs = patioView === 'steps'
+        const detail = patioView === 'paving'
+        direction.set(stairs ? 0.58 : -0.23, stairs ? 0.57 : detail ? 0.34 : 0.46, 1)
+        controls.target.set(0, stairs ? -0.12 : 0.19 * scale, stairs ? bounds.front + 0.33 : -3 + depth * 0.57)
+        baseDistance = stairs ? 4.55 : detail ? 2.85 * scale : Math.max(4.95 * scale, depth * 0.76)
+        camera.zoom = T.MathUtils.clamp(camera.aspect * 0.9, stairs ? 0.44 : 0.54, stairs ? 0.91 : 0.86)
+        canvas.dataset.patioView = patioView
       }
       controls.rotateSpeed = compact ? (landscape ? 0.42 : 0.86) : 0.65
       camera.far = Math.max(50, radius * 4)
@@ -1832,6 +1958,12 @@ export function createShowroom(
       offset.applyAxisAngle(new T.Vector3(0, 1, 0), direction * 0.18)
       camera.position.copy(controls.target).add(offset)
       controls.update()
+    },
+    patio(next: PatioView) {
+      if (space !== 'terrace' || next === patioView) return
+      patioView = next
+      views.delete('floor')
+      if (mode === 'floor') transitionTo(frameView)
     },
     switchTo(next: View) {
       if (next === mode) return

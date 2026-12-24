@@ -133,6 +133,7 @@ watch([photo, () => (wallMode.value === 'wall' && props.wall) || props.floor], a
     <template v-if="photo">
       <div class="grid grid-cols-2 gap-3 [&_input]:w-full [&_input]:accent-primary">
         <Select
+          v-if="wall"
           v-model="wallMode"
           class="col-span-2 rounded-xl"
           :portal-target="portalTarget"

@@ -13,7 +13,7 @@ export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: (
       )
       map.colorSpace = T.SRGBColorSpace
       if (name === 'garden') map.wrapS = T.RepeatWrapping
-      else if (detail) map.anisotropy = 2
+      else if (detail || name === 'meadow') map.anisotropy = 2
       else {
         map.wrapS = map.wrapT = T.RepeatWrapping
         map.repeat.setScalar(repeat)
