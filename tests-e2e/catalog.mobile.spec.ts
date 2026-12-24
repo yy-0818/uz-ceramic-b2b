@@ -1031,13 +1031,18 @@ for (const staticMode of [false, true]) {
       )
     }
     await expect(sheet.getByRole('combobox', { name: '图片显示' })).toHaveCount(0)
-    const horizontal = sheet.getByRole('slider', { name: '水平裁切' })
-    expect((await readTexturePixel(0.05))[1]).toBeLessThan(30)
-    expect((await readTexturePixel(0.95))[1]).toBeLessThan(30)
-    await horizontal.fill('0')
+    // A landscape source turns counterclockwise on a portrait tile.
+    // Both ends remain visible until the customer explicitly zooms in.
+    const vertical = sheet.getByRole('slider', { name: '垂直裁切' })
+    const zoom = sheet.getByRole('slider', { name: '裁切缩放' })
+    await expect.poll(async () => (await readTexturePixel(0.05))[2]).toBeGreaterThan(240)
+    await expect.poll(async () => (await readTexturePixel(0.95))[0]).toBeGreaterThan(240)
+    await zoom.fill('2')
+    await vertical.fill('100')
     await expect.poll(async () => (await readTexturePixel())[0]).toBeGreaterThan(240)
-    await horizontal.fill('100')
+    await vertical.fill('0')
     await expect.poll(async () => (await readTexturePixel())[2]).toBeGreaterThan(240)
+    await zoom.fill('1')
     await sheet.getByRole('combobox', { name: '拼图列数' }).click()
     await page.getByRole('option', { name: '2', exact: true }).click()
     await expect.poll(async () => (await readTexturePixel())[0]).toBeGreaterThan(240)
