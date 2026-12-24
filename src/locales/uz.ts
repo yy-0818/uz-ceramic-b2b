@@ -883,6 +883,7 @@ export default {
     rear: 'Orqa',
     lobby: 'Kirish',
     resetFacade: 'Tiklash',
+    terrace: 'Hovli',
     shop: 'Savdo maydoni',
     save: 'Saqlash',
     share: 'Ulashish',

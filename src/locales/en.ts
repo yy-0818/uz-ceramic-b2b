@@ -880,6 +880,7 @@ export default {
     rear: 'Rear',
     lobby: 'Entrance',
     resetFacade: 'Reset',
+    terrace: 'Patio',
     shop: 'Commercial',
     save: 'Save plan',
     share: 'Share link',

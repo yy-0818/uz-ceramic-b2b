@@ -874,6 +874,7 @@ export default {
     rear: '背立面',
     lobby: '入口',
     resetFacade: '复位',
+    terrace: '室外庭院',
     shop: '商业空间',
     save: '收藏方案',
     share: '分享链接',

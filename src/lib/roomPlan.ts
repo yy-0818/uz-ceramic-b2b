@@ -1,5 +1,5 @@
 import { defaultPaving, type ShowroomLayout } from './tilePreviewFaces'
-export const spaces = ['living', 'bedroom', 'kitchen', 'bath', 'shop', 'facade'] as const
+export const spaces = ['living', 'bedroom', 'kitchen', 'bath', 'shop', 'terrace', 'facade'] as const
 export type Space = Exclude<(typeof spaces)[number], 'facade'>
 export const defaults = { length: 5, width: 4, height: 2.8, loss: 8, openings: 0 }
 export type Measure = typeof defaults
@@ -10,7 +10,7 @@ export type Plan = {
   measure: Measure
   split: ShowroomLayout
 }
-export function areas(m: Measure) {
+export function areas(m: Measure, space?: Plan['space']) {
   if (
     !Object.values(m).every(Number.isFinite) ||
     Math.min(m.width, m.length, m.height) <= 0 ||
@@ -20,7 +20,7 @@ export function areas(m: Measure) {
     m.openings < 0
   )
     return
-  const wall = 2 * (m.length + m.width) * m.height - m.openings
+  const wall = (space === 'terrace' ? m.length : 2 * (m.length + m.width)) * m.height - m.openings
   if (wall < 0) return
   return { floor: m.length * m.width, wall }
 }
@@ -43,7 +43,7 @@ export function readPlan(raw: string): Plan | undefined {
     if (typeof floor !== 'string' || !floor || typeof wall !== 'string' || !spaces.includes(space)) return
     const { length, width, height, loss, openings } = measure
     const m = { length, width, height, loss, openings }
-    if (!areas(m)) return
+    if (!areas(m, space)) return
     const { columns, rows } = split
     if (![columns, rows].every((n) => Number.isInteger(n) && n >= 0 && n <= 9)) return
     const {

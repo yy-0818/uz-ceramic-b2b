@@ -8,16 +8,21 @@ import { allows } from '@/lib/staffPermissions'
 import { useCart } from '@/composables/useCart'
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
 import { useI18n } from '@/lib/i18n'
-import { areas, cartons, type Measure } from '@/lib/roomPlan'
+import { areas, cartons, type Plan, type Measure } from '@/lib/roomPlan'
 import Button from '@/components/ui/Button.vue'
-const props = defineProps<{ floor: ProductWithColors; wall?: ProductWithColors; portalTarget?: HTMLElement }>()
+const props = defineProps<{
+  space?: Plan['space']
+  floor: ProductWithColors
+  wall?: ProductWithColors
+  portalTarget?: HTMLElement
+}>()
 const measure = defineModel<Measure>({ required: true })
 const { t } = useI18n(),
   { appUser } = useAuth(),
   cart = useCart(),
   { fetchCatalogDetails } = useProducts()
 const canBuy = computed(() => allows(appUser.value, 'checkout'))
-const area = computed(() => areas(measure.value))
+const area = computed(() => areas(measure.value, props.space))
 const selected = ref({ floor: '', wall: '' }),
   busy = ref(false),
   status = ref('')

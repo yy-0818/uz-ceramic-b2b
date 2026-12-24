@@ -66,6 +66,7 @@ export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: (
     y: number,
     z: number,
     tilt: number,
+    pitch = -0.22,
   ) {
     const geo = new RoundedBoxGeometry(w, h, d, mobile ? 3 : 5, Math.min(w, h, d) * 0.41)
     const p = geo.attributes.position!
@@ -80,7 +81,7 @@ export function decor(materials: Map<string, T.MeshStandardMaterial>, refresh: (
     geo.computeVertexNormals()
     const mesh = new T.Mesh(geo, surface('mineral', color))
     mesh.position.set(x, y, z)
-    mesh.rotation.set(-0.22, tilt * 0.65, tilt)
+    mesh.rotation.set(pitch, tilt * 0.65, tilt)
     mesh.castShadow = mesh.receiveShadow = true
     group.add(mesh)
   }

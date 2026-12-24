@@ -15,6 +15,7 @@ import {
   Bath,
   Store,
   Building2,
+  Trees,
   Search,
   Layers,
   ChevronDown,
@@ -85,6 +86,7 @@ const roomIcons = {
   kitchen: CookingPot,
   bath: Bath,
   shop: Store,
+  terrace: Trees,
   facade: Building2,
 }
 const roomChoices = computed(() => spaces.map((value) => ({ value, label: t('plans.' + value) })))
@@ -378,13 +380,19 @@ onMounted(load)
             size="sm"
             :title="t('plans.save')"
             class="px-2 gap-1"
-            :disabled="!storageKey || !areas(measure)"
+            :disabled="!storageKey || !areas(measure, space)"
             @click="save"
           >
             <Bookmark class="size-4" />
             <span class="max-lg:sr-only">{{ t('plans.save') }}</span>
           </Button>
-          <Button size="sm" :title="t('plans.share')" class="px-2 gap-1" :disabled="!areas(measure)" @click="share">
+          <Button
+            size="sm"
+            :title="t('plans.share')"
+            class="px-2 gap-1"
+            :disabled="!areas(measure, space)"
+            @click="share"
+          >
             <Share2 class="size-4" />
             <span class="max-lg:sr-only">{{ t('plans.share') }}</span>
           </Button>
@@ -621,7 +629,7 @@ onMounted(load)
             </div>
           </div>
           <div v-show="tool === 'estimate'" class="overflow-y-auto">
-            <RoomEstimate :portal-target="drawer" v-model="measure" :floor="primary" :wall="secondary" />
+            <RoomEstimate :space="space" :portal-target="drawer" v-model="measure" :floor="primary" :wall="secondary" />
           </div>
           <div v-show="tool === 'photo'" class="overflow-y-auto">
             <RoomPhoto :portal-target="drawer" :floor="image(primary)" :wall="secondary && image(secondary)" />

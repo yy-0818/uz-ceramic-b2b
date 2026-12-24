@@ -882,6 +882,7 @@ export default {
     rear: 'Сзади',
     lobby: 'Вход',
     resetFacade: 'Сброс',
+    terrace: 'Терраса',
     shop: 'Коммерческое помещение',
     save: 'Сохранить',
     share: 'Поделиться',

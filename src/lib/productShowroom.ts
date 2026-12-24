@@ -508,14 +508,151 @@ export function createShowroom(
       )
     }
     box(floor, grout, breadth, elevation, 0.04, 0, elevation / 2, -3.02)
-    if (bounds) {
+    if (bounds && space !== 'terrace') {
       returnWall.rotation.y = -Math.PI / 2
       returnWall.position.set(bounds.half - 3, 0, bounds.center)
       floor.add(returnWall)
     }
     floor.add(backdrop)
   }
+  function buildTerrace() {
+    const half = breadth / 2,
+      center = -3 + depth / 2
+    const oak = surface('oak', '#dfb582'),
+      stone = surface('mineral', '#cabfae', 2)
+    const frame = '#343331',
+      linen = '#eee1ca'
+    const trim = Math.min(0.06, breadth * 0.02, depth * 0.02, elevation * 0.03)
+    box(floor, grout, breadth, 0.16, depth, 0, -0.08, center)
+    plainFloor = box(room, stone, breadth, 0.16, depth, 0, -0.08, center)
+    plainWall = box(room, surface('soft', '#fff6e6'), breadth, elevation, 0.1, 0, elevation / 2, -3.05)
+    room.add(leftShell, rightShell)
+    // Sliding doors and a shallow timber canopy along the house.
+    const glass = paint('#566366')
+    glass.envMap = environment
+    glass.metalness = 0.68
+    glass.roughness = 0.16
+    box(rightShell, glass, trim, elevation, depth, half + trim, elevation / 2, center)
+    for (let i = 0; i <= 4; i++) {
+      const z = -3 + (depth * i) / 4
+      box(rightShell, frame, trim * 1.7, elevation, trim, half, elevation / 2, z)
+      if (i === 2) box(rightShell, oak, trim, elevation * 0.17, trim * 0.45, half - trim, elevation * 0.38, z)
+    }
+    for (const y of [trim, elevation - trim]) box(rightShell, frame, trim * 2, trim * 2, depth, half, y, center)
+    const eave = Math.min(0.66, breadth * 0.17)
+    for (let i = 0; i < 8; i++)
+      box(rightShell, oak, (eave / 8) * 0.97, trim, depth, half - (eave * (i + 0.5)) / 8, elevation, center)
+    for (let i = 0; i <= 6; i++)
+      box(rightShell, oak, eave, trim * 1.4, trim, half - eave / 2, elevation - trim, -3 + (depth * i) / 6)
+    // Open garden edge, staggered cedar screen and built-in planter.
+    const rail = Math.min(1, elevation * 0.45)
+    for (let i = 0; i < 5; i++)
+      box(leftShell, frame, trim * 0.7, rail, trim * 0.7, -half, rail / 2, -3 + (i * depth) / 4)
+    box(leftShell, frame, trim, trim, depth, -half, rail, center)
+    const panel = paint('#a8c4c1')
+    panel.transparent = true
+    panel.opacity = 0.16
+    panel.depthWrite = false
+    box(leftShell, panel, 0.01, rail, depth, -half, rail / 2, center).castShadow = false
+    for (let i = 0; i < 5; i++) box(room, oak, breadth, trim, trim, 0, elevation + trim * (i * 1.55 + 0.6), -3.05)
+    for (const x of [-half, 0, half]) box(room, frame, trim, trim * 7.3, trim, x, elevation + trim * 3.6, -3.11)
+    const scale = Math.min(1, breadth / 5, depth / 4, elevation / 2.8)
+    // Two stone treads outside the measured tile field lead down to the lawn.
+    const front = depth - 3
+    box(room, surface('soft', '#738648', 9), breadth + 15, 0.1, depth + 16, 0, -0.54, center)
+    for (let i = 0; i < 2; i++) {
+      box(room, stone, breadth * 0.76, 0.16, 0.35, 0, -0.24 - 0.16 * i, front + 0.175 + 0.35 * i)
+      box(room, stone, breadth * 0.76 + 0.04, 0.036, 0.38, 0, -0.16 - 0.16 * i, front + 0.19 + 0.35 * i, 0.009)
+    }
+    for (const sign of [-1, 1]) {
+      const x = sign * breadth * 0.445
+      box(room, stone, breadth * 0.11, 0.73, 0.69, x, -0.12, front + 0.35)
+      box(room, '#403a30', breadth * 0.099, 0.03, 0.62, x, 0.24, front + 0.35)
+      tree(room, x, 0.24, front + 0.35, 0.84 * scale, sign + 5)
+    }
+    const lounge = new T.Group()
+    lounge.scale.setScalar(scale)
+    lounge.position.set(0, 0, -3)
+    floor.add(lounge)
+    box(lounge, stone, 4.85, 0.38, 0.51, 0, 0.19, 0.27, 0.024)
+    box(lounge, '#493d2c', 4.75, 0.02, 0.43, 0, 0.38, 0.27)
+    // Tapered blades share one draw call. Keep each clump stable across tile changes.
+    const grasses = new T.InstancedMesh(new T.ConeGeometry(1, 1, 4), paint('#718343'), 1050)
+    const pose = new T.Object3D()
+    for (let i = 0; i < grasses.count; i++) {
+      const clump = i % 21,
+        theta = i * 2.39996
+      const length = 0.35 + 0.38 * Math.sin(i * 13) ** 2 + 0.38 * Math.cos(clump * 1.3) ** 2
+      pose.rotation.set(0.55 * Math.sin(theta), 0, 0.72 * Math.cos(theta))
+      pose.scale.set(0.017, length, 0.012)
+      pose.position.set((clump - 10) * 0.22 + 0.08 * Math.sin(theta), 0.37, 0.26 + 0.09 * Math.cos(theta))
+      pose.translateY(length / 2)
+      pose.updateMatrix()
+      grasses.setMatrixAt(i, pose.matrix)
+      grasses.setColorAt(i, new T.Color().setScalar(0.45 + 0.9 * Math.sin(i * 7) ** 2))
+    }
+    grasses.castShadow = grasses.receiveShadow = true
+    lounge.add(grasses)
+    const border = grasses.clone()
+    border.rotation.y = Math.PI / 2
+    border.scale.set(depth / 4.85, 1.25, 1)
+    border.position.set(-half - 0.62, -0.95, center)
+    leftShell.add(border)
+    for (const [x, z, r, h] of [
+      [-1.94, 0.91, 0.32, 2.42],
+      [1.75, 0.94, 0.31, 1.54],
+      [1.98, 1.54, 0.19, 0.64],
+      [-2.12, 1.57, 0.22, 0.82],
+    ] as const) {
+      round(lounge, stone, r, r * 1.6, x, r * 0.8, z, r * 0.69)
+      round(lounge, '#413729', r * 0.92, 0.018, x, r * 1.6, z)
+      tree(lounge, x, r * 1.6, z, h, Math.round(h * 100))
+      contactPatch(lounge, x, z, r * 3, r * 3)
+    }
+    // Slatted teak daybed, linen cushions and a low planked table.
+    for (const x of [-1.33, 1.12]) for (const z of [0.69, 1.36]) box(lounge, oak, 0.075, 0.23, 0.075, x, 0.115, z)
+    box(lounge, oak, 2.73, 0.11, 0.92, -0.1, 0.24, 1.02, 0.026)
+    for (let i = 0; i < 24; i++) box(lounge, oak, 0.09, 0.66, 0.052, -1.4 + i * 0.113, 0.57, 0.61)
+    for (let i = 0; i < 3; i++) {
+      const x = -1 + i * 0.9
+      cushion(lounge, linen, 0.89, 0.19, 0.84, x, 0.39, 1.05, 0, 0)
+      cushion(lounge, '#dfd7c9', 0.88, 0.58, 0.17, x, 0.74, 0.79, 0, -0.14)
+    }
+    for (const x of [-1.38, 1.18]) {
+      box(lounge, oak, 0.074, 0.35, 0.074, x, 0.44, 1.39)
+      box(lounge, oak, 0.11, 0.064, 0.86, x, 0.62, 1.02, 0.015)
+      cushion(lounge, x < 0 ? '#74826c' : '#b78058', 0.41, 0.4, 0.16, x * 0.8, 0.66, 1.04, -0.34)
+    }
+    contactPatch(lounge, -0.1, 1.02, 3.7, 1.61)
+    for (const x of [-0.78, 0.16]) for (const z of [1.88, 2.41]) box(lounge, frame, 0.038, 0.31, 0.038, x, 0.155, z)
+    for (let i = 0; i < 6; i++) box(lounge, oak, 1.14, 0.073, 0.114, -0.31, 0.32, 1.84 + i * 0.119, 0.008)
+    contactPatch(lounge, -0.31, 2.14, 1.57, 1)
+    vase(lounge, -0.56, 0.358, 2.09, 0.087, 0.17, '#918976')
+    tree(lounge, -0.56, 0.5, 2.09, 0.25, 12)
+    round(lounge, linen, 0.135, 0.016, -0.04, 0.366, 2.19)
+    round(lounge, linen, 0.049, 0.094, -0.04, 0.42, 2.19, 0.04)
+    const cable = new T.CatmullRomCurve3([
+      new T.Vector3(-2.47, 2.74, 0.62),
+      new T.Vector3(0, 2.29, 0.62),
+      new T.Vector3(2.47, 2.74, 0.62),
+    ])
+    put(lounge, new T.TubeGeometry(cable, 32, 0.007, 5, false), frame, 0, 0, 0)
+    for (let i = 0; i < 9; i++) {
+      const p = cable.getPointAt((i + 0.5) / 9)
+      round(lounge, frame, 0.022, 0.065, p.x, p.y - 0.03, p.z)
+      put(lounge, new T.SphereGeometry(0.046, 12, 8), lamp, p.x, p.y - 0.098, p.z)
+    }
+    glow.position.set(0, 2.16 * scale, -3 + 0.62 * scale)
+    batchBoxes(lounge)
+    batchBoxes(leftShell)
+    batchBoxes(rightShell)
+    batchBoxes(room, [plainFloor, plainWall])
+    buildPair()
+    reflectPlane(floor, true)
+    if (pairedWall) reflectPlane(backdrop)
+  }
   function buildRoom() {
+    if (space === 'terrace') return buildTerrace()
     const firstFitting = floor.children.length
     if (!bounds && (space === 'living' || space === 'bedroom')) furnishings.curtains(room)
     if (space === 'living') {
@@ -1135,7 +1272,7 @@ export function createShowroom(
       th = (pair ? pair.height / 1000 : h * scale) + joint
     if (flat && wallMaterials.length) {
       pave(backdrop)
-      if (bounds) pave(returnWall)
+      if (bounds && space !== 'terrace') pave(returnWall)
     }
     // Bound CPU and GPU allocations for large halls and mosaic-size tiles.
     if (bounds && (Math.ceil(across / tw) + 3) * Math.ceil(along / th) > 12000) {
@@ -1381,7 +1518,7 @@ export function createShowroom(
       )
     }
     if (skyDome) {
-      skyDome.visible = !bounds && pavedRoom.value
+      skyDome.visible = (!bounds || space === 'terrace') && pavedRoom.value
       skyDome.position.copy(activeCamera.position)
     }
     // Cut away the near wall once the camera crosses its plane.
@@ -1474,6 +1611,7 @@ export function createShowroom(
       bedroom: [-0.48, 0.88, -1.08, 1.75, 1.43, 4.38],
       kitchen: [-0.13, 1.08, -1.05, -1.85, 1.56, 4.26],
       bath: [0.25, 1.03, -1.22, 1.67, 1.32, 4.32],
+      terrace: [0, 0.4, -1, -0.62, 1.4, 3.8],
       shop: [0, 1.27, -0.85, -0.32, 1.17, 5.57],
     } as const
     const [tx, ty, tz, dx, dy, dz] = framing[space]
@@ -1497,6 +1635,7 @@ export function createShowroom(
         bedroom: [0.34, 0.51],
         kitchen: [-0.38, 0.66],
         bath: [0.3, 0.76],
+        terrace: [0.29, 0.52],
         shop: [-0.26, 0.44],
       }
       const [yaw, rise] = angles[space]
@@ -1523,6 +1662,12 @@ export function createShowroom(
               (reach * usableY) / Math.abs(delta.dot(up)),
             )
           }
+      if (space === 'terrace') {
+        const scale = Math.min(breadth / 5, depth / 4, elevation / 2.8)
+        controls.target.set(0, 0.38 * scale, -3 + depth * 0.56)
+        baseDistance = 3.66 * scale
+        camera.zoom = T.MathUtils.clamp(camera.aspect * 0.87, 0.48, 0.88)
+      }
       controls.rotateSpeed = compact ? (landscape ? 0.42 : 0.86) : 0.65
       camera.far = Math.max(50, radius * 4)
       controls.minPolarAngle = 0.18

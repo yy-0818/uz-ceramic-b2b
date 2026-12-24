@@ -314,15 +314,18 @@ test('facade keeps preset views and zoom controls on desktop only', async ({ pag
   }
 })
 
-test('shared models open without a session or catalog access', async ({ page, browser, isMobile, baseURL }) => {
-  test.setTimeout(120000)
-  const visitor = await browser.newPage({ baseURL, viewport: page.viewportSize()! })
+async function mockAnonymous(visitor: import('@playwright/test').Page) {
   const anonymous = uiSupabaseModule
     .replace("session: { user: signedInUser, access_token: 'ui-test-token' }", 'session: null')
     .replace('user: signedInUser', 'user:null')
   await visitor.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
     r.fulfill({ contentType: 'application/javascript', body: anonymous }),
   )
+}
+test('shared models open without a session or catalog access', async ({ page, browser, isMobile, baseURL }) => {
+  test.setTimeout(120000)
+  const visitor = await browser.newPage({ baseURL, viewport: page.viewportSize()! })
+  await mockAnonymous(visitor)
   await page.goto('/showroom')
   const g = page.locator('.gallery')
   await g.getByRole('button', { name: /墙砖.*原墙面/ }).click()
@@ -354,5 +357,41 @@ test('shared models open without a session or catalog access', async ({ page, br
   await expect(visitor.locator('.shared-showroom [role=alert]')).toBeVisible()
   await visitor.goto('/showroom')
   await expect(visitor).toHaveURL(/\/login/)
+  await visitor.close()
+})
+
+test('terrace renders paired paving and shares the outdoor scene', async ({ page, isMobile, browser, baseURL }) => {
+  test.setTimeout(90000)
+  await page.goto('/showroom')
+  const g = page.locator('.gallery')
+  if (isMobile) {
+    await g.getByRole('combobox', { name: '瓷砖展厅' }).click()
+    await page.getByRole('option', { name: '室外庭院' }).click()
+  } else await g.getByRole('button', { name: '室外庭院', exact: true }).first().click()
+  const model = g.locator('.stage[aria-busy=false] canvas').first()
+  await expect(model).toBeVisible({ timeout: 25000 })
+  if (capturePreviews) {
+    await page.waitForLoadState('networkidle')
+    await expect(g.locator('.model-host.revealed')).toHaveCSS('opacity', '1', { timeout: 15000 })
+    await page.screenshot({
+      animations: 'disabled',
+      path: '/tmp/terrace-' + isMobile + '.png',
+      scale: 'css',
+      timeout: 30000,
+    })
+  }
+  await g.getByRole('button', { name: /墙砖.*原墙面/ }).click()
+  await g.getByRole('button', { name: 'B12G002', exact: true }).first().click()
+  await expect(model).toBeVisible({ timeout: 25000 })
+  await g.getByRole('button', { name: '分享链接' }).click()
+  const url = await g.locator('input[readonly]').inputValue()
+  expect(JSON.parse(new URL(url).searchParams.get('plan')!)).toMatchObject({ space: 'terrace', wall: 'b', floor: 'a' })
+  const visitor = await browser.newPage({ baseURL, viewport: page.viewportSize()! })
+  await mockAnonymous(visitor)
+  await visitor.goto(url)
+  await expect(visitor.locator('.shared-showroom .stage[aria-busy=false] canvas').first()).toBeVisible({
+    timeout: 25000,
+  })
+  await expect(visitor.locator('button,input,nav,aside,.gallery,.app-sidebar')).toHaveCount(0)
   await visitor.close()
 })
