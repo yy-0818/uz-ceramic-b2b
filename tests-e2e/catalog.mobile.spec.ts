@@ -288,7 +288,9 @@ test('customer searches across categories, reveals sold-out models and adds a co
   page,
   isMobile,
 }) => {
-  test.setTimeout(60000)
+  // Linux WebKit runs the entire catalog, cart, account switch, repricing and
+  // stock correction flow in one session. Keep individual assertion timeouts.
+  test.setTimeout(process.env.CI && isMobile ? 150_000 : 60_000)
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({
       contentType: 'application/javascript',
