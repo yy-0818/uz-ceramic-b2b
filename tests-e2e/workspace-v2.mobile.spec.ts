@@ -1,6 +1,10 @@
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 const demo = uiSupabaseModule
+  .replace(
+    "if(name==='save_workspace')",
+    "if(name==='rpc_notifications_unread_count')return {data:2,error:null}; if(name==='save_workspace')",
+  )
   .replace("full_name: 'Admin User'", "full_name: '袁凯'")
   .replace("account_name: 'Tashkent Ceramics'", "account_name: '东方建材'")
   .replace(
