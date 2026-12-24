@@ -1085,7 +1085,22 @@ test('same-series shortcuts respect stock and reset the selected quantity', asyn
   await related.scrollIntoViewIfNeeded()
   const thumbnail = related.locator('.sample-face img')
   await expect(thumbnail).toHaveCSS('object-position', '50% 0%')
-  await expect(thumbnail).toHaveCSS('--tile-visible', '0.9')
+  // The fixture has no caption. Every edge must remain inside the thumbnail.
+  await expect(thumbnail).toHaveCSS('--tile-visible', '1')
+  expect(
+    await thumbnail.evaluate((img) => {
+      const box = img.parentElement!.getBoundingClientRect()
+      const face = img.getBoundingClientRect()
+      return (
+        face.width > 0 &&
+        face.height > 0 &&
+        face.left >= box.left - 1 &&
+        face.right <= box.right + 1 &&
+        face.top >= box.top - 1 &&
+        face.bottom <= box.bottom + 1
+      )
+    }),
+  ).toBe(true)
   await related.click()
   await expect(page).toHaveURL(/\/catalog\?product=stock-3$/)
   await expect(page.getByRole('heading', { name: 'STOCK-50', exact: true })).toBeVisible()

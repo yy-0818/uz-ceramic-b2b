@@ -156,7 +156,22 @@ test('order editor replaces and restores, merges stock and sends only the review
   expect(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   const thumbnail = editor.locator('.sample-face img')
   await expect(thumbnail).toHaveAttribute('src', /detail\.webp$/)
-  await expect(thumbnail).toHaveCSS('--tile-visible', '0.85')
+  // The fixture has no caption. Every edge must remain inside the thumbnail.
+  await expect(thumbnail).toHaveCSS('--tile-visible', '1')
+  expect(
+    await thumbnail.evaluate((img) => {
+      const box = img.parentElement!.getBoundingClientRect()
+      const face = img.getBoundingClientRect()
+      return (
+        face.width > 0 &&
+        face.height > 0 &&
+        face.left >= box.left - 1 &&
+        face.right <= box.right + 1 &&
+        face.top >= box.top - 1 &&
+        face.bottom <= box.bottom + 1
+      )
+    }),
+  ).toBe(true)
   const level = editor.getByRole('combobox').first()
   await level.click()
   await editor.getByRole('option', { name: 'L2' }).click()
