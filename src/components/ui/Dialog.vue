@@ -162,8 +162,8 @@ const onCloseAutoFocus = (event: Event) => {
             : bottomSheet
               ? 'z-[105] items-end'
               : lightbox
-                ? 'z-[103] items-center p-2 sm:p-5'
-                : 'z-[101] items-center p-3 sm:p-6'
+                ? 'dialog-inset z-[103] items-center p-2 sm:p-5 [--dialog-gap:0.5rem] sm:[--dialog-gap:1.25rem]'
+                : 'dialog-inset z-[101] items-center p-3 sm:p-6 [--dialog-gap:0.75rem] sm:[--dialog-gap:1.5rem]'
         "
       >
         <DialogContent
@@ -242,11 +242,11 @@ const onCloseAutoFocus = (event: Event) => {
 
 <style>
 @media (max-width: 639px), (max-width: 1023px) and (pointer: coarse) {
-  .dialog-positioner:not(.dialog-fullscreen-positioner):not(:has(.dialog-bottom-sheet)) {
-    padding-top: max(0.75rem, var(--safe-top));
-    padding-left: max(0.75rem, var(--safe-left));
-    padding-right: max(0.75rem, var(--safe-right));
-    padding-bottom: max(0.75rem, var(--safe-bottom));
+  .dialog-positioner.dialog-inset {
+    padding-top: max(var(--dialog-gap), var(--safe-top));
+    padding-left: max(var(--dialog-gap), var(--safe-left));
+    padding-right: max(var(--dialog-gap), var(--safe-right));
+    padding-bottom: max(var(--dialog-gap), var(--safe-bottom));
   }
   .dialog-positioner.dialog-fullscreen-positioner {
     padding: 0;
