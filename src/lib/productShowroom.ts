@@ -328,6 +328,7 @@ export function createShowroom(
   })
   const span = settings?.size ? Math.max(size.width, size.height) : nominalSpan
   dimensions.value.set((w * span) / 1000, (h * span) / 1000)
+  let patternSeed = settings?.patternSeed ?? 0
   let staggered = !!settings?.staggered
   let seam = (settings?.gap ?? 4) / span
   const slab = put(
@@ -1097,6 +1098,30 @@ export function createShowroom(
   // A single instanced draw per face keeps the room inexpensive on phones.
   const paved = new Set<T.Group>()
   const simplified = new Set<T.MeshStandardMaterial>()
+  // Large rooms use a single plane. Pack a shuffled repeat into one map
+  // so its GPU cost stays bounded regardless of the dimensions of the room.
+  const repeats = new Map<T.CanvasTexture, () => void>()
+  function repeatMap(surfaces: T.MeshPhysicalMaterial[], side: number) {
+    if (side === 1) return surfaces[0]!.map
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1024
+    const ctx = canvas.getContext('2d')!
+    const map = new T.CanvasTexture(canvas)
+    map.colorSpace = T.SRGBColorSpace
+    const px = canvas.width / side
+    const update = () => {
+      for (let row = 0; row < side; row++) {
+        for (let col = 0; col < side; col++) {
+          const face = patternFace(col, row, surfaces.length, patternSeed)
+          ctx.drawImage(surfaces[face]!.map!.image as HTMLCanvasElement, col * px, (side - 1 - row) * px, px, px)
+        }
+      }
+      map.needsUpdate = true
+    }
+    repeats.set(map, update)
+    update()
+    return map
+  }
   function pave(group: T.Group) {
     paved.add(group)
     const flat = group === floor
@@ -1114,15 +1139,20 @@ export function createShowroom(
     }
     // Bound CPU and GPU allocations for large halls and mosaic-size tiles.
     if (bounds && (Math.ceil(across / tw) + 3) * Math.ceil(along / th) > 12000) {
-      const material = new T.MeshStandardMaterial({ map: surfaces[0]!.map, roughness: surfaces[0]!.roughness })
+      const repeatSide = patternSeed && surfaces.length > 1 ? 8 : 1
+      const material = new T.MeshStandardMaterial({
+        map: repeatMap(surfaces, repeatSide),
+        roughness: surfaces[0]!.roughness,
+      })
       simplified.add(material)
       material.onBeforeCompile = (shader) => {
+        shader.uniforms.repeatSide = { value: repeatSide }
         shader.uniforms.gridSize = { value: new T.Vector2(across / tw, along / th) }
         shader.uniforms.gridGap = { value: new T.Vector2(joint / tw, joint / th) }
         shader.uniforms.gridColor = { value: grout.color }
         shader.uniforms.gridShift = { value: staggered ? 0.5 : 0 }
         shader.fragmentShader =
-          'uniform vec2 gridSize, gridGap; uniform vec3 gridColor; uniform float gridShift;\n' +
+          'uniform vec2 gridSize, gridGap; uniform vec3 gridColor; uniform float gridShift, repeatSide;\n' +
           shader.fragmentShader.replace(
             '#include <map_fragment>',
             `
@@ -1130,7 +1160,8 @@ export function createShowroom(
           cell.x -= mod(floor(cell.y), 2.0)*gridShift;
           vec2 faceUV = fract(cell);
           vec2 edge = min(faceUV,1.0-faceUV);
-          diffuseColor.rgb *= any(lessThan(edge,gridGap*0.5)) ? gridColor : texture2D(map,faceUV).rgb;
+          vec2 tileUV = (mod(floor(cell),repeatSide)+faceUV)/repeatSide;
+          diffuseColor.rgb *= any(lessThan(edge,gridGap*0.5)) ? gridColor : texture2D(map,tileUV).rgb;
         `,
           )
       }
@@ -1152,7 +1183,7 @@ export function createShowroom(
           flat ? 0.002 : (j + 0.5) * th,
           flat ? -3 + (j + 0.5) * th : -2.998,
         )
-        poses[patternFace(i, j, surfaces.length)]!.push(m)
+        poses[patternFace(i, j, surfaces.length, patternSeed)]!.push(m)
       }
     }
     poses.forEach((list, i) => {
@@ -1181,6 +1212,14 @@ export function createShowroom(
   let halfWidth = 0,
     halfDepth = 0
   let selectedFace = 0
+  function updatePanelFaces() {
+    pieces.forEach((piece, i) => {
+      const face = patternSeed
+        ? patternFace(i % 2, Math.floor(i / 2), maps.length, patternSeed)
+        : (selectedFace + i) % maps.length
+      if (Array.isArray(piece.material)) piece.material[4] = glazes[face]!
+    })
+  }
   function clearBoard() {
     for (const item of board.children) if (item instanceof T.Mesh) item.geometry.dispose()
     board.clear()
@@ -1191,13 +1230,14 @@ export function createShowroom(
       Math.max(50, Math.round(h * span)),
       Math.round(seam * span),
       staggered,
+      patternSeed,
     )
     halfWidth = layout.width / 2000
     halfDepth = layout.height / 2000
     ceiling.value = Math.max(halfWidth, halfDepth) * 1.6
     put(board, new T.BoxGeometry(2 * halfWidth, 0.018, 2 * halfDepth), grout, 0, -0.009, 0)
     layout.tiles.forEach((tile, i) => {
-      const index = (selectedFace + tileFaceIndex(layout, i, maps.length)) % maps.length
+      const index = ((patternSeed ? 0 : selectedFace) + tileFaceIndex(layout, i, maps.length)) % maps.length
       put(
         board,
         tileGeometry(tile, layout),
@@ -1542,7 +1582,9 @@ export function createShowroom(
       updateFinish(finish)
       invalidate()
     },
-    layout(gap: number, offset: boolean) {
+    layout(gap: number, offset: boolean, seed = 0) {
+      patternSeed = seed
+      updatePanelFaces()
       jointWidth.value = gap / 1000
       seam = gap / span
       staggered = offset
@@ -1557,6 +1599,8 @@ export function createShowroom(
       }
       for (const material of simplified) material.dispose()
       simplified.clear()
+      for (const map of repeats.keys()) map.dispose()
+      repeats.clear()
       paved.clear()
       clearBoard()
       if (mode === 'board') buildBoard()
@@ -1579,6 +1623,7 @@ export function createShowroom(
         )
         tex.needsUpdate = true
       })
+      for (const update of repeats.values()) update()
       invalidate()
     },
     recolor(color: string) {
@@ -1617,9 +1662,7 @@ export function createShowroom(
       selectedFace = index
       clearBoard()
       if (mode === 'board') buildBoard()
-      pieces.forEach((piece, i) => {
-        if (Array.isArray(piece.material)) piece.material[4] = glazes[(index + i) % maps.length]!
-      })
+      updatePanelFaces()
       if (Array.isArray(slab.material)) slab.material[4] = glazes[index]!
       invalidate()
     },
@@ -1682,6 +1725,7 @@ export function createShowroom(
       })
       for (const resource of [
         ...simplified,
+        ...repeats.keys(),
         ...materials.values(),
         ...wallMaterials,
         ...wallMaterials.map((m) => m.map!),

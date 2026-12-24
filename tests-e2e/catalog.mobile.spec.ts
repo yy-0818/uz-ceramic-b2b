@@ -1487,6 +1487,25 @@ test('catalog faces are selectable and manual corrections follow the current mod
   await page.getByRole('option', { name: '自动', exact: true }).click()
   await dialog.getByRole('button', { name: '关闭', exact: true }).click()
   await expect(face).toContainText('1 / 3')
+  await preview.click()
+  const random = dialog.getByRole('button', { name: '随机纹路' })
+  const again = dialog.getByRole('button', { name: '换一组' })
+  await expect(again).toBeDisabled()
+  await random.click()
+  await expect(random).toHaveAttribute('aria-pressed', 'true')
+  await expect(again).toBeEnabled()
+  await again.click()
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(stage.locator('[aria-live]')).toHaveCount(0)
+  await preview.click()
+  await expect(random).toHaveAttribute('aria-pressed', 'true')
+  await random.click()
+  await expect(again).toBeDisabled()
+  await dialog.getByText('更多设置', { exact: true }).click()
+  await columns.click()
+  await page.getByRole('option', { name: '1', exact: true }).click()
+  await expect(dialog.getByText('1 个纹面')).toBeVisible()
+  await expect(random).toHaveCount(0)
 })
 
 test('catalog sheets match the face counts in the local image archive', async ({ page }) => {
@@ -1499,6 +1518,17 @@ test('catalog sheets match the face counts in the local image archive', async ({
   }
   await page.goto('/')
   const examples = new Map([
+    ['B12J801-1.jpg', 4],
+    ['B12J802-1.jpg', 4],
+    ['W12J576.jpg', 4],
+    ['W12J577.jpg', 4],
+    ['W12J578.jpg', 4],
+    ['B12J804-1.jpg', 4],
+    ['B12J805-1.jpg', 4],
+    ['B12J806.jpg', 4],
+    ['W12J576-1#-ok0806.jpg', 4],
+    ['W12J578-2#中鱼骨-2-a补ok.jpg', 4],
+    ['B60F605=B12F453.jpg', 8],
     ['J12G955.jpg', 3],
     ['J12F6096.jpg', 9],
   ])
@@ -1518,15 +1548,18 @@ test('catalog sheets match the face counts in the local image archive', async ({
     if (!name) continue
     const expected = examples.get(name) ?? (name.includes('单面') ? 1 : counts.get(name.match(/一石(.)面/)![1]))
     const data = readFileSync(archive + '/assets/v1/' + id + '/detail.webp').toString('base64')
-    const count = await page.evaluate(async (data) => {
-      const modulePath = '/src/lib/tilePreviewTexture.ts'
-      const { analyzeTilePreviewImage } = await import(modulePath)
-      const image = new Image()
-      image.src = 'data:image/webp;base64,' + data
-      await image.decode()
-      const { columns, rows } = analyzeTilePreviewImage(image, true)
-      return (columns.seams.length + 1) * (rows.seams.length + 1)
-    }, data)
+    const count = await page.evaluate(
+      async ({ data, id }) => {
+        const modulePath = '/src/lib/tilePreviewTexture.ts'
+        const { analyzeTilePreviewImage } = await import(modulePath)
+        const image = new Image()
+        image.src = 'data:image/webp;base64,' + data + '#/assets/v1/' + id + '/detail.webp'
+        await image.decode()
+        const { columns, rows } = analyzeTilePreviewImage(image, true)
+        return (columns.seams.length + 1) * (rows.seams.length + 1)
+      },
+      { data, id },
+    )
     expect.soft(count, name).toBe(expected)
     checked++
   }
@@ -2088,6 +2121,14 @@ test('cart dock stays anchored across short and long quick lists', async ({ page
   await page.screenshot({ path: '/tmp/tp-dock-' + page.viewportSize()!.width + '.png', scale: 'css' })
   await search.fill('B60')
   await expect(page.locator('.quick-row').nth(8)).toBeVisible()
+  await expect(page.locator('.quick-list + nav')).toBeVisible()
+  await page.getByRole('button', { name: '商品图册' }).click()
+  await expect(page.locator('.tile-grid + nav')).toBeVisible()
+  await page.locator('.tile-grid + nav button').last().click()
+  await expect(page.locator('.tile-grid + nav')).toContainText('2 / 2')
+  await expect(page.locator('.tile-grid > *').first()).toBeInViewport()
+  await page.locator('.tile-grid + nav button').first().click()
+  await page.getByRole('button', { name: '快速采购' }).click()
   if (!isMobile) {
     await page.getByRole('button', { name: '下一页' }).click()
     await page.getByRole('button', { name: '上一页' }).click()
@@ -2159,4 +2200,105 @@ test('grade restock works inside sold out quick order without shade input', asyn
   await expect(page.locator('#catalog-quantity')).toHaveValue('1')
   await expect(page.locator('.product-panel a[href^="/showroom"]')).toHaveCount(0)
   await expect(page.locator('#catalog-quantity')).toBeVisible()
+})
+
+for (const [model, asset] of [
+  ['B12F453', 'd05fc32c8524612557e47283786de51c94e428e6efef9006efc92dcfa7fee92e'],
+  ['B12J804', 'f76a74fa415a38a813e7e2496a44d8a8ef8074306299a3ed75254d8ac1a71291'],
+] as const) {
+  test(`${model} shows one face in the showroom and enlarged photo`, async ({ page }) => {
+    const path = '/assets/v1/' + asset + '/detail.webp'
+    const sample = 'docs/product-images' + path
+    test.skip(!existsSync(sample), 'Optional local catalog archive')
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+      route.fulfill({
+        contentType: 'application/javascript',
+        body: catalogMock
+          .replace('A12F004', model)
+          .replace('/tile.png', path)
+          .replace("role: 'admin'", "role: 'customer'"),
+      }),
+    )
+    await page.route('https://images.example/assets/**', (route) =>
+      route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, path: sample, contentType: 'image/webp' }),
+    )
+    await page.goto('/catalog?product=tile-01')
+    await expect(page.locator('.stage [aria-live]')).toContainText('1 / 4', { timeout: 18000 })
+    await page.getByRole('button', { name: '原图', exact: true }).click()
+
+    const photo = page.locator('.photo-stage .sample-face > img').first()
+    const enlarged = page.getByRole('dialog').locator('img').first()
+    for (const image of [photo, enlarged]) {
+      if (image === enlarged) await page.getByRole('button', { name: '放大查看 ' + model }).click()
+      await expect(image).toHaveCSS('object-fit', 'fill')
+      await expect
+        .poll(() =>
+          image.evaluate((img, model) => {
+            const box = img.parentElement!.getBoundingClientRect()
+            const sheet = img.getBoundingClientRect()
+            const rotated = box.height > box.width
+            const { clipPath, transform } = getComputedStyle(img)
+            if (!clipPath.startsWith('inset') || Math.abs(new DOMMatrix(transform).b + Number(rotated)) > 0.01)
+              return false
+            const [x, y, w, h] =
+              model === 'B12J804'
+                ? [6 / 1600, 6 / 866, 788 / 1600, 395 / 866]
+                : [125 / 907, 6 / 1600, 776 / 907, 388 / 1600]
+            const left = sheet.left + (rotated ? y : x) * sheet.width
+            const top = sheet.top + (rotated ? 1 - x - w : y) * sheet.height
+            const width = (rotated ? h : w) * sheet.width
+            const height = (rotated ? w : h) * sheet.height
+            return (
+              left >= box.left - 1 &&
+              top >= box.top - 1 &&
+              left + width <= box.right + 1 &&
+              top + height <= box.bottom + 1 &&
+              Math.max(width / box.width, height / box.height) > 0.99
+            )
+          }, model),
+        )
+        .toBe(true)
+    }
+  })
+}
+
+test('texture preserves each corner when switching between landscape and portrait', async ({ page }) => {
+  await page.goto('/')
+  const result = await page.evaluate(async () => {
+    const path = '/src/lib/tilePreviewTexture.ts'
+    const { createTilePreviewTexture } = await import(path)
+    const source = document.createElement('canvas')
+    source.width = 240
+    source.height = 140
+    const ctx = source.getContext('2d')!
+    for (const [i, color] of ['#ff0000', '#00ff00', '#0000ff', '#ffff00'].entries()) {
+      ctx.fillStyle = color
+      ctx.fillRect(20 + (i % 2) * 180, 20 + Math.floor(i / 2) * 80, 20, 20)
+    }
+    return [2, 0.5].map((ratio) => {
+      const tile = createTilePreviewTexture(source, {
+        face: { x: 20, y: 20, width: 200, height: 100 },
+        ratio,
+        maxEdge: 200,
+        x: 0.5,
+        y: 0.5,
+        zoom: 1,
+      })
+      const c = tile.getContext('2d')
+      return [
+        [4, 4],
+        [tile.width - 5, 4],
+        [4, tile.height - 5],
+        [tile.width - 5, tile.height - 5],
+      ].map(([x, y]) => Array.from(c.getImageData(x, y, 1, 1).data).slice(0, 3))
+    })
+  })
+  const red = [255, 0, 0],
+    green = [0, 255, 0],
+    blue = [0, 0, 255],
+    yellow = [255, 255, 0]
+  expect(result).toEqual([
+    [red, green, blue, yellow],
+    [green, yellow, red, blue],
+  ])
 })

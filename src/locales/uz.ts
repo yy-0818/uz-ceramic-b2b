@@ -534,6 +534,8 @@ export default {
     gesture: 'Aylantirish uchun torting · g‘ildirak yoki ikki barmoq bilan kattalashtiring',
     static: 'Statik terish sxemasi',
     grid: 'Tekis',
+    randomFaces: 'Tasodifiy naqsh',
+    reshuffle: 'Aralashtirish',
     staggered: 'Siljitilgan',
     reset: 'Ko‘rinishni tiklash',
     gap: 'Chok oralig‘i',

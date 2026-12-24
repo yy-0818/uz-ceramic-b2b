@@ -12,6 +12,7 @@ export interface TilePreviewLayout {
   height: number
   tileWidth: number
   tileHeight: number
+  patternSeed?: number
   tiles: PreviewTile[]
 }
 export function createTilePreviewLayout(
@@ -19,6 +20,7 @@ export function createTilePreviewLayout(
   tileHeight: number,
   gap: number,
   staggered: boolean,
+  patternSeed = 0,
 ): TilePreviewLayout {
   if (![tileWidth, tileHeight, gap].every(Number.isFinite) || tileWidth < 50 || tileHeight < 50 || gap < 1 || gap > 8) {
     throw new RangeError('Invalid tile dimensions or joint width')
@@ -39,10 +41,11 @@ export function createTilePreviewLayout(
       tiles.push({ x, y, width: right - x, height: bottom - y, offsetX: x - originX, offsetY: y - originY })
     }
   }
-  return { width, height, tileWidth, tileHeight, tiles }
+  return { width, height, tileWidth, tileHeight, tiles, patternSeed }
 }
 
-/** Cover crop, with a user-selected position and zoom; no assumptions about photo content. */
+/** Map a face to the tile before applying user zoom. After a counterclockwise
+ * turn, source X runs bottom to top and source Y runs left to right. */
 export function tileTextureCrop(
   imageWidth: number,
   imageHeight: number,
@@ -51,9 +54,17 @@ export function tileTextureCrop(
   x: number,
   y: number,
 ) {
-  const width = Math.min(imageWidth, imageHeight * ratio) / zoom
-  const height = width / ratio
-  return { x: (imageWidth - width) * x, y: (imageHeight - height) * y, width, height }
+  const aspect = imageWidth / imageHeight
+  const rotate = (aspect > 1.05 && ratio < 1) || (aspect < 1 / 1.05 && ratio > 1)
+  const width = imageWidth / Math.max(1, zoom)
+  const height = imageHeight / Math.max(1, zoom)
+  return {
+    rotate,
+    x: (imageWidth - width) * (rotate ? 1 - y : x),
+    y: (imageHeight - height) * (rotate ? x : y),
+    width,
+    height,
+  }
 }
 
 /** Keep a stable pattern across grout edits, without repeating four-face sheets in vertical stripes. */
@@ -62,12 +73,27 @@ export function tileFaceIndex(layout: TilePreviewLayout, index: number, count: n
   const tile = layout.tiles[index]
   const row = Math.round(tile.y / (layout.tileHeight + (layout.height - 4 * layout.tileHeight) / 3))
   const column = Math.floor((tile.x - tile.offsetX) / (layout.tileWidth + (layout.width - 4 * layout.tileWidth) / 3))
-  return patternFace(column, row, count)
+  return patternFace(column, row, count, layout.patternSeed)
 }
 
 /** Room grids extend to negative indices on either side of the camera. */
-export function patternFace(column: number, row: number, count: number) {
+export function patternFace(column: number, row: number, count: number, seed = 0) {
   if (count <= 1) return 0
+  if (seed) {
+    // Each run of N tiles draws all N faces once. Replay the shuffle for
+    // this position only, independent of render order and camera movement.
+    const block = Math.floor(column / count)
+    const position = column - block * count
+    let state = seed ^ Math.imul(block, 73856093) ^ Math.imul(row, 19349663)
+    let face = position
+    for (let i = 1; i < count; i++) {
+      state = Math.imul(state ^ (state >>> 16), 0x45d9f3b) + 0x9e3779b9
+      const swap = ((state ^ (state >>> 16)) >>> 0) % (i + 1)
+      if (face === i) face = swap
+      else if (face === swap) face = i
+    }
+    return face
+  }
   const offset = column + row * (count <= 4 ? 1 : 4)
   return ((offset % count) + count) % count
 }

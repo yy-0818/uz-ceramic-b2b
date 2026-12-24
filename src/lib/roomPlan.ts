@@ -46,8 +46,21 @@ export function readPlan(raw: string): Plan | undefined {
     if (!areas(m)) return
     const { columns, rows } = split
     if (![columns, rows].every((n) => Number.isInteger(n) && n >= 0 && n <= 9)) return
-    const { gap, grout, staggered, reflection, cropX, cropY, cropZoom, size } = split.settings ?? defaultPaving
+    const {
+      patternSeed = 0,
+      gap,
+      grout,
+      staggered,
+      reflection,
+      cropX,
+      cropY,
+      cropZoom,
+      size,
+    } = split.settings ?? defaultPaving
     if (
+      !Number.isSafeInteger(patternSeed) ||
+      patternSeed < 0 ||
+      patternSeed > 0x7fffffff ||
       ![gap, cropX, cropY, cropZoom].every(Number.isFinite) ||
       gap < 0 ||
       gap > 8 ||
@@ -73,6 +86,7 @@ export function readPlan(raw: string): Plan | undefined {
         settings: {
           gap,
           grout,
+          patternSeed,
           staggered: !!staggered,
           reflection: !!reflection,
           cropX,

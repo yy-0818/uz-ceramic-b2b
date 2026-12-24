@@ -1,9 +1,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Shuffle, RefreshCw } from 'lucide-vue-next'
+import { patternFace } from '@/lib/tilePreviewLayout'
 import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
 import PreviewRange from './PreviewRange.vue'
 const { t } = useI18n()
+const props = defineProps<{ faceCount: number }>()
+const patternSeed = defineModel<number>('patternSeed', { required: true })
+function shuffle() {
+  const current = patternFace(0, 0, props.faceCount, patternSeed.value)
+  let seed = 1 + Math.floor(Math.random() * 0x7fffffff)
+  // Ensure that even with two faces the next layout visibly changes.
+  for (let i = 0; i < 64 && patternFace(0, 0, props.faceCount, seed) === current; i++) {
+    seed = (seed % 0x7fffffff) + 1
+  }
+  patternSeed.value = seed
+}
 const staggered = defineModel<boolean>('staggered', { required: true })
 const gap = defineModel<number>('gap', { required: true })
 const grout = defineModel<string>('grout', { required: true })
@@ -31,6 +44,26 @@ const groutOptions = computed(() => [
       @click="staggered = true"
     >
       {{ t('materialPreview.staggered') }}
+    </Button>
+  </div>
+  <div v-if="faceCount > 1" class="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
+    <Button
+      variant="ghost"
+      class="h-auto min-h-11 gap-1.5 whitespace-normal px-1 text-xs aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+      :aria-pressed="!!patternSeed"
+      @click="patternSeed ? (patternSeed = 0) : shuffle()"
+    >
+      <Shuffle class="size-4 shrink-0" />
+      {{ t('materialPreview.randomFaces') }}
+    </Button>
+    <Button
+      variant="ghost"
+      class="h-auto min-h-11 gap-1.5 whitespace-normal px-1 text-xs"
+      :disabled="!patternSeed"
+      @click="shuffle"
+    >
+      <RefreshCw class="size-4 shrink-0" />
+      {{ t('materialPreview.reshuffle') }}
     </Button>
   </div>
   <label class="flex min-w-0 items-center gap-3 text-sm">

@@ -599,12 +599,6 @@ html.theme-transition::view-transition-new(root) {
     transform: translateY(-3px);
     box-shadow: var(--shadow-float);
   }
-  .tile-card img {
-    transition: scale 0.25s ease;
-  }
-  .tile-card:hover img {
-    scale: 1.04;
-  }
 }
 @media (max-width: 767px) {
   .showroom {
@@ -725,18 +719,28 @@ html.theme-transition::view-transition-new(root) {
   }
 }
 
-.sample-face img {
-  --tile-visible: 0.9;
-  object-fit: cover;
-  object-position: center top;
-  object-view-box: inset(0 0 calc(100% - 100% * var(--tile-visible)));
-}
-@supports not (object-view-box: inset(0)) {
-  .sample-face img {
-    height: calc(100% / var(--tile-visible));
+@container (aspect-ratio < 1) {
+  .sample-face img,
+  img.sheet-face {
+    --face-angle: -90deg;
+    --face-width: 100cqh;
+    --face-height: 100cqw;
   }
 }
+@container (aspect-ratio > 1) {
+  .sample-face img,
+  img.sheet-face {
+    --portrait-angle: -90deg;
+    --portrait-width: 100cqh;
+    --portrait-height: 100cqw;
+  }
+}
+.sample-face img {
+  object-fit: contain;
+  object-position: center top;
+}
 .sample-face {
+  container-type: size;
   background-color: hsl(var(--muted));
   background-image: url('./graph-paper.svg');
 }

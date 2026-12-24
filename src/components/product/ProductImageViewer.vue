@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { catalogCors, visibleTileFraction } from '@/lib/catalogCaption'
+import { sampleStyle, sampleRegion } from '@/lib/catalogSheets'
 import { computed, nextTick, ref, watch } from 'vue'
 import { ZoomIn, ZoomOut, RotateCcw, Loader2, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import { useI18n } from '@/lib/i18n'
-import { productImageGallery, productImageUrl, visibleTileFraction } from '@/lib/productImages'
+import { productImageGallery, productImageUrl } from '@/lib/productImages'
 
 const props = defineProps<{
   open: boolean
@@ -19,9 +21,10 @@ const { t } = useI18n()
 const scale = ref(1)
 const loading = ref(true)
 const aspect = ref(1)
-const fraction = computed(() => (props.cropBanner ? visibleTileFraction(aspect.value) : 1))
+const fraction = ref(1)
 function imageLoaded(event: Event) {
   const image = event.currentTarget as HTMLImageElement
+  fraction.value = props.cropBanner && !region.value ? visibleTileFraction(image) : 1
   aspect.value = image.naturalWidth / image.naturalHeight
   loading.value = false
 }
@@ -34,6 +37,8 @@ const gallery = computed(() => {
 })
 const selected = ref(props.url)
 const source = computed(() => productImageUrl(selected.value, 'zoom'))
+const region = computed(() => (props.cropBanner ? sampleRegion(selected.value) : undefined))
+const displayAspect = computed(() => aspect.value / fraction.value)
 function step(delta: number) {
   const index = gallery.value.indexOf(selected.value)
   selected.value = gallery.value[(index + delta + gallery.value.length) % gallery.value.length]
@@ -175,16 +180,22 @@ function end(event: PointerEvent) {
           :style="{ width: `${scale * 100}%`, height: `${scale * 100}%` }"
         >
           <div
-            class="overflow-hidden"
-            :style="{ width: `min(100cqw, ${(100 * aspect) / fraction}cqh)`, aspectRatio: aspect / fraction }"
+            class="relative overflow-hidden"
+            :class="{ 'size-full': region }"
+            :style="
+              region ? undefined : { width: `min(100cqw, ${100 * displayAspect}cqh)`, aspectRatio: displayAspect }
+            "
           >
             <img
               :key="retryCount"
+              :style="region ? sampleStyle(selected) : undefined"
+              :crossorigin="catalogCors(source)"
               :src="source ?? undefined"
               :alt="model"
               decoding="async"
               draggable="false"
               class="block w-full select-none"
+              :class="{ 'sheet-face': region }"
               @load="imageLoaded"
               @error="onImageError"
             />

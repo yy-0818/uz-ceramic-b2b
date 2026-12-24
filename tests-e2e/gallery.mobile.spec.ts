@@ -209,11 +209,28 @@ test('resize a large room and retain the last valid size during input', async ({
   page.on('console', (msg) => {
     if (msg.type() === 'error' && msg.text().includes('Shader Error')) errors.push(msg.text())
   })
-  await page.goto('/showroom')
+  const plan = {
+    space: 'living',
+    floor: 'a',
+    wall: '',
+    measure: { length: 5, width: 4, height: 2.8, loss: 8, openings: 0 },
+    split: {
+      columns: 2,
+      rows: 2,
+      settings: { gap: 4, grout: '#b4b0a8', cropX: 50, cropY: 50, cropZoom: 1, patternSeed: 719 },
+    },
+  }
+  await page.goto('/showroom?plan=' + encodeURIComponent(JSON.stringify(plan)))
   const g = page.locator('.gallery')
   const canvas = g.locator('.stage[aria-busy=false] canvas').first()
   const checkSize = (size: string) => expect(canvas).toHaveAttribute('data-room-size', size, { timeout: 25000 })
   await checkSize('5x4x2.8')
+  const tools = g.getByRole('button', { name: '铺贴设置', exact: true })
+  await tools.click()
+  const panel = page.locator('.paving-tools')
+  await expect(panel.getByRole('button', { name: '随机纹路' })).toHaveAttribute('aria-pressed', 'true')
+  await panel.getByRole('button', { name: '换一组' }).click()
+  await panel.getByRole('button', { name: '关闭', exact: true }).click()
   if (isMobile) await g.getByRole('button', { name: '展厅工具' }).click()
   await g.getByRole('button', { name: '用砖估算' }).click()
   const length = g.getByLabel('长 m', { exact: true })

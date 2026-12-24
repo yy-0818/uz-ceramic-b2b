@@ -161,6 +161,7 @@ const board = ref(false)
 const boardTop = ref(false)
 const view = computed(() => (mode.value === 'tile' && board.value ? 'board' : mode.value))
 const initial = props.split.settings ?? defaultPaving
+const patternSeed = ref(initial.patternSeed ?? 0)
 const gap = ref(initial.gap),
   staggered = ref(initial.staggered),
   grout = ref(initial.grout)
@@ -234,7 +235,7 @@ function restoreTexture() {
   changeTexture()
 }
 watch(
-  [columns, rows, gap, grout, staggered, reflection, cropX, cropY, cropZoom, dimensions],
+  [columns, rows, gap, grout, patternSeed, staggered, reflection, cropX, cropY, cropZoom, dimensions],
   () =>
     emit('layout', {
       columns: columns.value,
@@ -242,6 +243,7 @@ watch(
       settings: {
         gap: gap.value,
         grout: grout.value,
+        patternSeed: patternSeed.value,
         staggered: staggered.value,
         reflection: reflection.value,
         cropX: cropX.value,
@@ -266,6 +268,7 @@ function redraw() {
         settings: {
           gap: gap.value,
           grout: grout.value,
+          patternSeed: patternSeed.value,
           staggered: staggered.value,
           reflection: reflection.value,
           size: dimensions.value ?? props.spec,
@@ -310,7 +313,10 @@ watch(
   () => props.finish,
   (value) => scene?.finish(value),
 )
-watch([gap, staggered], ([n, v]) => scene?.layout(n, v))
+watch(patternSeed, (seed) => {
+  if (seed && view.value === 'tile' && !panel.value) board.value = true
+})
+watch([gap, staggered, patternSeed], ([n, v, seed]) => scene?.layout(n, v, seed))
 let cropFrame = 0
 watch([cropX, cropY, cropZoom], () => {
   cancelAnimationFrame(cropFrame)
@@ -656,7 +662,13 @@ const stageTools = computed(() =>
                 }}
               </button>
             </div>
-            <PavingControls v-model:staggered="staggered" v-model:gap="gap" v-model:grout="grout" />
+            <PavingControls
+              v-model:pattern-seed="patternSeed"
+              :face-count="faceCount"
+              v-model:staggered="staggered"
+              v-model:gap="gap"
+              v-model:grout="grout"
+            />
             <details class="rounded-xl border bg-muted/20 px-3">
               <summary class="cursor-pointer py-2 md:py-3 text-sm font-medium">
                 {{ t('materialPreview.settings') }}

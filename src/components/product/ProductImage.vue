@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { catalogCors } from '@/lib/catalogCaption'
+import { sampleStyle, fitCatalogImage } from '@/lib/catalogSheets'
 import { computed, defineAsyncComponent, onDeactivated, ref, watch } from 'vue'
 import { ChevronLeft, ChevronRight, ImageOff, ZoomIn, Pause, Play } from 'lucide-vue-next'
-import { productImageUrl, productImageGallery, visibleTileFraction, type ImageVariant } from '@/lib/productImages'
+import { productImageUrl, productImageGallery, type ImageVariant } from '@/lib/productImages'
 import { useVisibleCarousel } from '@/composables/useVisibleCarousel'
 import { useI18n } from '@/lib/i18n'
 
@@ -41,8 +43,7 @@ const current = computed(() => gallery.value[index.value])
 function cropCatalogImage(event: Event) {
   if (!props.catalog && !props.showcase) return
   const image = event.currentTarget as HTMLImageElement
-  const aspect = image.naturalWidth / image.naturalHeight
-  image.style.setProperty('--tile-visible', String(visibleTileFraction(aspect)))
+  image.style.setProperty('--tile-visible', String(fitCatalogImage(image)))
 }
 function openViewer(event: MouseEvent) {
   if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus({ preventScroll: true })
@@ -89,6 +90,8 @@ onDeactivated(() => {
         <img
           v-for="(imageUrl, position) in gallery"
           :key="imageUrl"
+          :style="catalog || showcase ? sampleStyle(imageUrl) : undefined"
+          :crossorigin="catalogCors(imageUrl)"
           :src="productImageUrl(imageUrl, variant) ?? undefined"
           :alt="model"
           loading="eager"
@@ -147,6 +150,8 @@ onDeactivated(() => {
         <ImageOff v-if="failed.has(imageUrl)" class="h-4 w-4" aria-hidden="true" />
         <img
           v-else
+          :style="catalog || showcase ? sampleStyle(imageUrl) : undefined"
+          :crossorigin="catalogCors(imageUrl)"
           :src="productImageUrl(imageUrl, variant) ?? undefined"
           alt=""
           decoding="async"

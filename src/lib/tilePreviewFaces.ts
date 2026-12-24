@@ -200,6 +200,7 @@ export type ShowroomLayout = FaceSplit & {
   settings?: {
     gap: number
     grout: string
+    patternSeed?: number
     staggered: boolean
     reflection: boolean
     size?: { width: number; height: number }
@@ -213,6 +214,7 @@ export const defaultPaving = {
   gap: 4,
   grout: '#b4b0a8',
   staggered: false,
+  patternSeed: 0,
   reflection: false,
   cropX: 50,
   cropY: 50,

@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { catalogCors } from '@/lib/catalogCaption'
+import { sampleStyle, fitCatalogImage } from '@/lib/catalogSheets'
 import { ref, watch } from 'vue'
 import { ImageOff } from 'lucide-vue-next'
-import { productImageUrl, visibleTileFraction } from '@/lib/productImages'
+import { productImageUrl } from '@/lib/productImages'
 import { useI18n } from '@/lib/i18n'
 
 const props = defineProps<{ url: string | null }>()
@@ -18,7 +20,7 @@ watch(
 )
 function loaded(event: Event) {
   const img = event.currentTarget as HTMLImageElement
-  fraction.value = visibleTileFraction(img.naturalWidth / img.naturalHeight)
+  fraction.value = fitCatalogImage(img)
 }
 </script>
 <template>
@@ -28,13 +30,14 @@ function loaded(event: Event) {
     <img
       v-if="src"
       :key="src"
+      :crossorigin="catalogCors(src)"
       :src="src"
       alt=""
       loading="lazy"
       decoding="async"
       class="absolute inset-0 size-full"
       :class="{ 'opacity-0': !fraction }"
-      :style="{ '--tile-visible': fraction }"
+      :style="[{ '--tile-visible': fraction }, sampleStyle(src)]"
       @load="loaded"
       @error="src = src === url ? null : url"
     />

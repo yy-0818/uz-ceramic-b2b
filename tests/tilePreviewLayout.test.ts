@@ -53,18 +53,20 @@ describe('shared tile preview layout', () => {
   })
 })
 
-describe('texture cover cropping', () => {
-  it('preserves physical aspect ratio and supports deliberate edge crops', () => {
-    const left = tileTextureCrop(1200, 600, 0.5, 1, 0, 0.5)
-    const right = tileTextureCrop(1200, 600, 0.5, 1, 1, 0.5)
-    expect(left).toEqual({ x: 0, y: 0, width: 300, height: 600 })
-    expect(right).toEqual({ x: 900, y: 0, width: 300, height: 600 })
+describe('texture orientation and manual zoom', () => {
+  it.each([
+    [1200, 600, 0.5, true],
+    [600, 1200, 2, true],
+    [1200, 600, 2, false],
+    [600, 1200, 0.5, false],
+    [600, 600, 1, false],
+    [790, 402, 0.5, true],
+  ] as const)('keeps all of %i × %i at ratio %f', (width, height, ratio, rotate) => {
+    expect(tileTextureCrop(width, height, ratio, 1, 0, 1)).toEqual({ x: 0, y: 0, width, height, rotate })
   })
-  it('zooms around the chosen position without reaching outside the source image', () => {
-    const crop = tileTextureCrop(800, 1200, 2, 2, 1, 1)
-    expect(crop.width / crop.height).toBe(2)
-    expect(crop.x + crop.width).toBe(800)
-    expect(crop.y + crop.height).toBe(1200)
+  it('uses the display axes for zoom after rotation', () => {
+    expect(tileTextureCrop(1200, 600, 0.5, 2, 1, 0)).toEqual({ x: 600, y: 300, width: 600, height: 300, rotate: true })
+    expect(tileTextureCrop(1200, 600, 2, 2, 0, 1)).toEqual({ x: 0, y: 300, width: 600, height: 300, rotate: false })
   })
 })
 
@@ -85,4 +87,27 @@ it('distributes all nine textures across the room without mirrored repeats at th
   expect(new Set(row).size).toBe(9)
   expect(patternFace(-1, 0, 9)).toBe(8)
   expect(patternFace(0, 1, 9)).not.toBe(patternFace(0, 0, 9))
+})
+
+describe('random paving', () => {
+  it.each([2, 3, 4, 9, 81])('uses all %i faces once per run, including negative columns', (count) => {
+    const run = (seed: number) =>
+      Array.from({ length: 6 }, (_, row) =>
+        Array.from({ length: count }, (_, i) => patternFace(i - count, row, count, seed)),
+      )
+    const first = run(2468)
+    for (const row of first)
+      expect(row.slice().sort((a, b) => a - b)).toEqual(Array.from({ length: count }, (_, i) => i))
+    expect(first).toEqual(run(2468))
+    expect(first).not.toEqual(run(12345))
+  })
+  it('preserves the shuffle across joint edits and keeps single faces unchanged', () => {
+    const board = (gap: number, seed: number) => {
+      const layout = createTilePreviewLayout(600, 1200, gap, true, seed)
+      return layout.tiles.map((_, i) => tileFaceIndex(layout, i, 4))
+    }
+    expect(board(1, 456)).toEqual(board(8, 456))
+    expect(board(1, 456)).not.toEqual(board(1, 0))
+    expect(patternFace(-1, 2, 1, 456)).toBe(0)
+  })
 })

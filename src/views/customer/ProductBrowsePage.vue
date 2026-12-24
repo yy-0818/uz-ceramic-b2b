@@ -209,7 +209,6 @@ function added() {
   else if (quickOrder.value) closeOptions()
 }
 const filtersOpen = ref(false)
-const desktop = useMediaQuery('(min-width: 768px)')
 const wide = useMediaQuery('(min-width: 1100px)')
 const narrow = useMediaQuery('(max-width: 639px)')
 const hasList = computed(() => selectedCategory.value !== undefined || (products.value.length > 0 && !!query.value))
@@ -331,6 +330,19 @@ function closeOptions() {
   const trigger = listPanel.value?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
   clearSelection()
   trigger?.focus({ preventScroll: true })
+}
+
+async function changeModelPage(page: number) {
+  modelPage.value = page
+  await nextTick()
+  const panel = listPanel.value
+  if (!panel) return
+  panel.querySelector('.quick-list')?.scrollTo(0, 0)
+  const tools = catalogRoot.value?.querySelector('.catalog-tools')
+  if (tools && panel.getBoundingClientRect().top < tools.getBoundingClientRect().bottom) {
+    panel.style.scrollMarginTop = tools.getBoundingClientRect().bottom + 12 + 'px'
+    panel.scrollIntoView({ block: 'start' })
+  }
 }
 
 function backFromToolbar() {
@@ -610,13 +622,6 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 
     <!-- 第 2 级：型号卡片网格（含图片） -->
     <div v-else-if="showModels" ref="listPanel" class="model-list min-w-0">
-      <ProductPagination
-        v-if="desktop"
-        class="!pt-0 !pb-3"
-        v-model:page="modelPage"
-        :total="matchingModels.length"
-        :page-size="modelPageSize"
-      />
       <div v-if="matchingModels.length === 0" class="py-12 text-center">
         <div class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
           <Search class="h-5 w-5" />
@@ -695,8 +700,8 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
         />
       </div>
       <ProductPagination
-        v-if="!desktop"
-        v-model:page="modelPage"
+        :page="modelPage"
+        @update:page="changeModelPage"
         :total="matchingModels.length"
         :page-size="modelPageSize"
       />
@@ -776,6 +781,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
             :key="selectedModel.product_id + previewImage"
             :paused="materialPreviewOpen || cartDetailOpen"
             :split="faceSplit"
+            @layout="faceSplit = $event"
             :finish="selectedSurface.finish"
             :span="selectedSurface.span"
             :spec="selectedSpec"

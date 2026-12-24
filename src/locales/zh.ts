@@ -527,6 +527,8 @@ export default {
     gesture: '拖动旋转 · 滚轮或双指缩放',
     static: '静态铺贴示意',
     grid: '平铺',
+    randomFaces: '随机纹路',
+    reshuffle: '换一组',
     staggered: '错缝',
     reset: '重置视角',
     gap: '缝隙间距',

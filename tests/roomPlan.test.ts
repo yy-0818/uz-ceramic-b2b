@@ -21,11 +21,12 @@ describe('showroom plans', () => {
       floor: 'a',
       wall: 'b',
       measure: defaults,
-      split: { rows: 2, columns: 1, settings: { ...defaultPaving, staggered: true } },
+      split: { rows: 2, columns: 1, settings: { ...defaultPaving, patternSeed: 9321, staggered: true } },
     }
     expect(readPlan(JSON.stringify(plan))).toEqual(plan)
     for (const data of [
       { space: 'x' },
+      { split: { ...plan.split, settings: { ...defaultPaving, patternSeed: -1 } } },
       { measure: { ...defaults, width: -1 } },
       { split: { columns: 999, rows: 1 } },
       { split: { ...plan.split, settings: { ...defaultPaving, grout: 'url(external)' } } },

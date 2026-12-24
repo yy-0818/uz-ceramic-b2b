@@ -534,6 +534,8 @@ export default {
     gesture: 'Drag to rotate · scroll or pinch to zoom',
     static: 'Static layout preview',
     grid: 'Grid',
+    randomFaces: 'Random faces',
+    reshuffle: 'Shuffle again',
     staggered: 'Staggered',
     reset: 'Reset view',
     gap: 'Joint spacing',

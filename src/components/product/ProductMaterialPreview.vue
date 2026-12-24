@@ -35,6 +35,7 @@ function closePreview() {
       settings: {
         gap: gap.value,
         grout: grout.value,
+        patternSeed: patternSeed.value,
         staggered: staggered.value,
         reflection: reflection.value,
         cropX: cropX.value,
@@ -64,12 +65,15 @@ const imageLoading = ref(true)
 const sceneLoading = ref(true)
 const flat = ref(false)
 const failed = ref(false)
+const patternSeed = ref(initial?.patternSeed ?? 0)
 const staggered = ref(initial?.staggered ?? false)
 const gap = ref(initial?.gap ?? 4)
 const grout = ref(initial?.grout ?? '#b4b0a8')
 const inferredSize = ref({ width: 600, height: 600 })
 const size = computed(() => dimensions.value ?? props.spec ?? inferredSize.value)
-const layout = computed(() => createTilePreviewLayout(size.value.width, size.value.height, gap.value, staggered.value))
+const layout = computed(() =>
+  createTilePreviewLayout(size.value.width, size.value.height, gap.value, staggered.value, patternSeed.value),
+)
 const original = computed(() => productImageUrl(props.url, 'detail')!)
 const imageSource = ref(original.value)
 const textureCanvases = shallowRef<HTMLCanvasElement[]>([])
@@ -393,7 +397,13 @@ onBeforeUnmount(() => {
       </div>
       <div class="min-w-0 space-y-2 rounded-2xl border border-border/60 bg-muted/25 p-2 lg:space-y-4 lg:p-4">
         <p class="hidden text-xs leading-relaxed text-muted-foreground lg:block">{{ t('materialPreview.notice') }}</p>
-        <PavingControls v-model:staggered="staggered" v-model:gap="gap" v-model:grout="grout" />
+        <PavingControls
+          v-model:pattern-seed="patternSeed"
+          :face-count="faces.length"
+          v-model:staggered="staggered"
+          v-model:gap="gap"
+          v-model:grout="grout"
+        />
         <details v-if="desktop" class="group rounded-lg border border-border/60 bg-card px-3">
           <summary
             class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden"
