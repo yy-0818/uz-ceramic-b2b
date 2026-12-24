@@ -674,14 +674,20 @@ onMounted(load)
                         v-model.number="planLoss"
                       />
                     </label>
-                    <RouterLink
-                      v-for="l in [1, 2]"
-                      :key="l"
-                      :to="{ path: '/catalog', query: { product: material.product_id, level: l } }"
-                      class="text-primary font-semibold"
-                    >
-                      L{{ l }} · {{ demand(material, l, planArea, planLoss) || '—' }} {{ t('customer.catalog.box') }} ›
-                    </RouterLink>
+                    <template v-if="planArea > 0">
+                      <template v-for="l in [1, 2]" :key="l">
+                        <RouterLink
+                          v-if="demand(material, l, planArea, planLoss)"
+                          :to="{ path: '/catalog', query: { product: material.product_id, level: l } }"
+                          class="inline-flex items-center min-h-10 px-2 rounded-lg bg-primary/10 text-primary font-semibold"
+                        >
+                          L{{ l }} · {{ demand(material, l, planArea, planLoss) }} {{ t('customer.catalog.box') }} ›
+                        </RouterLink>
+                        <span v-else class="text-muted-foreground">
+                          L{{ l }} · {{ planLoss >= 0 && planLoss <= 100 ? fw('unknown') : fw('invalid') }}
+                        </span>
+                      </template>
+                    </template>
                   </div>
                 </details>
               </template>

@@ -60,6 +60,14 @@ test('select a floor tile and open its product without wall controls', async ({ 
   await gallery.locator('.floor-only button').click()
   await gallery.getByRole('button', { name: 'A60F001', exact: true }).click()
   await expect(gallery.locator('a[href^="/catalog?product"]')).toHaveAttribute('href', '/catalog?product=a')
+  if (isMobile) await gallery.locator('.floor-only button').click()
+  const area = page.getByLabel('铺贴面积 ㎡', { exact: true })
+  await gallery.locator('details').filter({ has: area }).locator('summary').click()
+  await area.fill('180')
+  const estimate = gallery.getByRole('link', { name: /L1 · 132 箱/ })
+  await expect(estimate).toHaveAttribute('href', '/catalog?product=a&level=1')
+  await area.fill('0')
+  await expect(estimate).toHaveCount(0)
 })
 
 test('catalog permission protects showroom and landing choices', async ({ page }) => {
