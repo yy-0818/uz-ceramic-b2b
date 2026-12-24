@@ -1451,24 +1451,38 @@ export function createShowroom(
     baseDistance = single ? Math.max(h / verticalFit, w / camera.aspect, 0.66) * 1.92 : direction.length()
     camera.zoom = outdoor ? Math.min(0.92, camera.aspect * 0.82) : single ? 1 : (ground ? 0.82 : 0.87) - portrait * 0.33
     if (ground && bounds) {
-      controls.target.set(0, elevation * 0.39, bounds.center - depth * 0.12)
+      controls.target.set(0, elevation * 0.45, bounds.center)
       const angles: Record<Space, [number, number]> = {
-        living: [0.23, 0.41],
-        bedroom: [0.46, 0.53],
-        kitchen: [-0.45, 0.78],
-        bath: [0.34, 0.88],
-        shop: [-0.32, 0.38],
+        living: [0.18, 0.46],
+        bedroom: [0.34, 0.51],
+        kitchen: [-0.38, 0.66],
+        bath: [0.3, 0.76],
+        shop: [-0.26, 0.44],
       }
       const [yaw, rise] = angles[space]
       direction.set(yaw, rise, 1)
-      if (space === 'bedroom') controls.target.set(-breadth * 0.14, elevation * 0.35, bounds.center)
       const radius = Math.hypot(breadth, depth, elevation)
-      baseDistance = radius * 0.91
+      baseDistance = radius * 1.15
       const compact = matchMedia('(max-width: 767px)').matches
       const landscape = compact && camera.aspect > 1
-      camera.zoom =
-        Math.min(landscape ? 0.64 : 0.98, (compact ? 1.09 : 1.36) * camera.aspect) *
-        (space === 'bedroom' || space === 'shop' ? 0.9 : 1)
+      // Project every corner at the preset angle. Reserve space for floating controls.
+      const axis = direction.clone().normalize()
+      const right = new T.Vector3().crossVectors(camera.up, axis).normalize()
+      const up = new T.Vector3().crossVectors(axis, right)
+      const usableY = T.MathUtils.clamp(1 - (compact ? 212 : 158) / host.clientHeight, 0.54, 0.88)
+      const tan = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
+      camera.zoom = Infinity
+      for (const x of [-bounds.half, bounds.half])
+        for (const y of [0, elevation])
+          for (const z of [-3, bounds.front]) {
+            const delta = new T.Vector3(x, y, z).sub(controls.target)
+            const reach = (baseDistance - delta.dot(axis)) * tan
+            camera.zoom = Math.min(
+              camera.zoom,
+              (reach * camera.aspect * 0.94) / Math.abs(delta.dot(right)),
+              (reach * usableY) / Math.abs(delta.dot(up)),
+            )
+          }
       controls.rotateSpeed = compact ? (landscape ? 0.42 : 0.86) : 0.65
       camera.far = Math.max(50, radius * 4)
       controls.minPolarAngle = 0.18

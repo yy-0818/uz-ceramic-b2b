@@ -481,7 +481,7 @@ const stageTools = computed(() =>
             class="model-host absolute inset-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
           />
           <span
-            v-if="roomSize && ready"
+            v-if="roomSize && ready && expanded"
             class="plate pointer-events-none absolute left-3 bottom-16 md:bottom-14 px-3 py-1.5 text-xs tabular-nums rounded-full max-md:!bottom-[calc(4.875rem+max(10px,env(safe-area-inset-bottom)))] max-md:max-w-[calc(100%-10rem)] max-md:truncate max-md:px-2 max-md:text-[11px]"
           >
             {{ roomSize.length }} × {{ roomSize.width }} × {{ roomSize.height }} m
@@ -570,13 +570,17 @@ const stageTools = computed(() =>
               </button>
             </div>
             <span
-              v-else-if="!expanded"
+              v-else-if="!expanded && !roomSize"
               :class="{ 'max-md:!hidden': roomSize }"
               class="plate hidden rounded-full px-3 py-1.5 text-[11px] sm:inline-flex"
             >
               {{ t('studio.note') }}
             </span>
-            <div class="plate zoom flex rounded-full" :class="view === 'exterior' ? 'sm:ml-auto' : 'ml-auto'">
+            <div
+              v-if="!space || !mobile"
+              class="plate zoom flex rounded-full"
+              :class="view === 'exterior' ? 'sm:ml-auto' : 'ml-auto'"
+            >
               <button
                 :aria-label="t('productMedia.zoomOut')"
                 :title="t('productMedia.zoomOut')"

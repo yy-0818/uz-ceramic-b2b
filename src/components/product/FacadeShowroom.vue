@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { Minus, Plus, RotateCcw, Move3D, Sun, Lamp, CloudSun, Maximize2, Minimize2 } from 'lucide-vue-next'
+import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from '@/lib/i18n'
 import { sample, type Sample } from '@/lib/facade'
 import { building } from '@/lib/facadeModel'
 const props = defineProps<{ main: Sample; accent?: Sample }>()
 const { t } = useI18n()
+const mobile = useMediaQuery('(max-width: 767px)')
 const views = ['3D', 'front', 'rear', 'lobby'] as const
 const view = ref<(typeof views)[number]>('3D')
 const dialog = ref<HTMLDialogElement>()
@@ -79,7 +81,10 @@ function zoom(inward: boolean) {
   scene?.zoom(inward)
 }
 onMounted(refresh)
-watch(view, reset)
+watch(view, (v) => scene?.reset(v, !mobile.value))
+watch(mobile, (small) => {
+  if (small) view.value = '3D'
+})
 watch(() => JSON.stringify([props.main, props.accent]), refresh)
 onBeforeUnmount(() => {
   clearTimeout(timer)
@@ -115,7 +120,7 @@ onBeforeUnmount(() => {
       <span role="status" class="pointer-events-none absolute top-1/2 z-10">
         <span v-if="announce" class="plate px-3 py-2 text-xs">{{ t(modes[light]![0]) }}</span>
       </span>
-      <div class="views plate absolute flex p-1 text-xs z-10">
+      <div v-if="!mobile" class="views plate absolute flex p-1 text-xs z-10">
         <button
           v-for="v in views"
           :key="v"
@@ -129,7 +134,7 @@ onBeforeUnmount(() => {
       <div class="absolute inset-0" :class="{ 'opacity-0': failed }">
         <div ref="model" class="absolute inset-0 cursor-grab active:cursor-grabbing" @dblclick="reset" />
       </div>
-      <div class="zoom plate absolute flex z-10">
+      <div v-if="!mobile" class="zoom plate absolute flex z-10">
         <button class="action" :aria-label="t('productMedia.zoomOut')" @click="zoom(false)">
           <Minus :size="18" />
         </button>
@@ -251,6 +256,18 @@ onBeforeUnmount(() => {
   .action {
     width: 44px;
     height: 44px;
+  }
+}
+@container (min-width: 460px) and (max-width: 680px) {
+  .toolbar {
+    justify-content: flex-end;
+  }
+  .drag {
+    display: none;
+  }
+  .views {
+    top: var(--top);
+    left: 14px;
   }
 }
 @media (max-width: 767px) {

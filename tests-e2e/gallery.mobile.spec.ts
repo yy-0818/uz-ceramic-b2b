@@ -275,3 +275,24 @@ test('compact showroom actions stay accessible after save and share', async ({ p
     if (capturePreviews) await page.screenshot({ path: '/tmp/shop-mobile-' + width + '.png', scale: 'css' })
   }
 })
+
+test('facade keeps preset views and zoom controls on desktop only', async ({ page, isMobile }) => {
+  await page.goto('/showroom')
+  const gallery = page.locator('.gallery')
+  if (isMobile) {
+    await gallery.getByRole('combobox', { name: '瓷砖展厅' }).click()
+    await page.getByRole('option', { name: '大厦外墙' }).click()
+  } else await gallery.getByRole('button', { name: '大厦外墙' }).first().click()
+  const facade = gallery.locator('.facade')
+  await expect(facade.locator('canvas').first()).toBeVisible({ timeout: 25000 })
+  await expect(facade.locator('.views, .zoom')).toHaveCount(isMobile ? 0 : 2)
+  if (capturePreviews)
+    await page.screenshot({ path: '/tmp/showcase-' + isMobile + '.png', scale: 'css', animations: 'disabled' })
+  if (!isMobile) {
+    for (const name of ['正立面', '背立面', '入口', '3D']) {
+      const button = facade.getByRole('button', { name, exact: true })
+      await button.click()
+      await expect(button).toHaveAttribute('aria-pressed', 'true')
+    }
+  }
+})

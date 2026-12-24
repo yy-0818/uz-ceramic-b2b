@@ -303,13 +303,24 @@ export function building(host: HTMLElement) {
     const distance = lobby
       ? Math.max(13, 24 / camera.aspect)
       : view === '3D'
-        ? Math.max(86, 93 / camera.aspect)
-        : Math.max(74, 82 / camera.aspect)
+        ? Math.max(82, 83 / camera.aspect, 60 / Math.max(0.54, 1 - 148 / host.clientHeight))
+        : Math.max(71, 77 / camera.aspect, 54 / Math.max(0.54, 1 - 148 / host.clientHeight))
     controls.minDistance = lobby ? 5 : 23
     controls.maxDistance = distance * 1.6
     return distance
   }
-  function reset(view: typeof current) {
+  let flight = 0
+  function stopFlight() {
+    if (flight) fit(current)
+    cancelAnimationFrame(flight)
+    flight = 0
+  }
+  controls.addEventListener('start', stopFlight)
+  function reset(view: typeof current, animate = false) {
+    stopFlight()
+    const origin = controls.target.clone()
+    const start = new T.Spherical().setFromVector3(camera.position.clone().sub(origin))
+
     current = view
     const lobby = view === 'lobby'
     const distance = fit(view)
@@ -323,12 +334,40 @@ export function building(host: HTMLElement) {
       .setLength(distance)
       .add(controls.target)
     camera.position.y = Math.max(2, camera.position.y)
+    if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const destination = controls.target.clone()
+      const end = new T.Spherical().setFromVector3(camera.position.clone().sub(destination))
+      const arc = Math.atan2(Math.sin(end.theta - start.theta), Math.cos(end.theta - start.theta))
+      // Keep the starting radius in range when moving between the lobby and the full building.
+      controls.minDistance = Math.min(controls.minDistance, start.radius)
+      controls.maxDistance = Math.max(controls.maxDistance, start.radius + Math.abs(arc) * 4)
+      const begin = performance.now()
+      const step = (now: number) => {
+        const progress = T.MathUtils.clamp((now - begin) / 650, 0, 1)
+        const t = progress * progress * (3 - 2 * progress)
+        controls.target.lerpVectors(origin, destination, t)
+        camera.position
+          .setFromSphericalCoords(
+            T.MathUtils.lerp(start.radius, end.radius, t) + Math.sin(t * Math.PI) * Math.abs(arc) * 4,
+            T.MathUtils.lerp(start.phi, end.phi, t),
+            start.theta + arc * t,
+          )
+          .add(controls.target)
+        if (progress === 1) fit(view)
+        controls.update()
+        draw()
+        flight = progress < 1 ? requestAnimationFrame(step) : 0
+      }
+      step(begin)
+      return
+    }
     controls.update()
     draw()
   }
   const observer = new ResizeObserver(() => {
     const { clientWidth: w, clientHeight: h } = host
     if (!w || !h) return
+    stopFlight()
     renderer.setSize(w, h)
     renderer.setDrawingBufferSize(
       w,
@@ -362,6 +401,7 @@ export function building(host: HTMLElement) {
       draw()
     },
     zoom(inward: boolean) {
+      stopFlight()
       if (inward) controls.dollyIn(0.8)
       else controls.dollyOut(0.8)
       controls.update()
@@ -377,6 +417,7 @@ export function building(host: HTMLElement) {
       draw()
     },
     dispose() {
+      stopFlight()
       disposed = true
       observer.disconnect()
       controls.dispose()

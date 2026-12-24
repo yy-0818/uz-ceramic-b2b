@@ -113,10 +113,10 @@ watch([photo, () => (wallMode.value === 'wall' && props.wall) || props.floor], a
   <section class="p-3 text-sm space-y-3 min-w-0">
     <div class="flex flex-wrap gap-2 items-center">
       <label
-        class="flex-1 cursor-pointer flex items-center justify-center gap-2 rounded-xl border border-dashed border-primary/50 text-primary bg-accent font-semibold focus-within:ring-2"
-        :class="photo ? 'p-2' : 'py-12 flex-col'"
+        class="flex-1 cursor-pointer flex items-center justify-center gap-2 rounded-2xl border border-dashed border-primary/35 text-primary bg-gradient-to-b from-accent/60 to-background/60 hover:border-primary font-semibold focus-within:ring-2"
+        :class="photo ? 'p-2' : 'py-10 flex-col'"
       >
-        <ImagePlus :class="photo ? 'size-5' : 'size-9'" />
+        <ImagePlus :class="photo ? 'size-5' : 'size-12 rounded-2xl bg-card shadow-sm p-3'" />
         {{ t('plans.photo') }}
         <input
           type="file"
@@ -128,7 +128,7 @@ watch([photo, () => (wallMode.value === 'wall' && props.wall) || props.floor], a
       </label>
       <button v-if="photo" class="text-primary p-2" @click="photo = ''">{{ t('plans.remove') }}</button>
     </div>
-    <p class="text-muted-foreground text-xs">{{ t('plans.local') }}</p>
+    <p class="text-muted-foreground text-xs text-center leading-relaxed">{{ t('plans.local') }}</p>
     <p v-if="error" role="alert">{{ t('feedback.failed') }}</p>
     <template v-if="photo">
       <div class="grid grid-cols-2 gap-3 [&_input]:w-full [&_input]:accent-primary">

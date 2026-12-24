@@ -112,15 +112,16 @@ async function add(side: Side) {
 </script>
 <template>
   <section class="p-3 min-w-0 text-sm space-y-3">
-    <div class="flex items-center justify-between">
-      <strong>{{ t('plans.estimate') }}</strong>
-      <RouterLink v-if="canBuy" to="/checkout" class="text-primary">{{ t('customer.cart.checkoutBtn') }}</RouterLink>
+    <div v-if="canBuy" class="flex justify-end">
+      <RouterLink to="/checkout" class="text-primary text-xs font-semibold">
+        {{ t('customer.cart.checkoutBtn') }}
+      </RouterLink>
     </div>
-    <div class="grid grid-cols-6 gap-2 rounded-xl bg-muted/60 p-2">
+    <div class="grid grid-cols-6 gap-3">
       <label
         v-for="key in ['length', 'width', 'height', 'openings', 'loss'] as const"
         :key="key"
-        class="text-xs"
+        class="text-xs text-muted-foreground font-medium"
         :class="key === 'loss' || key === 'openings' ? 'col-span-3' : 'col-span-2'"
       >
         {{ t('plans.' + key) }}
@@ -152,12 +153,12 @@ async function add(side: Side) {
         />
       </svg>
       <div class="flex-1 min-w-0 space-y-2">
-        <div v-for="l in lines" :key="l.side" class="p-3 border rounded-2xl space-y-2 bg-background/60">
+        <div v-for="l in lines" :key="l.side" class="p-3 border border-primary/10 rounded-2xl space-y-3 bg-accent/40">
           <div class="flex flex-col gap-1">
             <strong>{{ t('gallery.' + l.side) }} · {{ l.item.model }}</strong>
             <span>
               {{ l.sqm.toFixed(2) }} m² · {{ l.rate }} m²/{{ t('plans.box') }} →
-              <b class="text-primary text-base">{{ l.boxes || '–' }} {{ t('plans.box') }}</b>
+              <b class="text-primary text-lg tabular-nums">{{ l.boxes || '–' }} {{ t('plans.box') }}</b>
             </span>
           </div>
           <div v-if="canBuy" class="flex flex-wrap gap-2">
@@ -194,7 +195,7 @@ async function add(side: Side) {
         </div>
       </div>
     </div>
-    <p class="text-xs text-muted-foreground">{{ t(area ? 'plans.note' : 'plans.invalid') }}</p>
+    <p v-if="!area" role="alert" class="text-xs text-destructive">{{ t('plans.invalid') }}</p>
     <p v-if="status" role="status">{{ t(status) }}</p>
   </section>
 </template>

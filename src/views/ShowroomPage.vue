@@ -298,7 +298,7 @@ function closePreview() {
 onMounted(load)
 </script>
 <template>
-  <div class="gallery relative grid flex-1 min-h-0 md:gap-2 md:grid-cols-[minmax(0,1fr)_clamp(18rem,32vw,30rem)]">
+  <div class="gallery relative grid flex-1 min-h-0 md:gap-y-2">
     <Card v-if="loading" class="relative row-span-2 md:col-span-2 overflow-hidden flex-1" aria-busy="true">
       <ShowroomLoading :label="t('gallery.title')" />
       <Button
@@ -404,7 +404,7 @@ onMounted(load)
       </Card>
       <Card
         :style="{ '--toolbar-height': barHeight + 'px' }"
-        class="scene-card flex flex-col overflow-hidden min-w-0 min-h-0"
+        class="scene-card relative flex flex-col overflow-hidden min-w-0 min-h-0"
       >
         <Facade
           v-if="space === 'facade'"
@@ -430,7 +430,7 @@ onMounted(load)
           v-model:dimensions="dimensions"
           @preview="preview = true"
         />
-        <div class="surface-strip border-t p-1.5 flex items-center gap-1">
+        <div class="surface-strip absolute rounded-2xl p-1 flex items-center gap-1">
           <template v-for="slot in ['floor', 'wall'] as const" :key="slot">
             <Button
               v-if="slot === 'wall'"
@@ -450,9 +450,9 @@ onMounted(load)
               <ProductThumbnail
                 v-if="slot === 'floor' || secondary"
                 :url="image(slot === 'floor' ? primary : secondary!)"
-                class="size-8 hidden sm:grid"
+                class="size-8 max-[359px]:hidden"
               />
-              <span v-else class="size-8 hidden sm:block bg-muted border border-dashed rounded-lg" />
+              <span v-else class="size-8 max-[359px]:hidden bg-muted border border-dashed rounded-lg" />
               <span class="min-w-0">
                 <span class="block text-xs text-muted-foreground">
                   {{ t((facade ? 'plans.facade_' : 'gallery.') + slot) }}
@@ -479,7 +479,7 @@ onMounted(load)
           <SlidersHorizontal class="size-5" />
         </Button>
       </Card>
-      <div class="min-h-0 min-w-0 max-md:contents">
+      <div class="tools-host min-h-0 min-w-0 max-md:contents">
         <dialog
           ref="drawer"
           class="tool-drawer surface-card bg-card text-card-foreground border rounded-2xl"
@@ -496,7 +496,7 @@ onMounted(load)
           >
             <span class="w-10 h-1 rounded-full bg-muted-foreground/35" />
           </div>
-          <div class="tool-tabs flex p-1.5 gap-1 border-b shrink-0 bg-muted/45">
+          <div class="tool-tabs flex p-1 gap-1 shrink-0 bg-muted/70">
             <button
               v-if="mobile"
               autofocus
@@ -569,17 +569,18 @@ onMounted(load)
               <button
                 v-for="p in matches"
                 :key="p.product_id"
-                class="relative flex flex-col min-w-0 rounded-xl border overflow-hidden aria-pressed:border-primary aria-pressed:bg-accent hover:border-primary"
+                class="relative min-w-0 rounded-xl overflow-hidden aspect-square"
+                :title="p.model"
                 :aria-pressed="(target === 'floor' ? floor : wall) === p.product_id"
                 @click="pick(p.product_id)"
               >
-                <ProductThumbnail :url="image(p)" class="w-full aspect-[3/2] rounded-none border-0" />
+                <ProductThumbnail :url="image(p)" class="size-full rounded-none border-0" />
                 <Check
                   v-if="(target === 'floor' ? floor : wall) === p.product_id"
                   class="absolute right-1 top-1 size-5 p-1 bg-primary text-primary-foreground rounded-full"
                 />
                 <span
-                  class="block w-full leading-tight font-medium px-0.5 py-1 text-balance [overflow-wrap:anywhere]"
+                  class="sample-code absolute inset-x-0 bottom-0 leading-tight font-semibold px-1 pb-1.5 pt-4 [overflow-wrap:anywhere]"
                   :class="p.model.length > 9 ? 'text-[10px] tracking-tight' : 'text-[11px]'"
                 >
                   {{ p.model }}
@@ -587,7 +588,6 @@ onMounted(load)
               </button>
               <p v-if="!matches.length" class="col-span-full p-4 text-sm">{{ t('gallery.empty') }}</p>
             </div>
-            <p class="hidden lg:block text-[11px] text-muted-foreground px-2 py-1 border-t">{{ t('gallery.note') }}</p>
           </div>
           <div v-show="tool === 'estimate'" class="overflow-y-auto">
             <RoomEstimate :portal-target="drawer" v-model="measure" :floor="primary" :wall="secondary" />
@@ -614,7 +614,7 @@ onMounted(load)
 <style scoped>
 .samples {
   grid-auto-rows: max-content;
-  grid-template-columns: repeat(auto-fill, minmax(4.7rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(4.9rem, 23%), 1fr));
 }
 .samples :deep(.sample-face img) {
   transform: scale(1.1);
@@ -622,7 +622,88 @@ onMounted(load)
 }
 
 .gallery {
+  --tools-width: clamp(18rem, 30vw, 28rem);
+  grid-template-columns: minmax(0, 1fr) var(--tools-width);
   grid-template-rows: auto minmax(0, 1fr);
+}
+.sample-code {
+  color: white;
+  background: linear-gradient(transparent, rgba(8, 20, 20, 0.74));
+  text-shadow: 0 1px 3px #0007;
+}
+.samples button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 2px hsl(var(--primary)),
+    inset 0 0 0 3px white;
+}
+.samples button:hover .sample-code {
+  background: linear-gradient(transparent, #063b33dc);
+}
+.surface-strip,
+.tool-drawer {
+  background: hsl(var(--card) / 0.86);
+  border: 1px solid hsl(var(--card) / 0.68);
+  backdrop-filter: none;
+  box-shadow:
+    0 6px 24px #0c30251a,
+    0 1px 4px #0c302514;
+}
+.tool-tabs {
+  margin: 9px 9px 0;
+  border-radius: 15px;
+}
+.tool-tabs button {
+  border-radius: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.tool-tabs button[aria-pressed='true'] {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+@media (min-width: 768px) {
+  .scene-card {
+    grid-area: 2/1/3/-1;
+    padding-right: var(--tools-width);
+    background: #e7edf0;
+  }
+  .scene-card:has(.facade) {
+    background: linear-gradient(#abcae3, #edf3f6 68%, #d6d4ce);
+  }
+  .scene-card:has([data-light='1'].facade) {
+    background: linear-gradient(#bbccd9, #f5efe5 68%, #d8d4cf);
+  }
+  .scene-card:has([data-light='2'].facade) {
+    background: linear-gradient(#73a6d6, #d6eaff 68%, #afbfcf);
+  }
+  .tools-host {
+    grid-area: 2/2/3/3;
+    position: relative;
+    margin: 12px 12px 12px 0;
+    z-index: 2;
+  }
+  .surface-strip {
+    bottom: 12px;
+    left: 12px;
+    width: min(25rem, calc(100% - var(--tools-width) - 164px));
+    z-index: 3;
+  }
+  .surface-strip button[aria-pressed] {
+    min-height: 46px;
+  }
+  .tool-drawer {
+    border-radius: 20px;
+  }
+}
+@media (min-width: 768px) and (max-width: 1000px) {
+  .surface-strip .sample-face,
+  .surface-strip span.border-dashed {
+    display: none;
+  }
 }
 .scene-bar {
   max-height: 35dvh;
@@ -670,6 +751,21 @@ onMounted(load)
     border-radius: 1.25rem;
     background: hsl(var(--card) / 0.94);
     box-shadow: 0 4px 22px #122c2426;
+  }
+  .surface-strip button[aria-pressed] {
+    gap: 5px;
+    padding-inline: 5px;
+  }
+  .surface-strip strong {
+    font-size: 12px;
+  }
+  .surface-strip .sample-face,
+  .surface-strip span.border-dashed {
+    width: 26px;
+    height: 30px;
+  }
+  .tool-drawer {
+    background: hsl(var(--card) / 0.96);
   }
   .scene-bar {
     top: max(8px, env(safe-area-inset-top));
@@ -769,7 +865,6 @@ onMounted(load)
   box-shadow: 0 3px 8px #073d321c;
 }
 .tool-tabs button[aria-pressed='true'] {
-  background: hsl(var(--card));
   box-shadow:
     0 1px 5px #082a211a,
     inset 0 0 0 1px hsl(var(--primary) / 0.18);
