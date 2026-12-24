@@ -7,12 +7,13 @@ import { useProducts, type ProductWithColors } from '@/composables/useProducts'
 import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
 import { Star, Bell, X, Check } from 'lucide-vue-next'
-const props = defineProps<{ user: string; product?: ProductWithColors; compact?: boolean }>()
+const props = defineProps<{ user: string; product?: ProductWithColors; compact?: boolean; embedded?: boolean }>()
 const { t } = useI18n()
 const { fetchCatalogDetails } = useProducts()
 type Mark = { product_id: string; grade: number; shade: string }
 const table = () => (supabase as any).from('customer_bookmarks')
 const list = ref<Mark[]>([])
+const arrived = ref(new Set<Mark>())
 const models = ref(new Map<string, string>())
 const busy = ref(false),
   failed = ref(false)
@@ -44,6 +45,16 @@ async function load() {
       : await fetchCatalogDetails([...new Set(rows.map((r) => r.product_id))])
     if (id !== revision) return
     models.value = new Map(products.map((p) => [p.product_id, p.model]))
+    const byId = new Map(products.map((p) => [p.product_id, p]))
+    arrived.value = new Set(
+      rows.filter((r) => {
+        const p = byId.get(r.product_id)
+        if (!p || !r.grade) return false
+        return r.shade
+          ? p.colors?.some((c) => c.stock_level === r.grade && c.color_code === r.shade && c.boxes > 0)
+          : (r.grade === 1 ? p.total_boxes_level1 : p.total_boxes_level2) > 0
+      }),
+    )
     list.value = rows
   } catch {
     if (id === revision) failed.value = true
@@ -156,8 +167,18 @@ async function change(row: Mark, remove = false) {
       {{ t('feedback.failed') }} · {{ t('common.refresh') }}
     </Button>
   </div>
-  <details v-else-if="list.length || failed" class="rounded-2xl border bg-card text-sm">
-    <summary class="cursor-pointer font-semibold p-3">{{ t('desk.saved') }} · {{ list.length }}</summary>
+  <component
+    :is="embedded ? 'div' : 'details'"
+    v-else-if="embedded || list.length || failed"
+    class="text-sm"
+    :class="{ 'rounded-2xl border bg-card': !embedded }"
+  >
+    <p v-if="embedded && !list.length && !failed" class="text-muted-foreground text-xs px-3 pb-3">
+      {{ t(busy ? 'common.loading' : 'desk.gradeHint') }}
+    </p>
+    <summary v-if="!embedded" class="cursor-pointer font-semibold p-3">
+      {{ t('desk.saved') }} · {{ list.length }}
+    </summary>
     <div v-for="(group, index) in [list.filter((r) => !r.grade), alerts]" :key="index">
       <template v-if="group.length">
         <h3 class="px-4 py-2 text-xs bg-muted/60 font-semibold">
@@ -174,6 +195,7 @@ async function change(row: Mark, remove = false) {
             }"
           >
             {{ models.get(row.product_id) }}
+            <b v-if="arrived.has(row)" class="text-xs text-primary">{{ t('desk.ready') }}</b>
             <span v-if="row.grade" class="ml-2 text-xs text-primary">
               L{{ row.grade }}{{ row.shade ? ' · ' + shadeLabel(row.shade, t) : '' }}
             </span>
@@ -196,5 +218,5 @@ async function change(row: Mark, remove = false) {
     <Button v-if="failed" variant="outline" @click="load">
       {{ t('feedback.failed') }} · {{ t('common.refresh') }}
     </Button>
-  </details>
+  </component>
 </template>

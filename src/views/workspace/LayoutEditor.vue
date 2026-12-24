@@ -1,0 +1,150 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { labels, type Layout, type Module } from './preferences'
+import { useI18n } from '@/lib/i18n'
+import { ArrowUp, ArrowDown, Eye, EyeOff, PanelRight, ChevronDown, ChevronUp, GripVertical } from 'lucide-vue-next'
+const { t } = useI18n()
+const layout = defineModel<Layout>('layout', { required: true })
+defineProps<{ mobile: boolean; customer: boolean }>()
+const emit = defineEmits<{ reset: [] }>()
+const dragging = ref<number>()
+function start(e: DragEvent, index: number) {
+  dragging.value = index
+  e.dataTransfer?.setData('application/x-tileport-block', layout.value.blocks[index]!.id)
+}
+function move(from: number, to: number) {
+  const blocks = layout.value.blocks
+  if (from < 0 || to < 0 || to >= blocks.length || from === to) return
+  const [b] = blocks.splice(from, 1)
+  if (b) blocks.splice(to, 0, b)
+}
+function prioritize(list: Module[]) {
+  for (const key of list.slice().reverse()) {
+    const block = layout.value.blocks.find((b) => b.id === key)
+    if (block) {
+      block.right = false
+      block.hidden = false
+    }
+    move(
+      layout.value.blocks.findIndex((b) => b.id === key),
+      0,
+    )
+  }
+}
+function touch(e: PointerEvent, i: number) {
+  if (e.pointerType === 'mouse') return
+  const handle = e.currentTarget as HTMLElement
+  handle.setPointerCapture(e.pointerId)
+  dragging.value = i
+}
+function touchEnd(e: PointerEvent) {
+  if (e.pointerType === 'mouse' || dragging.value === undefined) return
+  const row = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-block]')
+  if (row) move(dragging.value, Number(row.dataset.block))
+  dragging.value = undefined
+}
+</script>
+<template>
+  <div class="space-y-3">
+    <div class="flex flex-wrap gap-2 items-center text-sm">
+      <button class="pill" @click="prioritize(['pins'])">{{ t('desk.pinFirst') }}</button>
+      <button v-if="layout.blocks.some((b) => b.id === 'recent')" class="pill" @click="prioritize(['tasks', 'recent'])">
+        {{ t('desk.orderFirst') }}
+      </button>
+      <button v-if="customer" class="pill" @click="prioritize(['progress', 'favorites', 'analysis'])">
+        {{ t('desk.buyFirst') }}
+      </button>
+    </div>
+    <div
+      v-for="(b, i) in layout.blocks"
+      :key="b.id"
+      :data-block="i"
+      class="flex flex-wrap gap-1 items-center border rounded-xl px-1 py-1.5 text-sm"
+      :class="dragging === i ? 'bg-accent' : b.hidden ? 'bg-muted text-muted-foreground' : 'bg-card'"
+      draggable="true"
+      @dragstart="start($event, i)"
+      @dragend="dragging = undefined"
+      @dragover.prevent
+      @drop.prevent="dragging !== undefined && move(dragging, i)"
+    >
+      <span
+        class="touch-none cursor-grab text-muted-foreground p-1"
+        @pointerdown="touch($event, i)"
+        @pointerup="touchEnd"
+        @pointercancel="dragging = undefined"
+      >
+        <GripVertical class="size-4" />
+      </span>
+      <span class="flex-1 min-w-16 font-medium">{{ t(labels[b.id]) }}</span>
+      <div class="flex flex-wrap items-center ml-auto">
+        <button class="action" :disabled="!i" :aria-label="t('desk.up') + t(labels[b.id])" @click="move(i, i - 1)">
+          <ArrowUp />
+        </button>
+        <button
+          class="action"
+          :disabled="i === layout.blocks.length - 1"
+          :aria-label="t('desk.down') + t(labels[b.id])"
+          @click="move(i, i + 1)"
+        >
+          <ArrowDown />
+        </button>
+        <button v-if="!mobile && layout.split !== 1" class="action !w-auto px-2 text-xs" @click="b.right = !b.right">
+          <PanelRight />
+          {{ t(b.right ? 'desk.right' : 'desk.left') }}
+        </button>
+        <button
+          class="action"
+          :disabled="b.hidden"
+          :aria-label="t(b.fold ? 'desk.unfold' : 'desk.fold') + t(labels[b.id])"
+          @click="b.fold = !b.fold"
+        >
+          <component :is="b.fold ? ChevronDown : ChevronUp" />
+        </button>
+        <button
+          class="action text-primary"
+          :aria-label="t(b.hidden ? 'desk.show' : 'desk.hide') + t(labels[b.id])"
+          @click="b.hidden = !b.hidden"
+        >
+          <component :is="b.hidden ? EyeOff : Eye" />
+        </button>
+      </div>
+    </div>
+    <div class="flex items-center gap-3 flex-wrap text-sm">
+      <label class="flex items-center gap-2 min-h-11">
+        <input type="checkbox" v-model="layout.compact" class="size-4 accent-primary" />
+        {{ t('desk.density') }}
+      </label>
+      <label v-if="layout.blocks.some((b) => b.id === 'recent')">
+        {{ t('desk.recent') }}
+        <select class="pill" v-model.number="layout.count">
+          <option>3</option>
+          <option>5</option>
+          <option>10</option>
+        </select>
+      </label>
+      <label v-if="!mobile">
+        {{ t('desk.columns') }}
+        <select v-model.number="layout.split" class="pill">
+          <option value="2">8 + 4</option>
+          <option value="3">7 + 5</option>
+          <option value="1">{{ t('desk.single') }}</option>
+        </select>
+      </label>
+    </div>
+    <div class="flex flex-wrap gap-2 items-center text-xs text-muted-foreground">
+      <button class="pill" @click="emit('reset')">{{ t('desk.resetLayout') }}</button>
+      {{ t('desk.resetDevice') }}
+    </div>
+  </div>
+</template>
+<style scoped>
+.action {
+  @apply inline-flex items-center justify-center w-10 h-11 hover:bg-accent rounded-xl disabled:opacity-30 gap-1;
+}
+.action svg {
+  @apply size-4;
+}
+.pill {
+  @apply rounded-xl border bg-background px-3 py-2 text-primary hover:bg-accent;
+}
+</style>

@@ -27,19 +27,20 @@ test('workspace pins respect current staff permissions after reload', async ({ p
   await desk.locator('section').getByRole('button', { name: '商品', exact: true }).click()
   await desk.getByRole('button', { name: '完成' }).click()
   await page.reload()
-  await expect(desk.locator('section').first().locator('a[href="/catalog"]')).toBeVisible()
+  await desk.locator('.pins').getByRole('button', { name: /展开/ }).click()
+  await expect(desk.locator('section.pins').locator('a[href="/catalog"]')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
-  await expect(desk.locator('.recent a[href^="/orders/"]')).toHaveCount(5)
+  await expect(desk.locator('.recent a[href^="/orders/"]')).toHaveCount(isMobile ? 3 : 5)
   await expect(desk.locator('a[href="/orders/tp0"]')).toContainText('已开票')
   await expect(desk.locator('a[href="/orders/tp1"]')).toContainText('已记账')
   await desk.getByRole('button', { name: '编辑' }).click()
   await desk.getByRole('button', { name: '恢复默认' }).click()
   await desk.getByRole('button', { name: '取消' }).click()
-  await expect(desk.locator('section').first().locator('a[href="/catalog"]')).toBeVisible()
+  await expect(desk.locator('section.pins').locator('a[href="/catalog"]')).toBeVisible()
   await desk.getByRole('button', { name: '编辑' }).click()
   await desk.getByRole('button', { name: '恢复默认' }).click()
   await desk.getByRole('button', { name: '完成' }).click()
-  await expect(desk.locator('section').first().locator('a[href="/catalog"]')).toHaveCount(0)
+  await expect(desk.locator('section.pins').locator('a[href="/catalog"]')).toHaveCount(0)
   await expect(desk.locator('a[href="/orders/tp0"]')).toBeVisible()
   await page.screenshot({
     animations: 'disabled',
@@ -62,7 +63,7 @@ for (const role of ['customer', 'fin_customer']) {
     await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
     await page.goto('/workspace')
     const desk = page.locator('.desk')
-    await expect(desk.locator('a').first()).toHaveAttribute(
+    await expect(desk.locator('.pins a').first()).toHaveAttribute(
       'href',
       role === 'customer' ? '/catalog' : '/finance/balances',
     )
@@ -105,10 +106,10 @@ for (const admin of [true, false]) {
         )
     await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
     await page.goto('/workspace')
-    const desk = page.locator('.recent')
-    await desk.getByRole('button', { name: /待办/ }).click()
-    await expect(desk.locator('a[href^="/orders/"]')).toHaveCount(admin ? 2 : 1)
-    await expect(desk.locator('a[href="/orders/tp0"]')).toHaveCount(admin ? 0 : 1)
+    const desk = page.locator('.desk')
+    const queue = desk.locator('.tasks .queue')
+    await expect(queue.locator('button').filter({ hasText: /2026-12-21/ })).toHaveCount(admin ? 2 : 1)
+    await expect(queue.getByText('2026-12-21-000')).toHaveCount(admin ? 0 : 1)
     await expect(desk.locator('a[href="/warehouse"]')).toHaveCount(0)
     if (admin) await expect(desk.getByText('采购分析')).toHaveCount(0)
     else {
