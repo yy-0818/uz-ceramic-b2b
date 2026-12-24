@@ -1425,6 +1425,13 @@ export default {
   },
 
   funds: {
+    export: 'Экспорт Excel',
+    exportFailed: 'Ошибка экспорта. Повторите попытку.',
+    customer: 'Клиент',
+    accountType: 'Тип счёта',
+    currency: 'Валюта',
+    summary: 'Итоги',
+    accounts: 'Количество счетов',
     remaining: 'Остаток после заказа',
     notEstimated: 'Расчёт недоступен',
     current: 'Текущий баланс',

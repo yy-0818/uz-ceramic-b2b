@@ -46,15 +46,16 @@
     "tailwind-merge": "^2.5.2",
     "three": "^0.187.0",
     "vue": "^3.5.10",
-    "vue-router": "^4.4.5"
+    "vue-router": "^4.4.5",
+    "write-excel-file": "^4.1.23"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.62.1",
     "@types/node": "^22.7.4",
-    "@types/ws": "^8.18.1",
     "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.1",
     "@vitejs/plugin-vue": "^5.1.4",
     "@vue/eslint-config-typescript": "^14.9.0",
     "@vue/test-utils": "^2.4.11",

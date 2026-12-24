@@ -1417,6 +1417,13 @@ export default {
   },
 
   funds: {
+    export: 'Export Excel',
+    exportFailed: 'Export failed. Please retry.',
+    customer: 'Customer',
+    accountType: 'Account type',
+    currency: 'Currency',
+    summary: 'Summary',
+    accounts: 'Accounts',
     remaining: 'Estimated balance after order',
     notEstimated: 'Estimate unavailable',
     current: 'Current balance',

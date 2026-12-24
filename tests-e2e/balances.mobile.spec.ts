@@ -221,3 +221,55 @@ test('finance groups non-Chinese balances with commas in the summary and table',
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width)
   }
 })
+
+test('customer sees largest debts first across pages', async ({ page }) => {
+  const body = mock.replace("role: 'admin'", "role: 'customer'").replace('i%2?-20:10000000000', '-(i+1)')
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.goto('/finance/balances')
+  const rows = page.locator('.funds-details summary')
+  await expect(rows.first()).toContainText('Showroom 1')
+  await page.getByRole('combobox', { name: '全部余额' }).click()
+  await page.getByRole('option', { name: '欠款', exact: true }).click()
+  await expect(rows.first()).toContainText('Showroom 24')
+  await expect(rows.nth(1)).toContainText('Showroom 23')
+  await page.getByRole('button', { name: '下一页' }).click()
+  await expect(rows.last()).toContainText('-1.00 UZS')
+})
+
+test('customer exports all filtered balances with text tax IDs and hidden cash companies', async ({ page }) => {
+  const body = mock.replace("role: 'admin'", "role: 'customer'")
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  await page.goto('/finance/balances')
+  const button = page.getByRole('button', { name: '导出 Excel' })
+  async function workbook() {
+    const pending = page.waitForEvent('download', { timeout: 6000 })
+    await button.click()
+    const file = await pending
+    expect(file.suggestedFilename()).toMatch(/\.xlsx$/)
+    const { readFile } = await import('node:fs/promises')
+    const { default: JSZip } = await import('jszip')
+    const zip = await JSZip.loadAsync(await readFile(await file.path()))
+    return Promise.all(
+      ['worksheets/sheet1', 'worksheets/sheet2', 'sharedStrings'].map((name) =>
+        zip.file('xl/' + name + '.xml')!.async('string'),
+      ),
+    )
+  }
+  const [details, summary, strings] = await workbook()
+  expect(details.match(/<row /g)).toHaveLength(25)
+  expect(strings).toContain('001234567')
+  expect(strings).not.toContain('Hidden Company')
+  expect(summary).toContain('<v>-240</v>')
+  await page.getByRole('combobox', { name: '全部余额' }).click()
+  await page.getByRole('option', { name: '欠款', exact: true }).click()
+  const [debts, totals] = await workbook()
+  expect(debts.match(/<row /g)).toHaveLength(13)
+  expect(totals).not.toContain('120000000000')
+  await page.getByRole('searchbox').fill('No matches')
+  await expect(button).toBeDisabled()
+})

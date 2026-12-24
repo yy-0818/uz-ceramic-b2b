@@ -1423,6 +1423,13 @@ export default {
   },
 
   funds: {
+    export: '导出 Excel',
+    exportFailed: '导出失败，请重试。',
+    customer: '客户',
+    accountType: '账户类型',
+    currency: '币种',
+    summary: '汇总',
+    accounts: '账户数',
     remaining: '预估剩余余额',
     notEstimated: '暂无法估算',
     current: '当前余额',

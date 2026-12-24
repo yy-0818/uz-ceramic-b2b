@@ -5,7 +5,7 @@ import DataLoading from '@/components/ui/DataLoading.vue'
 
 import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
-import { ChevronDown, RefreshCw, Wallet } from 'lucide-vue-next'
+import { ChevronDown, Download, RefreshCw, Wallet } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import { useAuth } from '@/composables/useAuth'
@@ -110,12 +110,15 @@ function kind(value: number | null) {
 }
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase()
-  return rows.value.filter(
+  const matches = rows.value.filter(
     (r) =>
       (!currency.value || r.currency === currency.value) &&
       (!state.value || kind(r.balance) === state.value) &&
       (!q || [r.category, r.name, companyName(r), r.tax_number ?? ''].some((s) => s.toLowerCase().includes(q))),
   )
+  // Debt balances are negative, so the lowest balance represents the largest debt.
+  if (state.value === 'debt') matches.sort((a, b) => (a.balance ?? 0) - (b.balance ?? 0))
+  return matches
 })
 const summaries = computed(() =>
   ['UZS', 'USD'].flatMap((code) => {
@@ -153,13 +156,83 @@ function turn(step: number) {
   page.value += step
   if (!desktop.value) list.value?.scrollIntoView({ block: 'start' })
 }
+const exporting = ref(false)
+const exportFailed = ref(false)
+async function exportBalances() {
+  if (busy.value || failed.value || exporting.value || !filtered.value.length) return
+  exporting.value = true
+  exportFailed.value = false
+  try {
+    const header = (...keys: string[]) =>
+      keys.map((key) => ({
+        value: key === 'ID' ? key : t(key.includes('.') ? key : 'funds.' + key),
+        fontWeight: 'bold' as const,
+        backgroundColor: '#075B49',
+        color: '#FFFFFF',
+      }))
+    const money = (value: number | null) => (value === null ? null : { value, format: '#,##0.00;[Red]-#,##0.00;0.00' })
+    const columns = (...widths: number[]) => widths.map((width) => ({ width }))
+    const details = {
+      sheet: t('funds.all'),
+      stickyRowsCount: 1,
+      columns: columns(12, 28, 36, 26, 15, 24, 24, 50, 21, 24, 20),
+      data: [
+        header(
+          'ID',
+          'customer',
+          'account',
+          'accountType',
+          'currency',
+          'balance',
+          'status',
+          'company',
+          'admin.accounts.subInnLabel',
+          'ship',
+          'asOf',
+        ),
+        ...filtered.value.map((r) => [
+          String(r.id),
+          r.category,
+          r.name,
+          t('funds.level' + r.level),
+          r.currency,
+          money(r.balance),
+          t('funds.' + kind(r.balance)),
+          companyName(r),
+          r.tax_number,
+          r.last_ship ?? null,
+          r.as_of,
+        ]),
+      ],
+    }
+    const summary = {
+      sheet: t('funds.summary'),
+      columns: columns(16, 24, 25, 25, 32),
+      data: [
+        header('currency', 'accounts', 'deposit', 'debt', 'missing'),
+        ...summaries.value.map((r) => [r.code, r.count, money(r.deposit), money(r.debt), r.missing]),
+        [],
+        [t('funds.note')],
+      ],
+    }
+    const { default: writeExcel } = await import('write-excel-file/browser')
+    await writeExcel([details, summary]).toFile(
+      'TilePort-' + details.sheet + '-' + new Date().toISOString().slice(0, 10) + '.xlsx',
+    )
+  } catch {
+    exportFailed.value = true
+  } finally {
+    exporting.value = false
+  }
+}
 </script>
 <template>
   <section class="space-y-3 min-w-0 tabular-nums md:flex md:flex-col md:flex-1 md:min-h-0">
     <LedgerHistory v-if="selectedHistory" :account="selectedHistory" @close="selectedHistory = undefined" />
     <p v-if="failed" role="alert" class="text-destructive text-sm">{{ t('funds.failed') }}</p>
+    <p v-if="exportFailed" role="alert" class="text-destructive text-sm">{{ t('funds.exportFailed') }}</p>
     <div ref="list" class="glass scroll-mt-28 funds-panel shrink-0">
-      <div class="grid grid-cols-[1fr_1fr_auto] gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] sm:px-3">
+      <div class="grid grid-cols-[1fr_1fr_auto] gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] sm:px-3">
         <Input
           v-model="search"
           type="search"
@@ -187,7 +260,7 @@ function turn(step: number) {
         />
         <Select
           v-model="state"
-          class="col-span-2 sm:col-span-1 h-10 px-2 sm:h-9 sm:px-3"
+          class="h-10 px-2 sm:h-9 sm:px-3"
           :aria-label="t('funds.states')"
           :options="
             ['', 'deposit', 'debt', 'zero', 'missing'].map((value) => ({
@@ -196,6 +269,18 @@ function turn(step: number) {
             }))
           "
         />
+        <Button
+          variant="outline"
+          size="sm"
+          class="size-10 p-0 sm:h-9 sm:w-auto sm:px-3"
+          :aria-label="t('funds.export')"
+          :title="t('funds.export')"
+          :disabled="busy || failed || exporting || !filtered.length"
+          @click="exportBalances"
+        >
+          <Download class="size-4 sm:mr-2" />
+          <span class="hidden sm:inline">{{ exporting ? t('common.loading') : t('funds.export') }}</span>
+        </Button>
       </div>
 
       <div v-if="summaries.length" class="border-t bg-muted/30">

@@ -1427,6 +1427,13 @@ export default {
   },
 
   funds: {
+    export: 'Excelga eksport',
+    exportFailed: 'Eksport amalga oshmadi. Qayta urining.',
+    customer: 'Mijoz',
+    accountType: 'Hisob turi',
+    currency: 'Valyuta',
+    summary: 'Jami',
+    accounts: 'Hisoblar soni',
     remaining: 'Buyurtmadan keyingi qoldiq',
     notEstimated: 'Hisoblab boʻlmaydi',
     current: 'Joriy qoldiq',
