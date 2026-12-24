@@ -863,6 +863,7 @@ export default {
     extra: 'Additional custom access',
   },
   plans: {
+    unshareable: 'Use public catalog images for sharing. Restore any local textures first.',
     tools: 'Showroom tools',
     materials: 'Tiles',
     living: 'Living room',

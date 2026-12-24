@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, shallowRef, watch, defineAsyncComponent } from 'vue'
 import { useAuth } from '@/composables/useAuth'
 import { roomSize, spaces, defaults, readPlan, areas, type Plan } from '@/lib/roomPlan'
+import { sharedShowroom, type Snapshot } from '@/lib/sharedShowroom'
 import RoomEstimate from '@/components/product/RoomEstimate.vue'
 import RoomPhoto from '@/components/product/RoomPhoto.vue'
 import { recommend } from '@/lib/roomMatch'
@@ -225,7 +226,17 @@ function save() {
   }
   persist([p, ...saved.value.filter((x) => JSON.stringify(x) !== JSON.stringify(p))])
 }
-function restore(p?: Plan) {
+const indoor = ref<InstanceType<typeof ProductShowroom>>()
+const building = ref<InstanceType<typeof Facade>>()
+const preset = ref<Snapshot>()
+watch(
+  [floor, wall, space],
+  () => {
+    preset.value = undefined
+  },
+  { flush: 'sync' },
+)
+function restore(p?: Plan, snapshot?: Snapshot) {
   if (!p || ![p.floor, p.wall].every((id) => !id || rows.value.some((x) => x.product_id === id))) {
     message.value = 'plans.missing'
     return
@@ -237,12 +248,13 @@ function restore(p?: Plan) {
   split.value = { ...p.split, settings: p.split.settings ? { ...p.split.settings } : undefined }
   if (library.value) library.value.open = false
   dimensions.value = split.value.settings?.size
+  preset.value = snapshot
   version.value++
   target.value = 'floor'
   query.value = ''
 }
 function restoreLink() {
-  if (route.query.plan !== undefined) restore(readPlan(String(route.query.plan)))
+  if (route.query.plan !== undefined) restore(readPlan(String(route.query.plan)), sharedShowroom(route.query.plan))
 }
 watch(() => route.query.plan, restoreLink)
 const feedbackTimer = useTimeoutFn(
@@ -261,8 +273,21 @@ async function share() {
     message.value = 'plans.invalid'
     return
   }
-  const url = new URL('/showroom', location.origin)
-  url.searchParams.set('plan', current.value)
+  const sample = (item: ProductWithColors) => ({ url: image(item), size: spec(item), finish: finish(item).finish })
+  const raw = JSON.stringify({
+    ...readPlan(current.value),
+    main: primary.value && sample(primary.value),
+    accent: secondary.value && sample(secondary.value),
+    light: building.value?.light ?? indoor.value?.light ?? 0,
+    view: building.value?.view ?? '3D',
+  })
+  if (indoor.value?.localTexture || !sharedShowroom(raw)) {
+    link.value = ''
+    message.value = 'plans.unshareable'
+    return
+  }
+  const url = new URL('/showroom/view', location.origin)
+  url.searchParams.set('plan', raw)
   message.value = ''
   link.value = url.href
   try {
@@ -407,11 +432,17 @@ onMounted(load)
         class="scene-card relative flex flex-col overflow-hidden min-w-0 min-h-0"
       >
         <Facade
+          ref="building"
+          :key="version"
+          :initial-light="preset?.light"
+          :initial-view="preset?.view"
           v-if="space === 'facade'"
           :main="{ url: image(primary), size: primarySpec, finish: finish(primary).finish }"
           :accent="secondary && { url: image(secondary), size: spec(secondary), finish: finish(secondary).finish }"
         />
         <ProductShowroom
+          ref="indoor"
+          :initial-light="preset?.light"
           v-else
           :key="JSON.stringify([floor, wall, space, version])"
           :space="space"

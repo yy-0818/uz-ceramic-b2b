@@ -5,11 +5,17 @@ import { useMediaQuery } from '@vueuse/core'
 import { useI18n } from '@/lib/i18n'
 import { sample, type Sample } from '@/lib/facade'
 import { building } from '@/lib/facadeModel'
-const props = defineProps<{ main: Sample; accent?: Sample }>()
+const props = defineProps<{
+  main: Sample
+  accent?: Sample
+  readonly?: boolean
+  initialLight?: number
+  initialView?: (typeof views)[number]
+}>()
 const { t } = useI18n()
 const mobile = useMediaQuery('(max-width: 767px)')
 const views = ['3D', 'front', 'rear', 'lobby'] as const
-const view = ref<(typeof views)[number]>('3D')
+const view = ref<(typeof views)[number]>(props.initialView ?? '3D')
 const dialog = ref<HTMLDialogElement>()
 const expanded = ref(false)
 const modes = [
@@ -17,7 +23,8 @@ const modes = [
   ['studio.warm', Lamp],
   ['studio.skyReflection', CloudSun],
 ] as const
-const light = ref(0)
+const light = ref(props.initialLight ?? 0)
+defineExpose({ light, view })
 const hint = computed(() => t('studio.lightHint', { light: t(modes[(light.value + 1) % modes.length]![0]) }))
 const announce = ref(false)
 let timer = 0
@@ -83,7 +90,7 @@ function zoom(inward: boolean) {
 onMounted(refresh)
 watch(view, (v) => scene?.reset(v, !mobile.value))
 watch(mobile, (small) => {
-  if (small) view.value = '3D'
+  if (small && !props.readonly) view.value = '3D'
 })
 watch(() => JSON.stringify([props.main, props.accent]), refresh)
 onBeforeUnmount(() => {
@@ -100,7 +107,7 @@ onBeforeUnmount(() => {
       :class="{ expanded }"
       :data-light="light"
     >
-      <div class="toolbar">
+      <div v-if="!readonly" class="toolbar">
         <span class="plate drag">
           <Move3D :size="16" />
           {{ t('studio.drag') }}
@@ -120,7 +127,7 @@ onBeforeUnmount(() => {
       <span role="status" class="pointer-events-none absolute top-1/2 z-10">
         <span v-if="announce" class="plate px-3 py-2 text-xs">{{ t(modes[light]![0]) }}</span>
       </span>
-      <div v-if="!mobile" class="views plate absolute flex p-1 text-xs z-10">
+      <div v-if="!mobile && !readonly" class="views plate absolute flex p-1 text-xs z-10">
         <button
           v-for="v in views"
           :key="v"
@@ -134,15 +141,18 @@ onBeforeUnmount(() => {
       <div class="absolute inset-0" :class="{ 'opacity-0': failed }">
         <div ref="model" class="absolute inset-0 cursor-grab active:cursor-grabbing" @dblclick="reset" />
       </div>
-      <div v-if="!mobile" class="zoom plate absolute flex z-10">
+      <div v-if="!mobile && !readonly" class="zoom plate absolute flex z-10">
         <button class="action" :aria-label="t('productMedia.zoomOut')" @click="zoom(false)">
           <Minus :size="18" />
         </button>
         <button class="action" :aria-label="t('plans.resetFacade')" @click="reset"><RotateCcw :size="18" /></button>
         <button class="action" :aria-label="t('productMedia.zoomIn')" @click="zoom(true)"><Plus :size="18" /></button>
       </div>
+      <span v-if="readonly && (failed || busy)" class="absolute top-1/2">
+        {{ busy ? t('common.loading') : t('feedback.failed') }}
+      </span>
       <button
-        v-if="failed || busy"
+        v-else-if="failed || busy"
         :disabled="busy"
         class="absolute top-1/2 bg-card text-sm px-4 py-2 rounded-full"
         @click="refresh"

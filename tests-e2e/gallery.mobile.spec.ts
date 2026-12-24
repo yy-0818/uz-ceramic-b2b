@@ -296,3 +296,46 @@ test('facade keeps preset views and zoom controls on desktop only', async ({ pag
     }
   }
 })
+
+test('shared models open without a session or catalog access', async ({ page, browser, isMobile, baseURL }) => {
+  test.setTimeout(120000)
+  const visitor = await browser.newPage({ baseURL, viewport: page.viewportSize()! })
+  const anonymous = uiSupabaseModule
+    .replace("session: { user: signedInUser, access_token: 'ui-test-token' }", 'session: null')
+    .replace('user: signedInUser', 'user:null')
+  await visitor.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: anonymous }),
+  )
+  await page.goto('/showroom')
+  const g = page.locator('.gallery')
+  await g.getByRole('button', { name: /墙砖.*原墙面/ }).click()
+  await g.getByRole('button', { name: 'B12G002', exact: true }).first().click()
+  for (const facade of [false, true]) {
+    if (facade) {
+      if (isMobile) {
+        await g.getByRole('combobox', { name: '瓷砖展厅' }).click()
+        await page.getByRole('option', { name: '大厦外墙' }).click()
+      } else await g.getByRole('button', { name: '大厦外墙' }).first().click()
+      await g.locator('.toolbar button').first().click()
+    }
+    await g.getByRole('button', { name: '分享链接' }).click()
+    const url = await g.locator('input[readonly]').inputValue()
+    await visitor.goto(url)
+    const view = visitor.locator('.shared-showroom')
+    await expect(
+      view.locator(facade ? '.facade[data-light="1"] canvas' : '.stage[aria-busy=false] canvas').first(),
+    ).toBeVisible({ timeout: 25000 })
+    await expect(visitor.locator('button,input,nav,aside,.gallery,.app-sidebar')).toHaveCount(0)
+    if (capturePreviews)
+      await visitor.screenshot({
+        path: '/tmp/visitor-' + facade + '-' + isMobile + '.png',
+        scale: 'css',
+        timeout: 30000,
+      })
+  }
+  await visitor.goto('/showroom/view?plan=invalid')
+  await expect(visitor.locator('.shared-showroom [role=alert]')).toBeVisible()
+  await visitor.goto('/showroom')
+  await expect(visitor).toHaveURL(/\/login/)
+  await visitor.close()
+})

@@ -857,6 +857,7 @@ export default {
     extra: '额外自定义分配',
   },
   plans: {
+    unshareable: '分享需使用商品库中的公开砖图，请先还原本地贴图。',
     tools: '展厅工具',
     materials: '选材',
     living: '客厅',

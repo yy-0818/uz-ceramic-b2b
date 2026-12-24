@@ -866,6 +866,7 @@ export default {
     extra: 'Qoʻshimcha taqsimot',
   },
   plans: {
+    unshareable: 'Ulashish uchun katalogdagi ochiq rasmlardan foydalaning. Avval mahalliy teksturani olib tashlang.',
     tools: 'Ko‘rgazma vositalari',
     materials: 'Plitka',
     living: 'Mehmonxona',

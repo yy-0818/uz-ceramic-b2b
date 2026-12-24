@@ -21,6 +21,12 @@ declare module 'vue-router' {
 
 const routes: RouteRecordRaw[] = [
   {
+    path: '/showroom/view',
+    name: 'sharedShowroom',
+    component: () => import('@/views/SharedShowroomPage.vue'),
+    meta: { public: true },
+  },
+  {
     path: '/login',
     name: 'login',
     component: () => import('@/views/auth/LoginPage.vue'),
@@ -252,6 +258,20 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     // Preserve it until the public reset page verifies it.
     if (to.path !== '/reset-password' && to.query.type === 'recovery' && typeof to.query.token_hash === 'string') {
       return { path: '/reset-password', query: to.query, hash: to.hash, replace: true }
+    }
+    if (to.name === 'sharedShowroom') {
+      await ensureAuth().catch(() => undefined)
+      const { authUser, appUser } = getAuthState()
+      const user = appUser.value
+      if (
+        user &&
+        user.id === authUser.value?.id &&
+        ['admin', 'customer', 'fin_customer'].includes(user.role) &&
+        accessible(user, '/showroom') &&
+        typeof to.query.plan === 'string'
+      )
+        return { name: 'showroom', query: { plan: to.query.plan }, replace: true }
+      return true
     }
     if (to.meta.public) return true
     await ensureAuth()

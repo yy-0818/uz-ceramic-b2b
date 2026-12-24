@@ -38,6 +38,8 @@ import { analyzeTilePreviewImage, sharperPreview } from '@/lib/tilePreviewTextur
 import ProductImage from './ProductImage.vue'
 const dimensions = defineModel<TileSpecification>('dimensions')
 const props = defineProps<{
+  readonly?: boolean
+  initialLight?: number
   roomSize?: import('@/lib/roomPlan').RoomSize
   space?: import('@/lib/roomPlan').Space
   initialMode?: Setting
@@ -72,7 +74,7 @@ const lights = [
   ['studio.warm', Lamp],
   ['materialPreview.reflection', Blinds],
 ] as const
-const lightIndex = ref(props.split.settings?.reflection ? 2 : 0)
+const lightIndex = ref(props.initialLight ?? (props.split.settings?.reflection ? 2 : 0))
 function sceneLight(index: number) {
   return mode.value === 'exterior' && index === 2 ? (['studio.skyReflection', CloudSun] as const) : lights[index]!
 }
@@ -174,6 +176,7 @@ const imageAnalysis = shallowRef<Analysis>(),
 const localTexture = computed(() => !!custom.value),
   fileError = ref('')
 // Keep browsing lightweight. Request the larger asset only when paving.
+defineExpose({ light: lightIndex, localTexture })
 let requested: Analysis | undefined
 watch([view, imageAnalysis], async ([mode, analysis]) => {
   if (
@@ -487,7 +490,7 @@ const stageTools = computed(() =>
             {{ roomSize.length }} × {{ roomSize.width }} × {{ roomSize.height }} m
           </span>
           <Transition name="loader" :css="!initialMode">
-            <ShowroomLoading v-if="space && !ready" :label="t('plans.' + space) + ' · ' + model" />
+            <ShowroomLoading v-if="space && !ready" :label="readonly ? model : t('plans.' + space) + ' · ' + model" />
             <div
               v-else-if="!ready"
               aria-hidden="true"
@@ -499,6 +502,7 @@ const stageTools = computed(() =>
             </div>
           </Transition>
           <div
+            v-if="!readonly"
             class="stage-tools pointer-events-none absolute inset-x-2 top-2 flex items-center justify-end gap-1.5 sm:inset-x-4 sm:top-4"
           >
             <button v-if="expanded" class="plate exit mr-auto" :aria-label="t('studio.exit')" @click="dialog?.close()">
@@ -544,6 +548,7 @@ const stageTools = computed(() =>
             </TooltipProvider>
           </div>
           <div
+            v-if="!readonly"
             class="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-between gap-1 sm:inset-x-4 sm:bottom-4"
           >
             <div v-if="view === 'board'" class="plate hidden rounded-full md:flex">
@@ -618,7 +623,7 @@ const stageTools = computed(() =>
         </section>
         <Teleport to="body" :disabled="!mobile || expanded">
           <aside
-            v-if="toolsOpen"
+            v-if="toolsOpen && !readonly"
             @keydown.esc.stop="toolsOpen = false"
             class="paving-tools space-y-1 md:space-y-2 bg-card px-3 pb-3 text-foreground"
             :aria-label="t('studio.settings')"
@@ -684,8 +689,9 @@ const stageTools = computed(() =>
         </Teleport>
       </div>
     </Teleport>
+    <p v-if="failed && readonly" role="alert" class="m-auto">{{ t('feedback.failed') }}</p>
     <ProductImage
-      v-if="mode === 'photo'"
+      v-else-if="mode === 'photo'"
       :url="url"
       :urls="urls"
       :model="model"
@@ -697,7 +703,7 @@ const stageTools = computed(() =>
       class="photo-stage min-h-[var(--stage-height)] flex-1"
     />
     <div
-      v-if="!space || failed"
+      v-if="!readonly && (!space || failed)"
       class="modes relative grid items-stretch bg-card px-1.5 md:gap-1 md:p-3"
       :class="failed ? 'grid-cols-[1fr_auto]' : 'grid-cols-5'"
     >
