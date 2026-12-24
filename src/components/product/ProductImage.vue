@@ -84,7 +84,11 @@ onDeactivated(() => {
   >
     <div
       class="relative h-full w-full overflow-hidden"
-      :class="[mediaClass, { 'sample-face': catalog || showcase }, showcase ? '!absolute inset-0' : 'bg-muted/30']"
+      :class="[
+        mediaClass,
+        { 'sample-face': catalog || showcase, 'tile-thumbnail': catalog && !showcase },
+        showcase ? '!absolute inset-0' : 'bg-muted/30',
+      ]"
     >
       <template v-if="loaded || !lazy">
         <img
@@ -143,7 +147,7 @@ onDeactivated(() => {
         type="button"
         :aria-label="t('productMedia.viewSlide', { n: position + 1 })"
         :aria-pressed="position === index"
-        class="sample-face relative h-9 w-10 shrink-0 overflow-hidden rounded-lg border-2 text-muted-foreground hover:border-primary/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-14"
+        class="sample-face tile-thumbnail relative h-9 w-10 shrink-0 overflow-hidden rounded-lg border-2 text-muted-foreground hover:border-primary/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-14"
         :class="position === index ? 'border-primary ring-1 ring-inset ring-primary' : 'border-border/80'"
         @click="selectSlide(position)"
       >

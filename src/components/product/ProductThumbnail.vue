@@ -25,7 +25,7 @@ function loaded(event: Event) {
 </script>
 <template>
   <span
-    class="sample-face relative grid shrink-0 place-items-center overflow-hidden rounded-lg border border-border/60"
+    class="sample-face tile-thumbnail relative grid shrink-0 place-items-center overflow-hidden rounded-lg border border-border/60"
   >
     <img
       v-if="src"

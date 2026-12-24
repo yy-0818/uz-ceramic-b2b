@@ -55,7 +55,9 @@ export function fitCatalogImage(image: HTMLImageElement) {
   if (catalogSheet(image.src)) return 1
   const h = visibleTileFraction(image)
   const aspect = image.naturalWidth / image.naturalHeight / h
-  Object.assign(image.style, fitRegion({ x: 0, y: 0, w: 1, h, aspect }, false))
+  const { '--cover-width': coverWidth, ...style } = fitRegion({ x: 0, y: 0, w: 1, h, aspect }, false)
+  image.style.setProperty('--cover-width', coverWidth)
+  Object.assign(image.style, style)
   return h
 }
 
@@ -66,9 +68,13 @@ function fitRegion(region: NonNullable<ReturnType<typeof sampleRegion>>, sheet: 
   const frameWidth = landscape ? 'var(--face-width, 100cqw)' : portrait ? 'var(--portrait-width, 100cqw)' : '100cqw'
   const frameHeight = landscape ? 'var(--face-height, 100cqh)' : portrait ? 'var(--portrait-height, 100cqh)' : '100cqh'
   const angle = landscape ? 'var(--face-angle, 0deg)' : portrait ? 'var(--portrait-angle, 0deg)' : '0deg'
+  // Only thumbnails use cover. The full-size viewer keeps the entire face.
+  const axes = `${frameWidth}, calc(${frameHeight} * ${aspect})`
+  const faceWidth = `var(--thumbnail-width, min(${axes}))`
   return {
-    width: `min(calc(${frameWidth} / ${w}), calc(${frameHeight} * ${aspect / w}))`,
-    height: `min(calc(${frameHeight} / ${h}), calc(${frameWidth} / ${aspect * h}))`,
+    '--cover-width': `max(${axes})`,
+    width: `calc(${faceWidth} / ${w})`,
+    height: `calc(${faceWidth} / ${aspect * h})`,
     clipPath: `inset(${100 * y}% ${100 * (1 - x - w)}% ${100 * (1 - y - h)}% ${100 * x}%)`,
     maxWidth: 'none',
     objectFit: sheet ? ('fill' as const) : ('cover' as const),

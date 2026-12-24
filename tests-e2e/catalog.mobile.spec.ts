@@ -1090,22 +1090,21 @@ test('same-series shortcuts respect stock and reset the selected quantity', asyn
   await related.scrollIntoViewIfNeeded()
   const thumbnail = related.locator('.sample-face img')
   await expect(thumbnail).toHaveCSS('object-position', '50% 0%')
-  // The fixture has no caption. Every edge must remain inside the thumbnail.
+  // A square sample in the wider related-product slot should trim evenly, without stretching.
   await expect(thumbnail).toHaveCSS('--tile-visible', '1')
-  expect(
-    await thumbnail.evaluate((img) => {
-      const box = img.parentElement!.getBoundingClientRect()
-      const face = img.getBoundingClientRect()
-      return (
-        face.width > 0 &&
-        face.height > 0 &&
-        face.left >= box.left - 1 &&
-        face.right <= box.right + 1 &&
-        face.top >= box.top - 1 &&
-        face.bottom <= box.bottom + 1
-      )
-    }),
-  ).toBe(true)
+  const fit = await thumbnail.evaluate((img) => {
+    const frame = img.parentElement!
+    const box = frame.getBoundingClientRect()
+    const face = img.getBoundingClientRect()
+    return {
+      coverage: Math.min(face.width / frame.clientWidth, face.height / frame.clientHeight),
+      offset: Math.abs(face.top + face.height / 2 - box.top - box.height / 2),
+      ratio: face.width / face.height,
+    }
+  })
+  expect(fit.coverage).toBeCloseTo(1, 2)
+  expect(fit.offset).toBeLessThan(1)
+  expect(fit.ratio).toBeCloseTo(1, 2)
   await related.click()
   await expect(page).toHaveURL(/\/catalog\?product=stock-3$/)
   await expect(page.getByRole('heading', { name: 'STOCK-50', exact: true })).toBeVisible()
@@ -2321,4 +2320,39 @@ test('texture preserves each corner when switching between landscape and portrai
     [red, green, blue, yellow],
     [green, yellow, red, blue],
   ])
+})
+
+test('wide tile sheets cover both category and product thumbnails', async ({ page }) => {
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: stockRangeMock }),
+  )
+  const sample =
+    'docs/product-images/assets/v1/d50b216c934f86541ec5be5e18b55d79f5ebd0f26407047a0f2ebc9fbdfc574d/list.webp'
+  await page.route('https://images.example/tile.png', (route) =>
+    route.fulfill(
+      existsSync(sample)
+        ? { path: sample, contentType: 'image/webp' }
+        : {
+            contentType: 'image/svg+xml',
+            body: '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="180"><rect width="640" height="180" fill="beige"/></svg>',
+          },
+    ),
+  )
+  await page.goto('/catalog')
+  const category = page.getByRole('button', { name: /^12F/ }).first()
+  for (const frame of [category, page.locator('.tile-grid').first()]) {
+    const photo = frame.locator('.sample-face img').first()
+    await expect(photo).toBeVisible()
+    await expect
+      .poll(() =>
+        photo.evaluate((img) => {
+          const box = img.parentElement!.getBoundingClientRect()
+          const face = img.getBoundingClientRect()
+          const fraction = Number(getComputedStyle(img).getPropertyValue('--tile-visible'))
+          return face.width >= box.width - 1 && face.height * fraction >= box.height - 1
+        }),
+      )
+      .toBe(true)
+    if (frame === category) await category.click()
+  }
 })

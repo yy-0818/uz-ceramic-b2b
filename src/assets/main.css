@@ -735,6 +735,9 @@ html.theme-transition::view-transition-new(root) {
     --portrait-height: 100cqw;
   }
 }
+.tile-thumbnail > img {
+  --thumbnail-width: var(--cover-width);
+}
 .sample-face img {
   object-fit: contain;
   object-position: center top;

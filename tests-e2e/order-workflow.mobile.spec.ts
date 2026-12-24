@@ -156,22 +156,21 @@ test('order editor replaces and restores, merges stock and sends only the review
   expect(await editor.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   const thumbnail = editor.locator('.sample-face img')
   await expect(thumbnail).toHaveAttribute('src', /detail\.webp$/)
-  // The fixture has no caption. Every edge must remain inside the thumbnail.
+  // Cover the square frame without stretching the landscape image.
   await expect(thumbnail).toHaveCSS('--tile-visible', '1')
-  expect(
-    await thumbnail.evaluate((img) => {
-      const box = img.parentElement!.getBoundingClientRect()
-      const face = img.getBoundingClientRect()
-      return (
-        face.width > 0 &&
-        face.height > 0 &&
-        face.left >= box.left - 1 &&
-        face.right <= box.right + 1 &&
-        face.top >= box.top - 1 &&
-        face.bottom <= box.bottom + 1
-      )
-    }),
-  ).toBe(true)
+  const fit = await thumbnail.evaluate((img) => {
+    const frame = img.parentElement!
+    const box = frame.getBoundingClientRect()
+    const face = img.getBoundingClientRect()
+    return {
+      coverage: Math.min(face.width / frame.clientWidth, face.height / frame.clientHeight),
+      offset: Math.abs(face.left + face.width / 2 - box.left - box.width / 2),
+      ratio: face.width / face.height,
+    }
+  })
+  expect(fit.coverage).toBeCloseTo(1, 2)
+  expect(fit.offset).toBeLessThan(1)
+  expect(fit.ratio).toBeCloseTo(1.8, 2)
   const level = editor.getByRole('combobox').first()
   await level.click()
   await editor.getByRole('option', { name: 'L2' }).click()
