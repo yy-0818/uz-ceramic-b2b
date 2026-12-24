@@ -8,7 +8,7 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
-const PROVISIONABLE_ROLES = ['admin', 'guest', 'test_customer']
+const PROVISIONABLE_ROLES = ['admin', 'clerk', 'guest', 'test_customer']
 const PASSWORD_MIN = 8
 
 Deno.serve(async (req) => {
@@ -96,10 +96,13 @@ Deno.serve(async (req) => {
 
     const { data: profile, error: provisionError } = await supabaseAdmin
       .from('users')
-      .select('role')
+      .select('role,is_clerk')
       .eq('id', userId)
       .maybeSingle()
-    if (provisionError || profile?.role !== role) {
+    if (
+      provisionError ||
+      (role === 'clerk' ? profile?.role !== 'admin' || !profile.is_clerk : profile?.role !== role)
+    ) {
       const { error: cleanupError } = await supabaseAdmin.auth.admin.deleteUser(userId)
       if (cleanupError) console.error('[create-staff-user] cleanup failed', userId, cleanupError.message)
       return json({ error: '账号档案创建失败' }, 500)

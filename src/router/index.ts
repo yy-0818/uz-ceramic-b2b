@@ -288,7 +288,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     if (to.meta.roles && !to.meta.roles.includes(appUser.value.role)) {
       return { path: home, replace: true }
     }
-    if (to.meta.requiresSuperAdmin && !appUser.value.is_super_admin) return { path: '/settings', replace: true }
+    if (
+      to.meta.requiresSuperAdmin &&
+      !appUser.value.is_super_admin &&
+      !(to.name === 'settings.staff' && appUser.value.edit_staff)
+    )
+      return { path: '/settings', replace: true }
     return true
   })
   return instance

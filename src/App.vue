@@ -52,7 +52,7 @@ const allowed = computed(() => {
       user &&
       user.id === authUser.value?.id &&
       (!route.meta.roles || route.meta.roles.includes(user.role)) &&
-      (!route.meta.requiresSuperAdmin || user.is_super_admin) &&
+      (!route.meta.requiresSuperAdmin || user.is_super_admin || (route.name === 'settings.staff' && user.edit_staff)) &&
       accessible(user, route.path)
     )
   )

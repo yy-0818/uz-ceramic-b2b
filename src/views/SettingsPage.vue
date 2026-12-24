@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import MemberPanel from '@/components/MemberPanel.vue'
-import { homeOptions, loginHome, saveLoginHome } from '@/lib/loginHome'
 import StaffPermissionsSkeleton from './settings/StaffPermissionsSkeleton.vue'
 import { ref, computed, defineAsyncComponent, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -30,6 +29,7 @@ const passwordPanel = ref(false)
 const managesChildren = computed(() => appUser.value?.role === 'customer' && account.value && !account.value.parent_id)
 const CustomerChildren = defineAsyncComponent(() => import('./settings/CustomerChildren.vue'))
 const { account, appUser, authUser, isAdmin, canManageStaff } = useAuth()
+const canEditStaff = computed(() => canManageStaff.value || (isAdmin.value && appUser.value?.edit_staff))
 const StaffManagementPage = defineAsyncComponent(() => import('@/views/admin/StaffManagementPage.vue'))
 const TestCustomerAccounts = defineAsyncComponent(() => import('./settings/TestCustomerAccounts.vue'))
 const ownCompany = computed(() =>
@@ -39,7 +39,7 @@ const ownCompany = computed(() =>
 )
 const panel = computed(() => {
   if (canManageStaff.value && route.name === 'settings.permissions') return 'permissions'
-  if (canManageStaff.value && route.name === 'settings.staff') return 'staff'
+  if (canEditStaff.value && route.name === 'settings.staff') return 'staff'
   if (canManageStaff.value && route.name === 'settings.testCustomers') return 'testCustomers'
   return 'profile'
 })
@@ -47,7 +47,16 @@ const profileFields = computed(() => [
   { label: t('staff.field.full_name'), value: appUser.value?.full_name },
   { label: t('staff.field.email'), value: authUser.value?.email },
   { label: t('staff.field.phone'), value: appUser.value?.phone },
-  { label: t('staff.field.role'), value: t(canManageStaff.value ? 'staff.role.super_admin' : 'staff.role.admin') },
+  {
+    label: t('staff.field.role'),
+    value: t(
+      canManageStaff.value
+        ? 'staff.role.super_admin'
+        : appUser.value?.is_clerk
+          ? 'staff.role.clerk'
+          : 'staff.role.admin',
+    ),
+  },
 ])
 
 const currentPwd = ref('')
@@ -159,21 +168,6 @@ const onSubmit = async () => {
     submitting.value = false
   }
 }
-const home = ref('')
-const homeError = ref(false)
-watch(
-  appUser,
-  (user) => {
-    home.value = user ? loginHome(user) : ''
-    homeError.value = false
-  },
-  { immediate: true },
-)
-function chooseHome(path: string) {
-  if (!appUser.value) return
-  homeError.value = !saveLoginHome(appUser.value, path)
-  if (!homeError.value) home.value = path
-}
 </script>
 
 <template>
@@ -181,25 +175,6 @@ function chooseHome(path: string) {
     class="mx-auto w-full min-w-0 space-y-2 md:space-y-4"
     :class="managesChildren || canManageStaff ? 'max-w-none' : 'max-w-2xl'"
   >
-    <Card
-      v-if="appUser && homeOptions(appUser).length && route.path === '/settings'"
-      class="p-2 space-y-1 md:p-3 md:space-y-2"
-    >
-      <h2 class="px-1 text-xs font-medium text-muted-foreground md:text-sm">{{ t('gallery.home') }}</h2>
-      <div class="flex gap-1 rounded-xl bg-muted/60 md:p-1" role="group" :aria-label="t('gallery.home')">
-        <Button
-          v-for="path in ['', ...homeOptions(appUser)]"
-          :key="path"
-          :variant="home === path ? 'default' : 'ghost'"
-          class="flex-1 min-w-0 h-auto min-h-11 whitespace-normal px-1 text-xs [overflow-wrap:anywhere]"
-          :aria-pressed="home === path"
-          @click="chooseHome(path)"
-        >
-          {{ t(path === '/workspace' ? 'desk.title' : path ? 'nav.catalog' : 'gallery.default') }}
-        </Button>
-      </div>
-      <p v-if="homeError" role="alert">{{ t('feedback.failed') }}</p>
-    </Card>
     <div v-if="managesChildren" class="grid grid-cols-2 rounded-xl border bg-muted p-0.5 sm:max-w-md">
       <button
         v-for="password in [false, true]"
@@ -214,7 +189,7 @@ function chooseHome(path: string) {
       </button>
     </div>
     <nav
-      v-if="canManageStaff"
+      v-if="canEditStaff"
       :aria-label="t('nav.settings')"
       class="grid grid-cols-2 gap-1 rounded-xl border bg-card p-1 shadow-sm md:flex md:flex-wrap"
     >
@@ -224,7 +199,7 @@ function chooseHome(path: string) {
           { to: '/settings/staff', label: t('staff.title') },
           { to: '/settings/permissions', label: t('staff.permissions') },
           { to: '/settings/test-customers', label: t('testCustomer.title') },
-        ]"
+        ].slice(0, canManageStaff ? 4 : 2)"
         :key="tab.to"
         :to="tab.to"
         class="rounded-lg px-3 py-2.5 text-center text-sm font-medium text-muted-foreground hover:bg-muted aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground"

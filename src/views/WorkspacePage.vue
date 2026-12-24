@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { homeOptions, loginHome, saveLoginHome } from '@/lib/loginHome'
+import { saveMobilePaths } from '@/lib/mobileNav'
 import CustomerBookmarks from '@/views/CustomerBookmarks.vue'
 import { supabase } from '@/lib/supabase'
 import { computed, inject, ref, watch } from 'vue'
@@ -9,7 +11,7 @@ import { useAuth } from '@/composables/useAuth'
 import { useI18n } from '@/lib/i18n'
 import { deskKey } from '@/lib/desk'
 import Button from '@/components/ui/Button.vue'
-const { items, name, unread } = inject(deskKey)!
+const { items, name, unread, mobile, mobileDefaults } = inject(deskKey)!
 const { appUser, account } = useAuth()
 const { t } = useI18n()
 const editing = ref(false)
@@ -83,10 +85,30 @@ function toggle(path: string) {
   const paths = pins.value.map((i) => i.to)
   draft.value = paths.includes(path) ? paths.filter((p) => p !== path) : [...paths, path]
 }
+const home = ref('')
+const homeError = ref(false)
+const navDraft = ref<string[] | null>()
+const navSelection = computed(() => (navDraft.value === null ? mobileDefaults.value : (navDraft.value ?? mobile.value)))
+function toggleNav(path: string) {
+  const list = navSelection.value
+  navDraft.value = list.includes(path) ? list.filter((p) => p !== path) : [...list, path].slice(0, 3)
+}
 function edit() {
   if (!editing.value) {
+    navDraft.value = undefined
+    home.value = appUser.value ? loginHome(appUser.value) : ''
+    homeError.value = false
     draft.value = saved.value?.slice()
     editing.value = true
+    return
+  }
+  if (!appUser.value) return
+  homeError.value = !saveLoginHome(appUser.value, home.value)
+  if (homeError.value) return
+  try {
+    if (navDraft.value !== undefined) saveMobilePaths(appUser.value.id, navDraft.value ?? undefined)
+  } catch {
+    storageError.value = true
     return
   }
   saved.value = draft.value
@@ -111,6 +133,47 @@ function edit() {
         <component :is="editing ? Check : SlidersHorizontal" class="size-4" />
         {{ editing ? t('common.done') : t('common.edit') }}
       </Button>
+    </Card>
+    <Card v-if="appUser && homeOptions(appUser).length && editing" class="p-2 space-y-1 md:p-3 md:space-y-2">
+      <h2 class="px-1 text-xs font-medium text-muted-foreground md:text-sm">{{ t('gallery.home') }}</h2>
+      <div class="flex gap-1 rounded-xl bg-muted/60 md:p-1" role="group" :aria-label="t('gallery.home')">
+        <Button
+          v-for="path in ['', ...homeOptions(appUser)]"
+          :key="path"
+          :variant="home === path ? 'default' : 'ghost'"
+          class="flex-1 min-w-0 h-auto min-h-11 whitespace-normal px-1 text-xs [overflow-wrap:anywhere]"
+          :aria-pressed="home === path"
+          @click="home = path"
+        >
+          {{ t(path === '/workspace' ? 'desk.title' : path ? 'nav.catalog' : 'gallery.default') }}
+        </Button>
+      </div>
+      <p v-if="homeError" role="alert">{{ t('feedback.failed') }}</p>
+    </Card>
+
+    <Card v-if="editing" class="md:hidden p-3 space-y-2">
+      <div class="flex flex-wrap items-center justify-between">
+        <h2 class="text-sm font-semibold">{{ t('interfaceText.mobileNav') }} · {{ navSelection.length }}/3</h2>
+        <Button variant="ghost" size="sm" @click="navDraft = null">{{ t('gallery.default') }}</Button>
+        <Button variant="ghost" size="sm" @click="navDraft = []">{{ t('common.clear') }}</Button>
+      </div>
+      <p class="text-xs text-muted-foreground">{{ t('desk.navHint') }}</p>
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          v-for="item in available"
+          :key="item.to"
+          type="button"
+          class="flex items-center gap-2 rounded-xl border px-2 py-2 min-h-11 text-left text-sm disabled:opacity-50 aria-pressed:bg-accent aria-pressed:text-primary"
+          :aria-pressed="navSelection.includes(item.to)"
+          :disabled="navSelection.length >= 3 && !navSelection.includes(item.to)"
+          @click="toggleNav(item.to)"
+        >
+          <span class="shrink-0 text-center w-5 font-semibold">
+            {{ navSelection.includes(item.to) ? navSelection.indexOf(item.to) + 1 : '+' }}
+          </span>
+          {{ item.name }}
+        </button>
+      </div>
     </Card>
     <CustomerBookmarks
       v-if="!editing && appUser && ['customer', 'fin_customer'].includes(appUser.role)"

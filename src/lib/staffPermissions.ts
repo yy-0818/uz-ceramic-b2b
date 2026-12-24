@@ -18,10 +18,13 @@ export const labels = {
 } as const
 export type Grant = keyof typeof labels
 export const grants = Object.keys(labels) as Grant[]
+export const clerk: Grant[] = ['products', 'catalog', 'inventory', 'prices', 'checkout', 'orders']
+export const clerkScope: Grant[] = [...clerk, 'chat', 'notifications', 'receipts']
 export const visitor: Grant[] = ['products', 'catalog', 'inventory']
-type Profile = Pick<AppUser, 'role' | 'staff_permissions' | 'is_super_admin'>
+type Profile = Pick<AppUser, 'role' | 'is_clerk' | 'staff_permissions' | 'is_super_admin'>
 export function allows(user: Profile | null | undefined, key: Grant) {
   if (!user) return false
+  if (user.is_clerk) return clerkScope.includes(key) && (user.staff_permissions ?? clerk).includes(key)
   if (user.role === 'guest') return visitor.includes(key) && (user.staff_permissions ?? visitor).includes(key)
   return user.role !== 'admin' || user.is_super_admin === true || (user.staff_permissions ?? grants).includes(key)
 }

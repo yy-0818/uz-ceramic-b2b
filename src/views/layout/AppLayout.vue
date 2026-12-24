@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import { allows, accessible } from '@/lib/staffPermissions'
 import { useUsageTracking } from '@/lib/accountUsage'
+import { mobilePaths } from '@/lib/mobileNav'
 import { deskKey } from '@/lib/desk'
 import { provide, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { readCustomerDirectory } from '@/lib/customerDirectory'
@@ -109,19 +110,29 @@ const navItems = computed<NavItem[]>(() => {
   return items.filter((item) => appUser.value && accessible(appUser.value, item.to))
 })
 
-provide(deskKey, { items: navItems, name: sidebarName, unread: chatUnread })
-
-// 移动端：底部固定 4 项 = catalog/orders + 当前角色最高频入口 + 工作台
-// 这样在 admin 视角下也能露出核心 + 抽屉。
 const MOBILE_PRIMARY: Record<string, string[]> = {
+  clerk: ['/catalog', '/orders', '/inventory'],
   guest: ['/guest/products', '/catalog', '/inventory'],
   admin: ['/admin/products', '/admin/accounts', '/chat'],
   customer: ['/catalog', '/orders', '/chat'],
   fin_customer: ['/catalog', '/orders', '/chat'],
 }
 
+const mobileDefaults = computed(() =>
+  (
+    MOBILE_PRIMARY[appUser.value?.is_clerk ? 'clerk' : (appUser.value?.role ?? 'customer')] ?? ['/catalog', '/orders']
+  ).filter((path) => navItems.value.some((i) => i.to === path)),
+)
+const mobile = computed(() =>
+  mobilePaths(
+    appUser.value?.id ?? '',
+    mobileDefaults.value,
+    navItems.value.map((i) => i.to),
+  ),
+)
+provide(deskKey, { items: navItems, name: sidebarName, unread: chatUnread, mobile, mobileDefaults })
 const primaryItems = computed<NavItem[]>(() => {
-  const priorities = MOBILE_PRIMARY[appUser.value?.role ?? 'customer'] ?? ['/catalog', '/orders']
+  const priorities = mobile.value
   const picked: NavItem[] = []
   for (const to of priorities) {
     const found = navItems.value.find((n) => n.to === to)
@@ -165,7 +176,9 @@ const roleLabel = computed(() =>
           : 'nav.customerRole',
       )
     : appUser.value
-      ? t(`staff.role.${appUser.value.is_super_admin ? 'super_admin' : appUser.value.role}`)
+      ? t(
+          `staff.role.${appUser.value.is_super_admin ? 'super_admin' : appUser.value.is_clerk ? 'clerk' : appUser.value.role}`,
+        )
       : '',
 )
 

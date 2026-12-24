@@ -4,7 +4,7 @@ import { ref, type Ref } from 'vue'
 import { sessionFetch, supabase } from '@/lib/supabase'
 import { reportIfInteresting } from '@/lib/sentry'
 
-export type StaffRole = 'super_admin' | 'admin' | 'guest' | 'pending'
+export type StaffRole = 'super_admin' | 'admin' | 'clerk' | 'guest' | 'pending'
 
 export interface StaffMember {
   id: string
@@ -17,7 +17,7 @@ export interface StaffMember {
   last_sign_in_at: string | null
 }
 
-const STAFF_ROLES: StaffRole[] = ['super_admin', 'admin', 'guest', 'pending']
+const STAFF_ROLES: StaffRole[] = ['super_admin', 'admin', 'clerk', 'guest', 'pending']
 
 interface UseStaffManagement {
   members: Ref<StaffMember[]>
@@ -33,7 +33,7 @@ interface UseStaffManagement {
 export interface CreateMemberInput {
   email: string
   password: string
-  role: 'admin' | 'guest'
+  role: 'admin' | 'clerk' | 'guest'
   full_name: string
   phone?: string
 }
@@ -87,7 +87,13 @@ export function useStaffManagement(): UseStaffManagement {
         email: u.email,
         full_name: u.full_name,
         phone: u.phone,
-        role: u.is_super_admin ? 'super_admin' : u.role === 'admin' || u.role === 'guest' ? u.role : 'pending',
+        role: u.is_super_admin
+          ? 'super_admin'
+          : u.is_clerk
+            ? 'clerk'
+            : u.role === 'admin' || u.role === 'guest'
+              ? u.role
+              : 'pending',
         is_active: true, // 默认视为 active；删除/禁用留 0026 staff mgmt migration 做
         created_at: u.created_at,
         last_sign_in_at: null,

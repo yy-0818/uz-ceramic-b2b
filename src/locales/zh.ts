@@ -927,6 +927,7 @@ export default {
     note: '试铺效果仅供参考，尺寸和色差请以实物为准。',
   },
   desk: {
+    navHint: '按选择顺序显示，最多选 3 项。工作台固定在末尾。仅本设备生效。',
     gradeHint: '选择缺货等级，任意色号到货时提醒一次。再点取消。',
     saved: '收藏与到货提醒',
     save: '收藏型号',
@@ -1781,6 +1782,10 @@ export default {
     permissions: '权限模型',
     images: '修改产品图片',
     defaults: '恢复角色默认权限',
+    stockGroup: '商品与库存',
+    orderGroup: '订单与履约',
+    teamGroup: '账号与沟通',
+    editProfile: '编辑员工资料',
     guestHint: '访客只能查看商品和全仓库存，请至少保留一个页面。',
     savePermissions: '保存权限',
     roleReset: '修改角色会恢复该角色的默认权限。',
@@ -1820,6 +1825,7 @@ export default {
     role: {
       pending: '待分配角色',
       test_customer: '测试客户账户',
+      clerk: '开单员',
       super_admin: '高级管理员',
       guest: '访客',
       admin: '管理员',

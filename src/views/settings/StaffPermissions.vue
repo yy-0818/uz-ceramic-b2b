@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
-import { grants, visitor, labels, type Grant } from '@/lib/staffPermissions'
+import { clerk, clerkScope, grants, visitor, labels, type Grant } from '@/lib/staffPermissions'
 import StaffPermissionsSkeleton from './StaffPermissionsSkeleton.vue'
 import Select from '@/components/ui/Select.vue'
 import Button from '@/components/ui/Button.vue'
@@ -11,7 +11,9 @@ import { useStaffManagement } from '@/composables/useStaffManagement'
 const { t } = useI18n()
 const route = useRoute()
 const { members, fetchMembers, error } = useStaffManagement()
-const staff = computed(() => members.value.filter((m) => m.role === 'admin' || m.role === 'guest'))
+const staff = computed(() =>
+  members.value.filter((m) => m.role === 'clerk' || m.role === 'admin' || m.role === 'guest'),
+)
 const loading = ref(true)
 const options = computed(() =>
   staff.value.map((m) => ({
@@ -22,17 +24,34 @@ const options = computed(() =>
 const selected = ref('')
 const member = computed(() => staff.value.find((m) => m.id === selected.value))
 const guest = computed(() => member.value?.role === 'guest')
-const defaults = computed(() => (guest.value ? visitor : grants))
+const isClerk = computed(() => member.value?.role === 'clerk')
+const defaults = computed(() => (guest.value ? visitor : isClerk.value ? clerk : grants))
+const scope = computed(() => (isClerk.value ? clerkScope : defaults.value))
+const groups: { title: string; keys: Grant[] }[] = [
+  { title: 'staff.stockGroup', keys: ['products', 'images', 'catalog', 'inventory', 'receipts', 'prices'] },
+  { title: 'staff.orderGroup', keys: ['checkout', 'orders', 'finance', 'warehouse'] },
+  { title: 'staff.teamGroup', keys: ['assign', 'accounts', 'chat', 'notifications'] },
+]
+const visibleGroups = computed(() =>
+  groups
+    .map((group) => ({ ...group, keys: group.keys.filter((k) => scope.value.includes(k)) }))
+    .filter((group) => group.keys.length),
+)
+const editors = ref<Record<string, boolean>>({})
+const editor = ref(false)
 const draft = ref<Grant[]>([])
 const stored = ref<Record<string, Grant[] | null>>({})
 const busy = ref(false)
 const saved = ref(false)
 const failed = ref(false)
-const dirty = computed(() =>
-  grants.some((k) => draft.value.includes(k) !== (stored.value[selected.value] ?? defaults.value).includes(k)),
+const dirty = computed(
+  () =>
+    editor.value !== !!editors.value[selected.value] ||
+    grants.some((k) => draft.value.includes(k) !== (stored.value[selected.value] ?? defaults.value).includes(k)),
 )
 function choose(id: string) {
   selected.value = id
+  editor.value = !!editors.value[id]
   draft.value = [...(stored.value[id] ?? defaults.value)]
   saved.value = failed.value = false
 }
@@ -42,7 +61,7 @@ onMounted(async () => {
     if (error.value || !staff.value.length) return
     const result = await supabase
       .from('users')
-      .select('id,staff_permissions')
+      .select('id,staff_permissions,edit_staff')
       .in(
         'id',
         staff.value.map((m) => m.id),
@@ -51,6 +70,9 @@ onMounted(async () => {
       error.value = t('feedback.failed')
       return
     }
+    editors.value = Object.fromEntries(
+      (result.data as { id: string; edit_staff: boolean }[]).map((row) => [row.id, row.edit_staff]),
+    )
     stored.value = Object.fromEntries(
       (result.data as unknown as { id: string; staff_permissions: Grant[] | null }[]).map((row) => [
         row.id,
@@ -82,7 +104,11 @@ function toggle(key: Grant) {
   draft.value = [...next]
   saved.value = failed.value = false
 }
+function clearFeedback() {
+  saved.value = failed.value = false
+}
 function restore() {
+  editor.value = false
   draft.value = [...defaults.value]
   saved.value = failed.value = false
 }
@@ -91,17 +117,19 @@ async function save() {
   busy.value = true
   saved.value = failed.value = false
   try {
-    const value = defaults.value.every((k) => draft.value.includes(k)) ? null : draft.value
+    const value = !isClerk.value && defaults.value.every((k) => draft.value.includes(k)) ? null : draft.value
     const { error } = await supabase
       .from('users')
-      .update({ staff_permissions: value } as never)
+      .update({ edit_staff: editor.value, staff_permissions: value } as never)
       .eq('id', selected.value)
-      .eq('role', member.value.role as 'guest' | 'admin')
+      .eq('role', guest.value ? 'guest' : 'admin')
+      .eq('is_clerk', isClerk.value)
       .eq('is_super_admin', false)
       .eq('staff_disabled', false)
       .select('id')
       .single()
     if (error) throw error
+    editors.value[selected.value] = editor.value
     stored.value[selected.value] = value
     saved.value = true
   } catch {
@@ -133,26 +161,50 @@ async function save() {
     </header>
     <div class="space-y-4 p-4">
       <p class="text-sm text-muted-foreground">{{ t(guest ? 'staff.guestHint' : 'staff.roleReset') }}</p>
-      <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        <label
-          v-for="key in grants"
-          :key="key"
-          class="flex items-center gap-3 rounded-lg border p-3 text-sm has-[:checked]:border-primary/40 has-[:checked]:bg-primary/5 has-[:disabled]:opacity-50"
-        >
-          <input
-            type="checkbox"
-            class="size-4 accent-primary"
-            :checked="draft.includes(key)"
-            :disabled="busy || !defaults.includes(key)"
-            @change="toggle(key)"
-          />
-          {{ t(labels[key]) }}
-        </label>
-      </div>
+      <fieldset v-for="group in visibleGroups" :key="group.title">
+        <legend class="mb-2 text-sm font-semibold">
+          {{ t(group.title) }} · {{ group.keys.filter((k) => draft.includes(k)).length }}/{{ group.keys.length }}
+        </legend>
+        <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          <label
+            v-for="key in group.keys"
+            :key="key"
+            class="flex items-center gap-3 rounded-lg border p-3 text-sm has-[:checked]:border-primary/40 has-[:checked]:bg-primary/5 has-[:disabled]:opacity-50"
+          >
+            <input
+              type="checkbox"
+              class="size-4 accent-primary"
+              :checked="draft.includes(key)"
+              :disabled="busy"
+              @change="toggle(key)"
+            />
+            {{ t(labels[key]) }}
+          </label>
+        </div>
+      </fieldset>
+      <label
+        v-if="member.role === 'admin'"
+        class="flex items-center gap-3 rounded-lg border p-3 text-sm has-[:checked]:bg-primary/5"
+      >
+        <input
+          type="checkbox"
+          class="size-4 accent-primary"
+          v-model="editor"
+          @change="clearFeedback"
+          :disabled="busy"
+        />
+        {{ t('staff.editProfile') }}
+      </label>
     </div>
     <footer class="flex flex-wrap items-center justify-end gap-3 border-t p-4">
       <span class="mr-auto text-sm" role="status">
-        {{ failed ? t('feedback.failed') : saved ? t('feedback.saved') : draft.length + ' / ' + defaults.length }}
+        {{
+          failed
+            ? t('feedback.failed')
+            : saved
+              ? t('feedback.saved')
+              : draft.length + Number(editor) + ' / ' + (scope.length + Number(member.role === 'admin'))
+        }}
       </span>
       <Button variant="outline" :disabled="busy" @click="restore">
         {{ t('staff.defaults') }}

@@ -24,7 +24,7 @@ test('workspace pins respect current staff permissions after reload', async ({ p
   const desk = page.locator('.desk')
   await expect(desk.locator('a[href="/catalog"]')).toBeVisible()
   await desk.getByRole('button', { name: '编辑' }).click()
-  await desk.getByRole('button', { name: '商品', exact: true }).click()
+  await desk.locator('section').getByRole('button', { name: '商品', exact: true }).click()
   await desk.getByRole('button', { name: '完成' }).click()
   await page.reload()
   await expect(desk.locator('section').first().locator('a[href="/catalog"]')).toBeVisible()
@@ -138,3 +138,59 @@ for (const admin of [true, false]) {
     }
   })
 }
+
+test('mobile navigation persists in selection order and keeps workspace', async ({ page, baseURL }) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: uiSupabaseModule }),
+  )
+  await page.goto('/workspace')
+  const desk = page.locator('.desk')
+  await desk.getByRole('button', { name: '编辑', exact: true }).click()
+  await desk.getByRole('button', { name: '清空', exact: true }).click()
+  await desk.getByRole('button', { name: /\+.*订单/ }).click()
+  await desk.getByRole('button', { name: /\+.*瓷砖展厅/ }).click()
+  await desk.getByRole('button', { name: '完成', exact: true }).click()
+  await page.reload()
+  await expect(page.locator('.mobile-nav a')).toHaveCount(3)
+  expect(await page.locator('.mobile-nav a').evaluateAll((nodes) => nodes.map((n) => n.getAttribute('href')))).toEqual([
+    '/orders',
+    '/showroom',
+    '/workspace',
+  ])
+  await desk.getByRole('button', { name: '编辑', exact: true }).click()
+  await desk.getByRole('button', { name: '清空', exact: true }).click()
+  await desk.getByRole('button', { name: '完成', exact: true }).click()
+  await expect(page.locator('.mobile-nav a')).toHaveCount(1)
+  await expect(page.locator('.mobile-nav a')).toHaveAttribute('href', '/workspace')
+  await desk.getByRole('button', { name: '编辑', exact: true }).click()
+  await desk.locator('button').filter({ hasText: '系统默认' }).last().click()
+  await desk.getByRole('button', { name: '完成', exact: true }).click()
+  await expect(page.locator('.mobile-nav a')).toHaveCount(4)
+  await page.goto('/settings')
+  await expect(page.getByRole('group', { name: /登录首页/ })).toHaveCount(0)
+})
+
+test('delegated staff editor only sees profile actions', async ({ page, baseURL }) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
+  const body = uiSupabaseModule.replace('!window.__ordinaryAdmin', 'false,edit_staff:true').replace(
+    "if (name === 'set_staff_role')",
+    `if(name==='edit_staff_profile'){const u=records.users.find(u=>u.id===args.p_id);u.full_name=args.p_name;u.phone=args.p_phone;return {error:null}}
+ if (name === 'set_staff_role')`,
+  )
+  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
+  await page.goto('/settings/staff')
+  const row = page.locator('li').filter({ hasText: 'Dilshod' })
+  await row.getByRole('button', { name: '编辑', exact: true }).click()
+  await expect(page.getByText('新建员工', { exact: true })).toHaveCount(0)
+  await expect(page.getByText('权限模型', { exact: true })).toHaveCount(0)
+  await page.locator('#edit-name').fill('Dilshod Test')
+  await page.locator('#edit-phone').fill('+998900000000')
+  await page.getByRole('dialog').getByRole('button', { name: '保存' }).click()
+  await expect(row).toContainText('Dilshod Test')
+  await page.goto('/settings/permissions')
+  await expect(page).toHaveURL(/\/settings$/)
+})

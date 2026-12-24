@@ -934,6 +934,7 @@ export default {
     note: 'Preview only. Verify dimensions and color against a physical sample.',
   },
   desk: {
+    navHint: 'Choose up to 3 in display order on this device. Workspace stays last.',
     gradeHint: 'Select a grade for one alert when any shade returns. Tap again to cancel.',
     saved: 'Favorites and alerts',
     save: 'Favorite',
@@ -1760,6 +1761,10 @@ export default {
     permissions: 'Permissions',
     images: 'Edit product images',
     defaults: 'Restore role defaults',
+    stockGroup: 'Catalog and stock',
+    orderGroup: 'Orders and fulfillment',
+    teamGroup: 'Accounts and communication',
+    editProfile: 'Edit staff profiles',
     guestHint: 'Guests can only browse products and inventory. Keep at least one page.',
     savePermissions: 'Save permissions',
     roleReset: 'Changing roles restores the new role defaults.',
@@ -1798,6 +1803,7 @@ export default {
     role: {
       pending: 'No role',
       test_customer: 'Test clients',
+      clerk: 'Order clerk',
       super_admin: 'Super admin',
       guest: 'Guest',
       admin: 'Admin',

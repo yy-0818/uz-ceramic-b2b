@@ -68,6 +68,8 @@ export interface AppUser {
   id: string
   account_id: string
   role: UserRole
+  is_clerk?: boolean
+  edit_staff?: boolean
   staff_permissions?: string[] | null
   is_super_admin?: boolean
   is_main: boolean
@@ -322,13 +324,24 @@ export async function refreshStaffAccess(id: string, signal: AbortSignal) {
   if (!current()) return
   const request = supabase
     .from('users')
-    .select('id,role,is_super_admin,staff_permissions,staff_disabled,account_id')
+    .select('id,role,is_super_admin,is_clerk,edit_staff,full_name,phone,staff_permissions,staff_disabled,account_id')
     .eq('id', id)
   const { data, error: readError } = await request.abortSignal(signal).maybeSingle()
   if (!current()) return
   if (readError) throw readError
   const row = data as
-    | (Pick<AppUser, 'id' | 'role' | 'is_super_admin' | 'staff_permissions' | 'account_id'> & {
+    | (Pick<
+        AppUser,
+        | 'id'
+        | 'role'
+        | 'is_super_admin'
+        | 'is_clerk'
+        | 'edit_staff'
+        | 'full_name'
+        | 'phone'
+        | 'staff_permissions'
+        | 'account_id'
+      > & {
         staff_disabled?: boolean
       })
     | null
@@ -341,8 +354,17 @@ export async function refreshStaffAccess(id: string, signal: AbortSignal) {
   if (row.id !== id) return
   const next = { ...old, ...row }
   const roleChanged = old.role !== next.role || !!old.is_super_admin !== !!next.is_super_admin
-  const reduced = roleChanged || grants.some((k) => allows(old, k) && !allows(next, k))
-  if (!reduced && !grants.some((k) => allows(old, k) !== allows(next, k))) return
+  const reduced =
+    roleChanged || (!!old.edit_staff && !next.edit_staff) || grants.some((k) => allows(old, k) && !allows(next, k))
+  if (
+    !reduced &&
+    old.edit_staff === next.edit_staff &&
+    old.is_clerk === next.is_clerk &&
+    old.full_name === next.full_name &&
+    old.phone === next.phone &&
+    !grants.some((k) => allows(old, k) !== allows(next, k))
+  )
+    return
   let nextAccount = account.value
   if (next.role === 'guest') nextAccount = null
   else if (old.role === 'guest') {

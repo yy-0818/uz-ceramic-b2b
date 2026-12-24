@@ -27,6 +27,35 @@ import Skeleton from '@/components/ui/Skeleton.vue'
 import { notify } from '@/composables/useFeedback'
 import { reportIfInteresting } from '@/lib/sentry'
 
+import { useAuth } from '@/composables/useAuth'
+import { supabase } from '@/lib/supabase'
+const { canManageStaff } = useAuth()
+const profile = ref<{ id: string; full_name: string; phone: string } | null>(null)
+const savingProfile = ref(false)
+const profileError = ref(false)
+function openProfile(member: StaffMember) {
+  profileError.value = false
+  profile.value = { id: member.id, full_name: member.full_name ?? '', phone: member.phone ?? '' }
+}
+async function saveProfile() {
+  const m = profile.value
+  if (!m?.full_name?.trim() || savingProfile.value) return
+  savingProfile.value = true
+  try {
+    const { error } = await supabase.rpc('edit_staff_profile', {
+      p_id: m.id,
+      p_name: m.full_name.trim(),
+      p_phone: m.phone?.trim() || '',
+    } as never)
+    if (error) throw error
+    profile.value = null
+    await fetchMembers()
+  } catch {
+    profileError.value = true
+  } finally {
+    savingProfile.value = false
+  }
+}
 const { t } = useI18n()
 const { members, loading, error, fetchMembers, createMember, resetPassword, setRole, roles } = useStaffManagement()
 
@@ -52,7 +81,7 @@ const form = ref<{
   email: string
   password: string
   password2: string
-  role: 'admin' | 'guest'
+  role: 'admin' | 'clerk' | 'guest'
   full_name: string
   phone: string
 }>({
@@ -65,7 +94,7 @@ const form = ref<{
 })
 
 const roleIcon = (role: StaffRole) => (role === 'guest' ? Eye : ShieldCheck)
-const creatableRoles = roles.filter((role) => role === 'admin' || role === 'guest')
+const creatableRoles = roles.filter((role) => role === 'admin' || role === 'clerk' || role === 'guest')
 
 const roleTarget = ref<StaffMember | null>(null)
 const selectedRole = ref<(typeof creatableRoles)[number]>('guest')
@@ -74,7 +103,7 @@ const roleError = ref<string | null>(null)
 
 function openRoleDialog(member: StaffMember) {
   if (member.role === 'super_admin') return
-  selectedRole.value = member.role === 'admin' ? 'admin' : 'guest'
+  selectedRole.value = member.role === 'pending' ? 'guest' : member.role
   roleError.value = null
   roleTarget.value = member
 }
@@ -98,6 +127,7 @@ const grouped = computed(() => {
   const out: Record<StaffRole, StaffMember[]> = {
     super_admin: [],
     admin: [],
+    clerk: [],
     guest: [],
     pending: [],
   }
@@ -228,7 +258,7 @@ const copyTempPassword = async () => {
           <RefreshCcw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
           <span class="hidden sm:inline">{{ t('common.refresh') }}</span>
         </Button>
-        <Button @click="onOpenDialog">
+        <Button v-if="canManageStaff" @click="onOpenDialog">
           <Plus class="h-4 w-4" />
           {{ t('staff.createBtn') }}
         </Button>
@@ -291,15 +321,18 @@ const copyTempPassword = async () => {
                   />
                   {{ member.is_active ? t('staff.active') : t('staff.inactive') }}
                 </span>
+                <Button v-if="member.role !== 'super_admin'" size="sm" variant="outline" @click="openProfile(member)">
+                  {{ t('common.edit') }}
+                </Button>
                 <RouterLink
-                  v-if="member.role === 'admin' || member.role === 'guest'"
+                  v-if="canManageStaff && ['admin', 'clerk', 'guest'].includes(member.role)"
                   :to="{ path: '/settings/permissions', query: { user: member.id } }"
                   class="text-sm font-medium text-primary hover:underline"
                 >
                   {{ t('staff.permissions') }}
                 </RouterLink>
                 <Button
-                  v-if="member.role !== 'super_admin'"
+                  v-if="canManageStaff && member.role !== 'super_admin'"
                   variant="ghost"
                   size="sm"
                   class="shrink-0"
@@ -314,14 +347,18 @@ const copyTempPassword = async () => {
                   variant="ghost"
                   size="icon"
                   class="h-9 w-9"
-                  v-if="member.role !== 'pending'"
+                  v-if="canManageStaff && member.role !== 'pending'"
                   :title="t('staff.resetTitle')"
                   :aria-label="`${t('staff.resetTitle')} ${member.full_name || member.email}`"
                   @click="openResetDialog(member)"
                 >
                   <KeyRound class="h-4 w-4" />
                 </Button>
-                <AccountActions v-if="member.role !== 'super_admin'" :account="member" @changed="fetchMembers()" />
+                <AccountActions
+                  v-if="canManageStaff && member.role !== 'super_admin'"
+                  :account="member"
+                  @changed="fetchMembers()"
+                />
               </div>
             </li>
           </ul>
@@ -329,6 +366,23 @@ const copyTempPassword = async () => {
       </Card>
     </div>
 
+    <Dialog
+      :open="!!profile"
+      :title="t('staff.editProfile')"
+      :busy="savingProfile"
+      @update:open="!$event && (profile = null)"
+    >
+      <form v-if="profile" class="space-y-3" @submit.prevent="saveProfile">
+        <Label for="edit-name">{{ t('staff.field.full_name') }}</Label>
+        <Input id="edit-name" v-model="profile.full_name" required maxlength="100" />
+        <Label for="edit-phone">{{ t('staff.field.phone') }}</Label>
+        <Input id="edit-phone" v-model="profile.phone" type="tel" maxlength="40" />
+        <p v-if="profileError" class="form-error" role="alert">{{ t('feedback.failed') }}</p>
+        <Button type="submit" :loading="savingProfile" :disabled="!profile.full_name?.trim()">
+          {{ t('common.save') }}
+        </Button>
+      </form>
+    </Dialog>
     <Dialog
       :open="roleTarget !== null"
       :title="t('staff.changeRole')"

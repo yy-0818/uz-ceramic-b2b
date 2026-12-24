@@ -52,6 +52,8 @@ export interface Database {
           id: string
           account_id: string
           role: UserRole
+          edit_staff?: boolean
+          is_clerk?: boolean
           staff_permissions?: string[] | null
           staff_disabled?: boolean
           is_super_admin?: boolean
@@ -65,6 +67,8 @@ export interface Database {
           id: string
           account_id: string
           role: UserRole
+          edit_staff?: boolean
+          is_clerk?: boolean
           staff_permissions?: string[] | null
           staff_disabled?: boolean
           is_super_admin?: boolean
@@ -549,6 +553,7 @@ export interface Database {
             email: string | null
             created_at: string
             role: string
+            is_clerk?: boolean
             is_super_admin: boolean
             scopes: string[] | null
           }>

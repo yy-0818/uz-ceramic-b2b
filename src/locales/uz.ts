@@ -936,6 +936,7 @@ export default {
     note: 'Tasvir taxminiy. O‘lcham va rangni namunadan tekshiring.',
   },
   desk: {
+    navHint: 'Bu qurilmada 3 tagacha bandni tartib bilan tanlang. Ish stoli doim oxirida.',
     gradeHint: 'Istalgan tus kelganda bir marta xabar olish uchun navni tanlang. Bekor qilish uchun yana bosing.',
     saved: 'Sevimlilar va xabarnomalar',
     save: 'Saqlash',
@@ -1760,6 +1761,10 @@ export default {
     permissions: 'Ruxsatlar',
     images: 'Mahsulot rasmlarini tahrirlash',
     defaults: 'Rol sozlamalarini tiklash',
+    stockGroup: 'Mahsulotlar va ombor',
+    orderGroup: 'Buyurtmalar va yetkazish',
+    teamGroup: 'Hisoblar va aloqa',
+    editProfile: 'Xodim ma’lumotlarini tahrirlash',
     guestHint: 'Mehmon faqat mahsulot va zaxiralarni koʻradi. Kamida bitta sahifani tanlang.',
     savePermissions: 'Saqlash',
     roleReset: 'Rol oʻzgarsa, yangi rolning standart ruxsatlari tiklanadi.',
@@ -1800,6 +1805,7 @@ export default {
     role: {
       pending: 'Rol tayinlanmagan',
       test_customer: 'Sinov mijozlari',
+      clerk: 'Buyurtma operatori',
       super_admin: 'Bosh admin',
       guest: 'Mehmon',
       admin: 'Administrator',
