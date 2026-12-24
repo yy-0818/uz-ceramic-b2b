@@ -159,5 +159,5 @@ it('records live lookup attempts and handler duration separately from preflight 
     send,
   )
   await read(endpoint, { method: 'POST', body: JSON.stringify({ action: 'list', loginOnly: true }) })
-  expect(trace).toMatchObject({ handler: 622, ledger: 239, attempts: 2, first_request: false })
+  expect(trace).toMatchObject({ handler: 622, ledger: 239, network_retry_count: 1, attempts: 2, first_request: false })
 })

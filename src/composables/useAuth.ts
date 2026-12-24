@@ -1,3 +1,4 @@
+import { startStages, tracking } from '@/lib/loginStages'
 import { translate as msgText } from '@/lib/i18n'
 import { allows, grants, type Grant } from '@/lib/staffPermissions'
 import { disablePush, markPushLogin } from '@/lib/webPush'
@@ -156,23 +157,28 @@ async function reportSample(current: Sample, outcome: Parameters<typeof loginMet
 }
 export function catalogPainted(failed = false) {
   const current = sample
-  if (!current) return
-  sample = undefined
+  if (!current || !tracking(current.stages)) return
   if (failed) {
+    sample = undefined
     void reportSample(current, 'catalog_error')
     return
   }
   const revision = authRevision
-  requestAnimationFrame(() =>
-    requestAnimationFrame(() => {
-      if (
-        revision !== authRevision ||
-        document.hidden ||
-        !document.querySelector('main .tile-card,main button.group p[title]')
-      )
-        return
-      void reportSample(current, 'paint')
-    }),
+  current.stages.ready(() =>
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (
+          sample !== current ||
+          !tracking(current.stages) ||
+          revision !== authRevision ||
+          document.hidden ||
+          !document.querySelector('main .tile-card,main button.group p[title]')
+        )
+          return
+        sample = undefined
+        void reportSample(current, 'paint')
+      }),
+    ),
   )
 }
 
@@ -357,6 +363,7 @@ export async function refreshStaffAccess(id: string, signal: AbortSignal) {
 function syncSession(next: Session | null): Promise<void> {
   const uid = next?.user.id ?? null
   if (uid !== (authUser.value?.id ?? null)) {
+    sample?.stages.stop()
     sample = undefined
     snapshotHit = false
     authRevision++
@@ -447,26 +454,34 @@ export let signingOut = false
 export function useAuth() {
   const signIn = async (email: string, password: string) => {
     const start = performance.now()
-    const trace = beginLoginTrace()
-    const { error: e } = await supabase.auth.signInWithPassword({ email, password })
-    const authenticated = performance.now()
-    performance.measure?.('login:password', { start, end: authenticated })
-    if (e) throw e
-    await ensureAuth()
-    performance.measure?.('login:profile-ready', { start: authenticated })
-    const current = {
-      start,
-      trace,
-      auth: Math.round(authenticated - start),
-      profile: Math.round(performance.now() - authenticated),
-      cached: snapshotHit,
+    const stages = startStages(start)
+    try {
+      const trace = beginLoginTrace()
+      const { error: e } = await supabase.auth.signInWithPassword({ email, password })
+      const authenticated = performance.now()
+      performance.measure?.('login:password', { start, end: authenticated })
+      if (e) throw e
+      await ensureAuth()
+      performance.measure?.('login:profile-ready', { start: authenticated })
+      const current = {
+        start,
+        trace,
+        stages,
+        auth: Math.round(authenticated - start),
+        profile: Math.round(performance.now() - authenticated),
+        cached: snapshotHit,
+      }
+      if (!appUser.value) {
+        if (authUser.value) void reportSample(current, 'profile_error')
+        throw new Error(error.value ?? msgText('clientErrors.noProfile'))
+      }
+      markPushLogin(appUser.value.id)
+      if (['customer', 'fin_customer'].includes(appUser.value.role)) sample = current
+      else stages.stop()
+    } catch (err) {
+      stages.stop()
+      throw err
     }
-    if (!appUser.value) {
-      if (authUser.value) void reportSample(current, 'profile_error')
-      throw new Error(error.value ?? msgText('clientErrors.noProfile'))
-    }
-    markPushLogin(appUser.value.id)
-    if (['customer', 'fin_customer'].includes(appUser.value.role)) sample = current
   }
 
   const signOut = async () => {

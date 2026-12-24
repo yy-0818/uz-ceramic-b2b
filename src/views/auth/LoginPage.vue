@@ -3,6 +3,7 @@
   移动端优先登录页（Phase 2 最终版）
 -->
 <script setup lang="ts">
+import { loginRouting, loginRouted } from '@/lib/loginStages'
 import { ref, reactive, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
@@ -39,13 +40,17 @@ const onSubmit = async () => {
   try {
     // Warm code only. Protected data still waits for the route guard.
     const redirect = loginRedirect(route.query.redirect)
+    const login = signIn(form.email.trim(), form.password)
     if (redirect === '/' || redirect.startsWith('/catalog')) {
       void import('@/views/customer/ProductBrowsePage.vue').catch(() => undefined)
     }
     void import('@/views/layout/AppLayout.vue').catch(() => undefined)
-    await signIn(form.email.trim(), form.password)
-    await router.replace(redirect)
+    await login
+    loginRouting()
+    const failed = await router.replace(redirect)
+    loginRouted(!failed && route.path === '/catalog')
   } catch (e: unknown) {
+    loginRouted(false)
     errorMsg.value = e instanceof Error ? e.message : String(t('auth.login'))
   } finally {
     submitting.value = false

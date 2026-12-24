@@ -64,6 +64,7 @@ it('keeps restricted grades, holds, account scope and Ledger freshness in the ca
     await db.exec('set role authenticated')
     await db.exec('reset role')
     await db.exec(await readFile('supabase/migrations/20261217064000_login_metrics.sql', 'utf8'))
+    await db.exec(await readFile('supabase/migrations/20261224000001_login_stages.sql', 'utf8'))
     await db.exec(await readFile('supabase/migrations/20261217070000_catalog_preview.sql', 'utf8'))
     await db.exec('set role anon')
     await expect(db.query('select catalog_startup_preview(false)')).rejects.toThrow()
@@ -73,13 +74,40 @@ it('keeps restricted grades, holds, account scope and Ledger freshness in the ca
         `select record_catalog_sample('{"mobile":true,"cached":false,"auth":100,"profile":201,"total":302,"outcome":"paint","source":"${source}"}')`,
       )
     await db.exec('set role authenticated')
-    await record('browser')
+    const stages = {
+      hidden_ms: 100,
+      foreground_ms: 202,
+      route_ms: 12,
+      chunk_load_ms: 33,
+      catalog_ready_ms: 301,
+      render_ms: 1,
+      long_task_ms: 52,
+      network_retry_count: 1,
+      visibility_changes: 2,
+    }
+    await db.query('select record_catalog_sample($1)', [
+      JSON.stringify({
+        mobile: true,
+        cached: false,
+        auth: 100,
+        profile: 100,
+        total: 302,
+        outcome: 'paint',
+        source: 'browser',
+        ...stages,
+      }),
+    ])
+
     await record('automation')
     await expect(db.query('select * from catalog_login_samples')).rejects.toThrow()
     await db.exec('reset role;insert into catalog_test_users values(auth.uid());set role authenticated')
     await record('weak_network')
     await record('browser')
     await db.exec('reset role')
+    expect((await db.query("select * from catalog_login_samples where cohort='browser'")).rows[0]).toMatchObject(stages)
+    expect(
+      (await db.query("select hidden_ms,render_ms from catalog_login_samples where cohort='automation'")).rows[0],
+    ).toEqual({ hidden_ms: null, render_ms: null })
     expect((await db.query('select cohort from catalog_login_samples order by cohort')).rows).toEqual(
       ['automation', 'browser', 'test_account', 'weak_network'].map((cohort) => ({ cohort })),
     )

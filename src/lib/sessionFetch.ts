@@ -85,8 +85,8 @@ export function createSessionFetch(
     const token = headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1]
     const retryRead =
       !(input instanceof Request) && url.endsWith('/functions/v1/uzi-erp-customers') && isRead(url, init)
-    const attempt = async (opts?: RequestInit) => {
-      const observe = retryRead ? observeLoginRead(opts?.body) : undefined
+    const attempt = async (opts?: RequestInit, retry = false) => {
+      const observe = retryRead ? observeLoginRead(opts?.body, retry) : undefined
       const result = await send(input, opts)
       observe?.(result)
       return result
@@ -102,7 +102,7 @@ export function createSessionFetch(
     if (!response || (retryRead && [502, 503, 504].includes(response.status))) {
       await new Promise((resolve) => setTimeout(resolve, 350))
       init?.signal?.throwIfAborted()
-      response = await attempt(init)
+      response = await attempt(init, true)
     }
     if (!token || token === anonKey || response.status !== 401) return response
     const id = sessionId(token)
