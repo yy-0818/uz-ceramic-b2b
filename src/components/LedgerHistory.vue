@@ -192,6 +192,7 @@ onBeforeUnmount(() => {
   <Dialog
     open
     mobile-fullscreen
+    follow-keyboard
     :lightbox="!!account"
     size="xl"
     :title="account ? h('center') + ' · ' + account.name : h('archive')"
@@ -200,7 +201,7 @@ onBeforeUnmount(() => {
     :class="
       [
         account && 'finance-history-panel',
-        '![--opacity:1] max-sm:[&>header]:py-3 max-sm:[&>.dialog-body]:p-3 max-sm:[&>.dialog-body]:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:[&>footer]:py-2',
+        '![--opacity:1] max-sm:[&>header]:py-3 max-sm:[&>.dialog-body]:p-3 max-sm:[&>footer]:py-2',
       ].join(' ')
     "
     @update:open="dismiss"
@@ -447,7 +448,7 @@ onBeforeUnmount(() => {
       </template>
     </div>
     <template v-if="page > 1 || result?.more" #footer>
-      <div class="flex items-center justify-center gap-4 pb-[env(safe-area-inset-bottom)] sm:pb-0">
+      <div class="flex items-center justify-center gap-4">
         <Button variant="outline" :disabled="busy || page === 1 || dirty" @click="load(page - 1)">
           {{ t('externalCustomers.previous') }}
         </Button>
@@ -461,6 +462,21 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
+@media (max-width: 639px), (max-width: 1023px) and (pointer: coarse) {
+  /* Transparent borders inset both normal flow and the absolute close control. */
+  .dialog-content.dialog-fullscreen-content.finance-history-panel {
+    box-sizing: border-box;
+    border: solid transparent;
+    border-width: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+    background-clip: border-box;
+  }
+  .finance-history-panel > header {
+    min-height: 60px;
+  }
+  .finance-history-panel > button {
+    touch-action: manipulation;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .dialog-content.finance-history-panel[data-state='open'] {
     animation: finance-history-enter 240ms cubic-bezier(0.2, 0.8, 0.25, 1);

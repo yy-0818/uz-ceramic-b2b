@@ -354,3 +354,47 @@ test('complete ledger serves finance tabs locally and preloads statements once',
   await dialog.getByRole('button', { name: '关闭', exact: true }).click()
   await expect(dialog).toHaveCount(0)
 })
+
+test('finance panel keeps the close target and paging inside iPhone safe areas', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 })
+  const body = mock.replace("role: 'admin'", "role: 'customer'").replace(
+    'window.__directoryCalls =',
+    `
+    if(body.action==='statement')return {data:{accounts:[],more:body.page===1,rows:Array.from({length:25},(_,i)=>({customer:body.customer,doc:'SALE-'+i,day:'2026-12-01',kind:'sale',amount:-20}))}}
+    window.__directoryCalls =`,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  await page.goto('/finance/balances')
+  await page.addStyleTag({ content: ':root{--safe-top:59px;--safe-bottom:34px}' })
+  await page.getByRole('button', { name: '明细', exact: true }).first().click()
+  const dialog = page.getByRole('dialog')
+  const close = dialog.getByRole('button', { name: '关闭', exact: true })
+  await expect(dialog).toHaveCSS('transform', 'none')
+  await expect(dialog.getByRole('button', { name: '下一页' })).toBeVisible()
+  expect(
+    (await dialog.locator('footer').boundingBox())!.y + (await dialog.locator('footer').boundingBox())!.height,
+  ).toBeLessThanOrEqual(818)
+  await dialog.locator('.dialog-body').evaluate((el) => (el.scrollTop = 400))
+  const box = (await close.boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(59)
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  expect((await dialog.locator('header').boundingBox())!.y).toBeGreaterThanOrEqual(59)
+  if (await page.evaluate(() => navigator.maxTouchPoints > 0)) await close.tap()
+  else await close.click()
+  await expect(dialog).toHaveCount(0)
+})
+
+test('startup uses a continuous background until the shell is removed', async ({ page }) => {
+  await page.route(/\/src\/main\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: "import '/src/assets/main.css'" }),
+  )
+  await page.goto('/')
+  const startup = page.locator('#startup')
+  await expect(startup).toBeVisible()
+  for (const target of [startup, page.locator('html'), page.locator('body')])
+    await expect(target).toHaveCSS('background-color', 'rgb(3, 43, 35)')
+  await startup.evaluate((el) => el.remove())
+  await expect(page.locator('body')).not.toHaveCSS('background-color', 'rgb(3, 43, 35)')
+})

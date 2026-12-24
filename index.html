@@ -20,10 +20,15 @@
   </head>
   <body>
     <style>
+      html:has(#startup),
+      body:has(#startup) {
+        background-color: #032b23;
+      }
       #startup {
         position: fixed;
         inset: 0;
         z-index: 9999;
+        box-shadow: 0 0 0 100vmax #032b23;
         display: grid;
         place-content: center;
         justify-items: center;
@@ -31,6 +36,9 @@
         background: radial-gradient(ellipse at 50% 38%, #14634c, transparent 62%), #032b23;
         color: white;
         font: 700 clamp(26px, 3vw, 38px)/1.2 system-ui, sans-serif;
+      }
+      @media (display-mode: standalone) {
+        #startup { min-height: 100lvh; }
       }
       #startup::before {
         content: '';

@@ -23,6 +23,7 @@ const props = withDefaults(
     busy?: boolean
     focusContent?: boolean
     lightbox?: boolean
+    followKeyboard?: boolean
     mobileFullscreen?: boolean
     bottomSheet?: boolean
     swipeToClose?: boolean
@@ -48,11 +49,11 @@ const stopViewport = () => {
   window.visualViewport?.removeEventListener('scroll', updateViewport)
 }
 watch(
-  () => [props.open, props.lightbox] as const,
-  ([open, lightbox]) => {
+  () => [props.open, props.lightbox && !props.followKeyboard] as const,
+  ([open, fixedViewport]) => {
     stopViewport()
-    if (lightbox) viewportStyle.value = {}
-    if (!open || lightbox) return
+    if (fixedViewport) viewportStyle.value = {}
+    if (!open || fixedViewport) return
     updateViewport()
     window.visualViewport?.addEventListener('resize', updateViewport)
     window.visualViewport?.addEventListener('scroll', updateViewport)
@@ -229,7 +230,7 @@ const onCloseAutoFocus = (event: Event) => {
             type="button"
             :disabled="busy"
             :aria-label="t('common.close')"
-            class="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35"
+            class="absolute right-2 top-2 z-20 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35"
           >
             <X class="h-4 w-4" />
           </DialogClose>
@@ -241,6 +242,12 @@ const onCloseAutoFocus = (event: Event) => {
 
 <style>
 @media (max-width: 639px), (max-width: 1023px) and (pointer: coarse) {
+  .dialog-positioner:not(.dialog-fullscreen-positioner):not(:has(.dialog-bottom-sheet)) {
+    padding-top: max(0.75rem, var(--safe-top));
+    padding-left: max(0.75rem, var(--safe-left));
+    padding-right: max(0.75rem, var(--safe-right));
+    padding-bottom: max(0.75rem, var(--safe-bottom));
+  }
   .dialog-positioner.dialog-fullscreen-positioner {
     padding: 0;
   }
