@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest'
 import { roomBounds, roomSize, areas, cartons, defaults, projection, readPlan } from '../src/lib/roomPlan'
 import { defaultPaving } from '../src/lib/tilePreviewFaces'
 describe('showroom plans', () => {
-  it('includes three tiled treads without counting the stone risers', () => {
-    expect(areas({ ...defaults, openings: 2 }, 'terrace')).toEqual({ floor: 23.78, wall: 12 })
+  it('includes the lower landing and three tiled treads without counting the stone risers', () => {
+    expect(areas({ ...defaults, openings: 2 }, 'terrace')).toEqual({ floor: 40.58, wall: 12 })
+    expect(areas({ ...defaults, length: 8 }, 'terrace')?.floor).toBeCloseTo(32 + 4.8 * 1.05 + 9 * 2.8)
     expect(areas({ ...defaults, openings: 15 }, 'terrace')).toBeUndefined()
   })
   it('keeps metric room bounds anchored and ignores incomplete dimensions', () => {

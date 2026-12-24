@@ -6,7 +6,14 @@ export type Measure = typeof defaults
 export const patioViews = ['garden', 'steps', 'paving'] as const
 export type PatioView = (typeof patioViews)[number]
 export function patioStairs(length: number) {
-  return { width: Math.min(4.8, length * 0.72), run: 0.35, rise: 0.16, count: 3 }
+  return {
+    width: Math.min(4.8, length * 0.72),
+    landingWidth: length + 1,
+    landingDepth: 2.8,
+    run: 0.35,
+    rise: 0.16,
+    count: 3,
+  }
 }
 export type Plan = {
   patioView?: PatioView
@@ -29,7 +36,8 @@ export function areas(m: Measure, space?: Plan['space']) {
   const wall = (space === 'terrace' ? m.length : 2 * (m.length + m.width)) * m.height - m.openings
   if (wall < 0) return
   const stairs = patioStairs(m.length)
-  const extra = space === 'terrace' ? stairs.width * stairs.run * stairs.count : 0
+  const extra =
+    space === 'terrace' ? stairs.width * stairs.run * stairs.count + stairs.landingWidth * stairs.landingDepth : 0
   return { floor: m.length * m.width + extra, wall }
 }
 export function cartons(area: number, loss: number, rate: number) {

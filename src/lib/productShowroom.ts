@@ -569,10 +569,10 @@ export function createShowroom(
     const scale = Math.min(1, breadth / 5, depth / 4, elevation / 2.8)
     // Recessed risers, projecting stone nosings and planted cheek walls.
     const front = depth - 3
-    const { width, run, rise, count } = patioStairs(breadth)
+    const { width, run, rise, count, landingWidth, landingDepth } = patioStairs(breadth)
     const landing = front + run * count
     const base = -(count + 1) * rise
-    box(room, surface('soft', '#738648', 9), breadth + 15, 0.1, depth + 16, 0, base - 0.05, center)
+    box(room, surface('soft', '#738648', 9), breadth + 15, 0.1, depth + 16, 0, base - 0.065, center)
     const concrete = surface('mineral', '#827f79')
     const coping = surface('mineral', '#ded2bd')
     box(room, concrete, breadth, -base - 0.16, depth, 0, (base - 0.16) / 2, center)
@@ -594,10 +594,7 @@ export function createShowroom(
       box(room, frame, 0.135, 0.135, 0.024, x, -0.06, landing + 0.082)
       box(room, light, 0.095, 0.038, 0.026, x, -0.08, landing + 0.086)
     }
-    box(room, stone, breadth + 1, 0.095, 2.8, 0, base - 0.044, landing + 1.4)
-    for (let i = -3; i <= 3; i++)
-      box(room, '#857f75', 0.006, 0.004, 2.8, (i * (breadth + 1)) / 7, base + 0.004, landing + 1.4)
-    for (let i = 1; i < 4; i++) box(room, '#857f75', breadth + 1, 0.004, 0.006, 0, base + 0.004, landing + i * 0.7)
+    box(room, concrete, landingWidth, 0.095, landingDepth, 0, base - 0.0475, landing + landingDepth / 2)
     const lounge = new T.Group()
     lounge.scale.setScalar(scale)
     lounge.position.set(0, 0, -3)
@@ -611,6 +608,34 @@ export function createShowroom(
     const bed = (g: T.Group, x: number, y: number, z: number, w: number, h: number, angle: number) => {
       const clump = put(g, new T.PlaneGeometry(w, h), leaves, x, y + h / 2, z)
       clump.rotation.y = angle
+    }
+    for (const sign of [-1, 1]) {
+      const x = (sign * (width + cheek)) / 2
+      bed(room, x, 0.37, front + (run * count) / 2, run * count, 0.55, Math.PI / 2)
+      for (let row = 0; row < 3; row++) {
+        bed(
+          room,
+          sign * (half + 1.25),
+          base - 0.02,
+          landing - 0.22 - row * 0.62,
+          2.45,
+          1.15 + row * 0.35,
+          sign * (row - 1) * 0.16,
+        )
+      }
+      const spread = Math.min(cheek, 1.1)
+      for (let i = 0; i < 7; i++) {
+        const offset = Math.sin(i * 4.1 + sign)
+        bed(
+          room,
+          x + offset * spread * 0.14,
+          0.36,
+          front + run * count * (0.18 + i * 0.11),
+          spread * 0.83,
+          0.41 + offset * 0.09,
+          sign * Math.cos(i * 2.3) * 0.6,
+        )
+      }
     }
     bed(lounge, 0, 0.35, 0.18, 4.84, 1.29, 0)
     bed(lounge, 0.86, 0.36, 0.42, 3.04, 0.81, Math.PI)
@@ -1343,17 +1368,21 @@ export function createShowroom(
   // Continue the deck's physical tile grid across each tread. Clip the tiles
   // at the two cheeks and at the nosing instead of stretching a full image.
   function paveSteps(tw: number, th: number) {
-    const { width, run, rise, count } = patioStairs(breadth)
-    for (let level = 0; level < count; level++) {
+    const stairs = patioStairs(breadth)
+    const { run, rise, count } = stairs
+    // The final horizontal plane spans the full approach, including both planter ends.
+    for (let level = 0; level <= count; level++) {
+      const width = level === count ? stairs.landingWidth : stairs.width
+      const length = level === count ? stairs.landingDepth : run
       const start = depth + level * run
       const planes = [
         new T.Plane(new T.Vector3(1, 0, 0), width / 2),
         new T.Plane(new T.Vector3(-1, 0, 0), width / 2),
         new T.Plane(new T.Vector3(0, 0, 1), 3 - start),
-        new T.Plane(new T.Vector3(0, 0, -1), start + run - 3),
+        new T.Plane(new T.Vector3(0, 0, -1), start + length - 3),
       ]
       const poses = glazes.map(() => [] as T.Matrix4[])
-      for (let j = Math.floor(start / th); j < Math.ceil((start + run) / th); j++) {
+      for (let j = Math.floor(start / th); j < Math.ceil((start + length) / th); j++) {
         for (let i = -Math.ceil(width / (2 * tw)) - 1; i < Math.ceil(width / (2 * tw)); i++) {
           const m = new T.Matrix4().makeRotationX(-Math.PI / 2)
           if ((Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & 8) m.multiply(new T.Matrix4().makeRotationZ(Math.PI))
@@ -1788,10 +1817,14 @@ export function createShowroom(
         const scale = Math.min(breadth / 5, depth / 4, elevation / 2.8)
         const stairs = patioView === 'steps'
         const detail = patioView === 'paving'
-        direction.set(stairs ? 0.58 : -0.23, stairs ? 0.57 : detail ? 0.34 : 0.46, 1)
-        controls.target.set(0, stairs ? -0.12 : 0.19 * scale, stairs ? bounds.front + 0.33 : -3 + depth * 0.57)
-        baseDistance = stairs ? 4.55 : detail ? 2.85 * scale : Math.max(4.95 * scale, depth * 0.76)
-        camera.zoom = T.MathUtils.clamp(camera.aspect * 0.9, stairs ? 0.44 : 0.54, stairs ? 0.91 : 0.86)
+        direction.set(stairs ? 0.58 : detail ? -0.23 : -0.16, stairs ? 0.57 : detail ? 0.34 : 0.58, 1)
+        controls.target.set(
+          0,
+          stairs ? -0.12 : detail ? 0.19 * scale : 0,
+          stairs ? bounds.front + 0.33 : -3 + depth * (detail ? 0.57 : 0.83),
+        )
+        baseDistance = stairs ? 4.55 : detail ? 2.85 * scale : Math.max(7.05 * scale, depth * 0.86 + 2, 4.6)
+        camera.zoom = T.MathUtils.clamp(camera.aspect * 0.9, detail ? 0.54 : stairs ? 0.44 : 0.49, stairs ? 0.91 : 0.86)
         canvas.dataset.patioView = patioView
       }
       controls.rotateSpeed = compact ? (landscape ? 0.42 : 0.86) : 0.65
