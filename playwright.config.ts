@@ -19,7 +19,7 @@ export default defineConfig({
   use: {
     baseURL,
     trace: 'on-first-retry',
-    video: 'retain-on-failure',
+    video: process.env.CI ? 'on-first-retry' : 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
   projects: [

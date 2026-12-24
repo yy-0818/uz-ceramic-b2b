@@ -284,7 +284,10 @@ test('area calculator rounds up by grade and respects available stock', async ({
   await expect(page.locator('#catalog-specification')).toContainText('6.00 ㎡')
 })
 
-test('customer searches across categories, reveals sold-out models and adds a color to the cart', async ({ page }) => {
+test('customer searches across categories, reveals sold-out models and adds a color to the cart', async ({
+  page,
+  isMobile,
+}) => {
   test.setTimeout(60000)
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({
@@ -377,7 +380,8 @@ test('customer searches across categories, reveals sold-out models and adds a co
   await page.locator('#catalog-specification').getByRole('button', { name: '加入购物车' }).click()
   const cartButton = page.locator('main header').getByRole('button', { name: '购物车', exact: true })
   await expect(cartButton).toHaveText(/购物车.*4 箱/)
-  await cartButton.click()
+  if (isMobile) await cartButton.tap()
+  else await cartButton.click()
   const cart = page.getByRole('dialog', { name: '购物车' })
   await expect(cart).toBeVisible()
   // ProductImage mounts its img lazily when the line enters the viewport.
@@ -1301,6 +1305,8 @@ test('showroom keeps the order draft across room, immersive and photo views', as
   const input = page.locator('#catalog-quantity')
   await input.fill('3')
   const capture = async (name: string) => {
+    // Keep screenshots used by assertions below. Local review images are optional.
+    if (process.env.CI && !process.env.SHOWROOM_DIR) return
     await page.evaluate(
       () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
     )

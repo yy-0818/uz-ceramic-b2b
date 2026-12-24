@@ -111,19 +111,8 @@ jobs:
           node-version: '24'
           cache: 'npm'
 
-      - name: Install dependencies
-        run: npm ci --prefer-offline --no-audit --ignore-scripts
-
       - name: Generate missing-translations report
-        run: |
-          node -e "
-          const fs = require('fs');
-          const src = fs.readFileSync('scripts/check-i18n.mjs', 'utf8');
-          // 简化：直接 import 并 export
-          import('./scripts/check-i18n.mjs').catch(e => { console.log('::warning::' + e.message); process.exit(0); });
-          " || true
-          # 即使有 missing 也通过，让人工处理
-          echo '✅ i18n check 完成（不一致信息打到 GitHub step summary）'
+        run: npm run i18n:check
 
       - name: Upload missing-translations report
         if: always()
@@ -151,16 +140,17 @@ jobs:
           node-version: '24'
           cache: 'npm'
 
-      - name: Install dependencies
-        run: npm ci --prefer-offline --no-audit --ignore-scripts
-
       - name: Run npm audit (high+)
         # audit-level=high 只阻断高危以上漏洞，低/中不阻断
-        run: npm audit --audit-level=high --omit=dev
+        run: npm audit --package-lock-only --audit-level=high --omit=dev
 
-  # Job 5: Playwright E2E（仅跑不依赖真实 Supabase 的"守卫"测试）
+  # Vite serves mocked source modules. Only the build job needs dist/.
   e2e:
-    name: E2E (guard tests)
+    name: Chromium (${{ matrix.shard }}/4)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -178,33 +168,29 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 
-      - name: Build app
+      # Separate software WebGL workloads across runners.
+      - name: Run Chromium shard
         env:
           VITE_SUPABASE_URL: https://placeholder.supabase.co
           VITE_SUPABASE_ANON_KEY: placeholder-anon-key
           VITE_SUPABASE_FUNCTIONS_URL: https://placeholder.supabase.co/functions/v1
-        run: npm run build
-
-      - name: Run E2E (auth, guard, mobile and product images)
-        # 跑不需要真实后端的测试
-        env:
-          VITE_SUPABASE_URL: https://placeholder.supabase.co
-          VITE_SUPABASE_ANON_KEY: placeholder-anon-key
-          VITE_SUPABASE_FUNCTIONS_URL: https://placeholder.supabase.co/functions/v1
-        run: npm run e2e:ci
+        run: >-
+          npm run e2e:ci -- mobile.navigation.spec.ts
+          --grep-invert 'mobile\.navigation\.spec\.ts(?!.*directory revisions refresh customers and retain the last successful data on failure)'
+          --fully-parallel --workers=1 --shard=${{ matrix.shard }}/4
 
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report-${{ github.sha }}
+          name: playwright-chromium-${{ matrix.shard }}-${{ github.sha }}
           path: playwright-report/
           if-no-files-found: ignore
           retention-days: 14
 
   directory-refresh:
-    name: Order and directory E2E (Chromium and mobile Safari)
-    runs-on: macos-15
+    name: Mobile WebKit (orders, finance, catalog and directory)
+    runs-on: ubuntu-latest
     timeout-minutes: 12
     env:
       VITE_SUPABASE_URL: https://placeholder.supabase.co
@@ -223,13 +209,13 @@ jobs:
         run: npm ci --prefer-offline --no-audit --ignore-scripts
 
       - name: Install Playwright browsers
-        run: npx playwright install chromium webkit
+        run: npx playwright install --with-deps webkit
 
       - name: Test checkout, finance, shipping and directory refresh
         run: >-
           npx playwright test mobile.navigation.spec.ts balances.mobile.spec.ts order-workflow.mobile.spec.ts catalog.mobile.spec.ts
           --grep 'directory revisions refresh customers and retain the last successful data on failure|customer searches across categories|order-workflow.mobile.spec.ts|balances.mobile.spec.ts'
-          --project=chromium --project=mobile-safari
+          --project=mobile-safari
 
       - name: Upload directory refresh report
         if: always()
