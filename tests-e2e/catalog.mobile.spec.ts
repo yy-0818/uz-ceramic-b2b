@@ -290,8 +290,6 @@ test('customer searches across categories, reveals sold-out models and adds a co
     route.fulfill({
       contentType: 'application/javascript',
       body: catalogMock
-        // Exercise a real same-origin image in both browser engines.
-        .replace('https://images.example/tile.png', '/icon-192.png')
         .replace("role: 'admin'", "role: 'customer'")
         .replace('let patch = null', 'let patch = null; let columns')
         .replace('select: () => chain', 'select: (value) => { columns = value; return chain }')
@@ -381,6 +379,9 @@ test('customer searches across categories, reveals sold-out models and adds a co
   await expect(cartButton).toHaveText(/购物车.*4 箱/)
   await cartButton.click()
   const cart = page.getByRole('dialog', { name: '购物车' })
+  await expect(cart).toBeVisible()
+  // ProductImage mounts its img lazily when the line enters the viewport.
+  await cart.getByText('A12F004', { exact: true }).scrollIntoViewIfNeeded()
   const tileImage = cart.getByRole('img', { name: 'A12F004' })
   await expect(tileImage).toBeVisible()
   await expect.poll(() => tileImage.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)

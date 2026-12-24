@@ -204,7 +204,7 @@ jobs:
 
   directory-refresh:
     name: Order and directory E2E (Chromium and mobile Safari)
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     timeout-minutes: 12
     env:
       VITE_SUPABASE_URL: https://placeholder.supabase.co
@@ -223,7 +223,7 @@ jobs:
         run: npm ci --prefer-offline --no-audit --ignore-scripts
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium webkit
+        run: npx playwright install chromium webkit
 
       - name: Test checkout, finance, shipping and directory refresh
         run: >-
