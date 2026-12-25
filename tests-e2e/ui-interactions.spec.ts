@@ -300,8 +300,11 @@ test('desktop account settings are in the sidebar and sign-out is in the account
 
 test('super administrator saves guest permissions', async ({ page }) => {
   await page.goto('/settings/permissions')
-  await expect(page.getByRole('checkbox')).toHaveCount(14)
-  await expect(page.getByRole('checkbox', { name: '修改产品图片' })).toBeDisabled()
+  await expect(page.getByRole('checkbox')).toHaveCount(3)
+  for (const name of ['产品大全', '商品', '库存查询']) {
+    await expect(page.getByRole('checkbox', { name, exact: true })).toBeChecked()
+  }
+  await expect(page.getByRole('checkbox', { name: '修改产品图片' })).toHaveCount(0)
   await page.getByRole('checkbox', { name: '库存查询' }).uncheck()
   await page.getByRole('button', { name: '保存权限' }).click()
   await expect(page.getByText('更改已保存')).toBeVisible()

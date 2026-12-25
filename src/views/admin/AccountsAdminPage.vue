@@ -42,10 +42,21 @@ import ParentEditDialog from './accounts-admin/ParentEditDialog.vue'
 import AssignStockDialog from './accounts-admin/AssignStockDialog.vue'
 import InviteDialog from './accounts-admin/InviteDialog.vue'
 import Dialog from '@/components/ui/Dialog.vue'
+import InventoryInspection from './accounts-admin/InventoryInspection.vue'
+import { useAuth } from '@/composables/useAuth'
+import { allows } from '@/lib/staffPermissions'
 import AccountPriceDetails from './accounts-admin/AccountPriceDetails.vue'
 import ResetPasswordDialog from './accounts-admin/ResetPasswordDialog.vue'
 
 const { t, locale, numberLocale } = useI18n()
+const { appUser } = useAuth()
+const inspectTarget = ref<Account | null>(null)
+const canInspect = computed(
+  () => appUser.value?.role === 'admin' && allows(appUser.value, 'accounts') && allows(appUser.value, 'inventory'),
+)
+watch([() => appUser.value?.id, canInspect], () => {
+  inspectTarget.value = null
+})
 const tab = ref('manage')
 const { rows, failed, ready, refresh } = useSummary()
 function changeTab(key: string) {
@@ -688,6 +699,13 @@ onBeforeUnmount(() => {
                       <DropdownMenuItem class="account-action" @select="editLogin(parent)">
                         {{ t('externalCustomers.loginSettings') }}
                       </DropdownMenuItem>
+                      <DropdownMenuItem
+                        v-if="canInspect && parent.status === 'active'"
+                        class="account-action"
+                        @select="inspectTarget = parent"
+                      >
+                        {{ t('inspection.title') }}
+                      </DropdownMenuItem>
                       <DropdownMenuItem class="account-action" @select="editStock(parent)">
                         {{ t('admin.accounts.menuAssign') }}
                       </DropdownMenuItem>
@@ -738,6 +756,14 @@ onBeforeUnmount(() => {
                       @click="openInvite(sub)"
                     >
                       {{ t('admin.accounts.menuInvite') }}
+                    </Button>
+                    <Button
+                      v-if="canInspect && sub.status === 'active' && !sub.uzi_erp_archived"
+                      size="sm"
+                      variant="outline"
+                      @click="inspectTarget = sub"
+                    >
+                      {{ t('inspection.title') }}
                     </Button>
                     <Button v-if="sub.user_id" size="sm" variant="outline" @click="resetLogin(sub)">
                       {{ t('child.reset') }}
@@ -867,6 +893,12 @@ onBeforeUnmount(() => {
       :loading="saving"
       :server-error="dialogError"
       @submit="saveLogin"
+    />
+    <InventoryInspection
+      v-if="canInspect && inspectTarget"
+      :key="inspectTarget.id"
+      :target="inspectTarget"
+      @close="inspectTarget = null"
     />
     <AssignStockDialog
       v-model:open="stockOpen"

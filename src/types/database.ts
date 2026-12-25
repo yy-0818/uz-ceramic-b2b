@@ -459,6 +459,10 @@ export interface Database {
       }
     }
     Functions: {
+      inspect_inventory: {
+        Args: { p_account: string }
+        Returns: import('./inventoryInspection').InventoryInspectionReport
+      }
       order_edit_catalog: {
         Args: { p_id: string }
         Returns: Array<{

@@ -7,7 +7,7 @@ const now = '2026-12-01T10:00:00Z'
 const parent = { id: 'parent-1', parent_id: null, account_name: 'Tashkent Ceramics', company_name: 'Tashkent Ceramics', account_type: '1_public', status: 'active', login_email: 'orders@example.com', inn: '123456789', is_main: false, created_at: now, updated_at: now }
 const sub = { ...parent, id: 'sub-1', parent_id: parent.id, account_name: 'Tashkent · Main showroom', is_main: true }
 const admin = { id: 'admin-1', account_id: parent.id, full_name: 'Admin User', role: 'admin', is_super_admin: !window.__ordinaryAdmin, staff_disabled: false, phone: '+998 90 123 45 67', created_at: now, updated_at: now }
-const guest = { ...admin, id: 'checker-1', full_name: 'Dilshod Karimov', role: 'guest', is_super_admin: false }
+const guest = { ...admin, is_clerk: false, id: 'checker-1', full_name: 'Dilshod Karimov', role: 'guest', is_super_admin: false }
 const signedInUser = window.__testCustomer
   ? { ...guest, role: 'test_customer' }
   : window.__catalogGuest ? guest : admin
