@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { oc } from '@/lib/orderCenter'
 import { shadeLabel } from '@/lib/shadeLabel'
 
 import { confirmAction } from '@/composables/useFeedback'
@@ -650,6 +651,15 @@ const onSubmit = async () => {
             :subs-loaded="subsLoaded"
           />
 
+          <section
+            v-if="selectedSub && !isTestOrder"
+            class="border-b bg-primary/5 px-5 py-3 text-sm [overflow-wrap:anywhere]"
+          >
+            <strong>{{ oc('check') }} · {{ selectedSub.account_name }}</strong>
+            <p class="tabular-nums">
+              {{ selectedSub.inn }} · {{ t('orders.colBoxes') }} {{ totalBoxes }} · {{ fmtM2(totalM2) }}
+            </p>
+          </section>
           <section v-if="pricing.scopeDenied.value" class="space-y-2 border-b px-5 py-4">
             <p class="text-sm text-destructive" role="alert">{{ t('pricing.scopeDenied') }}</p>
             <Button variant="outline" @click="pricing.refresh">{{ t('common.refresh') }}</Button>

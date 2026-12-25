@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { oc, boxDifferences } from '@/lib/orderCenter'
 import { shadeLabel, gradeLabel } from '@/lib/shadeLabel'
 
 import type { OrderRow } from '@/composables/useOrders'
@@ -196,6 +197,22 @@ onUnmounted(() => {
       {{ t('members.editing') }} · {{ editors.join(', ') }}
     </span>
     <template v-if="status">
+      <span v-if="status.revision != null" class="rounded-md bg-muted px-2 py-1 text-xs">
+        {{ oc('revision') }} {{ status.revision }}
+      </span>
+      <span
+        v-if="
+          status.phase === 'received' &&
+          !status.tracking?.doc &&
+          !status.tracking?.cancelled_by &&
+          !status.changing &&
+          status.tracking?.review !== 'pending'
+        "
+        class="text-muted-foreground"
+      >
+        {{ oc('received') }}
+      </span>
+      <span v-if="status.phase === 'failed'" role="alert" class="text-destructive">{{ oc('retry') }}</span>
       <strong>
         {{ t('bridge.title') }} ·
         {{
@@ -285,6 +302,25 @@ onUnmounted(() => {
       </strong>
       <details v-if="status.tracking?.actual?.length" class="w-full" :open="mismatch">
         <summary class="cursor-pointer font-medium">{{ t('dispatch.actual') }}</summary>
+        <p v-if="order.items?.length" class="font-medium tabular-nums">
+          {{ oc('delta') }} ·
+          {{
+            fmtQuantity(
+              status.tracking.actual.reduce((n, i) => n + Number(i.boxes), 0) -
+                order.items.reduce((n, i) => n + Number(i.boxes), 0),
+            )
+          }}
+        </p>
+        <template v-if="order.items?.length">
+          <p
+            v-for="(r, idx) in boxDifferences(order, status.tracking.actual)"
+            :key="idx"
+            class="text-amber-800 dark:text-amber-300"
+          >
+            {{ r.model }} · {{ gradeLabel(r.grade) }} · {{ shadeLabel(r.color, t) }} · {{ r.delta > 0 ? '+' : ''
+            }}{{ r.delta }}
+          </p>
+        </template>
         <div
           v-for="(l, index) in status.tracking.actual"
           :key="index"
@@ -298,6 +334,7 @@ onUnmounted(() => {
       <span v-if="status.error">{{ status.error }}</span>
       <Button v-if="status.allowed" variant="outline" :disabled="busy" @click="send">{{ t('dispatch.send') }}</Button>
     </template>
-    <span v-if="failed" class="text-destructive">{{ t('dispatch.problem') }}</span>
+    <span v-if="failed" class="text-destructive">{{ t('dispatch.problem') }} · {{ oc('retry') }}</span>
+    <Button v-if="failed" variant="outline" :disabled="busy" @click="refresh()">{{ t('common.refresh') }}</Button>
   </div>
 </template>

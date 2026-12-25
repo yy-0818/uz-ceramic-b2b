@@ -5,6 +5,8 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import { allows } from '@/lib/staffPermissions'
+import OrderJourney from './OrderJourney.vue'
 import { shadeLabel } from '@/lib/shadeLabel'
 
 import { historyStatus, historyLabel, orderProgress } from '@/lib/orderProgress'
@@ -62,7 +64,20 @@ async function review(approve: boolean) {
   if (!order.value || reviewing.value) return
   const target = order.value.id
   if (!approve && !(await confirmAction({ title: t('child.release'), destructive: true }))) return
-  if (target !== order.value?.id) return
+  if (
+    approve &&
+    !(await confirmAction({
+      title: t('child.approve'),
+      description: [
+        order.value.order_no,
+        orderCustomer(order.value).name,
+        totalBoxes.value + ' ' + t('orders.colBoxes'),
+        fmtM2(totalM2.value),
+      ].join(' · '),
+    }))
+  )
+    return
+  if (target !== order.value?.id || reviewing.value || order.value.parent_review !== 'pending') return
   reviewing.value = true
   try {
     const { error } = await supabase.rpc('review_child_order' as never, { target, approve } as never)
@@ -214,14 +229,14 @@ const canAccount = computed(
   () =>
     !order.value?.ledger_progress &&
     (!dispatchPhase.value || dispatchPhase.value === 'unqueued') &&
-    (appUser.value?.role === 'finance' || isAdmin.value) &&
+    (appUser.value?.role === 'finance' || (isAdmin.value && allows(appUser.value, 'finance'))) &&
     order.value?.parent_review !== 'pending' &&
     ['pending', 'audited'].includes(order.value?.status ?? ''),
 )
 const canShip = computed(
   () =>
     !order.value?.ledger_progress &&
-    (appUser.value?.role === 'warehouse' || isAdmin.value) &&
+    (appUser.value?.role === 'warehouse' || (isAdmin.value && allows(appUser.value, 'warehouse'))) &&
     order.value?.status === 'accounted',
 )
 const canCancel = computed(
@@ -327,6 +342,7 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
         </template>
       </div>
       <CardContent class="p-0">
+        <OrderJourney :key="order.id" :order="order" />
         <LedgerOrderStatus
           @phase="updateDispatch"
           @prices="refreshPrices"
@@ -672,12 +688,15 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
             {{ t('orders.action.cancel') }}
           </Button>
           <div class="flex-1" />
-          <Button variant="outline" :disabled="sharing" @click="openChat()">
+          <Button v-if="allows(appUser, 'chat')" variant="outline" :disabled="sharing" @click="openChat()">
             <MessageSquare class="h-4 w-4 mr-1" />
             {{ t('chat.openChat') }}
           </Button>
           <Button
-            v-if="!order.parent_review || ['not_required', 'approved'].includes(order.parent_review)"
+            v-if="
+              allows(appUser, 'chat') &&
+              (!order.parent_review || ['not_required', 'approved'].includes(order.parent_review))
+            "
             variant="outline"
             :disabled="sharing"
             @click="openChat(false, true)"
