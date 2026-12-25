@@ -335,6 +335,8 @@ function withdrawHistory() {
         v-model:end="end"
         :busy="busy"
         :accounts="accounts ?? []"
+        :dirty="!!applied && dirty"
+        @refresh="load(page)"
         @search="searchHistory"
         @period="period"
       />

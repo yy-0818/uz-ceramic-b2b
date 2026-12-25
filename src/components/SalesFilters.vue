@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from 'radix-vue'
-import { ChevronDown, CalendarDays, Check, Search, X } from 'lucide-vue-next'
+import { ChevronDown, CalendarDays, Check, Search, RefreshCw, X } from 'lucide-vue-next'
 import Button from './ui/Button.vue'
 import { useI18n } from '@/lib/i18n'
-const props = defineProps<{ accounts: { id: number; name: string }[]; busy: boolean }>()
+const props = defineProps<{ accounts: { id: number; name: string }[]; busy: boolean; dirty: boolean }>()
 const customer = defineModel<number>('customer')
 const term = defineModel<string>('term', { required: true })
 const start = defineModel<string>('start', { required: true })
 const end = defineModel<string>('end', { required: true })
-const emit = defineEmits<{ search: []; period: [range: 'week' | 'month' | 'previousMonth'] }>()
+const emit = defineEmits<{ refresh: []; search: []; period: [range: 'week' | 'month' | 'previousMonth'] }>()
 const { t, locale } = useI18n()
 const h = (key: string) => t('ledgerHistory.' + key)
 const more = computed(
@@ -46,7 +46,10 @@ const panel =
   'z-[80] overflow-y-auto max-h-[var(--radix-popover-content-available-height)] rounded-xl border bg-card p-2 text-sm text-card-foreground shadow-lg'
 </script>
 <template>
-  <form class="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" @submit.prevent="emit('search')">
+  <form
+    class="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+    @submit.prevent="dirty ? emit('search') : emit('refresh')"
+  >
     <PopoverRoot v-model:open="customersOpen" @update:open="query = ''">
       <PopoverTrigger
         type="button"
@@ -163,8 +166,15 @@ const panel =
           </PopoverContent>
         </PopoverPortal>
       </PopoverRoot>
-      <Button type="submit" class="size-11 shrink-0 p-0" :disabled="busy" :aria-label="t('common.search')">
-        <Search class="size-4" />
+      <Button
+        type="submit"
+        class="size-11 shrink-0 p-0"
+        :disabled="busy"
+        :aria-label="dirty ? t('common.search') : t('common.refresh')"
+        :title="dirty ? t('common.search') : t('common.refresh')"
+      >
+        <Search v-if="dirty" class="size-4" />
+        <RefreshCw v-else class="size-4" />
       </Button>
     </div>
     <button
