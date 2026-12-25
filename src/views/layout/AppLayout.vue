@@ -743,7 +743,7 @@ const onBack = usePageBack()
   min-height: 0;
 }
 .gallery-page > main {
-  padding-bottom: 1rem;
+  padding-bottom: 0;
 }
 @media (max-width: 767px) {
   .gallery-page > .app-header {

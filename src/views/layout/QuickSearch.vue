@@ -13,6 +13,7 @@ const { t } = useI18n(),
   router = useRouter(),
   route = useRoute(),
   online = useOnline()
+const active = ref(false)
 const dialog = ref<HTMLDialogElement>(),
   input = ref<HTMLInputElement>(),
   term = ref(''),
@@ -101,10 +102,16 @@ async function go(i = index.value) {
     query: path === '/catalog' ? { hub: 'find', q } : path === '/prices' ? { code: q } : { q },
   })
 }
+function onClose() {
+  if (dialog.value?.open) return
+  active.value = false
+  term.value = ''
+}
 function open() {
   if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return
   term.value = ''
   index.value = 0
+  active.value = true
   dialog.value?.showModal()
   nextTick(() => input.value?.focus())
 }
@@ -136,9 +143,9 @@ useEventListener('keydown', (e) => {
     class="quick-dialog"
     :aria-label="t('quickSearch')"
     @click.self="dialog?.close()"
-    @close="term = ''"
+    @close="onClose"
   >
-    <div class="p-2">
+    <div v-if="active" class="p-2">
       <div class="flex gap-2 items-center border-b px-2">
         <Search class="size-5" />
         <input

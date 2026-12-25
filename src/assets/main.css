@@ -855,7 +855,10 @@ html.theme-transition::view-transition-new(root) {
   .studio .workspace:not(.gallery-page) main {
     padding-top: var(--ui-gap);
   }
-  .studio .workspace:not(.gallery-page) main :where(.pressable.h-11, .field-control.h-11) {
+  .studio
+    .workspace:not(.gallery-page)
+    main
+    :where(.pressable.h-11, .field-control.h-11):not(:where(.catalog-search *, .product-panel *)) {
     height: var(--ui-control);
     min-height: var(--ui-control);
   }
