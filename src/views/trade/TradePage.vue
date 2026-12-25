@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { take } from '@/lib/purchaseArchive'
 import Select from '@/components/ui/Select.vue'
 import PurchaseTour from './PurchaseTour.vue'
 import { useSales } from './access'
@@ -241,6 +242,14 @@ async function load(recover: 'auto' | 'copy' | 'reload' = 'auto') {
     else create()
     loading.value = false
     if (recover === 'auto' && !conflict.value) {
+      if (!sell && route.query.repeat && mayBuy && allows(user, 'orders') && appUser.value?.id === uid) {
+        const imported = take(JSON.stringify([uid, user.account_id, user.role]), route.query.repeat)
+        if (imported) {
+          create(w('draft') + ' · ' + imported.title, imported.lines)
+          message.value = w('addedDraft')
+        } else message.value = w('invalid')
+        await router.replace(route.path)
+      }
       const ids = String(route.query.pick || '')
         .split(',')
         .filter(Boolean)
@@ -1145,6 +1154,9 @@ function newDoc() {
             </button>
           </template>
           <template v-if="panel === 'history'">
+            <RouterLink to="/orders?archive=1" class="text-primary underline" @click="close">
+              {{ w('history') }} ↗
+            </RouterLink>
             <b>{{ w('recent') }}</b>
             <div class="actions wrap">
               <button v-for="[m, n] in frequent" :key="m" @click="append([line(m)])">{{ m }} · {{ n }}</button>

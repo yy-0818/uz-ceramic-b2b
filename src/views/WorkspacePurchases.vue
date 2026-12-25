@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import PurchaseRecords from '@/components/PurchaseRecords.vue'
+import { useArchiveWords } from '@/lib/archiveWords'
+const archiveWords = useArchiveWords()
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
 import { useAuth } from '@/composables/useAuth'
 import { allows } from '@/lib/staffPermissions'
@@ -85,6 +88,8 @@ watch(
         />
       </label>
     </div>
+    <PurchaseRecords :start="start" :end="end" />
+    <h3 class="font-semibold">{{ archiveWords('platform') }}</h3>
     <p v-if="month" class="text-xs text-muted-foreground">
       {{ month }} · {{ t('desk.comparison') }} {{ monthlyChange(rows, month, 12) }} /
       {{ monthlyChange(rows, month, 1) }}

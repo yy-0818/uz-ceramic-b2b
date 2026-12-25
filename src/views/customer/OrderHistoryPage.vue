@@ -3,6 +3,7 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import { useRoute } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import { supabase } from '@/lib/supabase'
 import { confirmAction, notify } from '@/composables/useFeedback'
@@ -56,7 +57,7 @@ const inventoryAccess = useInventoryAccess()
 const router = useRouter()
 const login = useAuth()
 
-const archiveOpen = ref(false)
+const archiveOpen = ref(useRoute().query.archive === '1')
 const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
 const savedStatus = useField('/orders/status')
 const statusFilter = computed({

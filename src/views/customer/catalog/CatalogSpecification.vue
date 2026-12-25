@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PurchaseRecords from '@/components/PurchaseRecords.vue'
 import { shadeLabel } from '@/lib/shadeLabel'
 
 import CustomerBookmarks from '@/views/CustomerBookmarks.vue'
@@ -309,6 +310,7 @@ const addSpecification = () => {
       <strong>{{ t('catalogUi.unavailable') }}</strong>
       <span class="text-xs text-muted-foreground">{{ t('orderingUi.modelStock', { n: 0 }) }}</span>
     </div>
+    <PurchaseRecords :model="product.model" />
     <CustomerBookmarks :user="customer" :product="product" class="mt-3 pb-4" />
   </section>
   <form
@@ -325,6 +327,7 @@ const addSpecification = () => {
           {{ t('orderingUi.selectionStock', { n: selectionAvailable.toLocaleString(numberLocale) }) }}
         </span>
       </h2>
+      <PurchaseRecords v-if="customer" compact :model="product.model" />
       <CustomerBookmarks v-if="customer" compact :user="customer" :product="product" />
       <span class="text-muted-foreground">
         {{ t('orderingUi.modelStock', { n: total.toLocaleString(numberLocale) }) }}

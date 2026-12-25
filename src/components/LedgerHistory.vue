@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import ArchiveRepeat from './ArchiveRepeat.vue'
+import { useArchiveWords } from '@/lib/archiveWords'
+import { archiveStats } from '@/lib/purchaseArchive'
+const aw = useArchiveWords()
 import { gradeLabel, shadeLabel } from '@/lib/shadeLabel'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Dialog from '@/components/ui/Dialog.vue'
@@ -31,6 +35,24 @@ const page = ref(1),
   failed = ref(false)
 const result = ref<Result>()
 const accounts = ref<Result['accounts']>([])
+const sources = computed(() => {
+  const groups = new Map<string, typeof all>()
+  const all = result.value?.rows ?? []
+  for (const r of all) {
+    if (r.kind !== 'sale' || !r.origin) continue
+    const key = JSON.stringify([r.customer, r.origin])
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key)!.push(r)
+  }
+  return Array.from(groups, ([key, docs]) => ({
+    key,
+    docs,
+    origin: docs[0]!.origin!,
+    customer: docs[0]!.customer,
+    stats: archiveStats(docs),
+  })).filter((x) => x.docs.length > 1)
+})
+const pageStats = computed(() => archiveStats(result.value?.rows ?? []))
 const summary = computed(() => result.value?.summary)
 const mismatch = computed(() => result.value?.rows.some((r) => r.matched === false))
 const money = (n?: number | null) => orderMoney(n, props.account?.currency ?? 'USD')
@@ -147,6 +169,13 @@ function period(range: 'week' | 'month' | 'previousMonth') {
   }
   start.value = date.toISOString().slice(0, 10)
   searchHistory()
+}
+function trace(origin: string, id: number) {
+  customer.value = id
+  term.value = origin
+  mode.value = 'orders'
+  start.value = end.value = ''
+  void load()
 }
 function reset() {
   filters.value = false
@@ -362,6 +391,29 @@ onBeforeUnmount(() => {
         <p v-if="!result.rows.length" class="p-4 text-center text-muted-foreground">
           {{ t('externalCustomers.noResults') }}
         </p>
+        <section v-if="!account && (pageStats.sales || pageStats.returns)" class="rounded-xl bg-muted/60 p-3 text-xs">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              {{ aw('sale') }} · {{ pageStats.sales }}
+              <b class="block text-base text-primary">{{ pageStats.boxes }} {{ t('customer.catalog.box') }}</b>
+            </div>
+            <div>
+              {{ aw('returns') }} · {{ pageStats.returns }}
+              <b class="block text-base">{{ pageStats.returned }} {{ t('customer.catalog.box') }}</b>
+            </div>
+          </div>
+          <p class="text-muted-foreground">{{ aw('note') }}</p>
+          <p v-if="pageStats.partial">{{ t('desk.partial') }}</p>
+          <div v-for="group in sources" :key="group.key" class="mt-2 border-t pt-2">
+            <button type="button" class="text-primary font-semibold" @click="trace(group.origin, group.customer)">
+              {{ group.origin }} ↗
+            </button>
+            <span class="ml-2">
+              {{ aw('sale') }} × {{ group.docs.length }} · {{ group.stats.boxes }} {{ t('customer.catalog.box') }}
+            </span>
+            <p class="mt-1 text-muted-foreground">{{ group.docs.map((r) => r.doc).join(' · ') }}</p>
+          </div>
+        </section>
         <details
           v-for="(r, i) in result.rows"
           :key="ticket + '-' + i"
@@ -396,7 +448,16 @@ onBeforeUnmount(() => {
             </p>
           </summary>
           <div v-if="expanded.has(i)" class="space-y-2 border-t bg-muted/20 p-3">
-            <p v-if="r.origin">{{ h('linked') }} · {{ r.origin }}</p>
+            <button
+              v-if="!account && r.origin"
+              type="button"
+              class="text-primary underline min-h-10"
+              @click="trace(r.origin, r.customer)"
+            >
+              {{ aw('source') }} · {{ r.origin }} ↗
+            </button>
+            <p v-else-if="r.origin">{{ h('linked') }} · {{ r.origin }}</p>
+            <ArchiveRepeat v-if="!account" :row="r" />
             <p v-if="r.plate">{{ t('workspace.plate') }} · {{ r.plate }}</p>
             <template v-if="Array.isArray(r.lines)">
               <div

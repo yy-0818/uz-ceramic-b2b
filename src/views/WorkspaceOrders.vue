@@ -79,7 +79,7 @@ function label(row: OrderRow) {
       </Button>
     </div>
     <p v-if="error" role="alert" class="p-4 text-sm text-destructive">{{ t('orders.slow') }}</p>
-    <p v-else-if="!items.length" class="p-6 text-center text-muted-foreground text-sm">
+    <p v-else-if="!items.length && (!analysis || admin)" class="p-6 text-center text-muted-foreground text-sm">
       {{ t(loading ? 'common.loading' : 'orders.empty') }}
     </p>
     <WorkspacePurchases v-else-if="analysis && !admin" :rows="items" />
