@@ -60,7 +60,17 @@ if (name === 'catalog_compact')`,
     await page.evaluate(() => document.fonts.ready)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     if (process.env.OC_DIR)
-      await page.screenshot({ path: process.env.OC_DIR + '/' + role + '-' + width + '.png', animations: 'disabled' })
+      await page.screenshot({
+        path: process.env.OC_DIR + '/' + role + '-' + width + '.png',
+        scale: 'css',
+        animations: 'disabled',
+      })
+    if (role === 'warehouse' || role === 'finance') {
+      const toggle = main.locator('button[aria-expanded=true]').first()
+      await expect(toggle).toBeVisible()
+      await toggle.press('Escape')
+      await expect(main.locator('button[aria-expanded=true]')).toHaveCount(0)
+    }
     if (role === 'customer' && lang === 'zh') {
       await page.goto('/orders')
       await main.getByRole('button', { name: /待主账号审批/ }).click()
@@ -72,9 +82,18 @@ if (name === 'catalog_compact')`,
       await expect(main).toContainText('2026-12-24-003')
       await expect(main).not.toContainText('2026-12-24-009')
       await main.locator('summary').first().click()
+      const summary = main.locator('summary').first()
+      await summary.press('Escape')
+      await expect(main.locator('details[open]')).toHaveCount(0)
+      await summary.click()
       const result = page.waitForEvent('download')
       await main.locator('details button').last().click()
       expect((await result).suggestedFilename()).toBe('orders.csv')
+      await summary.click()
+      if (!isMobile) {
+        await main.getByRole('row').filter({ hasText: '2026-12-24-003' }).locator('td').first().click()
+        await expect(page).toHaveURL(/orders\/ord6$/)
+      }
     }
   })
 }

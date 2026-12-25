@@ -3,13 +3,14 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import { useMediaQuery } from '@vueuse/core'
 import { supabase } from '@/lib/supabase'
 import { confirmAction, notify } from '@/composables/useFeedback'
 import { invalidatePages } from '@/lib/pageCache'
 import { allows } from '@/lib/staffPermissions'
 import { oc, lane, orderDay, csvCell } from '@/lib/orderCenter'
 import { useField } from '@/views/layout/quick'
-import { historyStatus, historyLabel, orderProgress, salesDocument } from '@/lib/orderProgress'
+import { historyStatus, historyLabel, salesDocument } from '@/lib/orderProgress'
 import { catalogUnit } from '@/lib/catalogUnit'
 
 import LedgerHistory from '@/components/LedgerHistory.vue'
@@ -19,7 +20,19 @@ import { useInventoryAccess } from '@/composables/useInventoryAccess'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { fmtM2 } from '@/lib/formatters'
-import { Eye, Loader2, RefreshCw, Search } from 'lucide-vue-next'
+import {
+  Archive,
+  ListChecks,
+  Warehouse,
+  SlidersHorizontal,
+  Download,
+  ChevronRight,
+  MessageCircle,
+  X,
+  Loader2,
+  RefreshCw,
+  Search,
+} from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -92,6 +105,7 @@ const start = useField('/orders/start'),
   focus = useField('/orders/focus'),
   compact = useField('/orders/compact')
 const showPrice = computed(() => priceVisible.value && compact.value !== 'hide')
+const narrow = useMediaQuery('(max-width: 639px)')
 const queues = ['review', 'follow', 'ship'] as const
 const reviewing = ref(false)
 const approvals = computed(() =>
@@ -266,6 +280,26 @@ function download() {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
+const counts = computed(() => {
+  const result = { review: 0, follow: 0, ship: 0, closed: 0, done: 0 }
+  for (const o of matches.value) result[lane(o)]++
+  return result
+})
+function revealChoice(e: MouseEvent) {
+  const bar = e.currentTarget as HTMLElement
+  const item = (e.target as HTMLElement).closest('button')
+  if (item && bar.scrollWidth > bar.clientWidth) {
+    const box = item.getBoundingClientRect()
+    bar.scrollBy({
+      left: box.left - bar.getBoundingClientRect().left + (box.width - bar.clientWidth) / 2,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    })
+  }
+}
+function openRow(event: MouseEvent, id: string) {
+  if ((event.target as HTMLElement).closest('button,a') || window.getSelection()?.toString()) return
+  viewOrder(id)
+}
 function clearFilters() {
   start.value = end.value = focus.value = ''
   keyword.value = ''
@@ -279,8 +313,8 @@ function clearFilters() {
     <!-- ===================== 主区：单一卡片 ===================== -->
     <Card class="flex min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1" :aria-busy="ordersApi.loading.value">
       <!-- 搜索 + 状态过滤 -->
-      <div class="flex shrink-0 flex-wrap items-center gap-2 border-b p-2 sm:p-3">
-        <div class="flex min-w-0 basis-full items-center gap-2 sm:flex-1 sm:basis-56">
+      <div class="order-tools flex shrink-0 flex-wrap items-center gap-2 border-b p-2 sm:p-3">
+        <div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
           <!-- 搜索 -->
           <div class="relative min-w-0 flex-1 basis-40">
             <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
@@ -288,8 +322,9 @@ function clearFilters() {
               v-model="keyword"
               type="search"
               :aria-label="t('orders.searchPlaceholder')"
-              :placeholder="oc('search')"
-              class="h-11 pl-9 pr-2 placeholder:text-sm sm:h-10"
+              :title="oc('search')"
+              :placeholder="narrow ? t('common.search') : oc('search')"
+              class="h-11 pl-9 pr-2 placeholder:text-sm sm:h-10 bg-muted/60 focus:bg-background focus:ring-2 focus:ring-primary/20 transition-colors"
             />
           </div>
           <Button
@@ -304,60 +339,98 @@ function clearFilters() {
             <RefreshCw v-else class="h-4 w-4" />
           </Button>
         </div>
-        <div class="flex min-w-0 basis-full gap-2 sm:basis-auto">
-          <Button
-            variant="outline"
-            class="min-w-0 flex-1 whitespace-normal px-2 text-[13px] leading-tight sm:h-10 sm:flex-none sm:px-3 sm:text-sm"
-            @click="archiveOpen = true"
-          >
-            {{ t('ledgerHistory.archive') }}
+        <div class="flex items-center gap-1">
+          <Button variant="outline" class="tool" :title="t('ledgerHistory.archive')" @click="archiveOpen = true">
+            <Archive class="size-4" />
+            <span class="max-xl:sr-only">{{ t('ledgerHistory.archive') }}</span>
           </Button>
           <Button
             v-if="
-              login.role.value === 'admin' ||
+              (login.role.value === 'admin' && allows(login.appUser.value, 'inventory')) ||
               (['customer', 'fin_customer'].includes(login.role.value ?? '') &&
                 login.account.value &&
                 inventoryAccess?.reservations)
             "
-            class="min-w-0 flex-1 whitespace-normal px-2 text-[13px] leading-tight sm:h-10 sm:flex-none sm:px-3 sm:text-sm"
+            :title="t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own')"
+            class="tool"
             variant="outline"
             size="sm"
             @click="router.push({ name: 'inventory', query: { tab: 'reserved', q: keyword.trim() || undefined } })"
           >
-            {{ t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own') }} →
+            <Warehouse class="size-4" />
+            <span class="max-xl:sr-only">
+              {{ t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own') }}
+            </span>
           </Button>
         </div>
-        <details class="text-xs min-w-0 open:basis-full">
-          <summary class="cursor-pointer text-primary py-1">
-            {{ oc('filters') }} · {{ filteredOrders.length }}
-            <span class="text-muted-foreground">
-              {{ start }} {{ end }} {{ ordersApi.hasMore.value ? oc('scope') : '' }}
-            </span>
+        <details
+          class="filters text-xs min-w-0 open:basis-full"
+          @keydown.esc="($event.currentTarget as HTMLDetailsElement).open = false"
+        >
+          <summary
+            :title="oc('filters')"
+            class="tool cursor-pointer"
+            :class="{ 'text-primary bg-primary/10': start || end || compact }"
+          >
+            <SlidersHorizontal class="size-4" />
+            <span class="max-xl:sr-only">{{ oc('filters') }}</span>
           </summary>
-          <div class="flex flex-wrap items-end gap-3 py-2">
-            <label class="grid gap-1">
+          <div class="filter-fields flex flex-wrap items-end gap-3 rounded-xl bg-muted/50 p-3 mt-2">
+            <label class="grid min-w-0 gap-1 max-sm:flex-1">
               {{ oc('from') }}
-              <input type="date" v-model="start" :max="end" class="bg-background border rounded-lg p-2" />
+              <input
+                type="date"
+                v-model="start"
+                :max="end"
+                class="min-w-0 w-full h-10 bg-background border rounded-lg p-2 focus:border-primary"
+              />
             </label>
-            <label class="grid gap-1">
+            <label class="grid min-w-0 gap-1 max-sm:flex-1">
               {{ oc('to') }}
-              <input type="date" v-model="end" :min="start" class="bg-background border rounded-lg p-2" />
+              <input
+                type="date"
+                v-model="end"
+                :min="start"
+                class="min-w-0 w-full h-10 bg-background border rounded-lg p-2 focus:border-primary"
+              />
             </label>
-            <label v-if="priceVisible" class="py-2">
-              <input type="checkbox" :checked="showPrice" @change="compact = showPrice ? 'hide' : ''" />
+            <label v-if="priceVisible" class="flex items-center gap-2 py-2">
+              <input
+                class="size-4 accent-primary"
+                type="checkbox"
+                :checked="showPrice"
+                @change="compact = showPrice ? 'hide' : ''"
+              />
               {{ t('workspace.estimate') }}
             </label>
             <Button variant="outline" @click="clearFilters">{{ oc('reset') }}</Button>
-            <Button variant="outline" :disabled="!filteredOrders.length" @click="download">{{ oc('export') }}</Button>
+            <Button variant="outline" :disabled="!filteredOrders.length" @click="download">
+              <Download class="size-4" />
+              {{ oc('export') }}
+            </Button>
           </div>
         </details>
-        <!-- chips -->
-        <div class="flex overflow-x-auto basis-full min-w-0 gap-1 rounded-xl bg-muted/60 p-1">
+        <div
+          v-if="start || end || keyword || ordersApi.hasMore.value || focus"
+          class="flex basis-full items-center flex-wrap gap-2 text-xs text-muted-foreground"
+        >
+          <button
+            v-if="start || end || keyword || focus"
+            class="flex items-center min-h-8 px-2 gap-1 rounded-md text-primary bg-primary/10"
+            @click="clearFilters"
+          >
+            {{ start }} {{ end }} {{ oc('reset') }}
+            <X class="size-3" />
+          </button>
+          <span aria-live="polite">{{ filteredOrders.length }} / {{ totalCount }}</span>
+          <span v-if="ordersApi.hasMore.value">{{ oc('scope') }}</span>
+        </div>
+        <div class="rails states" @click="revealChoice">
           <Button
             v-for="s in STATUSES"
             :key="s"
             size="sm"
-            :variant="statusFilter === s ? 'default' : 'ghost'"
+            variant="ghost"
             class="min-h-10 h-auto shrink-0 sm:flex-1 gap-1 whitespace-nowrap border-transparent px-3 py-1 text-xs leading-tight [overflow-wrap:anywhere] lg:text-sm"
             :aria-pressed="statusFilter === s"
             @click="selectStatus(s)"
@@ -372,7 +445,7 @@ function clearFilters() {
             </Badge>
           </Button>
         </div>
-        <div class="flex items-center gap-1 basis-full overflow-x-auto whitespace-nowrap text-xs [&>*]:shrink-0">
+        <div class="rails lanes text-xs" @click="revealChoice">
           <button
             v-for="k in queues"
             :key="k"
@@ -380,17 +453,21 @@ function clearFilters() {
             class="min-h-10 px-2 rounded-lg hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground"
             @click="focus = focus === k ? '' : k"
           >
-            {{ oc(k) }} · {{ matches.filter((o) => lane(o) === k).length }}
+            {{ oc(k) }}
+            <span class="count">{{ counts[k] }}</span>
           </button>
           <Button v-if="focus === 'review' && approvals.length" :disabled="reviewing" @click="reviewQueue">
             {{ oc('batch') }} · {{ Math.min(approvals.length, 10) }}
           </Button>
           <RouterLink
             v-if="login.role.value === 'customer' || login.isAdmin.value"
-            class="ml-auto p-2 text-primary"
+            class="relative ml-auto inline-flex gap-1 items-center justify-center min-h-10 min-w-10 rounded-lg hover:bg-muted px-2 text-primary"
+            :aria-label="oc('queue')"
+            :title="oc('queue')"
             :to="{ path: '/workspace', query: { view: login.account.value?.parent_id ? 'progress' : 'tasks' } }"
           >
-            {{ oc('queue') }} →
+            <ListChecks class="size-4" />
+            <span class="hidden sm:inline">{{ oc('queue') }}</span>
           </RouterLink>
         </div>
       </div>
@@ -426,17 +503,17 @@ function clearFilters() {
         </Button>
       </div>
       <template v-else-if="filteredOrders.length">
-        <div class="divide-y md:min-h-0 md:flex-1 md:overflow-y-auto lg:hidden">
-          <article v-for="o in filteredOrders" :key="o.id" class="relative">
+        <div class="grid gap-2 bg-muted/40 p-2 md:min-h-0 md:flex-1 md:overflow-y-auto lg:hidden content-start">
+          <article v-for="o in filteredOrders" :key="o.id" class="order-tile relative">
             <RouterLink
               :to="'/orders/' + o.id"
               :data-row-order="o.id"
               @click="remember(o.id)"
               :class="['cancelled', 'shipped'].includes(o.status) ? 'bg-muted/30 text-muted-foreground' : ''"
-              class="block p-4 space-y-2 hover:bg-accent [overflow-wrap:anywhere]"
+              class="block p-3 space-y-1.5 active:bg-accent [overflow-wrap:anywhere]"
             >
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <strong class="text-base tabular-nums">
+                <strong class="text-sm tabular-nums">
                   {{ o.order_no }}
                 </strong>
                 <Badge :data-order-status="historyStatus(o)">
@@ -470,26 +547,9 @@ function clearFilters() {
               >
                 {{ t('child.' + o.parent_review) }}
               </div>
-              <ol
-                v-if="lane(o) !== 'review' && lane(o) !== 'closed'"
-                class="grid grid-cols-2 gap-x-2 gap-y-2 text-xs min-[560px]:grid-cols-4"
-              >
-                <li
-                  v-for="step in orderProgress(o)"
-                  :key="step.key"
-                  class="flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]"
-                  :class="step.done ? 'text-primary font-semibold' : 'text-muted-foreground'"
-                >
-                  <span
-                    aria-hidden="true"
-                    class="grid size-4 shrink-0 place-items-center rounded-full border text-[11px]"
-                    :class="step.done ? 'border-primary bg-primary text-primary-foreground' : 'border-current'"
-                  >
-                    {{ step.done ? '✓' : '' }}
-                  </span>
-                  {{ t(step.key === 'orders.submitted' ? 'workspace.submitted' : step.key) }}
-                </li>
-              </ol>
+              <p v-if="salesDocument(o)" class="text-xs text-muted-foreground">
+                {{ t('ledgerHistory.sales') }} · {{ salesDocument(o) }}
+              </p>
               <p v-if="o.status !== 'cancelled' && o.ledger_progress?.invoice" class="text-xs text-muted-foreground">
                 {{ t('workspace.' + o.ledger_progress.invoice) }}
               </p>
@@ -499,8 +559,14 @@ function clearFilters() {
               >
                 {{ nextStep(o) }}
               </p>
-              <div class="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm">
-                <span class="text-primary inline-flex items-center min-h-11">{{ t('chat.viewOrder') }} ›</span>
+              <div
+                class="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm"
+                :class="{ 'pr-12': chatTarget(o) }"
+              >
+                <span class="text-primary inline-flex items-center min-h-11">
+                  {{ t('chat.viewOrder') }}
+                  <ChevronRight class="size-4" />
+                </span>
                 <span v-if="showPrice" class="ml-auto text-right tabular-nums">
                   <small class="block text-muted-foreground">{{ t('workspace.estimate') }}</small>
                   <strong>{{ estimate(o) }}</strong>
@@ -510,9 +576,10 @@ function clearFilters() {
             <RouterLink
               v-if="chatTarget(o)"
               :to="chatTarget(o)!"
-              class="flex min-h-11 items-center justify-center border-t bg-accent/50 text-sm font-semibold text-accent-foreground"
+              class="absolute bottom-3 right-2 grid size-11 place-items-center rounded-lg bg-primary/5 text-primary active:bg-primary/15"
             >
-              {{ t('chat.openChat') }}
+              <MessageCircle class="size-4" />
+              <span class="sr-only">{{ t('chat.openChat') }}</span>
             </RouterLink>
           </article>
         </div>
@@ -521,11 +588,11 @@ function clearFilters() {
             <colgroup>
               <col style="width: 130px" />
               <col style="width: 130px" />
-              <col style="width: 120px" />
+              <col style="width: 185px" />
               <col style="width: 70px" />
               <col style="width: 90px" />
-              <col style="width: 124px" />
-              <col v-if="showPrice" style="width: 124px" />
+              <col style="width: 115px" />
+              <col v-if="showPrice" style="width: 115px" />
               <col style="width: 60px" />
             </colgroup>
             <TableHeader class="sticky top-0 z-10 bg-muted">
@@ -544,14 +611,11 @@ function clearFilters() {
               <TableRow
                 v-for="o in filteredOrders"
                 :key="o.id"
+                class="order-row"
+                @click="openRow($event, o.id)"
                 :class="['cancelled', 'shipped'].includes(o.status) ? 'bg-muted/30 text-muted-foreground' : ''"
               >
-                <TableCell class="font-mono text-sm">
-                  {{ o.order_no }}
-                  <Badge v-if="o.parent_review && ['pending', 'approved', 'rejected'].includes(o.parent_review)">
-                    {{ t('child.' + o.parent_review) }}
-                  </Badge>
-                </TableCell>
+                <TableCell class="text-sm font-semibold tabular-nums">{{ o.order_no }}</TableCell>
                 <TableCell class="text-xs text-muted-foreground">{{ fmtDate(o.created_at) }}</TableCell>
                 <TableCell>
                   <div class="max-w-xs whitespace-normal text-xs [overflow-wrap:anywhere]">
@@ -570,7 +634,7 @@ function clearFilters() {
                 </TableCell>
                 <TableCell>
                   <Badge :data-order-status="historyStatus(o)">
-                    {{ t(historyLabel(o)) }}
+                    {{ lane(o) === 'review' ? oc('review') : t(historyLabel(o)) }}
                   </Badge>
                   <p
                     v-if="salesDocument(o)"
@@ -579,7 +643,10 @@ function clearFilters() {
                     {{ t('ledgerHistory.sales') }}
                     <span class="inline-block max-w-full font-mono text-foreground">{{ salesDocument(o) }}</span>
                   </p>
-                  <p v-if="nextStep(o)" class="text-xs whitespace-normal text-amber-800 dark:text-amber-300">
+                  <p
+                    v-if="lane(o) !== 'review' && nextStep(o)"
+                    class="text-xs whitespace-normal text-amber-800 dark:text-amber-300"
+                  >
                     {{ nextStep(o) }}
                   </p>
                 </TableCell>
@@ -594,7 +661,7 @@ function clearFilters() {
                     :data-row-order="o.id"
                     @click="viewOrder(o.id)"
                   >
-                    <Eye class="h-4 w-4" />
+                    <ChevronRight class="size-4" />
                   </Button>
                 </TableCell>
               </TableRow>
@@ -615,3 +682,129 @@ function clearFilters() {
     </Card>
   </div>
 </template>
+
+<style scoped>
+.order-tools {
+  max-height: min(54dvh, 26rem);
+  overflow-y: auto;
+}
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  height: 2.5rem;
+  min-width: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 10px;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.filters summary::-webkit-details-marker {
+  display: none;
+}
+.filters[open] summary,
+.tool:hover {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.08);
+}
+.rails {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-basis: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+.rails::-webkit-scrollbar {
+  display: none;
+}
+.rails > * {
+  flex-shrink: 0;
+}
+.states {
+  border-bottom: 1px solid hsl(var(--border));
+}
+.states button {
+  border-radius: 0;
+  color: hsl(var(--muted-foreground));
+  border: none;
+}
+.states button[aria-pressed='true'] {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.06);
+  box-shadow: inset 0 -2px hsl(var(--primary));
+}
+.lanes button[aria-pressed] {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 500;
+}
+.count {
+  border-radius: 6px;
+  background: hsl(var(--muted));
+  color: hsl(var(--muted-foreground));
+  padding: 2px 6px;
+  font-variant-numeric: tabular-nums;
+}
+[aria-pressed='true'] .count {
+  background: hsl(var(--primary-foreground) / 0.2);
+  color: inherit;
+}
+.order-row {
+  cursor: pointer;
+}
+.order-row:hover,
+.order-row:focus-within {
+  background: hsl(var(--primary) / 0.06);
+  box-shadow: inset 3px 0 hsl(var(--primary));
+}
+.order-tile {
+  min-width: 0;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  background: hsl(var(--card));
+}
+.order-tile > a:first-child {
+  border-radius: inherit;
+}
+.order-tile:focus-within {
+  border-color: hsl(var(--primary));
+}
+@media (max-width: 1279px) {
+  .tool {
+    padding: 0;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .order-tools {
+    gap: 4px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .filter-fields {
+    animation: reveal 0.16s ease-out;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+  .order-row,
+  .lanes button,
+  .tool {
+    transition:
+      background-color 0.16s,
+      color 0.16s,
+      box-shadow 0.16s;
+  }
+  .order-row:hover svg {
+    transform: translateX(2px);
+  }
+}
+</style>

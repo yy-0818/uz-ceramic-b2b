@@ -314,10 +314,44 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
     </Card>
 
     <!-- ===================== 主区 ===================== -->
-    <Card v-else class="overflow-hidden">
+    <Card v-else class="overflow-hidden shadow-none rounded-xl">
+      <header class="px-3 py-3 sm:px-5 border-b flex items-start justify-between gap-2 sm:items-center">
+        <div class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 class="flex min-w-0 items-center gap-2 text-base font-semibold">
+            <Box class="size-4 shrink-0 text-primary" />
+            <span class="sr-only">{{ t('orders.detail.items') }}</span>
+            <span class="tabular-nums [overflow-wrap:anywhere]">{{ order.order_no }}</span>
+          </h2>
+          <Badge v-if="order.parent_review !== 'pending'" :data-order-status="historyStatus(order)" class="text-xs">
+            {{ t(historyLabel(order)) }}
+          </Badge>
+          <time v-if="order.status === 'cancelled'" :datetime="order.created_at" class="text-xs text-muted-foreground">
+            {{ fmtDate(order.created_at) }}
+          </time>
+          <span class="text-xs tabular-nums text-muted-foreground">
+            {{ order.items?.length ?? 0 }} {{ t('orders.colItems') }}
+          </span>
+        </div>
+        <Button
+          variant="outline"
+          class="shrink-0 gap-1 text-xs max-sm:px-2"
+          :aria-label="t('modify.history')"
+          @click="showHistory = true"
+        >
+          <History class="size-4" />
+          <span class="max-sm:hidden">{{ t('modify.history') }}</span>
+        </Button>
+      </header>
       <div
         v-if="order.parent_review && ['pending', 'approved', 'rejected'].includes(order.parent_review)"
-        class="bg-primary/5 p-4 flex flex-wrap gap-3 items-center"
+        class="px-3 py-2 sm:px-5 flex flex-wrap gap-2 items-center text-sm border-b"
+        :class="
+          order.parent_review === 'pending'
+            ? 'bg-amber-500/10 text-amber-900 dark:text-amber-200'
+            : order.parent_review === 'rejected'
+              ? 'bg-destructive/5 text-destructive'
+              : 'text-primary'
+        "
       >
         <strong class="mr-auto">{{ t('child.' + order.parent_review) }}</strong>
         <Button
@@ -337,8 +371,17 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
             appUser.account_id === order.account_id
           "
         >
-          <Button variant="outline" :disabled="reviewing" @click="review(false)">{{ t('child.reject') }}</Button>
-          <Button :disabled="reviewing" @click="review(true)">{{ t('child.approve') }}</Button>
+          <Button
+            variant="outline"
+            class="max-sm:flex-1 whitespace-normal h-auto min-h-11 text-destructive hover:text-destructive hover:bg-destructive/10"
+            :disabled="reviewing"
+            @click="review(false)"
+          >
+            {{ t('child.reject') }}
+          </Button>
+          <Button class="max-sm:flex-1 whitespace-normal h-auto min-h-11" :disabled="reviewing" @click="review(true)">
+            {{ t('child.approve') }}
+          </Button>
         </template>
       </div>
       <CardContent class="p-0">
@@ -352,15 +395,15 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
           :key="order.id + order.parent_review"
           :id="order.id"
         />
-        <ol v-if="progress.length" class="grid grid-cols-2 gap-3 border-b p-4 lg:grid-cols-4 bg-primary/5">
+        <ol v-if="progress.length" class="grid grid-cols-2 gap-2 border-b px-3 py-3 sm:px-5 lg:grid-cols-4">
           <li
             v-for="step in progress"
             :key="step.key"
-            class="flex min-w-0 gap-2 items-center text-sm [overflow-wrap:anywhere]"
-            :class="step.done ? 'text-primary' : 'text-muted-foreground'"
+            class="flex min-w-0 gap-2 items-center text-sm [overflow-wrap:anywhere] rounded-lg px-3 py-2"
+            :class="step.done ? 'text-primary bg-primary/[.07]' : 'text-muted-foreground bg-muted/50'"
           >
             <span
-              class="rounded-full border-2 border-current w-3 h-3 shrink-0"
+              class="rounded-full border-2 border-current size-2 shrink-0"
               :class="{ 'bg-primary ring-4 ring-primary/10': step.done }"
             />
             <div>
@@ -381,38 +424,7 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
           <strong>{{ order.truck_no || order.customer_snapshot?.truck_no }}</strong>
         </p>
         <!-- 上：商品明细 -->
-        <section class="px-5 sm:px-6 py-5 border-b">
-          <header class="mb-3 flex items-start justify-between gap-2 sm:items-center">
-            <div class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 class="flex min-w-0 items-center gap-2 text-base font-semibold">
-                <Box class="size-4 shrink-0 text-primary" />
-                <span class="sr-only">{{ t('orders.detail.items') }}</span>
-                <span class="font-mono [overflow-wrap:anywhere]">{{ order.order_no }}</span>
-              </h2>
-              <Badge :data-order-status="historyStatus(order)" class="text-xs">
-                {{ t(historyLabel(order)) }}
-              </Badge>
-              <time
-                v-if="order.status === 'cancelled'"
-                :datetime="order.created_at"
-                class="text-xs text-muted-foreground"
-              >
-                {{ fmtDate(order.created_at) }}
-              </time>
-              <span class="text-xs tabular-nums text-muted-foreground">
-                {{ order.items?.length ?? 0 }} {{ t('orders.colItems') }}
-              </span>
-            </div>
-            <Button
-              variant="outline"
-              class="shrink-0 gap-1 text-xs max-sm:px-2"
-              :aria-label="t('modify.history')"
-              @click="showHistory = true"
-            >
-              <History class="size-4" />
-              <span class="max-sm:hidden">{{ t('modify.history') }}</span>
-            </Button>
-          </header>
+        <section class="px-3 sm:px-5 py-3 border-b">
           <RepeatOrder
             v-if="
               order.items?.length &&
