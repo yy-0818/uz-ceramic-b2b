@@ -59,7 +59,7 @@ const login = useAuth()
 
 const route = useRoute()
 const archiveOpen = ref(route.query.archive === '1')
-const tabs = ['sales', 'returns', 'platform'] as const
+const tabs = ['platform', 'posted'] as const
 const platformTitle = computed(
   () => ({ zh: '平台订单', en: 'Platform orders', ru: 'Заказы платформы', uz: 'Platforma buyurtmalari' })[locale.value],
 )
@@ -190,14 +190,7 @@ useOrderUpdates(
   () => refresh(false, true),
 )
 const anchor = useField('/orders/anchor')
-const tab = computed(() =>
-  route.query.tab === 'returns'
-    ? 'returns'
-    : route.query.tab === 'platform' || archiveOpen.value || (restoring && !route.query.tab)
-      ? 'platform'
-      : 'sales',
-)
-const restoring = !!anchor.value && !route.query.tab
+const tab = computed(() => (['sales', 'returns', 'posted'].includes(String(route.query.tab)) ? 'posted' : 'platform'))
 function selectTab(value: (typeof tabs)[number]) {
   void router.replace({ query: { ...route.query, archive: undefined, tab: value } })
 }
@@ -327,7 +320,7 @@ function clearFilters() {
 <template>
   <div ref="list" class="flex min-w-0 flex-col gap-3 md:min-h-[24rem] md:flex-1 md:gap-4">
     <LedgerHistory v-if="archiveOpen" @close="archiveOpen = false" />
-    <nav class="grid grid-cols-3 gap-1 rounded-xl border bg-card p-1">
+    <nav class="grid grid-cols-2 gap-1 rounded-xl border bg-card p-1">
       <button
         v-for="key in tabs"
         :key="key"
@@ -339,7 +332,7 @@ function clearFilters() {
         {{ key === 'platform' ? platformTitle : t('ledgerHistory.' + key) }}
       </button>
     </nav>
-    <LedgerHistory v-if="tab !== 'platform'" :key="tab" :inline="tab" />
+    <LedgerHistory v-if="tab !== 'platform'" inline />
     <Card
       v-else
       class="flex min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1"

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from 'radix-vue'
-import { ChevronDown, CalendarDays, Check, Search, RefreshCw, X } from 'lucide-vue-next'
+import { CalendarDays, Search, RefreshCw, X } from 'lucide-vue-next'
 import Button from './ui/Button.vue'
 import { useI18n } from '@/lib/i18n'
-const props = defineProps<{ accounts: { id: number; name: string }[]; busy: boolean; dirty: boolean }>()
-const customer = defineModel<number>('customer')
+defineProps<{ busy: boolean; dirty: boolean }>()
+
 const term = defineModel<string>('term', { required: true })
 const start = defineModel<string>('start', { required: true })
 const end = defineModel<string>('end', { required: true })
@@ -15,19 +15,9 @@ const h = (key: string) => t('ledgerHistory.' + key)
 const more = computed(
   () => ({ zh: '更多筛选', en: 'More filters', ru: 'Ещё фильтры', uz: 'Qoʻshimcha filtrlar' })[locale.value],
 )
-const customersOpen = ref(false),
-  datesOpen = ref(false),
-  query = ref(''),
+const datesOpen = ref(false),
   from = ref(''),
   to = ref('')
-const choices = computed(() =>
-  props.accounts.filter((a) => (a.name + ' #' + a.id).toLowerCase().includes(query.value.trim().toLowerCase())),
-)
-function pick(id?: number) {
-  customer.value = id
-  customersOpen.value = false
-  emit('search')
-}
 function dates(a: string, b: string) {
   start.value = a
   end.value = b
@@ -46,62 +36,7 @@ const panel =
   'z-[80] overflow-y-auto max-h-[var(--radix-popover-content-available-height)] rounded-xl border bg-card p-2 text-sm text-card-foreground shadow-lg'
 </script>
 <template>
-  <form
-    class="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
-    @submit.prevent="dirty ? emit('search') : emit('refresh')"
-  >
-    <PopoverRoot v-model:open="customersOpen" @update:open="query = ''">
-      <PopoverTrigger
-        type="button"
-        class="field-control flex min-w-0 h-11 items-center justify-between gap-2 px-3 text-left hover:bg-muted data-[state=open]:border-primary"
-      >
-        <span class="truncate">{{ accounts.find((a) => a.id === customer)?.name ?? h('all') }}</span>
-        <ChevronDown class="size-4 shrink-0" />
-      </PopoverTrigger>
-      <PopoverPortal>
-        <PopoverContent
-          align="start"
-          :side-offset="6"
-          :collision-padding="12"
-          :class="[panel, 'w-[var(--radix-popover-trigger-width)]']"
-        >
-          <input
-            v-model="query"
-            type="search"
-            :placeholder="t('common.search')"
-            :aria-label="h('all')"
-            class="field-control h-11 w-full px-2 text-base sm:text-sm"
-          />
-          <div class="mt-1 max-h-64 overflow-auto">
-            <button
-              type="button"
-              class="flex min-h-11 w-full items-center justify-between rounded-lg px-2 hover:bg-muted"
-              @click="pick()"
-            >
-              {{ h('all') }}
-              <Check v-if="!customer" class="size-4 text-primary" />
-            </button>
-            <button
-              v-for="a in choices"
-              :key="a.id"
-              type="button"
-              :aria-pressed="customer === a.id"
-              class="flex w-full min-h-11 items-center justify-between gap-1 rounded-lg px-2 text-left hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary"
-              @click="pick(a.id)"
-            >
-              <span class="break-all">
-                {{ a.name }}
-                <small class="text-muted-foreground">#{{ a.id }}</small>
-              </span>
-              <Check v-if="customer === a.id" class="size-4 shrink-0" />
-            </button>
-            <p v-if="query && !choices.length" class="p-2 text-muted-foreground">
-              {{ t('externalCustomers.noResults') }}
-            </p>
-          </div>
-        </PopoverContent>
-      </PopoverPortal>
-    </PopoverRoot>
+  <form class="grid min-w-0 gap-2" @submit.prevent="dirty ? emit('search') : emit('refresh')">
     <div class="flex min-w-0 gap-2">
       <input
         v-model="term"

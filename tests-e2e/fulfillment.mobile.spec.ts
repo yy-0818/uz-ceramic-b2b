@@ -60,6 +60,10 @@ window.__directoryCalls =`,
     if (role === 'admin') await page.clock.install()
     if (phase === 'guide') {
       await page.goto('/orders')
+      await expect(page.getByRole('button', { name: '平台订单', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await page.getByRole('button', { name: '销售与退货' }).click()
+      await expect(page.getByRole('table')).toBeVisible()
+      await expect(page.getByRole('button', { name: '全部子账户' })).toHaveCount(0)
       await page.getByText(sample.doc, { exact: true }).click()
     } else await page.goto('/orders/NEW-ORDER')
     const panel = page.locator('.fulfillment')
@@ -68,7 +72,10 @@ window.__directoryCalls =`,
       await expect(panel).not.toContainText('最新履约')
       await expect(page.locator('.history-scroll')).toContainText('9.99 USD')
       await expect(page.locator('.history-scroll')).not.toContainText('NaN')
-      await expect(page.getByRole('button', { name: '销售单', exact: true })).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.getByRole('button', { name: '销售与退货', exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
       await expect(panel).toContainText('已重开')
       await expect(panel).toContainText('已拒签')
       await expect(panel.getByText('Didox', { exact: true }).locator('..')).toContainText('已签署')
@@ -79,15 +86,12 @@ window.__directoryCalls =`,
           path: process.env.FUL_DIR + '/guide' + (isMobile ? '-mobile' : '') + '.png',
           scale: 'css',
         })
-      await page.getByRole('button', { name: '全部子账户' }).click()
-      await page.getByRole('dialog').getByRole('searchbox').fill('9001')
-      await page.getByRole('button', { name: /示例客户 #9001/ }).click()
       await page.getByRole('button', { name: '更多筛选' }).click()
       await page.getByRole('button', { name: '近 7 天' }).click()
       await expect(page.getByRole('button', { name: /\d{4}-\d{2}-\d{2} –/ })).toBeVisible()
-      await page.getByRole('button', { name: '退货单', exact: true }).click()
+
       await expect(page.getByText('XSTH-示例-001', { exact: true })).toBeVisible()
-      await expect(page.getByText(sample.doc, { exact: true })).toHaveCount(0)
+      await expect(page.getByText(sample.doc, { exact: true })).toBeVisible()
       return
     }
     if (phase === 'legacy') {

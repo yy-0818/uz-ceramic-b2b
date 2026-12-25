@@ -7,6 +7,8 @@ import { archiveStats } from '@/lib/purchaseArchive'
 const aw = useArchiveWords()
 import { gradeLabel, shadeLabel } from '@/lib/shadeLabel'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import SalesTable from './SalesTable.vue'
+import { salesPages } from '@/lib/salesPages'
 import SalesFilters from './SalesFilters.vue'
 import InlineHistory from './InlineHistory.vue'
 import Dialog from '@/components/ui/Dialog.vue'
@@ -19,7 +21,7 @@ import StatementDetail from './StatementDetail.vue'
 import { ChevronDown, Search, SlidersHorizontal, Download, LoaderCircle } from 'lucide-vue-next'
 import type { Result, Query, createStatementReader } from '@/lib/financeHistory'
 const props = defineProps<{
-  inline?: 'sales' | 'returns'
+  inline?: boolean
   reader?: ReturnType<typeof createStatementReader>
   account?: { id: number; name: string; currency: string; company?: string | null; tax_number?: string | null }
 }>()
@@ -30,7 +32,7 @@ const h = (key: string) => t('ledgerHistory.' + key)
 const modes = props.account
   ? ['ledger', 'posted', 'receipts', 'open', 'statements']
   : ['orders', 'sales', 'returns', 'pending', 'void']
-const mode = ref(props.inline ?? modes[0]!)
+const mode = ref(props.inline ? 'posted' : modes[0]!)
 const term = ref(''),
   start = ref(''),
   end = ref(''),
@@ -76,6 +78,12 @@ function toggleStatement(event: Event, i: number) {
   else expanded.value.delete(i)
 }
 let ticket = 0
+const combined = salesPages((q) => invokeCustomerService<Result>({ action: 'history', ...q }))
+function readHistory(request: Query, id: number) {
+  return props.inline
+    ? combined(request, () => id === ticket)
+    : invokeCustomerService<Result>({ action: props.account ? 'statement' : 'history', ...request })
+}
 function changeMode(value: string) {
   if (value === mode.value && !failed.value) return
   filters.value = false
@@ -137,10 +145,7 @@ async function load(n = 1) {
   expanded.value.clear()
   try {
     const response =
-      ready ??
-      (props.account && props.reader
-        ? await props.reader.read(request)
-        : await invokeCustomerService<Result>({ action: props.account ? 'statement' : 'history', ...request }))
+      ready ?? (props.account && props.reader ? await props.reader.read(request) : await readHistory(request, id))
     if (id !== ticket) return
     if (!Array.isArray(response.rows)) throw Error()
     applied.value = request
@@ -224,7 +229,7 @@ useLedgerRefresh(async () => {
   const id = ticket,
     request = applied.value
   try {
-    const next = await invokeCustomerService<Result>({ action: props.account ? 'statement' : 'history', ...request })
+    const next = await readHistory(request, id)
     if (id !== ticket) return
     if (!Array.isArray(next.rows) || next.rows.some((r) => request.customer != null && r.customer !== request.customer))
       throw Error()
@@ -329,12 +334,10 @@ function withdrawHistory() {
       </details>
       <SalesFilters
         v-if="inline"
-        v-model:customer="customer"
         v-model:term="term"
         v-model:start="start"
         v-model:end="end"
         :busy="busy"
-        :accounts="accounts ?? []"
         :dirty="!!applied && dirty"
         @refresh="load(page)"
         @search="searchHistory"
@@ -476,104 +479,114 @@ function withdrawHistory() {
             <p class="mt-1 text-muted-foreground">{{ group.docs.map((r) => r.doc).join(' · ') }}</p>
           </div>
         </section>
-        <details
-          v-for="(r, i) in result.rows"
-          :key="ticket + '-' + i"
-          @toggle="toggleStatement($event, i)"
-          class="group rounded-xl border open:border-primary/40 open:bg-primary/5 [overflow-wrap:anywhere]"
-        >
-          <summary class="cursor-pointer list-none p-3 [&::-webkit-details-marker]:hidden">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <ChevronDown class="size-4 text-muted-foreground group-open:rotate-180" />
-              <strong>{{ r.doc }}</strong>
-              <span v-if="!inline && r.kind !== 'statement'" class="rounded-md bg-muted px-1.5 py-0.5 text-xs">
-                {{ h(r.kind) }}
-              </span>
-              <span v-if="r.unsettled" class="text-amber-700">{{ h('open') }}</span>
-            </div>
-            <div class="mt-1 flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
-              <span>
-                {{ r.day }}
-                <template v-if="!account">· {{ r.name }}</template>
-                <template v-if="r.boxes != null">· {{ r.boxes }} {{ t('orders.colBoxes') }} · {{ r.sqm }} m²</template>
-              </span>
-              <strong v-if="account && r.amount != null" class="ml-auto text-right text-sm text-foreground">
-                {{ r.kind === 'statement' ? h('closing') : '' }} {{ money(r.amount) }}
-              </strong>
-              <strong v-else-if="r.usd != null" class="ml-auto text-right text-sm text-foreground">
-                {{ ['pending', 'void', 'converted'].includes(r.kind) ? h('estimate') : '' }}
-                {{ orderMoney(r.usd, 'USD') }}
-              </strong>
-            </div>
-            <p v-if="r.running != null && r.matched" class="text-right text-xs">
-              {{ h('running') }} · {{ money(r.running) }}
-            </p>
-          </summary>
-          <div v-if="expanded.has(i)" class="space-y-2 border-t bg-muted/20 p-3">
-            <button
-              v-if="!inline && !account && r.origin"
-              type="button"
-              class="text-primary underline min-h-10"
-              @click="trace(r.origin, r.customer)"
-            >
-              {{ aw('source') }} · {{ r.origin }} ↗
-            </button>
-            <p v-if="r.plate">{{ t('workspace.plate') }} · {{ r.plate }}</p>
-            <template v-if="Array.isArray(r.lines)">
-              <div
-                v-for="(l, j) in r.lines"
-                :key="j"
-                class="flex flex-wrap justify-between gap-1 border-b pb-2 last:border-0"
-              >
-                <div>
-                  <strong>{{ l.model }}</strong>
-                  ·
-                  {{
-                    [l.grade && gradeLabel(l.grade), l.color && shadeLabel(l.color, t), l.spec]
-                      .filter(Boolean)
-                      .join(' · ')
-                  }}
-                  <p v-if="l.boxes != null" class="text-xs text-muted-foreground">
-                    {{ l.boxes }} {{ t('orders.colBoxes') }} · {{ l.sqm }} m²
-                  </p>
-                </div>
-                <div v-if="l.usd != null" class="ml-auto text-right">
-                  {{ orderMoney(l.usd, 'USD') }}
-                  <p v-if="l.price != null" class="text-xs">{{ orderMoney(l.price, 'USD', 2) }} / m²</p>
-                  <p v-if="l.rate" class="text-xs">{{ t('pricing.salesRate') }} · {{ l.rate }}</p>
-                </div>
+        <SalesTable
+          v-if="inline && result.rows.length"
+          :key="ticket"
+          :rows="result.rows"
+          @unavailable="withdrawHistory"
+        />
+        <template v-else-if="!inline">
+          <details
+            v-for="(r, i) in result.rows"
+            :key="ticket + '-' + i"
+            @toggle="toggleStatement($event, i)"
+            class="group rounded-xl border open:border-primary/40 open:bg-primary/5 [overflow-wrap:anywhere]"
+          >
+            <summary class="cursor-pointer list-none p-3 [&::-webkit-details-marker]:hidden">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <ChevronDown class="size-4 text-muted-foreground group-open:rotate-180" />
+                <strong>{{ r.doc }}</strong>
+                <span v-if="!inline && r.kind !== 'statement'" class="rounded-md bg-muted px-1.5 py-0.5 text-xs">
+                  {{ h(r.kind) }}
+                </span>
+                <span v-if="r.unsettled" class="text-amber-700">{{ h('open') }}</span>
               </div>
-            </template>
-            <StatementDetail
-              v-else-if="r.lines && account && r.kind === 'statement' && expanded.has(i)"
-              :customer="account.id"
-              :statement="r.lines"
-              :name="account.name"
-              :company="account.company"
-              :tax-number="account.tax_number"
-              :doc="r.doc"
-              :end="r.day"
-              :closing="r.amount"
-              :currency="account.currency"
-            />
-            <p v-else-if="r.kind !== 'statement'">
-              {{ r.day }}
-              <span v-if="!inline && r.kind !== 'statement'" class="rounded-md bg-muted px-1.5 py-0.5 text-xs">
-                {{ h(r.kind) }}
-              </span>
-              · {{ r.doc }}
-              <strong v-if="r.amount != null">{{ money(r.amount) }}</strong>
-            </p>
-            <FulfillmentPanel
-              @unavailable="withdrawHistory"
-              :source="r"
-              v-if="r.kind === 'sale' || r.kind === 'return'"
-              :finance="!!account"
-              :customer="r.customer"
-              :doc="r.doc"
-            />
-          </div>
-        </details>
+              <div class="mt-1 flex flex-wrap justify-between gap-1 text-xs text-muted-foreground">
+                <span>
+                  {{ r.day }}
+                  <template v-if="!account">· {{ r.name }}</template>
+                  <template v-if="r.boxes != null">
+                    · {{ r.boxes }} {{ t('orders.colBoxes') }} · {{ r.sqm }} m²
+                  </template>
+                </span>
+                <strong v-if="account && r.amount != null" class="ml-auto text-right text-sm text-foreground">
+                  {{ r.kind === 'statement' ? h('closing') : '' }} {{ money(r.amount) }}
+                </strong>
+                <strong v-else-if="r.usd != null" class="ml-auto text-right text-sm text-foreground">
+                  {{ ['pending', 'void', 'converted'].includes(r.kind) ? h('estimate') : '' }}
+                  {{ orderMoney(r.usd, 'USD') }}
+                </strong>
+              </div>
+              <p v-if="r.running != null && r.matched" class="text-right text-xs">
+                {{ h('running') }} · {{ money(r.running) }}
+              </p>
+            </summary>
+            <div v-if="expanded.has(i)" class="space-y-2 border-t bg-muted/20 p-3">
+              <button
+                v-if="!inline && !account && r.origin"
+                type="button"
+                class="text-primary underline min-h-10"
+                @click="trace(r.origin, r.customer)"
+              >
+                {{ aw('source') }} · {{ r.origin }} ↗
+              </button>
+              <p v-if="r.plate">{{ t('workspace.plate') }} · {{ r.plate }}</p>
+              <template v-if="Array.isArray(r.lines)">
+                <div
+                  v-for="(l, j) in r.lines"
+                  :key="j"
+                  class="flex flex-wrap justify-between gap-1 border-b pb-2 last:border-0"
+                >
+                  <div>
+                    <strong>{{ l.model }}</strong>
+                    ·
+                    {{
+                      [l.grade && gradeLabel(l.grade), l.color && shadeLabel(l.color, t), l.spec]
+                        .filter(Boolean)
+                        .join(' · ')
+                    }}
+                    <p v-if="l.boxes != null" class="text-xs text-muted-foreground">
+                      {{ l.boxes }} {{ t('orders.colBoxes') }} · {{ l.sqm }} m²
+                    </p>
+                  </div>
+                  <div v-if="l.usd != null" class="ml-auto text-right">
+                    {{ orderMoney(l.usd, 'USD') }}
+                    <p v-if="l.price != null" class="text-xs">{{ orderMoney(l.price, 'USD', 2) }} / m²</p>
+                    <p v-if="l.rate" class="text-xs">{{ t('pricing.salesRate') }} · {{ l.rate }}</p>
+                  </div>
+                </div>
+              </template>
+              <StatementDetail
+                v-else-if="r.lines && account && r.kind === 'statement' && expanded.has(i)"
+                :customer="account.id"
+                :statement="r.lines"
+                :name="account.name"
+                :company="account.company"
+                :tax-number="account.tax_number"
+                :doc="r.doc"
+                :end="r.day"
+                :closing="r.amount"
+                :currency="account.currency"
+              />
+              <p v-else-if="r.kind !== 'statement'">
+                {{ r.day }}
+                <span v-if="!inline && r.kind !== 'statement'" class="rounded-md bg-muted px-1.5 py-0.5 text-xs">
+                  {{ h(r.kind) }}
+                </span>
+                · {{ r.doc }}
+                <strong v-if="r.amount != null">{{ money(r.amount) }}</strong>
+              </p>
+              <FulfillmentPanel
+                @unavailable="withdrawHistory"
+                :source="r"
+                v-if="r.kind === 'sale' || r.kind === 'return'"
+                :finance="!!account"
+                :customer="r.customer"
+                :doc="r.doc"
+              />
+            </div>
+          </details>
+        </template>
       </template>
     </div>
     <template v-if="page > 1 || result?.more" #footer>
