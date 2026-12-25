@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
+import { isAdjustment, needsDidox } from '@/lib/salesGrid'
 import ArchiveRepeat from './ArchiveRepeat.vue'
 import type { Entry } from '@/lib/financeHistory'
 import { RefreshCw, PackageCheck } from 'lucide-vue-next'
@@ -72,7 +73,7 @@ function set(value?: Fulfillment) {
   emit('snapshot', value, state.value === 'unknown')
 }
 async function read() {
-  if (busy.value) return
+  if (busy.value || (props.source && isAdjustment(props.source))) return
   if (!appUser.value || (account.value?.status && account.value.status !== 'active')) return withdraw()
   const ticket = ++generation
   busy.value = true
@@ -232,7 +233,7 @@ onBeforeUnmount(() => {
           <b>−{{ r.boxes }} {{ t('customer.catalog.box') }}</b>
         </div>
       </div>
-      <div class="space-y-1">
+      <div v-if="!source || needsDidox(source)" class="space-y-1">
         <div class="flex justify-between items-center">
           <b class="mr-auto">Didox</b>
           <strong class="text-xs" :class="currentInvoice(f) === 'rejected' ? 'text-destructive' : 'text-primary'">

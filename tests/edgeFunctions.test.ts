@@ -159,6 +159,7 @@ async function endpoint(name: string) {
           withLedger: async (_factory: unknown, _env: unknown, work: (source: unknown) => unknown) =>
             work({
               rpc: async (method: string, args: Record<string, unknown>) => {
+                if (method === 'b2b_history_v1') return { data: { rows: [{ customer: 1, kind: 'sale', doc: 'S' }] } }
                 if (method === 'b2b_fulfillment_v2') {
                   state.fulfillmentArgs.push(args)
                   if (state.nullFulfillment) return { data: null }
@@ -787,4 +788,21 @@ it('scopes Didox batches and counts only effective signatures without returning 
   expect(await (await call({ ...body, invoiceDocs: [{ ...key, doc: 'other' }] })).json()).toEqual({
     statuses: [{ status: 'unknown', active: 0, signed: 0, unavailable: true }],
   })
+})
+it.each([1, 2, 3])('uses the authorized account level %i for Didox availability', async (level) => {
+  const { state, call, request } = await endpoint('uzi-erp-customers')
+  state.profile = { role: 'customer', account_id: root }
+  state.fulfillment = 'sales'
+  request.mockImplementation(async () => new Response(JSON.stringify([{ ...source, account_level: level }])))
+  const body = { action: 'history', mode: 'sales' }
+  const result = await (await call(body)).json()
+  expect(result.rows[0].didoxApplicable).toBe(level === 1 ? undefined : false)
+  await call({
+    ...body,
+    invoiceDocs: [
+      { customer: 1, doc: 'S-差价' },
+      { customer: 1, doc: 'S' },
+    ],
+  })
+  expect(state.fulfillmentArgs.map((x) => x.p_doc)).toEqual(level === 1 ? ['S'] : [])
 })

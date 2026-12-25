@@ -695,6 +695,10 @@ Deno.serve(async (req) => {
           return json({ error: 'Review unavailable or stale' }, 409)
         }
       }
+      // Ledger only tracks Didox for public invoice accounts. Unknown levels remain unverified.
+      const noDidox = new Set(
+        customers.filter((c) => c.is_active && [2, 3].includes(c.account_level)).map((c) => c.ledger_customer_id),
+      )
       if (request.invoiceDocs !== undefined) {
         const docs = request.invoiceDocs
         if (
@@ -728,6 +732,7 @@ Deno.serve(async (req) => {
             while (cursor < docs.length) {
               const i = cursor++,
                 key = docs[i]!
+              if (noDidox.has(key.customer) || key.doc.trim().endsWith('-差价')) continue
               try {
                 const { data, error } = await source.rpc('b2b_fulfillment_v2', {
                   p_ids: [key.customer],
@@ -820,7 +825,9 @@ Deno.serve(async (req) => {
       if (error || !Array.isArray(data?.rows) || data.rows.some((r: any) => !scope.args.p_ids.includes(r.customer)))
         return json({ error: '历史单据服务暂不可用，请联系管理员核对接口与授权' }, 503)
       return json({
-        rows: data.rows,
+        rows: data.rows.map((row: { kind: string; customer: number }) =>
+          row.kind === 'sale' && noDidox.has(row.customer) ? { ...row, didoxApplicable: false } : row,
+        ),
         more: data.more === true,
         summary: finance ? data.summary : null,
         accounts: finance ? [] : scope.accounts,

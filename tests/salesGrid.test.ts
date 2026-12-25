@@ -27,3 +27,15 @@ it('keeps partial signatures distinct from signed and excludes returns', () => {
   )
   expect(result.map((g) => g.r.kind)).toEqual(['sale'])
 })
+it('separates adjustments, cash and exports from pending public sales', () => {
+  const rows = ['S-差价', 'C', 'E', 'P', 'A', 'M'].map((doc, i) => ({
+    doc,
+    kind: 'sale',
+    didoxApplicable: i !== 1 && i !== 2,
+    lines: i === 4 ? [{ spec: '差价' }] : i === 5 ? [{ spec: '差价' }, { spec: '600' }] : [],
+  })) as Entry[]
+  const docs = (invoice: string) =>
+    groupSales(rows, { filters: { invoice }, desc: false }, () => undefined, 'zh').map((x) => x.r.doc)
+  expect(docs('—')).toEqual(['S-差价', 'C', 'E', 'A'])
+  expect(docs('unknown')).toEqual(['P', 'M'])
+})

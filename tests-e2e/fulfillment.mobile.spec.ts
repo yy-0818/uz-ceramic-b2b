@@ -9,6 +9,7 @@ for (const [role, lang, phase] of [
   ['clerk', 'uz', 'void'],
   ['legacy', 'en', 'legacy'],
   ['guide', 'zh', 'guide'],
+  ['exceptions', 'zh', 'exceptions'],
 ] as const) {
   test('fulfillment ' + role, async ({ page, baseURL, isMobile }) => {
     test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
@@ -47,6 +48,11 @@ if (name === 'catalog_compact')`,
       .replace(
         'window.__directoryCalls =',
         `
+if('${phase}'==='exceptions' && body.action==='history'){
+ if(body.invoiceDocs){window.__invoiceDocs=body.invoiceDocs.map(x=>x.doc);return {data:{statuses:[{status:'signing',active:1,signed:0}]}}}
+ if(body.fulfillment){window.__detailDoc=body.fulfillment.doc;return {data:{availability:'pending'}}}
+ return {data:{accounts:[],more:false,rows:body.mode==='sales'?['S-差价','CASH','EXPORT','PUBLIC'].map((doc,i)=>({doc,customer:i+1,kind:'sale',name:'Demo',day:'2026-12-25',didoxApplicable:i===1||i===2?false:undefined,lines:[]})):[]}}
+}
 if(body.invoiceDocs)return {data:{statuses:body.invoiceDocs.map(()=>({status:'signed',active:2,signed:2}))}}
 if(body.fulfillment){
  if('${phase}'==='legacy')return {data:{availability:'legacy'}}
@@ -62,6 +68,22 @@ window.__directoryCalls =`,
       )
     await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
     if (role === 'admin') await page.clock.install()
+    if (phase === 'exceptions') {
+      await page.goto('/orders?tab=posted')
+      const table = page.getByRole('table')
+      await expect(table.getByText('等待签署')).toBeVisible()
+      expect(await page.evaluate(() => Reflect.get(window, '__invoiceDocs'))).toEqual(['PUBLIC'])
+      for (const doc of ['S-差价', 'CASH', 'EXPORT']) {
+        await expect(table.locator('tbody').filter({ hasText: doc }).locator('td:nth-child(2)')).toHaveText('—')
+      }
+      await table.getByRole('button', { name: 'S-差价' }).click()
+      await expect(table.locator('td[colspan]')).toBeVisible()
+      expect(await page.evaluate(() => Reflect.get(window, '__detailDoc'))).toBeUndefined()
+      await table.getByRole('button', { name: 'Didox' }).click()
+      await page.getByRole('button', { name: '不适用', exact: true }).click()
+      await expect(table.locator('tbody')).toHaveCount(3)
+      return
+    }
     if (phase === 'guide') {
       await page.goto('/orders')
       await expect(page.getByRole('button', { name: '平台订单', exact: true })).toHaveAttribute('aria-pressed', 'true')

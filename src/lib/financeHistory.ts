@@ -20,6 +20,7 @@ export type Entry = {
   origin?: string
   day: string
   kind: string
+  didoxApplicable?: boolean
   plate?: string
   boxes?: number
   sqm?: number

@@ -29,6 +29,7 @@ const words = {
     'Исходный документ · версия не сверена',
     'Asl hujjat · versiya tekshirilmagan',
   ],
+  notApplicable: ['不适用', 'Not applicable', 'Не применимо', 'Tatbiq etilmaydi'],
   unknown: ['待核', 'Unverified', 'Требует сверки', 'Tekshirilmagan'],
   retry: ['刷新履约', 'Refresh fulfillment', 'Обновить исполнение', 'Ijroni yangilash'],
   old: ['历史票', 'Previous', 'Архив', 'Avvalgi'],

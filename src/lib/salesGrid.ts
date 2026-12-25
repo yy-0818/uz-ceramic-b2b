@@ -26,11 +26,22 @@ export const columns = [
 ] as const
 export type Column = (typeof columns)[number]
 export type GridRule = { filters: Partial<Record<Column, string>>; sort?: Column; desc: boolean }
+export function isAdjustment(r: Entry) {
+  return (
+    r.kind === 'sale' &&
+    (r.doc?.trim().endsWith('-差价') ||
+      (Array.isArray(r.lines) && r.lines.length > 0 && r.lines.every((l) => l.spec?.trim() === '差价')))
+  )
+}
+export function needsDidox(r: Entry) {
+  return r.kind === 'sale' && r.didoxApplicable !== false && !isAdjustment(r)
+}
 export function value(r: Entry, l: SaleLine | null, k: Column, invoice?: InvoiceSummary) {
   switch (k) {
     case 'invoice':
+      if (!needsDidox(r)) return '—'
       if (invoice?.unavailable) return null
-      return r.kind === 'sale' ? (invoice?.status ?? 'unknown') : '—'
+      return invoice?.status ?? 'unknown'
     case 'doc':
     case 'day':
     case 'name':

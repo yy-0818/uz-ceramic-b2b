@@ -7,7 +7,16 @@ import { gradeLabel, shadeLabel } from '@/lib/shadeLabel'
 import { orderMoney } from '@/lib/orderPricing'
 import FulfillmentPanel from './FulfillmentPanel.vue'
 import SalesColumnMenu from './SalesColumnMenu.vue'
-import { columns, groupSales, value, type Column, type GridRule, type InvoiceSummary } from '@/lib/salesGrid'
+import {
+  columns,
+  groupSales,
+  needsDidox,
+  isAdjustment,
+  value,
+  type Column,
+  type GridRule,
+  type InvoiceSummary,
+} from '@/lib/salesGrid'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 import { currentInvoice, useFulfillmentWords, type Fulfillment } from '@/lib/fulfillment'
 const props = defineProps<{ rows: Entry[]; request: Query; multiple: boolean }>()
@@ -50,7 +59,7 @@ const unavailable: InvoiceSummary = { unavailable: true, status: 'unknown', acti
 let generation = 0
 onBeforeUnmount(() => generation++)
 async function invoices(rows: Entry[], token: number) {
-  const queue = rows.filter((r) => r.kind === 'sale' && !status(r))
+  const queue = rows.filter((r) => needsDidox(r) && !status(r))
   for (let i = 0; i < queue.length; i += 25) {
     if (token !== generation) return
     const batch = queue.slice(i, i + 25)
@@ -80,7 +89,7 @@ function retryInvoices() {
   void change(rule.value)
 }
 function snapshot(r: Entry, f?: Fulfillment) {
-  if (!f) return
+  if (!f || !needsDidox(r)) return
   const current = f.invoices.filter((i) => i.current)
   statuses.value = new Map(statuses.value).set(id(r), {
     status: currentInvoice(f),
@@ -206,7 +215,7 @@ const headers = computed(() => columns.filter((k) => prices.value || !['price', 
       @click="remove(k)"
     >
       {{ title(k) }} ·
-      {{ k === 'invoice' ? (v === '—' ? t('ledgerHistory.return') : w(v as InvoiceSummary['status'])) : v }}
+      {{ k === 'invoice' ? (v === '—' ? w('notApplicable') : w(v as InvoiceSummary['status'])) : v }}
       <X class="size-3.5" />
     </button>
     <span v-if="busy" role="status">{{ t('common.loading') }} · {{ progress }}</span>
@@ -252,7 +261,7 @@ const headers = computed(() => columns.filter((k) => prices.value || !['price', 
               </span>
             </td>
             <td :rowspan="lines.length">
-              <span v-if="r.kind !== 'sale'">—</span>
+              <span v-if="!needsDidox(r)">—</span>
               <span
                 v-else-if="!status(r)"
                 class="block h-5 w-16 rounded bg-muted-foreground/15 motion-safe:animate-pulse"
@@ -303,7 +312,7 @@ const headers = computed(() => columns.filter((k) => prices.value || !['price', 
                 <span v-if="r.usd != null">{{ orderMoney(r.usd, 'USD') }}</span>
               </div>
               <FulfillmentPanel
-                v-if="r.kind === 'sale'"
+                v-if="r.kind === 'sale' && !isAdjustment(r)"
                 :source="r"
                 @snapshot="snapshot(r, $event)"
                 :customer="r.customer"

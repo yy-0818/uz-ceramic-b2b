@@ -107,7 +107,7 @@ function change(action: 'filter' | 'asc' | 'desc' | 'clear') {
               :aria-pressed="draft === state"
               @click="choose(state)"
             >
-              {{ state === '—' ? t('ledgerHistory.return') : w(state) }}
+              {{ state === '—' ? w('notApplicable') : w(state) }}
               <Check v-if="draft === state" class="size-4" />
             </button>
           </template>
