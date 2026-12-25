@@ -133,7 +133,14 @@ useEventListener('keydown', (e) => {
 })
 </script>
 <template>
-  <button class="quick-launch" :aria-label="t('quickSearch')" aria-keyshortcuts="Control+k Meta+k" @click="open">
+  <button
+    aria-haspopup="dialog"
+    :aria-expanded="active"
+    class="quick-launch"
+    :aria-label="t('quickSearch')"
+    aria-keyshortcuts="Control+k Meta+k"
+    @click="open"
+  >
     <Search class="size-4 shrink-0" />
     <span class="hidden lg:block truncate">{{ t('quickSearch') }}</span>
     <kbd class="ml-auto hidden lg:block text-xs">⌘ / Ctrl K</kbd>
@@ -225,5 +232,40 @@ useEventListener('keydown', (e) => {
 }
 .quick-dialog::backdrop {
   background: #051d1959;
+}
+
+.quick-launch kbd {
+  @apply border bg-card rounded-md px-1.5 py-0.5 whitespace-nowrap;
+}
+.quick-launch:is(:hover, :focus-visible, [aria-expanded='true']) {
+  color: hsl(var(--primary));
+  box-shadow:
+    0 0 0 1px hsl(var(--primary) / 0.38),
+    0 0 0 4px hsl(var(--primary) / 0.07);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quick-launch svg {
+    transition: transform 0.2s ease;
+  }
+  .quick-launch:is(:hover, :focus-visible, [aria-expanded='true']) svg {
+    transform: rotate(-12deg) scale(1.15);
+  }
+  .quick-dialog[open] {
+    animation: search-in 0.19s ease-out;
+  }
+  .quick-dialog[open]::backdrop {
+    animation: shade-in 0.16s ease-out;
+  }
+}
+@keyframes search-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+}
+@keyframes shade-in {
+  from {
+    opacity: 0;
+  }
 }
 </style>

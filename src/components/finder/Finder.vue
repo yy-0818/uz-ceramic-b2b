@@ -320,124 +320,130 @@ onDeactivated(() => {
 </script>
 <template>
   <section class="finder">
-    <div class="head">
-      <nav class="finder-nav" :aria-label="w('hub')">
-        <RouterLink to="/catalog" aria-current-value="false">{{ t('nav.catalog') }}</RouterLink>
-        <RouterLink
-          :aria-current-value="fav ? 'false' : 'page'"
-          to="/catalog?hub=find"
-          :aria-current="!fav ? 'page' : undefined"
-        >
-          {{ w('hub') }}
-        </RouterLink>
-        <RouterLink
-          v-if="customer"
-          :aria-current-value="fav ? 'page' : 'false'"
-          to="/catalog?hub=fav"
-          :aria-current="fav ? 'page' : undefined"
-        >
-          {{ w('fav') }}
-        </RouterLink>
-      </nav>
-      <div>
-        <h2 class="text-lg font-semibold">
-          <span class="sr-only">{{ fav ? w('fav') : w('hub') }}</span>
-          <small aria-live="polite" class="!text-sm !font-semibold !text-foreground tabular-nums">
-            {{ results.length }} {{ w('items') }}
-          </small>
-        </h2>
+    <div class="finder-panel">
+      <div class="head">
+        <nav class="finder-nav" :aria-label="w('hub')">
+          <RouterLink to="/catalog" aria-current-value="false">{{ t('nav.catalog') }}</RouterLink>
+          <RouterLink
+            :aria-current-value="fav ? 'false' : 'page'"
+            to="/catalog?hub=find"
+            :aria-current="!fav ? 'page' : undefined"
+          >
+            {{ w('hub') }}
+          </RouterLink>
+          <RouterLink
+            v-if="customer"
+            :aria-current-value="fav ? 'page' : 'false'"
+            to="/catalog?hub=fav"
+            :aria-current="fav ? 'page' : undefined"
+          >
+            {{ w('fav') }}
+          </RouterLink>
+        </nav>
+        <div class="count">
+          <h2 class="text-lg font-semibold">
+            <span class="sr-only">{{ fav ? w('fav') : w('hub') }}</span>
+            <small aria-live="polite" class="!text-sm !font-semibold !text-foreground tabular-nums">
+              {{ results.length }} {{ w('items') }}
+            </small>
+          </h2>
+        </div>
+        <div class="finder-actions">
+          <button
+            :class="{ on: batch }"
+            v-if="appUser && accessible(appUser, '/purchase')"
+            :aria-pressed="batch"
+            @click="
+              () => {
+                batch = !batch
+                picks = []
+              }
+            "
+          >
+            <ListChecks :size="17" />
+            {{ trade('selectAll') }} {{ picks.length || '' }}
+          </button>
+          <button :aria-expanded="advanced" @click="advanced = !advanced" :class="{ on: advanced }">
+            <Calculator :size="16" />
+            {{ w('find') }}
+          </button>
+          <button
+            :title="w('display')"
+            :aria-label="w('display')"
+            @click="
+              () => {
+                shown = undefined
+                showing = true
+                display?.showModal()
+              }
+            "
+          >
+            <Monitor :size="16" />
+            <span class="hidden md:inline">{{ w('display') }}</span>
+          </button>
+          <button
+            :aria-label="w('refresh')"
+            @click="
+              () => {
+                emit('refresh')
+                loadMarks()
+              }
+            "
+          >
+            <RefreshCw :size="16" />
+          </button>
+        </div>
       </div>
-      <button
-        :class="{ on: batch }"
-        v-if="appUser && accessible(appUser, '/purchase')"
-        :aria-pressed="batch"
-        @click="
-          () => {
-            batch = !batch
-            picks = []
-          }
-        "
-      >
-        <ListChecks :size="17" />
-        {{ trade('selectAll') }} {{ picks.length || '' }}
-      </button>
-      <button :aria-expanded="advanced" @click="advanced = !advanced" :class="{ on: advanced }">
-        <Calculator :size="16" />
-        {{ w('find') }}
-      </button>
-      <button
-        @click="
-          () => {
-            shown = undefined
-            showing = true
-            display?.showModal()
-          }
-        "
-      >
-        <Monitor :size="16" />
-        {{ w('display') }}
-      </button>
-      <button
-        :aria-label="w('refresh')"
-        @click="
-          () => {
-            emit('refresh')
-            loadMarks()
-          }
-        "
-      >
-        <RefreshCw :size="16" />
-      </button>
-    </div>
-    <div class="tools filters" :class="{ collapsed: !showFilters }">
-      <label class="flex items-center gap-2 grow min-w-0 rounded-xl px-3 bg-muted">
-        <Search :size="17" />
-        <input
-          v-model="q"
-          :aria-label="t('common.search')"
-          :placeholder="t('common.search') + ' · A60 / 600×600'"
-          type="search"
-          class="grow w-24 !border-0 !bg-transparent"
-        />
-      </label>
-      <button
-        class="toggle-filters"
-        :class="{ on: showFilters || category || size || finish }"
-        :aria-expanded="showFilters"
-        @click="showFilters = !showFilters"
-      >
-        {{ t('catalogUi.filters') }}
-        <span v-if="category || size || finish">{{ [category, size, finish].filter(Boolean).length }}</span>
-      </button>
-      <select v-model="category" :aria-label="w('all')">
-        <option value="">{{ w('all') }}</option>
-        <option v-for="c in cats" :key="c">{{ c }}</option>
-      </select>
-      <select v-model="size" aria-label="mm">
-        <option value="">mm</option>
-        <option v-for="s in sizes" :key="s">{{ s }}</option>
-      </select>
-      <select v-model="finish" :aria-label="w('finish')">
-        <option value="">{{ w('finish') }}</option>
-        <option v-for="f in ['glossy', 'matte', 'satin']" :key="f" :value="f">
-          {{ t('accountPricing.finish.' + f) }}
-        </option>
-      </select>
-      <button :aria-pressed="stock" :class="{ on: stock }" @click="stock = !stock">{{ w('stock') }}</button>
-      <button :aria-pressed="recentOnly" :class="{ on: recentOnly }" @click="recentOnly = !recentOnly">
-        {{ w('recent') }}
-      </button>
-      <div class="flex ml-auto bg-muted rounded-xl">
+      <div class="tools filters" :class="{ collapsed: !showFilters }">
+        <label class="flex items-center gap-2 grow min-w-0 rounded-xl px-3 bg-muted">
+          <Search :size="17" />
+          <input
+            v-model="q"
+            :aria-label="t('common.search')"
+            :placeholder="t('common.search') + ' · 600×600'"
+            type="search"
+            class="grow w-24 !border-0 !bg-transparent"
+          />
+        </label>
         <button
-          v-for="(icon, k) in { grid: Grid2X2, list: List, table: Table2 }"
-          :key="k"
-          :aria-pressed="mode === k"
-          :class="{ on: mode === k }"
-          :aria-label="w('mode') + ' ' + k"
-          @click="mode = k"
+          class="toggle-filters"
+          :class="{ on: showFilters || category || size || finish }"
+          :aria-expanded="showFilters"
+          @click="showFilters = !showFilters"
         >
-          <component :is="icon" :size="17" />
+          {{ t('catalogUi.filters') }}
+          <span v-if="category || size || finish">{{ [category, size, finish].filter(Boolean).length }}</span>
         </button>
+        <select v-model="category" :aria-label="w('all')">
+          <option value="">{{ w('all') }}</option>
+          <option v-for="c in cats" :key="c">{{ c }}</option>
+        </select>
+        <select v-model="size" aria-label="mm">
+          <option value="">mm</option>
+          <option v-for="s in sizes" :key="s">{{ s }}</option>
+        </select>
+        <select v-model="finish" :aria-label="w('finish')">
+          <option value="">{{ w('finish') }}</option>
+          <option v-for="f in ['glossy', 'matte', 'satin']" :key="f" :value="f">
+            {{ t('accountPricing.finish.' + f) }}
+          </option>
+        </select>
+        <button :aria-pressed="stock" :class="{ on: stock }" @click="stock = !stock">{{ w('stock') }}</button>
+        <button :aria-pressed="recentOnly" :class="{ on: recentOnly }" @click="recentOnly = !recentOnly">
+          {{ w('recent') }}
+        </button>
+        <div class="flex ml-auto bg-muted rounded-xl">
+          <button
+            v-for="(icon, k) in { grid: Grid2X2, list: List, table: Table2 }"
+            :key="k"
+            :aria-pressed="mode === k"
+            :class="{ on: mode === k }"
+            :aria-label="w('mode') + ' ' + k"
+            @click="mode = k"
+          >
+            <component :is="icon" :size="17" />
+          </button>
+        </div>
       </div>
     </div>
     <div v-if="advanced" class="demand">
@@ -540,11 +546,11 @@ onDeactivated(() => {
             <strong>{{ p.model }}</strong>
             <small>{{ p.category }} · {{ sizeOf(p) }}</small>
           </span>
-          <span v-if="!active" class="nums">
+          <span v-if="!active" class="nums stock-pair">
             <b :class="{ 'text-muted-foreground font-normal': !p.total_boxes_level1 }">
               L1 · {{ p.total_boxes_level1 }}
             </b>
-            <small :class="{ '!text-primary !font-semibold': !p.total_boxes_level1 && p.total_boxes_level2 }">
+            <small :class="{ '!text-primary !font-semibold': p.total_boxes_level2 }">
               L2 · {{ p.total_boxes_level2 }} {{ t('customer.catalog.box') }}
             </small>
           </span>
@@ -615,7 +621,7 @@ onDeactivated(() => {
 .demand {
   @apply flex flex-wrap items-center gap-1.5;
 }
-.head > div {
+.head .count {
   @apply mr-auto;
 }
 .tools,
@@ -778,7 +784,7 @@ img,
   .head button.on {
     @apply bg-primary text-primary-foreground;
   }
-  .head > div {
+  .head .count {
     min-width: fit-content;
   }
 }
@@ -846,9 +852,6 @@ select {
   background: hsl(var(--primary));
 }
 @media (max-width: 767px) {
-  .head {
-    gap: 2px;
-  }
   .head button {
     min-height: 44px;
     padding-inline: 6px;
@@ -858,7 +861,7 @@ select {
     padding-inline: 6px;
     font-size: 13px;
   }
-  .head > div {
+  .head .count {
     margin-left: auto;
     margin-right: 0;
   }
@@ -936,24 +939,135 @@ select {
 .filters .toggle-filters {
   display: none;
 }
-@media (max-width: 767px) {
+.finder-panel {
+  @apply rounded-xl border bg-card;
+  container-type: inline-size;
+}
+.head {
+  padding: 4px 8px;
+  gap: 10px;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.finder-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.finder-actions button {
+  font-size: 13px;
+}
+.finder-actions button:not(.on):hover {
+  background: hsl(var(--muted));
+  color: hsl(var(--primary));
+}
+.filters {
+  border: 0;
+  border-radius: 12px;
+}
+.filters select {
+  height: 36px;
+  max-width: 10rem;
+}
+.filters label {
+  min-width: 180px;
+  max-width: 36rem;
+}
+.filters label input {
+  min-width: 0;
+  width: 0;
+}
+.filters button[aria-pressed='false'] {
+  color: hsl(var(--muted-foreground));
+}
+.grid .stock-pair {
+  width: 100%;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.grid .title {
+  gap: 2px;
+}
+.grid .tile {
+  gap: 6px;
+  padding-bottom: 9px;
+}
+@container (max-width: 980px) {
   .filters.collapsed select {
     display: none;
   }
   .filters .toggle-filters {
     display: inline-flex;
-    min-height: 44px;
+  }
+  .filters select {
+    order: 5;
+    flex: 1 1 29%;
+    max-width: none;
+    min-width: 0;
+  }
+}
+@container (max-width: 740px) {
+  .head {
+    gap: 0 6px;
+    padding: 3px 6px;
+  }
+  .head .count {
+    margin: 0 0 0 auto;
+    padding-right: 4px;
+  }
+  .finder-actions {
+    width: 100%;
+    margin: 0;
+    gap: 2px;
+  }
+  .finder-actions button {
+    min-height: 40px;
+    padding: 4px 6px;
+    flex: 0 0 40px;
+  }
+  .finder-actions button[aria-expanded],
+  .finder-actions button[aria-pressed] {
+    flex: 1 1 auto;
+  }
+  .finder-actions button svg {
+    flex-shrink: 0;
+  }
+  .finder-actions button {
+    overflow-wrap: anywhere;
+  }
+  .finder-actions button span {
+    display: none;
+  }
+  .filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
+    gap: 4px;
+    padding: 6px;
   }
   .filters label {
-    flex-basis: calc(100% - 116px);
+    grid-column: 1/3;
     min-width: 0;
+    max-width: none;
   }
   .filters button {
-    min-height: 44px;
+    padding-inline: 6px;
+    font-size: 13px;
+    min-height: 40px;
   }
-  .filters label input {
-    width: 0;
-    min-width: 0;
+  .filters > div button {
+    min-width: 36px;
+  }
+  .filters select {
+    width: 100%;
+    height: 40px;
+    padding-left: 4px;
+  }
+  .filters > button[aria-pressed] {
+    overflow-wrap: anywhere;
   }
 }
 </style>

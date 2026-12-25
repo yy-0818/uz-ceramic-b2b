@@ -909,7 +909,17 @@ html.theme-transition::view-transition-new(root) {
 }
 .studio .app-sidebar nav a[aria-current='page'] {
   font-weight: 650;
-  box-shadow: inset 3px 0 hsl(var(--primary));
+  background: hsl(var(--primary) / 0.11);
+  border-radius: 9px;
+}
+.studio .app-sidebar:not(.compact) nav a[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  height: 18px;
+  width: 3px;
+  border-radius: 4px;
+  background: currentColor;
 }
 .studio .app-sidebar:not(.compact) nav a .rail-label {
   white-space: normal;
@@ -917,7 +927,17 @@ html.theme-transition::view-transition-new(root) {
   overflow-wrap: anywhere;
 }
 .studio .app-sidebar.compact nav a {
-  justify-content: flex-start;
+  justify-content: center;
+  padding-inline: 0;
+}
+.studio .app-sidebar.compact nav a .rail-label {
+  display: none;
+}
+.studio .app-sidebar.compact nav a .ml-auto {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-size: 10px;
 }
 @media (min-width: 768px) {
   .studio .app-header.glass,
@@ -1004,7 +1024,12 @@ html.theme-transition::view-transition-new(root) {
     box-shadow: none;
     border-radius: 10px;
   }
-  .studio .bounded-page ~ .chat-fab:hover {
+  .studio .bounded-page ~ .chat-fab svg {
+    width: 19px;
+    height: 19px;
+  }
+  .studio .bounded-page ~ .chat-fab:is(:hover, :focus-visible) {
+    color: hsl(var(--primary));
     background: hsl(var(--muted));
   }
   .studio .bounded-page:has(~ .chat-fab) .app-header > div:last-child {
@@ -1017,28 +1042,6 @@ html.theme-transition::view-transition-new(root) {
   .studio .workspace .desk .surface-card,
   .studio .workspace .page-toolbar {
     box-shadow: none;
-  }
-}
-@media (max-width: 767px) {
-  .studio .finder .head > div:first-of-type {
-    flex: 1;
-    text-align: right;
-    margin-right: 4px;
-  }
-  .studio .finder .head {
-    justify-content: space-between;
-  }
-  .studio .finder .head button {
-    flex: 1 1 auto;
-  }
-  .studio .finder .head button:last-child {
-    flex: 0 0 44px;
-  }
-  .studio .finder .head button:first-of-type {
-    flex-basis: auto;
-  }
-  .studio .finder .head .finder-nav {
-    max-width: 100%;
   }
 }
 .studio .workspace .ui-tabs {

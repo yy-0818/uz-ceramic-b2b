@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { MessageCircle, X, Maximize2 } from 'lucide-vue-next'
+import { MessageCircleMore, X, Maximize2 } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { isCartPanelOpen } from '@/composables/useFabState'
 import { useMessaging } from '@/composables/chat/messaging'
@@ -30,7 +30,7 @@ watch(
       :aria-label="t('chat.title')"
       @click="open = true"
     >
-      <MessageCircle />
+      <MessageCircleMore />
       <span v-if="badge" class="absolute -top-1 right-0 rounded-full bg-red-600 px-1.5 text-xs text-white">
         {{ badge }}
       </span>
@@ -42,7 +42,7 @@ watch(
       @keydown.esc="open = false"
     >
       <header class="flex items-center px-3 border-b">
-        <MessageCircle class="size-4 text-primary" />
+        <MessageCircleMore class="size-4 text-primary" />
         <strong class="mx-2 mr-auto text-sm">{{ t('chat.title') }}</strong>
         <RouterLink
           :to="{ path: '/chat', query: selected ? { room: selected } : {} }"

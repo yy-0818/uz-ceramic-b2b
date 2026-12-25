@@ -67,6 +67,29 @@ window.__directoryCalls =`,
     if (role === 'customer' || role === 'fin_customer' || role === 'child')
       await expect(finder.locator('.star').first()).toHaveAttribute('aria-pressed', 'true')
     await shot(role)
+    if (role === 'admin') {
+      const launcher = page.locator('.quick-launch')
+      await launcher.click()
+      await expect(launcher).toHaveAttribute('aria-expanded', 'true')
+      await page.keyboard.press('Escape')
+      await expect(launcher).toHaveAttribute('aria-expanded', 'false')
+      if (!isMobile) {
+        const sidebar = page.locator('.app-sidebar')
+        const toggle = sidebar.locator('button').first()
+        await toggle.click()
+        await expect(sidebar.locator('a[aria-current=page] .rail-label')).toBeHidden()
+        await toggle.click()
+        await expect(sidebar.locator('a[aria-current=page] .rail-label')).toBeVisible()
+      } else {
+        const actions = finder.locator('.finder-actions')
+        await expect.poll(() => actions.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(48)
+        const filters = finder.locator('.toggle-filters')
+        await filters.click()
+        await expect(finder.locator('.filters select').first()).toBeVisible()
+        await shot('filters')
+        await filters.click()
+      }
+    }
     await finder.getByText('按需求找货').click()
     await finder.getByPlaceholder('180').fill('180')
     await finder.getByText('查找', { exact: true }).click()
@@ -78,7 +101,7 @@ window.__directoryCalls =`,
     await finder.getByText('查找', { exact: true }).click()
     await expect(finder.locator('#finder-p1')).toContainText('150')
     if (role === 'customer') {
-      await finder.getByText('展示模式').click()
+      await finder.getByRole('button', { name: '展示模式' }).click()
       await expect(page.locator('dialog[open]')).not.toContainText('L1')
       await shot('display')
       await page.getByText('退出展示').click()

@@ -407,7 +407,6 @@ const onBack = usePageBack()
               >
                 {{ chatUnread }}
               </span>
-              <span v-else-if="isActive(item.to)" class="rail-label ml-auto h-1.5 w-1.5 rounded-full bg-current" />
             </RouterLink>
           </div>
         </div>
@@ -670,7 +669,30 @@ const onBack = usePageBack()
 .app-sidebar nav {
   overflow-x: hidden;
 }
+.app-sidebar nav button {
+  border-radius: 8px;
+  font-weight: 500;
+}
+.app-sidebar nav button:hover {
+  background: hsl(var(--muted) / 0.65);
+}
+.app-sidebar nav :is(a, button):focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-sidebar nav button svg {
+    transition: transform 180ms ease;
+  }
+  .app-sidebar nav a svg {
+    transition: scale 160ms ease;
+  }
+  .app-sidebar nav a:hover svg {
+    scale: 1.08;
+  }
+}
 .app-sidebar nav a {
+  position: relative;
   min-height: 38px;
   height: auto;
   padding-block: 7px;
