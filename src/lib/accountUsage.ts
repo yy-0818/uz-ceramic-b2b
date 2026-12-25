@@ -82,6 +82,12 @@ export function useUsageTracking(customer: () => string | undefined) {
     customer,
     (id, _, cleanup) => {
       if (!id) return
+      function track(event: Event) {
+        void Promise.resolve()
+          .then(() => supabase.rpc('usage_signal' as never, (event as CustomEvent).detail as never))
+          .catch(() => {})
+      }
+      window.addEventListener('tp:interest', track)
       const device_name = deviceName(navigator.userAgent)
       let timer: number | undefined,
         last = 0
@@ -110,6 +116,7 @@ export function useUsageTracking(customer: () => string | undefined) {
       const inputs = ['pointerdown', 'keydown', 'scroll', 'touchmove']
       inputs.forEach((e) => document.addEventListener(e, activity, true))
       cleanup(() => {
+        window.removeEventListener('tp:interest', track)
         stop()
         clearTimeout(timer)
         document.removeEventListener('visibilitychange', visit)
@@ -124,7 +131,7 @@ export function status(u: Usage, now: number) {
   if (u.disabled) return 'disabled'
   if (!u.seen) return u.login ? 'unknown' : 'never'
   const age = now - stamp(u.seen)
-  return age < 60000 ? 'online' : age < 300000 ? 'away' : age >= 30 * 86400000 ? 'idle' : 'offline'
+  return age < 60000 && u.devices > 0 ? 'online' : age < 300000 ? 'away' : age >= 30 * 86400000 ? 'idle' : 'offline'
 }
 export const week = (u: Usage) => Object.keys(u.days).filter((x) => Number(x) < 7).length
 export function summary(rows: Usage[], now: number) {

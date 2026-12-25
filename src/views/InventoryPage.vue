@@ -26,7 +26,9 @@ import Skeleton from '@/components/ui/Skeleton.vue'
 import Input from '@/components/ui/Input.vue'
 import Card from '@/components/ui/Card.vue'
 
+import { signal } from '@/lib/usageSignal'
 type Row = {
+  product_id?: string
   rates?: [number, number]
 
   model: string
@@ -206,6 +208,7 @@ async function load() {
       const parent = account.value?.parent_id || account.value?.id
       const products = parent ? await groupProducts() : []
       result = products.map((p) => ({
+        product_id: p.product_id,
         model: p.model,
         rates: [p.conversion_rate, p.conversion_rate_level2 ?? p.conversion_rate],
         series: p.category,
@@ -437,6 +440,13 @@ const shades = computed(() =>
 )
 const pageCount = computed(() => Math.max(1, Math.ceil(matches.value.length / 60)))
 const visible = computed(() => matches.value.slice((page.value - 1) * 60, page.value * 60))
+watch(search, (value, _, cleanup) => {
+  const timer = setTimeout(() => {
+    const product = rows.value.find((r) => r.product_id && r.model.toLowerCase() === value.trim().toLowerCase())
+    if (product?.product_id) signal('lookup', [product.product_id])
+  }, 650)
+  cleanup(() => clearTimeout(timer))
+})
 watch([search, filter, sort, desc, rows], () => {
   page.value = 1
 })

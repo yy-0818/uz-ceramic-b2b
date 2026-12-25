@@ -9,6 +9,7 @@
  * - totalBoxes() / totalM2() 用于购物车汇总
  * - 持久化：localStorage key = 'cart:current'
  */
+import { signal } from '@/lib/usageSignal'
 import { ref, computed, watch, effectScope } from 'vue'
 
 export interface CartItem {
@@ -149,6 +150,7 @@ export function useCart() {
     const idx = items.value.findIndex(
       (i) => i.product_id === productId && i.color_code === colorCode && i.stock_level === lvl,
     )
+    if (boxes > 0 && (idx < 0 || boxes > items.value[idx].boxes)) signal('cart', [productId])
     if (idx >= 0) {
       items.value[idx] = { ...items.value[idx], boxes }
     } else {
@@ -171,6 +173,10 @@ export function useCart() {
       next.set(key, { ...line, boxes: (next.get(key)?.boxes ?? 0) + line.boxes })
     }
     items.value = [...next.values()]
+    signal(
+      'cart',
+      lines.filter((x) => x.boxes > 0).map((x) => x.product_id),
+    )
   }
 
   const remove = (productId: string, colorCode?: string, stockLevel?: number) => {

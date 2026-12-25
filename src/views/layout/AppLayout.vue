@@ -587,6 +587,7 @@ const onBack = usePageBack()
         productDetail ||
         route.path === '/notifications' ||
         ((route.name === 'workspace' ||
+          (route.path === '/admin/accounts' && !!route.query.activity) ||
           route.name === 'inventory' ||
           route.name === 'receipts' ||
           route.path === '/catalog' ||

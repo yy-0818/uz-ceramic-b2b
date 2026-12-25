@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useResizeObserver } from '@vueuse/core'
 import { useField } from '@/views/layout/quick'
+import { useRoute, useRouter } from 'vue-router'
+import AnalysisPage from './accounts-admin/AnalysisPage.vue'
 import UsagePanel from './accounts-admin/UsagePanel.vue'
 import { useSummary, summary } from '@/lib/accountUsage'
 import { invalidatePages } from '@/lib/pageCache'
@@ -58,7 +60,17 @@ const canInspect = computed(
 watch([() => appUser.value?.id, canInspect], () => {
   inspectTarget.value = null
 })
-const tab = ref('manage')
+const route = useRoute(),
+  router = useRouter()
+const analysis = computed(() => (typeof route.query.activity === 'string' ? route.query.activity : ''))
+const tab = ref(analysis.value ? 'usage' : 'manage')
+function analyze(id: string, section: string) {
+  void router.push({ query: { ...route.query, activity: id, section }, state: { fromDirectory: true } })
+}
+function closeAnalysis() {
+  if (window.history.state?.fromDirectory) router.back()
+  else void router.replace({ path: route.path })
+}
 const { rows, failed, ready, refresh } = useSummary()
 function changeTab(key: string) {
   tab.value = key
@@ -449,7 +461,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="accounts-admin-page">
+  <AnalysisPage
+    v-if="analysis"
+    :id="analysis"
+    :rows="rows"
+    :accounts="[...parents, ...subs]"
+    :ready="ready"
+    :failed="failed"
+    :key="analysis"
+    @back="closeAnalysis"
+    @refresh="refresh"
+  />
+  <div v-show="!analysis" class="accounts-admin-page">
     <header class="account-toolbar flex shrink-0 items-center justify-between gap-2">
       <div class="min-w-0 flex flex-wrap items-center gap-x-3">
         <h1 class="sr-only">
@@ -590,6 +613,7 @@ onBeforeUnmount(() => {
           :ready="ready"
           @refresh="refresh"
           @manage="openInvite"
+          @analyze="analyze"
         />
         <template v-else>
           <section class="account-filter rounded-xl border bg-card px-3 py-2">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-vue-next'
+import { Eye, ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-vue-next'
 import Select from '@/components/ui/Select.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import { useI18n } from '@/lib/i18n'
@@ -14,7 +14,7 @@ const props = defineProps<{
   failed: boolean
   ready: boolean
 }>()
-const emit = defineEmits<{ refresh: []; manage: [a: Account] }>()
+const emit = defineEmits<{ refresh: []; manage: [a: Account]; analyze: [id: string, section: string] }>()
 const { t, locale } = useI18n()
 const l = (key: string) => t('usage.' + key)
 const date = (s?: string | null) =>
@@ -125,8 +125,6 @@ function toggle(id: string) {
 }
 const selected = ref(''),
   detail = ref<Usage>(),
-  records = ref<Login[]>([]),
-  page = ref(0),
   error = ref(false),
   busy = ref(false),
   retry = ref(0)
@@ -177,16 +175,13 @@ watch(
   },
   { immediate: true },
 )
-watch(
-  selected,
-  () => {
-    page.value = 0
-    detail.value = undefined
-  },
-  { flush: 'sync' },
-)
 const retryDetail = ref(0)
-watch([selected, page, retryDetail], async ([id, n], _, cleanup) => {
+function full(id: string, section = 'overview') {
+  selected.value = ''
+  emit('analyze', id, section)
+}
+watch([selected, retryDetail], async ([id], _, cleanup) => {
+  detail.value = undefined
   if (!id) return
   let active = true
   cleanup(() => {
@@ -194,15 +189,11 @@ watch([selected, page, retryDetail], async ([id, n], _, cleanup) => {
   })
   busy.value = true
   error.value = false
-  records.value = []
   try {
-    const [logs, summaryRows] = await Promise.all([
-      readUsage<Login>('history', id, n),
-      detail.value ? [detail.value] : readUsage<Usage>('summary', id),
-    ])
+    const data = await readUsage<Usage>('summary', id)
     if (active) {
-      records.value = logs
-      detail.value = summaryRows[0]
+      detail.value = data[0]
+      error.value = !data.length
     }
   } catch {
     if (active) error.value = true
@@ -340,37 +331,42 @@ function manage(a: Account) {
               {{ l('parent') }} · {{ g.list.filter((u) => !u.a.parent_id).length }} · {{ l('child') }} ·
               {{ g.list.filter((u) => u.a.parent_id).length }}
             </div>
-            <button v-for="u in g.list" :key="u.id" class="groupRow border-t" @click="selected = u.id">
-              <span>
-                <b>{{ u.email || u.name }}</b>
-                <small class="block">
-                  {{ u.p.account_name }} · {{ l(u.type) }} {{ u.a.parent_id ? u.a.account_name : '' }}
-                </small>
-                <small v-if="u.name !== u.email">{{ u.name }}</small>
-              </span>
-              <span>
-                <b
-                  :class="
-                    u.state === 'online'
-                      ? 'text-primary'
-                      : u.state === 'idle'
-                        ? 'text-amber-600'
-                        : 'text-muted-foreground'
-                  "
-                >
-                  {{ u.state === 'online' ? '● ' : '' }}{{ l(u.state) }}
-                </b>
-                <small class="block">{{ date(u.seen) }}</small>
-              </span>
-              <span>
-                {{ l('days') }} {{ week(u) }} / 7
-                <small class="block">{{ l('actions') }} {{ u.days[0] || 0 }}</small>
-              </span>
-              <span>
-                {{ u.page ? l(u.page) : '—' }}
-                <small class="block">{{ u.device }}</small>
-              </span>
-            </button>
+            <div v-for="u in g.list" :key="u.id" class="flex items-center border-t">
+              <button class="groupRow flex-1 min-w-0" @click="full(u.id)">
+                <span>
+                  <b>{{ u.email || u.name }}</b>
+                  <small class="block">
+                    {{ u.p.account_name }} · {{ l(u.type) }} {{ u.a.parent_id ? u.a.account_name : '' }}
+                  </small>
+                  <small v-if="u.name !== u.email">{{ u.name }}</small>
+                </span>
+                <span>
+                  <b
+                    :class="
+                      u.state === 'online'
+                        ? 'text-primary'
+                        : u.state === 'idle'
+                          ? 'text-amber-600'
+                          : 'text-muted-foreground'
+                    "
+                  >
+                    {{ u.state === 'online' ? '● ' : '' }}{{ l(u.state) }}
+                  </b>
+                  <small class="block">{{ date(u.seen) }}</small>
+                </span>
+                <span>
+                  {{ l('days') }} {{ week(u) }} / 7
+                  <small class="block">{{ l('actions') }} {{ u.days[0] || 0 }}</small>
+                </span>
+                <span>
+                  {{ u.page ? l(u.page) : '—' }}
+                  <small class="block">{{ u.device }}</small>
+                </span>
+              </button>
+              <button class="preview text-primary" :aria-label="l('quick')" @click="selected = u.id">
+                <Eye class="size-4" />
+              </button>
+            </div>
             <details v-if="unbound.get(g.id)?.length" class="border-t p-3 text-xs">
               <summary class="cursor-pointer">{{ l('unbound') }} · {{ unbound.get(g.id)?.length }}</summary>
               <button
@@ -401,8 +397,7 @@ function manage(a: Account) {
             v-for="(r, i) in historyRows"
             :key="i"
             class="log-line text-left transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-            :aria-expanded="selected === r.uid"
-            @click="selected = r.uid"
+            @click="full(r.uid, 'devices')"
           >
             <span class="who">
               <strong class="block text-sm">{{ byId.get(r.uid)?.p.account_name }}</strong>
@@ -423,6 +418,7 @@ function manage(a: Account) {
       </section>
       <Dialog
         v-if="person"
+        bottom-sheet
         open
         :title="person.email || l('usage')"
         class="usage !bg-card text-sm sm:max-w-2xl"
@@ -431,7 +427,7 @@ function manage(a: Account) {
         <div class="mb-3 flex items-center justify-between gap-2">
           <div>
             <strong>{{ identity }}</strong>
-            <small class="block">{{ l(person.type) }} · {{ l(person.state) }}</small>
+            <small class="block">{{ l(person.type) }} · {{ l(person.state) }} · {{ person.device }}</small>
           </div>
           <button class="shrink-0 border text-primary" @click="manage(person.a)">{{ l('manage') }} ↗</button>
         </div>
@@ -444,12 +440,6 @@ function manage(a: Account) {
             <div
               class="bg-card p-2.5 last:col-span-2 sm:last:col-span-1"
               v-for="(value, k) in {
-                created: date(detail.created_at),
-                first: date(detail.first_login),
-                login: date(detail.login),
-                seen: date(detail.seen),
-                device: detail.device || '—',
-                sessions: detail.disabled ? 0 : detail.devices,
                 month: Object.keys(detail.days).length,
                 logins: detail.logins,
                 monthOrders: detail.orders,
@@ -474,25 +464,20 @@ function manage(a: Account) {
             </div>
           </div>
           <h3>{{ l('recent') }}</h3>
-          <p v-for="event in detail.recent" :key="event.at" class="flex justify-between gap-2 border-t py-2">
+          <p
+            v-for="event in detail.recent?.slice(0, 3)"
+            :key="event.at"
+            class="flex justify-between gap-2 border-t py-2"
+          >
             {{ l(event.page) }}
             <small>{{ date(event.at) }}</small>
           </p>
           <small v-if="!detail.recent?.length">{{ l('unknown') }}</small>
-          <h3>{{ l('history') }}</h3>
-          <small>{{ l('notice') }}</small>
         </template>
         <button v-if="error" @click="retryDetail++">{{ t('feedback.failed') }} · {{ l('retry') }}</button>
-        <div v-else-if="busy && detail" class="h-14 rounded-lg bg-muted motion-safe:animate-pulse" />
-        <p v-else-if="!busy && !records.length">{{ l('empty') }}</p>
-        <div v-for="(r, i) in records" :key="i" class="flex justify-between gap-2 border-t py-2 text-xs">
-          <time>{{ date(r.started) }}</time>
-          <small>{{ r.device }}</small>
-        </div>
-        <div v-if="page || records.length === 50" class="flex justify-center gap-3">
-          <button :disabled="!page" @click="page--">{{ t('externalCustomers.previous') }}</button>
-          <button :disabled="records.length < 50" @click="page++">{{ t('externalCustomers.next') }}</button>
-        </div>
+        <template #footer>
+          <button class="w-full !bg-primary text-primary-foreground" @click="full(person.id)">{{ l('full') }} →</button>
+        </template>
       </Dialog>
     </template>
   </div>

@@ -7,6 +7,7 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import { signal } from '@/lib/usageSignal'
 import { useWords } from '@/components/finder/tools'
 import { Compass } from 'lucide-vue-next'
 const fw = useWords(),
@@ -403,6 +404,9 @@ const {
 const { height: dockHeight } = useElementSize(cartDock, undefined, { box: 'border-box' })
 onActivated(() => void nextTick(measureCatalog))
 const cartHasItems = computed(() => cartTotalBoxes.value > 0)
+watch(selectedProductId, (id) => {
+  if (id) signal('view', [id])
+})
 </script>
 
 <template>

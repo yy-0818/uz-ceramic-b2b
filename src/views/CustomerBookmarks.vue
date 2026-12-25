@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { signal } from '@/lib/usageSignal'
 import { shadeLabel } from '@/lib/shadeLabel'
 
 import { ref, computed, watch, onActivated } from 'vue'
@@ -82,6 +83,7 @@ async function change(row: Mark, remove = false) {
     const { error } = await (remove ? table().delete().match(entry) : table().insert(entry))
     if (error) throw error
     if (id === revision) {
+      if (!remove) signal('favorite', [row.product_id])
       await load()
     }
   } catch {

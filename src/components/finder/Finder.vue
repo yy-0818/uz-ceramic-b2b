@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { signal } from '@/lib/usageSignal'
 import { ref, computed, watch, shallowRef, onActivated, onDeactivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalStorage, useMediaQuery } from '@vueuse/core'
@@ -106,6 +107,7 @@ async function toggle(id: string) {
     const row = { user_id: props.uid, product_id: id, grade: 0, shade: '' }
     const { error } = marks.value.includes(id) ? await table().delete().match(row) : await table().insert(row)
     if (error) throw error
+    if (!marks.value.includes(id)) signal('favorite', [id])
     await loadMarks()
   } catch {
     markError.value = true
@@ -316,6 +318,16 @@ onDeactivated(() => {
   display.value?.close()
   generation++
   busy.value = false
+})
+watch(shown, (product) => {
+  if (product) signal('view', [product.product_id])
+})
+watch(q, (value, _, cleanup) => {
+  const timer = setTimeout(() => {
+    const item = results.value.find((r) => r.p.model.toLowerCase() === value.trim().toLowerCase())
+    if (item) signal('lookup', [item.p.product_id])
+  }, 650)
+  cleanup(() => clearTimeout(timer))
 })
 </script>
 <template>
