@@ -51,29 +51,37 @@ if(body.fulfillment){
  const refreshed=window.__fresh
  return {data:{availability:'current',snapshot:{name:'Atlas · Samarkand',customer:71,doc:'XSCK-012',revision:refreshed?4:3,updated:'2026-12-25T10:15:00Z',lines:[{id:refreshed?'new':'a',model:'A60F101',grade:'L1',color:'D8',boxes:refreshed?65:80,${role === 'child' ? '' : "price:9.25,currency:'USD'"}},{id:'b',model:'A60F103',grade:'L1',color:'D7',boxes:20}],returns:[{id:'r',doc:'XSTH-016',model:'A60F101',boxes:3}],invoices:[{id:'old',number:'DX-0161',state:'signed',current:'${role}'==='parent'},{id:'new',number:'DX-0182',state:refreshed?'signed':'${phase}',current:true,replacement:true}]}}}
 }
-if(body.action==='history' && '${phase}'==='guide')return {data:{accounts:[],more:false,rows:[{customer:9001,doc:'XSCK-示例-003',name:'示例客户',kind:'sale',day:'2026-12-07',boxes:611,lines:[]}]}}
+if(body.action==='history' && '${phase}'==='guide' && body.mode==='returns')return {data:{accounts:[],more:false,rows:[{customer:9001,doc:'XSTH-示例-001',name:'示例客户',kind:'return',day:'2026-12-08',boxes:1,sqm:1.44,lines:[]}]}}
+if(body.action==='history' && '${phase}'==='guide' && body.mode==='sales')return {data:{accounts:[],more:false,rows:[{customer:9001,doc:'XSCK-示例-003',name:'示例客户',kind:'sale',day:'2026-12-07',boxes:611,sqm:879.84,usd:8789.60,plate:'DEMO',lines:${JSON.stringify(snapshot.lines.map((l) => ({ ...l, spec: '600×600', sqm: +(l.boxes * 1.44).toFixed(2), usd: l.boxes * 1.44 * 9.99 })))}}]}}
 if(body.action==='history')return {data:{accounts:[],more:false,rows:[{customer:71,name:'Atlas',currency:'USD',doc:'XSCK-012',kind:'sale',day:'2026-12-25',boxes:100,sqm:144,lines:[{model:'A60F101',grade:'L1',color:'D8',boxes:100,sqm:144,spec:'600x600'}]}]}}
 window.__directoryCalls =`,
       )
     await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
     if (role === 'admin') await page.clock.install()
     if (phase === 'guide') {
-      await page.goto('/orders?archive=1')
-      await page.getByRole('dialog').first().getByText(sample.doc, { exact: true }).click()
+      await page.goto('/orders')
+      await page.getByText(sample.doc, { exact: true }).click()
     } else await page.goto('/orders/NEW-ORDER')
     const panel = page.locator('.fulfillment')
     if (phase === 'guide') {
       await expect(panel).toContainText('XSTH-示例-001 · 型号-003 · L1 · D18')
-      await expect(panel).toContainText('9.99 USD')
+      await expect(panel).not.toContainText('最新履约')
+      await expect(page.locator('.history-scroll')).toContainText('9.99 USD')
+      await expect(page.locator('.history-scroll')).not.toContainText('NaN')
+      await expect(page.getByRole('button', { name: '销售单', exact: true })).toHaveAttribute('aria-pressed', 'true')
       await expect(panel).toContainText('已重开')
       await expect(panel).toContainText('已拒签')
       await expect(panel.getByText('Didox', { exact: true }).locator('..')).toContainText('已签署')
       expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+      if (process.env.FUL_DIR && isMobile) await page.setViewportSize({ width: 390, height: 1120 })
       if (process.env.FUL_DIR)
-        await panel.screenshot({
+        await page.screenshot({
           path: process.env.FUL_DIR + '/guide' + (isMobile ? '-mobile' : '') + '.png',
           scale: 'css',
         })
+      await page.getByRole('button', { name: '退货单', exact: true }).click()
+      await expect(page.getByText('XSTH-示例-001', { exact: true })).toBeVisible()
+      await expect(page.getByText(sample.doc, { exact: true })).toHaveCount(0)
       return
     }
     if (phase === 'legacy') {

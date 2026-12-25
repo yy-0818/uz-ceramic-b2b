@@ -15,7 +15,7 @@ test('ledger sales document is its own milestone on narrow and wide order pages'
   await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
     r.fulfill({ contentType: 'application/javascript', body: mock }),
   )
-  await page.goto('/orders')
+  await page.goto('/orders?tab=platform')
   await expect(
     page
       .getByText(/已开票/)
@@ -66,7 +66,7 @@ test('Didox signature counts as accounting even if the ledger reports shipped', 
   await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
     r.fulfill({ contentType: 'application/javascript', body: mock }),
   )
-  await page.goto('/orders')
+  await page.goto('/orders?tab=platform')
   await expect(page.locator('[data-order-status="accounted"]:visible').first()).toHaveText('已记账')
   await page.getByRole('button', { name: '已记账', exact: true }).click()
   await expect(page.getByText('TP2', { exact: true }).filter({ visible: true }).first()).toBeVisible()

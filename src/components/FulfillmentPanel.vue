@@ -158,10 +158,11 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section
+    v-if="!source || f"
     class="fulfillment min-w-0 rounded-xl border bg-card text-card-foreground text-sm tabular-nums [overflow-wrap:anywhere]"
     :aria-busy="busy"
   >
-    <header class="flex items-center gap-2 px-3 min-h-11">
+    <header v-if="!source" class="flex items-center gap-2 px-3 min-h-11">
       <PackageCheck class="size-4 text-primary shrink-0" />
       <b>{{ w('title') }}</b>
       <span v-if="f" class="text-xs text-muted-foreground">
@@ -184,14 +185,14 @@ onBeforeUnmount(() => {
         <RefreshCw class="size-4" />
       </button>
     </header>
-    <div v-if="f" class="border-t px-3 py-2 space-y-2">
-      <div class="flex flex-wrap items-center justify-between gap-1">
+    <div v-if="f" class="px-3 py-2 space-y-2">
+      <div v-if="!source" class="flex flex-wrap items-center justify-between gap-1">
         <strong>{{ f.name }}</strong>
         <span class="text-xs text-muted-foreground">{{ f.doc }}</span>
       </div>
       <p v-if="order" class="text-xs text-muted-foreground">{{ w('original') }}</p>
       <div
-        v-if="changes"
+        v-if="!source && changes"
         role="status"
         class="rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-xs space-y-1"
       >
@@ -211,7 +212,7 @@ onBeforeUnmount(() => {
           <b>{{ d.before }} → {{ d.after }} {{ t('customer.catalog.box') }}</b>
         </div>
       </details>
-      <div class="rounded-lg bg-primary/5 px-3 py-2 space-y-1">
+      <div v-if="!source" class="rounded-lg bg-primary/5 px-3 py-2 space-y-1">
         <b class="text-xs text-primary">{{ w('actual') }}</b>
         <div v-for="l in items" :key="l.id" class="flex flex-wrap justify-between gap-1">
           <span>{{ [l.model || '—', l.grade, l.color].filter(Boolean).join(' · ') }}</span>
@@ -231,12 +232,23 @@ onBeforeUnmount(() => {
           <b>−{{ r.boxes }} {{ t('customer.catalog.box') }}</b>
         </div>
       </div>
-      <div class="border-t pt-2 space-y-1">
+      <div class="space-y-1">
         <div class="flex justify-between items-center">
-          <b>Didox</b>
+          <b class="mr-auto">Didox</b>
           <strong class="text-xs" :class="currentInvoice(f) === 'rejected' ? 'text-destructive' : 'text-primary'">
             {{ w(currentInvoice(f)) }}
           </strong>
+          <button
+            v-if="source"
+            type="button"
+            class="grid size-10 place-items-center rounded-lg text-primary hover:bg-muted"
+            :disabled="busy"
+            :aria-label="w('retry')"
+            :title="w('retry')"
+            @click="read"
+          >
+            <RefreshCw class="size-4" />
+          </button>
         </div>
         <div
           v-for="i in sorted"

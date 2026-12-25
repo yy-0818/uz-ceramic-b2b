@@ -32,7 +32,7 @@ test.beforeEach(async ({ page, baseURL }) => {
 })
 
 test('pending orders include historical orders and block accounting without prices', async ({ page }) => {
-  await page.goto('/orders')
+  await page.goto('/orders?tab=platform')
   await page.getByRole('button', { name: '待记账', exact: true }).click()
   const link = (id: string) =>
     page
@@ -54,6 +54,7 @@ test('retired review URL opens orders and offers no review status or navigation'
   await page.setViewportSize({ width: 360, height: 800 })
   await page.goto('/audit')
   await expect(page).toHaveURL(/\/orders$/)
+  await page.getByRole('button', { name: '平台订单', exact: true }).click()
   await expect(page.getByRole('link', { name: '审核', exact: true })).toHaveCount(0)
   await expect(page.getByText('已审核', { exact: true })).toHaveCount(0)
   await expect(page.getByText('待记账', { exact: true }).first()).toBeVisible()
@@ -73,7 +74,7 @@ test('order detail offers accounting directly and has no review action', async (
 
 test('order columns align on desktop and become labeled fields on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/orders')
+  await page.goto('/orders?tab=platform')
   await expect(page.locator('thead > tr > th')).toHaveCount(8)
   await expect(page.getByRole('columnheader', { name: '预估金额' })).toBeVisible()
   await expect(page.getByRole('row').filter({ hasText: 'NEW-ORDER' })).toContainText('72.00 USD')
@@ -219,7 +220,7 @@ test('order skeleton is replaced by rows and refresh keeps them visible', async 
     r.fulfill({ contentType: 'application/javascript', body }),
   )
   await page.setViewportSize({ width: 320, height: 740 })
-  await page.goto('/orders')
+  await page.goto('/orders?tab=platform')
   const main = page.locator('main')
   await expect(main.locator('[role=status] [aria-hidden=true]').first()).toBeVisible()
   const order = main.locator('a[href="/orders/NEW-ORDER"]')
@@ -318,7 +319,7 @@ test('order history hides amounts for a child without price access', async ({ pa
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
     r.fulfill({ contentType: 'application/javascript', body }),
   )
-  await page.goto('/orders')
+  await page.goto('/orders?tab=platform')
   await expect(page.locator('main')).toContainText('NEW-ORDER')
   await expect(page.locator('main')).not.toContainText('72.00 USD')
   await expect(page.locator('main')).not.toContainText('预估金额')
@@ -356,7 +357,7 @@ test('read-only ledger history and reconciliation', async ({ page }) => {
     r.fulfill({ contentType: 'application/javascript', body }),
   )
   for (const [path, title] of [
-    ['/orders', '历史单据'],
+    ['/orders?tab=platform', '历史单据'],
     ['/finance/balances', '明细'],
   ] as const) {
     await page.goto(path)

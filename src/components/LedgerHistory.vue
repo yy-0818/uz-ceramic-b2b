@@ -7,6 +7,7 @@ import { archiveStats } from '@/lib/purchaseArchive'
 const aw = useArchiveWords()
 import { gradeLabel, shadeLabel } from '@/lib/shadeLabel'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import InlineHistory from './InlineHistory.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import { useAuth } from '@/composables/useAuth'
@@ -17,6 +18,7 @@ import StatementDetail from './StatementDetail.vue'
 import { ChevronDown, Search, SlidersHorizontal, Download, LoaderCircle } from 'lucide-vue-next'
 import type { Result, Query, createStatementReader } from '@/lib/financeHistory'
 const props = defineProps<{
+  inline?: 'sales' | 'returns'
   reader?: ReturnType<typeof createStatementReader>
   account?: { id: number; name: string; currency: string; company?: string | null; tax_number?: string | null }
 }>()
@@ -27,7 +29,7 @@ const h = (key: string) => t('ledgerHistory.' + key)
 const modes = props.account
   ? ['ledger', 'posted', 'receipts', 'open', 'statements']
   : ['orders', 'sales', 'returns', 'pending', 'void']
-const mode = ref(modes[0]!)
+const mode = ref(props.inline ?? modes[0]!)
 const term = ref(''),
   start = ref(''),
   end = ref(''),
@@ -125,7 +127,7 @@ async function load(n = 1) {
   const id = ++ticket
   page.value = n
   const request = query(n)
-  top.value?.closest('.dialog-body')?.scrollTo(0, 0)
+  top.value?.closest('.dialog-body, .history-scroll')?.scrollTo(0, 0)
   const ready = props.reader?.peek(request)
   busy.value = !ready
   hiddenHistory.value = false
@@ -258,7 +260,8 @@ function withdrawHistory() {
 }
 </script>
 <template>
-  <Dialog
+  <component
+    :is="inline ? InlineHistory : Dialog"
     open
     mobile-fullscreen
     follow-keyboard
@@ -276,7 +279,7 @@ function withdrawHistory() {
     @update:open="dismiss"
   >
     <div ref="top" class="space-y-2.5 text-sm tabular-nums">
-      <div :class="account && 'sticky -top-3 z-10 bg-card py-1 sm:-top-5'">
+      <div v-if="!inline" :class="account && 'sticky -top-3 z-10 bg-card py-1 sm:-top-5'">
         <nav :class="account ? 'grid grid-cols-5 rounded-xl bg-muted p-1' : 'flex flex-wrap gap-1'">
           <button
             v-for="m in modes"
@@ -323,7 +326,10 @@ function withdrawHistory() {
           <p class="text-xs text-muted-foreground">{{ h('scope') }}</p>
         </div>
       </details>
-      <form class="space-y-2" @submit.prevent="searchHistory">
+      <form
+        :class="inline ? 'grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]' : 'space-y-2'"
+        @submit.prevent="searchHistory"
+      >
         <select
           v-if="!account"
           v-model="customer"
@@ -380,7 +386,7 @@ function withdrawHistory() {
           <span>{{ start || '…' }} – {{ end || '…' }}</span>
           {{ h('filters') }}
         </button>
-        <div v-show="filters" class="grid grid-cols-2 gap-2">
+        <div v-show="filters" class="grid grid-cols-2 gap-2" :class="{ 'sm:col-span-2': inline }">
           <div v-if="account" class="col-span-2 grid grid-cols-3 gap-1">
             <Button
               v-for="range in ['week', 'month', 'previousMonth'] as const"
@@ -433,7 +439,10 @@ function withdrawHistory() {
         <p v-if="!result.rows.length" class="p-4 text-center text-muted-foreground">
           {{ t('externalCustomers.noResults') }}
         </p>
-        <section v-if="!account && (pageStats.sales || pageStats.returns)" class="rounded-xl bg-muted/60 p-3 text-xs">
+        <section
+          v-if="!inline && !account && (pageStats.sales || pageStats.returns)"
+          class="rounded-xl bg-muted/60 p-3 text-xs"
+        >
           <div class="grid grid-cols-2 gap-2">
             <div>
               {{ aw('sale') }} · {{ pageStats.sales }}
@@ -466,7 +475,7 @@ function withdrawHistory() {
             <div class="flex flex-wrap items-center gap-1.5">
               <ChevronDown class="size-4 text-muted-foreground group-open:rotate-180" />
               <strong>{{ r.doc }}</strong>
-              <span v-if="r.kind !== 'statement'" class="rounded-md bg-muted px-1.5 py-0.5 text-xs">
+              <span v-if="!inline && r.kind !== 'statement'" class="rounded-md bg-muted px-1.5 py-0.5 text-xs">
                 {{ h(r.kind) }}
               </span>
               <span v-if="r.unsettled" class="text-amber-700">{{ h('open') }}</span>
@@ -491,23 +500,13 @@ function withdrawHistory() {
           </summary>
           <div v-if="expanded.has(i)" class="space-y-2 border-t bg-muted/20 p-3">
             <button
-              v-if="!account && r.origin"
+              v-if="!inline && !account && r.origin"
               type="button"
               class="text-primary underline min-h-10"
               @click="trace(r.origin, r.customer)"
             >
               {{ aw('source') }} · {{ r.origin }} ↗
             </button>
-            <p v-else-if="r.origin">{{ h('linked') }} · {{ r.origin }}</p>
-            <FulfillmentPanel
-              @unavailable="withdrawHistory"
-              :source="r"
-              v-if="r.kind === 'sale' || r.kind === 'return'"
-              :finance="!!account"
-              :customer="r.customer"
-              :doc="r.doc"
-            />
-
             <p v-if="r.plate">{{ t('workspace.plate') }} · {{ r.plate }}</p>
             <template v-if="Array.isArray(r.lines)">
               <div
@@ -548,12 +547,20 @@ function withdrawHistory() {
             />
             <p v-else-if="r.kind !== 'statement'">
               {{ r.day }}
-              <span v-if="r.kind !== 'statement'" class="rounded-md bg-muted px-1.5 py-0.5 text-xs">
+              <span v-if="!inline && r.kind !== 'statement'" class="rounded-md bg-muted px-1.5 py-0.5 text-xs">
                 {{ h(r.kind) }}
               </span>
               · {{ r.doc }}
               <strong v-if="r.amount != null">{{ money(r.amount) }}</strong>
             </p>
+            <FulfillmentPanel
+              @unavailable="withdrawHistory"
+              :source="r"
+              v-if="r.kind === 'sale' || r.kind === 'return'"
+              :finance="!!account"
+              :customer="r.customer"
+              :doc="r.doc"
+            />
           </div>
         </details>
       </template>
@@ -569,7 +576,7 @@ function withdrawHistory() {
         </Button>
       </div>
     </template>
-  </Dialog>
+  </component>
 </template>
 
 <style>

@@ -26,7 +26,7 @@ test('order and inventory filters recover from no matches without horizontal ove
     r.fulfill({ contentType: 'application/javascript', body: mock }),
   )
   for (const [route, content] of [
-    ['/orders', '2026-12-21-001'],
+    ['/orders?tab=platform', '2026-12-21-001'],
     ['/inventory', 'A12F'],
   ]) {
     await page.goto(route!)

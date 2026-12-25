@@ -197,7 +197,6 @@ function withdrawHistory() {
             :doc="r.doc"
             :model="model"
           />
-          <p v-if="r.origin">{{ w('source') }} · {{ r.origin }}</p>
           <template v-if="Array.isArray(r.lines)">
             <p v-for="(l, j) in r.lines" :key="j" class="py-1">
               {{ l.model }} · {{ gradeLabel(l.grade) }} · {{ shadeLabel(l.color || '', t) }} · {{ l.boxes ?? '—' }}

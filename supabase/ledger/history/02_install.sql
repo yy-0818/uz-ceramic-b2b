@@ -60,7 +60,7 @@ begin
    left join ledger.sales_orders o on o.customer_id=s.customer_id and o.order_no=raw.src_order_no
    where p_mode in ('orders','sales','returns','ledger','open','posted') and s.doc_date<=today
      and (p_mode in ('ledger','open') or ((p_start is null or s.doc_date>=p_start) and (p_end is null or s.doc_date<=p_end)))
-     and (s.is_return or p_mode not in ('orders','sales','returns') or not exists(
+     and (s.is_return or p_mode <> 'orders' or not exists(
        select from ledger.b2b_orders b join ledger.sales_orders x on x.order_no=b.order_no
        where x.customer_id=s.customer_id and (x.order_no=raw.src_order_no or x.sales_doc_no=s.doc_no)))
    group by s.customer_id,s.doc_date,s.doc_no

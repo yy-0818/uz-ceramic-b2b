@@ -79,6 +79,10 @@ it('installs read-only RPC and reconciles scoped fixtures without duplicating pl
           price,
         ])
       ).rows[0]!.j
+    const sales = await query('sales', false)
+    expect(sales.rows.map((r: any) => r.doc).sort()).toEqual(['S1', 'S2'])
+    expect(JSON.stringify(sales)).not.toContain('secret')
+    expect(sales.rows.every((r: any) => r.usd == null && r.lines.every((l: any) => l.price == null))).toBe(true)
     const orders = await query('orders', false)
     expect(orders.rows.map((r: any) => r.doc).sort()).toEqual(['O3', 'R1', 'S1'])
     expect(JSON.stringify(orders)).not.toContain('secret')

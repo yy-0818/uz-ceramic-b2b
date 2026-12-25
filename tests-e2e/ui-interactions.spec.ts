@@ -388,7 +388,7 @@ test('test customers complete checkout without contacting order or customer endp
   await page.getByRole('button', { name: '模拟提交订单' }).filter({ visible: true }).first().click()
   await expect(page.getByRole('status').filter({ hasText: '模拟下单完成' })).toBeVisible()
   expect(await page.evaluate(() => Reflect.get(window, '__directoryCalls'))).toBeUndefined()
-  await page.goto('/orders')
+  await page.goto('/orders?tab=platform')
   await expect(page).toHaveURL(/\/catalog$/)
 })
 

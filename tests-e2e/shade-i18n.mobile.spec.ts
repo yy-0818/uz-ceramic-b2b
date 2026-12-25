@@ -36,7 +36,7 @@ for (const [lang, label, repeat] of [
         ),
       )
       .toBe('无色号')
-    for (const path of ['/checkout', '/orders', '/orders/tp3/pay', '/orders/tp3']) {
+    for (const path of ['/checkout', '/orders?tab=platform', '/orders/tp3/pay', '/orders/tp3']) {
       await page.goto(path)
       const body = page.locator('body')
       await expect(body).toContainText(path === '/checkout' ? label : '2026-12-22-001')

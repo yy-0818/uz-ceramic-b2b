@@ -49,7 +49,7 @@ if (name === 'catalog_compact')`,
     const id = ({ customer: 0, child: 0, warehouse: 2, finance: 3, clerk: 1, admin: 1 } as Record<string, number>)[
       role
     ]!
-    await page.goto(role === 'admin' || role === 'child' ? '/orders' : '/orders/ord' + id)
+    await page.goto(role === 'admin' || role === 'child' ? '/orders?tab=platform' : '/orders/ord' + id)
     const main = page.locator('main')
     await expect(main).toContainText('2026-12-24-00')
     if (role === 'warehouse') await main.locator('button[aria-expanded]').last().click()
@@ -72,7 +72,7 @@ if (name === 'catalog_compact')`,
       await expect(main.locator('button[aria-expanded=true]')).toHaveCount(0)
     }
     if (role === 'customer' && lang === 'zh') {
-      await page.goto('/orders')
+      await page.goto('/orders?tab=platform')
       await main.getByRole('button', { name: /待主账号审批/ }).click()
       await main.getByRole('button', { name: /逐单审批/ }).click()
       await expect(page.getByRole('dialog')).toContainText('A60F000')

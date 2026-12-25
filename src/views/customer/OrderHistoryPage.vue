@@ -57,7 +57,12 @@ const inventoryAccess = useInventoryAccess()
 const router = useRouter()
 const login = useAuth()
 
-const archiveOpen = ref(useRoute().query.archive === '1')
+const route = useRoute()
+const archiveOpen = ref(route.query.archive === '1')
+const tabs = ['sales', 'returns', 'platform'] as const
+const platformTitle = computed(
+  () => ({ zh: '平台订单', en: 'Platform orders', ru: 'Заказы платформы', uz: 'Platforma buyurtmalari' })[locale.value],
+)
 const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
 const savedStatus = useField('/orders/status')
 const statusFilter = computed({
@@ -185,6 +190,17 @@ useOrderUpdates(
   () => refresh(false, true),
 )
 const anchor = useField('/orders/anchor')
+const tab = computed(() =>
+  route.query.tab === 'returns'
+    ? 'returns'
+    : route.query.tab === 'platform' || archiveOpen.value || (restoring && !route.query.tab)
+      ? 'platform'
+      : 'sales',
+)
+const restoring = !!anchor.value && !route.query.tab
+function selectTab(value: (typeof tabs)[number]) {
+  void router.replace({ query: { ...route.query, archive: undefined, tab: value } })
+}
 const list = ref<HTMLElement>()
 function viewOrder(id: string) {
   remember(id)
@@ -311,8 +327,24 @@ function clearFilters() {
 <template>
   <div ref="list" class="flex min-w-0 flex-col gap-3 md:min-h-[24rem] md:flex-1 md:gap-4">
     <LedgerHistory v-if="archiveOpen" @close="archiveOpen = false" />
-    <!-- ===================== 主区：单一卡片 ===================== -->
-    <Card class="flex min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1" :aria-busy="ordersApi.loading.value">
+    <nav class="grid grid-cols-3 gap-1 rounded-xl border bg-card p-1">
+      <button
+        v-for="key in tabs"
+        :key="key"
+        type="button"
+        class="min-h-11 rounded-lg px-1 text-sm font-medium transition-colors hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground [overflow-wrap:anywhere]"
+        :aria-pressed="tab === key"
+        @click="selectTab(key)"
+      >
+        {{ key === 'platform' ? platformTitle : t('ledgerHistory.' + key) }}
+      </button>
+    </nav>
+    <LedgerHistory v-if="tab !== 'platform'" :key="tab" :inline="tab" />
+    <Card
+      v-else
+      class="flex min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1"
+      :aria-busy="ordersApi.loading.value"
+    >
       <!-- 搜索 + 状态过滤 -->
       <div class="order-tools flex shrink-0 flex-wrap items-center gap-2 border-b p-2 sm:p-3">
         <div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
