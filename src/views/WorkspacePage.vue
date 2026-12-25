@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TradeSummary from './trade/TradeSummary.vue'
 import { computed, inject, ref, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { useRoute, onBeforeRouteLeave } from 'vue-router'
 import { useMediaQuery, useElementSize } from '@vueuse/core'
@@ -631,6 +632,8 @@ watch(
                     v-else-if="b.id === 'finder'"
                     class="p-2 flex flex-wrap gap-1 text-sm text-primary [&_a]:rounded-xl [&_a]:p-3 [&_a:hover]:bg-muted"
                   >
+                    <TradeSummary v-if="has('/purchase')" kind="buy" />
+                    <TradeSummary v-if="has('/sales')" kind="sell" />
                     <RouterLink to="/catalog?hub=find">{{ t('nav.catalog') }} ›</RouterLink>
                     <RouterLink to="/catalog?hub=area">{{ t('orderingUi.targetArea') }} ›</RouterLink>
                     <RouterLink to="/catalog?hub=recent">{{ t('finderRecent') }} ›</RouterLink>

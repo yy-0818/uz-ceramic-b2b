@@ -3,6 +3,9 @@
   按角色显示导航；移动端底部精简为 4 个主项，工作台直达
 -->
 <script setup lang="ts">
+import { provideSales } from '@/views/trade/access'
+import { ShoppingBag, Store } from 'lucide-vue-next'
+const salesEnabled = provideSales()
 import { allows, accessible } from '@/lib/staffPermissions'
 import { useUsageTracking } from '@/lib/accountUsage'
 import { mobilePaths } from '@/lib/mobileNav'
@@ -82,6 +85,8 @@ const navItems = computed<NavItem[]>(() => {
   if (['customer', 'fin_customer'].includes(appUser.value?.role ?? '') || isAdmin.value) {
     items.push({ name: t('desk.title'), to: '/workspace', icon: LayoutDashboard })
     items.push({ name: t('nav.catalog'), to: '/catalog', icon: Package })
+    items.push({ name: t('tradeBuy'), to: '/purchase', icon: ShoppingBag })
+    if (salesEnabled.value) items.push({ name: t('tradeSell'), to: '/sales', icon: Store })
     items.push({ name: t('gallery.title'), to: '/showroom', icon: Armchair })
     if (!account.value?.parent_id || account.value.can_view_prices)
       items.push({ name: t('accountPricing.table'), to: '/prices', icon: Tags })
@@ -516,6 +521,8 @@ const onBack = usePageBack()
       :key="appUser.id"
       fab-size="sm"
       :hide-mobile-trigger="
+        route.name === 'purchase' ||
+        route.name === 'sales' ||
         route.name === 'showroom' ||
         productDetail ||
         route.path === '/notifications' ||

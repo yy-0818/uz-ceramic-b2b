@@ -1,4 +1,6 @@
 export default {
+  tradeBuy: '采购中心',
+  tradeSell: '销售助手',
   finderTitle: '选品中心',
   finderRecent: '最近浏览',
   usage: {

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useSales } from '@/views/trade/access'
+import { ShoppingBag, Store } from 'lucide-vue-next'
+const sales = useSales()
 import { computed, watchPostEffect, ref } from 'vue'
 import { useAuth } from '@/composables/useAuth'
 import { useInventoryAccess } from '@/composables/useInventoryAccess'
@@ -33,6 +36,20 @@ const links = computed(() => {
   return [
     { path: '/catalog', label: t('nav.catalog'), icon: Grid2X2, query: props.model ? { model: props.model } : {} },
     { path: '/catalog', label: w('hub'), icon: Search, query: { hub: 'find', q } },
+    {
+      path: '/purchase',
+      label: t('tradeBuy'),
+      icon: ShoppingBag,
+      query: { pick: props.product },
+      hide: !props.product,
+    },
+    {
+      path: '/sales',
+      label: t('tradeSell'),
+      icon: Store,
+      query: { pick: props.product },
+      hide: !props.product || !sales.value,
+    },
     { path: '/inventory', label: t('inventory.title'), icon: Warehouse, query: { q }, hide: !access?.value?.inventory },
     { path: '/receipts', label: t('share.daily'), icon: PackagePlus, query: { q }, hide: !regular },
     {

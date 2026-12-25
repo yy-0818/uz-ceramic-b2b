@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useAuth } from '@/composables/useAuth'
+import { accessible } from '@/lib/staffPermissions'
+const { appUser } = useAuth()
 import { shadeLabel } from '@/lib/shadeLabel'
 
 import { computed, reactive, watch } from 'vue'
@@ -71,6 +74,14 @@ watch(open, (value) => {
 
 <template>
   <Dialog v-model:open="open" :title="t('customer.cart.title')" size="lg" class="self-end md:self-auto" focus-content>
+    <RouterLink
+      v-if="appUser && accessible(appUser, '/purchase')"
+      to="/purchase"
+      class="inline-flex items-center min-h-11 text-primary text-sm font-semibold px-3 rounded-xl hover:bg-primary/10"
+      @click="open = false"
+    >
+      {{ t('tradeBuy') }} ↗
+    </RouterLink>
     <!-- 明细列表（可滚动） -->
     <div v-if="!hasItems" class="trade-empty" role="status">
       <ShoppingCart aria-hidden="true" />

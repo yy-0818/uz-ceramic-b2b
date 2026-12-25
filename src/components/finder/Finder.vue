@@ -2,6 +2,14 @@
 import { ref, computed, watch, shallowRef, onActivated, onDeactivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLocalStorage, useMediaQuery } from '@vueuse/core'
+import { useSales } from '@/views/trade/access'
+import { useTradeWords } from '@/views/trade/words'
+import { accessible } from '@/lib/staffPermissions'
+import { ListChecks } from 'lucide-vue-next'
+const sales = useSales(),
+  trade = useTradeWords(),
+  batch = ref(false),
+  picks = ref<string[]>([])
 import { useAuth } from '@/composables/useAuth'
 import { useI18n } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
@@ -450,6 +458,36 @@ onDeactivated(() => {
     >
       {{ w('empty') }}
     </p>
+    <div v-if="appUser && accessible(appUser, '/purchase')" class="flex flex-wrap items-center gap-2">
+      <button
+        class="text-primary"
+        :aria-pressed="batch"
+        @click="
+          () => {
+            batch = !batch
+            picks = []
+          }
+        "
+      >
+        <ListChecks :size="17" />
+        {{ trade('selectAll') }} {{ picks.length || '' }}
+      </button>
+      <template v-if="picks.length">
+        <RouterLink
+          class="text-sm px-3 py-2 rounded-xl bg-primary text-primary-foreground"
+          :to="{ path: '/purchase', query: { pick: picks.join(',') } }"
+        >
+          {{ t('tradeBuy') }}
+        </RouterLink>
+        <RouterLink
+          v-if="sales"
+          class="text-sm px-3 py-2 rounded-xl bg-primary/10 text-primary"
+          :to="{ path: '/sales', query: { pick: picks.join(',') } }"
+        >
+          {{ t('tradeSell') }}
+        </RouterLink>
+      </template>
+    </div>
     <div class="tiles" :class="mode" @keydown="moveFocus">
       <article
         v-for="{ p, n, best, sum } in results.slice(0, limit)"
@@ -457,6 +495,15 @@ onDeactivated(() => {
         :key="p.product_id"
         :class="{ selected: route.query.product === p.product_id }"
       >
+        <input
+          v-if="batch"
+          class="!size-5 !min-h-0 m-2 accent-primary"
+          type="checkbox"
+          :value="p.product_id"
+          :aria-label="trade('select') + p.model"
+          v-model="picks"
+          :disabled="picks.length >= 100 && !picks.includes(p.product_id)"
+        />
         <button class="tile" @click="open(p, best?.code)">
           <img v-if="p.image_url" :src="p.image_url" loading="lazy" alt="" />
           <span v-else class="blank"><Photo /></span>

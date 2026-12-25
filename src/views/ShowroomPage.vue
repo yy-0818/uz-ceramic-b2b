@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useSales } from '@/views/trade/access'
+const sales = useSales()
 import { fits, demand, useWords } from '@/components/finder/tools'
 import { useFavoriteFilter } from '@/components/finder/useFavoriteFilter'
 const favorites = useFavoriteFilter()
@@ -306,7 +308,7 @@ watch(message, (value) => {
   feedbackTimer.stop()
   if (value === 'plans.copied' || value === 'plans.saved') feedbackTimer.start()
 })
-async function share() {
+async function share(forSale = false) {
   if (!readPlan(current.value)) {
     message.value = 'plans.invalid'
     return
@@ -322,6 +324,17 @@ async function share() {
   if (indoor.value?.localTexture || !sharedShowroom(raw)) {
     link.value = ''
     message.value = 'plans.unshareable'
+    return
+  }
+  if (forSale) {
+    await router.push({
+      path: '/sales',
+      query: {
+        pick: [primary.value?.product_id, secondary.value?.product_id].filter(Boolean).join(','),
+        album: '1',
+        scene: raw,
+      },
+    })
     return
   }
   const url = new URL('/showroom/view', location.origin)
@@ -427,7 +440,7 @@ onMounted(load)
             :title="t('plans.share')"
             class="px-2 gap-1"
             :disabled="!areas(measure, space)"
-            @click="share"
+            @click="share()"
           >
             <Share2 class="size-4" />
             <span class="max-lg:sr-only">{{ t('plans.share') }}</span>
@@ -649,6 +662,9 @@ onMounted(load)
                 {{ favorites.only.value ? '★' : '☆' }} {{ fw('fav') }} {{ favorites.error.value ? fw('fail') : '' }}
               </button>
               <template v-for="material in [target === 'floor' ? primary : secondary]" :key="material?.product_id">
+                <button v-if="sales && material" @click="share(true)" class="text-primary py-2">
+                  {{ t('tradeSell') }} ↗
+                </button>
                 <details class="min-w-0 rounded-xl bg-muted/50 p-2 tabular-nums" v-if="material">
                   <summary class="cursor-pointer text-primary">
                     {{ fw('plan') }} · L1 {{ material.total_boxes_level1 }} / L2 {{ material.total_boxes_level2 }}

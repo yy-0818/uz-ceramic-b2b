@@ -1,5 +1,7 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
+  tradeBuy: 'Purchasing',
+  tradeSell: 'Sales studio',
   finderTitle: 'Product finder',
   finderRecent: 'Recently viewed',
   usage: {

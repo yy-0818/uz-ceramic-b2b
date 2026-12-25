@@ -46,6 +46,11 @@ const paths: Record<string, Grant> = {
 }
 export function accessible(user: Profile, path: string) {
   path = path.toLowerCase()
+  if (path === '/purchase')
+    return (
+      ['admin', 'customer', 'fin_customer'].includes(user.role) && allows(user, 'catalog') && allows(user, 'checkout')
+    )
+  if (path === '/sales') return ['customer', 'fin_customer'].includes(user.role)
   const entry = Object.entries(paths).find(([prefix]) => path === prefix || path.startsWith(prefix + '/'))
   return entry ? allows(user, entry[1]) : user.role !== 'guest'
 }

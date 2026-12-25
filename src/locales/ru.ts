@@ -1,4 +1,6 @@
 export default {
+  tradeBuy: 'Закупки',
+  tradeSell: 'Продажи',
   finderTitle: 'Подбор плитки',
   finderRecent: 'Недавние',
   usage: {

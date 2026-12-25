@@ -21,6 +21,12 @@ declare module 'vue-router' {
 
 const routes: RouteRecordRaw[] = [
   {
+    path: '/offer',
+    name: 'tradeView',
+    meta: { public: true },
+    component: () => import('@/views/trade/PublicOffer.vue'),
+  },
+  {
     path: '/showroom/view',
     name: 'sharedShowroom',
     component: () => import('@/views/SharedShowroomPage.vue'),
@@ -56,6 +62,18 @@ const routes: RouteRecordRaw[] = [
     children: [
       { path: 'admin', redirect: '/admin/products' },
 
+      {
+        path: 'purchase',
+        name: 'purchase',
+        component: () => import('@/views/trade/TradePage.vue'),
+        meta: { title: 'tradeBuy', roles: ['customer', 'fin_customer', 'admin'] },
+      },
+      {
+        path: 'sales',
+        name: 'sales',
+        component: () => import('@/views/trade/TradePage.vue'),
+        meta: { title: 'tradeSell', roles: ['customer', 'fin_customer'] },
+      },
       // 客户
       {
         path: 'inventory',

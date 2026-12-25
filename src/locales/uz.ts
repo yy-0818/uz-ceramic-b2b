@@ -1,4 +1,6 @@
 export default {
+  tradeBuy: 'Xaridlar',
+  tradeSell: 'Savdo',
   finderTitle: 'Mahsulot tanlash',
   finderRecent: 'Yaqinda ko‘rilgan',
   usage: {
