@@ -6,6 +6,8 @@
 -->
 <script setup lang="ts">
 import { allows } from '@/lib/staffPermissions'
+import FulfillmentPanel from '@/components/FulfillmentPanel.vue'
+import { useFulfillmentWords, currentInvoice, type Fulfillment } from '@/lib/fulfillment'
 import OrderJourney from './OrderJourney.vue'
 import { shadeLabel } from '@/lib/shadeLabel'
 
@@ -162,9 +164,11 @@ const salesRate = computed(() =>
   order.value?.currency === 'USD' ? order.value.items?.[0]?.price_snapshot?.sales_rate : undefined,
 )
 const fmt = (n: number | null, decimals = 2) =>
-  salesRate.value
-    ? displayMoney(n, salesRate.value, decimals === 4)
-    : orderMoney(n, order.value?.currency ?? 'UZS', decimals)
+  n != null && !Number.isFinite(n)
+    ? '—'
+    : salesRate.value
+      ? displayMoney(n, salesRate.value, decimals === 4)
+      : orderMoney(n, order.value?.currency ?? 'UZS', decimals)
 
 const fmtDate = (s: string | null) =>
   s ? new Date(s).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
@@ -269,7 +273,36 @@ const total = computed(() => displayTotal(order.value?.items, salesRate.value))
 const totalBoxes = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.boxes ?? 0), 0))
 const totalM2 = computed(() => (order.value?.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0))
 
-const progress = computed(() => (order.value ? orderProgress(order.value) : []))
+const fw = useFulfillmentWords()
+const fulfillment = ref<Fulfillment>()
+const unverified = ref(false)
+function updateFulfillment(value: Fulfillment | undefined, pending: boolean) {
+  fulfillment.value = value
+  unverified.value = pending
+}
+watch(
+  () => order.value?.id,
+  () => {
+    fulfillment.value = undefined
+    unverified.value = false
+  },
+  { flush: 'sync' },
+)
+const displayed = computed<OrderRow | null>(() => {
+  const o = order.value,
+    f = fulfillment.value
+  if (!o?.ledger_progress || (!f && !unverified.value)) return o
+  const phase = f ? currentInvoice(f) : 'unknown'
+  return {
+    ...o,
+    ledger_progress: {
+      ...o.ledger_progress,
+      doc: f?.doc ?? o.ledger_progress.doc,
+      invoice: phase === 'signed' || phase === 'signing' || phase === 'invoicing' ? phase : undefined,
+    },
+  }
+})
+const progress = computed(() => (displayed.value ? orderProgress(displayed.value) : []))
 </script>
 
 <template>
@@ -322,8 +355,12 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
             <span class="sr-only">{{ t('orders.detail.items') }}</span>
             <span class="tabular-nums [overflow-wrap:anywhere]">{{ order.order_no }}</span>
           </h2>
-          <Badge v-if="order.parent_review !== 'pending'" :data-order-status="historyStatus(order)" class="text-xs">
-            {{ t(historyLabel(order)) }}
+          <Badge
+            v-if="order.parent_review !== 'pending'"
+            :data-order-status="historyStatus(displayed ?? order)"
+            class="text-xs"
+          >
+            {{ t(historyLabel(displayed ?? order)) }}
           </Badge>
           <time v-if="order.status === 'cancelled'" :datetime="order.created_at" class="text-xs text-muted-foreground">
             {{ fmtDate(order.created_at) }}
@@ -385,7 +422,14 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
         </template>
       </div>
       <CardContent class="p-0">
-        <OrderJourney :key="order.id" :order="order" />
+        <FulfillmentPanel
+          v-if="order.ledger_progress && order.status !== 'cancelled'"
+          class="m-3 sm:m-5"
+          :key="order.id"
+          :order="order.id"
+          @snapshot="updateFulfillment"
+        />
+        <OrderJourney :key="order.id" :order="displayed ?? order" />
         <LedgerOrderStatus
           @phase="updateDispatch"
           @prices="refreshPrices"
@@ -414,7 +458,7 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
           </li>
         </ol>
         <p
-          v-if="order.status !== 'cancelled' && order.ledger_progress?.invoice"
+          v-if="!fulfillment && !unverified && order.status !== 'cancelled' && order.ledger_progress?.invoice"
           class="px-5 py-2 text-sm text-muted-foreground"
         >
           {{ t('workspace.' + order.ledger_progress.invoice) }}
@@ -425,8 +469,10 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
         </p>
         <!-- 上：商品明细 -->
         <section class="px-3 sm:px-5 py-3 border-b">
+          <h3 v-if="fulfillment" class="font-semibold mb-2">{{ fw('ordered') }} · {{ orderCustomer(order).name }}</h3>
           <RepeatOrder
             v-if="
+              !unverified &&
               order.items?.length &&
               appUser &&
               ['customer', 'fin_customer'].includes(appUser.role) &&
@@ -472,7 +518,7 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
                       <span v-if="i.price_snapshot.reason">· {{ i.price_snapshot.reason }}</span>
                       <span v-else>· {{ orderMoney(i.price_snapshot.unit_price, 'USD', 4) }}/{{ t('common.m2') }}</span>
                     </p>
-                    <span v-if="i.unit_price !== null" class="tabular-nums">
+                    <span v-if="i.unit_price != null" class="tabular-nums">
                       {{ fmt(Number(i.unit_price), 4) }}
                       <span class="text-xs ml-1">
                         {{ i.price_basis === 'm2' ? '/' + t('common.m2') : t('pricing.boxUnit') }}
@@ -485,7 +531,7 @@ const progress = computed(() => (order.value ? orderProgress(order.value) : []))
                     :data-label="t('orders.colLineTotal')"
                     class="font-medium tabular-nums md:text-right"
                   >
-                    {{ i.line_total === null ? t('pricing.pending') : fmt(Number(i.line_total)) }}
+                    {{ i.line_total == null ? t('pricing.pending') : fmt(Number(i.line_total)) }}
                   </TableCell>
                 </TableRow>
               </TableBody>

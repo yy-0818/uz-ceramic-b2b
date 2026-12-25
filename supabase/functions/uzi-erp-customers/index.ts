@@ -1,4 +1,5 @@
 import { review } from './review.ts'
+import { projectFulfillment } from './fulfillment.ts'
 import { historyParams, type HistoryQuery } from './history.ts'
 import { warehouseInventory, inventoryReservations } from '../_shared/inventory-report.ts'
 import { MissingShareRules, readShareReport, validDay } from '../_shared/stock-share.ts'
@@ -42,6 +43,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
   let request: HistoryQuery & {
+    fulfillment?: { order?: string; doc?: string }
     review?: Record<string, unknown>
     day?: string
     action?:
@@ -690,6 +692,50 @@ Deno.serve(async (req) => {
           )
         } catch {
           return json({ error: 'Review unavailable or stale' }, 409)
+        }
+      }
+      if (request.fulfillment) {
+        const { order, doc } = request.fulfillment
+        if (
+          !authUserId ||
+          (order != null
+            ? finance || doc != null || typeof order !== 'string' || !/^[a-f0-9-]{36}$/i.test(order)
+            : !request.customer || typeof doc !== 'string' || !doc.trim() || doc.length > 100)
+        )
+          return json({ error: 'Forbidden' }, 403)
+        if (Deno.env.get('LEDGER_FULFILLMENT') !== 'true') return json({ availability: 'legacy' })
+        if (order) {
+          const client = createClient(b2bUrl, Deno.env.get('SUPABASE_ANON_KEY')!, {
+            global: { headers: { Authorization: 'Bearer ' + jwt } },
+            auth: { persistSession: false, autoRefreshToken: false },
+          })
+          const { data, error } = await client.rpc('ledger_order_status', { p_id: order, p_push: false })
+          if (error || !data?.tracking) return json({ error: 'Forbidden' }, 403)
+          scope.args.p_prices = scope.args.p_prices && data.visible === true
+        }
+        try {
+          const { data, error } = await fromLedger(
+            async (source) =>
+              await source.rpc('b2b_fulfillment_v2', {
+                p_ids: scope.args.p_ids,
+                p_order: order ?? null,
+                p_doc: doc ?? null,
+                p_prices: scope.args.p_prices,
+              }),
+          )
+          if (error?.code === 'PGRST202' || error?.code === '42883') return json({ availability: 'legacy' })
+          if (error || !data) return json({ availability: 'pending' })
+          return json({
+            availability: 'current',
+            snapshot: projectFulfillment(
+              data,
+              scope.args.p_ids,
+              { order, doc, customer: request.customer },
+              scope.args.p_prices,
+            ),
+          })
+        } catch {
+          return json({ availability: 'pending' })
         }
       }
       const { data, error } = (await fromLedger((source) => source.rpc('b2b_history_v1', scope.args))) as {

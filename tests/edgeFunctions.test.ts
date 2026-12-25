@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { validDay } from '../supabase/functions/_shared/stock-share'
 import * as ledgerDirectory from '../supabase/functions/_shared/ledger-directory'
 import * as liveCustomers from '../supabase/functions/_shared/live-customers'
+import * as fulfillmentApi from '../supabase/functions/uzi-erp-customers/fulfillment'
 import * as historyApi from '../supabase/functions/uzi-erp-customers/history'
 import * as directoryPricing from '../supabase/functions/uzi-erp-customers/directory-pricing'
 import { staffOriginAllowed } from '../supabase/functions/_shared/staff-origin'
@@ -34,6 +35,7 @@ async function endpoint(name: string) {
   const state = {
     profile: { ...profile },
     familyFilters: [] as string[],
+    fulfillment: false,
     pricingUnavailable: false,
     reservations: false,
     cache: [] as { source: string; payload: unknown; observed_at: string }[],
@@ -132,6 +134,7 @@ async function endpoint(name: string) {
       },
       env: {
         get: (key: string) => {
+          if (key === 'LEDGER_FULFILLMENT') return String(state.fulfillment)
           if (key === 'ACCOUNT_DIRECTORY_ERP_EVENT_TOKEN') return 'erp-event'
           if (key === 'ACCOUNT_DIRECTORY_LEDGER_EVENT_TOKEN') return 'ledger-event'
           return key.endsWith('URL') ? `https://${key.startsWith('UZI') ? 'erp' : 'b2b'}.example` : 'server-key'
@@ -145,12 +148,30 @@ async function endpoint(name: string) {
       if (specifier.endsWith('inventory-report.ts')) return { inventoryReservations, warehouseInventory }
       if (specifier.endsWith('stock-share.ts')) return { validDay, readShareReport }
       if (specifier.endsWith('/review.ts')) return reviewApi
+      if (specifier.endsWith('/fulfillment.ts')) return fulfillmentApi
       if (specifier.endsWith('/history.ts')) return historyApi
       if (specifier.endsWith('directory-pricing.ts')) return directoryPricing
       if (specifier.endsWith('ledger-price-service.ts'))
         return {
           withLedger: async (_factory: unknown, _env: unknown, work: (source: unknown) => unknown) =>
-            work({ rpc: async () => ({ data: [] }) }),
+            work({
+              rpc: async (method: string) => ({
+                data:
+                  method === 'b2b_fulfillment_v2'
+                    ? {
+                        customer: 1,
+                        doc: 'S',
+                        name: 'Buyer',
+                        revision: 1,
+                        updated: '2026-12-20',
+                        lines: [],
+                        returns: [],
+                        invoices: [],
+                        verified: true,
+                      }
+                    : [],
+              }),
+            }),
           quoteOrder,
           readAll: async (query: () => any) => (await query().range()).data,
           readLedgerCatalog: async () => {
@@ -654,4 +675,17 @@ describe('invitation completion endpoint', () => {
     expect((await e.call(input)).status).toBe(429)
     expect(e.resolveInviteAuthUser).not.toHaveBeenCalled()
   })
+})
+
+it('scopes fulfillment before fallback and only returns verified matching sales', async () => {
+  const { call, state } = await endpoint('uzi-erp-customers')
+  state.profile = { role: 'customer', account_id: root }
+  const q = { action: 'history', customer: 1, fulfillment: { doc: 'S' } }
+  expect((await call({ ...q, customer: 2 })).status).toBe(403)
+  expect(await (await call(q)).json()).toEqual({ availability: 'legacy' })
+  state.fulfillment = true
+  expect(await (await call(q)).json()).toMatchObject({ availability: 'current', snapshot: { customer: 1, doc: 'S' } })
+  expect(await (await call({ ...q, fulfillment: { doc: 'other' } })).json()).toEqual({ availability: 'pending' })
+  state.profile = { role: 'customer', account_id: sub }
+  expect((await call({ ...q, action: 'statement' })).status).toBe(403)
 })

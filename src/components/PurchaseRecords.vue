@@ -9,7 +9,8 @@ import { useArchiveWords } from '@/lib/archiveWords'
 import { archiveStats, exactHistory } from '@/lib/purchaseArchive'
 import type { Entry, Result } from '@/lib/financeHistory'
 import { gradeLabel, shadeLabel } from '@/lib/shadeLabel'
-import ArchiveRepeat from './ArchiveRepeat.vue'
+import FulfillmentPanel from './FulfillmentPanel.vue'
+import { useLedgerRefresh } from '@/lib/useLedgerRefresh'
 const props = defineProps<{ compact?: boolean; model?: string; start?: string; end?: string }>()
 const { appUser, account } = useAuth(),
   { t } = useI18n(),
@@ -36,6 +37,7 @@ watch(
     props.end,
   ],
   () => {
+    shown.value.clear()
     token++
     rows.value = []
     page = 1
@@ -45,31 +47,55 @@ watch(
   { flush: 'sync' },
 )
 onBeforeUnmount(() => token++)
-async function load() {
+const shown = ref(new Set<string>())
+function toggleRecord(e: Event, key: string) {
+  if ((e.currentTarget as HTMLDetailsElement).open) shown.value.add(key)
+  else shown.value.delete(key)
+}
+useLedgerRefresh(() => {
+  if (open.value && !busy.value) void load(true)
+})
+async function load(refresh = false) {
   if (busy.value || !visible.value) return
   const id = ++token
+  let cursor = refresh ? 1 : page
+  const limit = refresh ? Math.max(1, page - 1) : 4
+  const batch: Entry[] = []
+  let next = false
   busy.value = true
   failed.value = false
   try {
-    for (let n = 0; n < 4; n++) {
+    for (let n = 0; n < limit; n++) {
       const result = await invokeCustomerService<Result>({
         action: 'history',
         mode: 'orders',
         search: props.model || '',
         start: props.start || undefined,
         end: props.end || undefined,
-        page,
+        page: cursor,
       })
       if (id !== token) return
       if (!Array.isArray(result.rows) || (!result.rows.length && result.more)) throw Error()
       const added = exactHistory(result, props.model).filter((r) => ['sale', 'return'].includes(r.kind))
-      rows.value.push(...added)
-      page++
-      more.value = result.more
-      if (!more.value) break
+      batch.push(...added)
+      cursor++
+      next = result.more
+      if (!next) break
     }
+    if (refresh) {
+      rows.value = batch
+    } else rows.value.push(...batch)
+    page = cursor
+    more.value = next
   } catch {
-    if (id === token) failed.value = true
+    if (id === token) {
+      failed.value = true
+      if (refresh) {
+        rows.value = []
+        page = 1
+        more.value = false
+      }
+    }
   } finally {
     if (id === token) busy.value = false
   }
@@ -82,6 +108,7 @@ function toggle() {
     more.value = false
     void load()
   } else {
+    shown.value.clear()
     token++
     busy.value = false
   }
@@ -138,26 +165,37 @@ const months = computed(() => {
           <b>{{ m.month }}</b>
           {{ w('sale') }} {{ m.summary.boxes }} · {{ w('returns') }} {{ m.summary.returned }}
         </div>
-        <details v-for="(r, i) in m.records" :key="i" class="border-t py-2">
+        <details
+          v-for="r in m.records"
+          :key="JSON.stringify([r.customer, r.kind, r.doc, r.day])"
+          @toggle="toggleRecord($event, JSON.stringify([r.customer, r.kind, r.doc, r.day]))"
+          class="border-t py-2"
+        >
           <summary class="cursor-pointer">
             <strong>{{ r.doc }}</strong>
             · {{ t('ledgerHistory.' + r.kind) }} · {{ r.boxes ?? '—' }} {{ t('customer.catalog.box') }}
             <small class="block text-muted-foreground">{{ r.day }} · {{ r.name }}</small>
           </summary>
+          <FulfillmentPanel
+            :source="r"
+            v-if="shown.has(JSON.stringify([r.customer, r.kind, r.doc, r.day]))"
+            :customer="r.customer"
+            :doc="r.doc"
+            :model="model"
+          />
           <p v-if="r.origin">{{ w('source') }} · {{ r.origin }}</p>
           <template v-if="Array.isArray(r.lines)">
             <p v-for="(l, j) in r.lines" :key="j" class="py-1">
               {{ l.model }} · {{ gradeLabel(l.grade) }} · {{ shadeLabel(l.color || '', t) }} · {{ l.boxes ?? '—' }}
               {{ t('customer.catalog.box') }}
             </p>
-            <ArchiveRepeat :row="r" />
           </template>
         </details>
       </div>
       <div v-if="busy" class="rounded-lg h-16 bg-muted motion-safe:animate-pulse" />
       <p v-else-if="failed" role="alert">{{ t('ledgerHistory.failed') }}</p>
       <p v-else-if="!rows.length && !more">{{ t('externalCustomers.noResults') }}</p>
-      <button v-if="!busy && (failed || more)" type="button" class="min-h-11 text-primary" @click="load">
+      <button v-if="!busy && (failed || more)" type="button" class="min-h-11 text-primary" @click="load()">
         {{ failed ? t('common.refresh') : w('more') }}
       </button>
     </div>

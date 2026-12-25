@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import ArchiveRepeat from './ArchiveRepeat.vue'
+import FulfillmentPanel from './FulfillmentPanel.vue'
+import { useLedgerRefresh } from '@/lib/useLedgerRefresh'
 import { useArchiveWords } from '@/lib/archiveWords'
 import { archiveStats } from '@/lib/purchaseArchive'
 const aw = useArchiveWords()
@@ -212,6 +213,30 @@ async function dismiss() {
   }
   emit('close')
 }
+useLedgerRefresh(async () => {
+  if (!applied.value || busy.value || dirty.value || exporting.value || closing) return
+  const id = ticket,
+    request = applied.value
+  try {
+    const next = await invokeCustomerService<Result>({ action: props.account ? 'statement' : 'history', ...request })
+    if (id !== ticket) return
+    if (!Array.isArray(next.rows) || next.rows.some((r) => request.customer != null && r.customer !== request.customer))
+      throw Error()
+    props.reader?.clear()
+    if (JSON.stringify(next.rows) !== JSON.stringify(result.value?.rows)) {
+      ticket++
+      expanded.value.clear()
+    }
+    result.value = next
+    accounts.value = next.accounts ?? []
+  } catch {
+    if (id === ticket) {
+      result.value = undefined
+      failed.value = true
+      props.reader?.clear()
+    }
+  }
+})
 onMounted(() => load())
 onBeforeUnmount(() => {
   ticket++
@@ -457,7 +482,14 @@ onBeforeUnmount(() => {
               {{ aw('source') }} · {{ r.origin }} ↗
             </button>
             <p v-else-if="r.origin">{{ h('linked') }} · {{ r.origin }}</p>
-            <ArchiveRepeat v-if="!account" :row="r" />
+            <FulfillmentPanel
+              :source="r"
+              v-if="r.kind === 'sale' || r.kind === 'return'"
+              :finance="!!account"
+              :customer="r.customer"
+              :doc="r.doc"
+            />
+
             <p v-if="r.plate">{{ t('workspace.plate') }} · {{ r.plate }}</p>
             <template v-if="Array.isArray(r.lines)">
               <div
