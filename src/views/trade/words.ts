@@ -1,5 +1,16 @@
 import { useI18n } from '@/lib/i18n'
 const labels = {
+  guide: '采购使用说明|How to purchase|Как оформить закупку|Xarid qilish tartibi',
+  startList:
+    '每行输入一个型号和数量，可指定等级、色号。也可以搜索商品。|Enter a model and quantity per line, optionally with grade and shade, or search for products.|Укажите модель и количество в каждой строке. Можно добавить сорт и тон или найти товар через поиск.|Har qatorda model va miqdorni kiriting. Nav va rangni ham yozish yoki mahsulotni qidirish mumkin.',
+  checkList:
+    '核对箱数、面积和损耗，处理缺货或未匹配的型号。|Review boxes, area and waste. Resolve shortages and unmatched models.|Проверьте коробки, площадь и запас. Уточните позиции с нехваткой или без совпадения.|Quti, maydon va zaxirani tekshiring. Yetishmagan yoki topilmagan modellarni aniqlang.',
+  finishList:
+    '检查库存后，确认要加入购物车的商品。草稿不占库存。|Check stock and confirm items for your cart. Drafts do not reserve stock.|Проверьте остатки и подтвердите добавление в корзину. Черновик не резервирует товар.|Qoldiqni tekshirib, savatga qo‘shiladigan tovarlarni tasdiqlang. Loyiha tovarni band qilmaydi.',
+  example: '示例|Example|Пример|Misol',
+  tryList: '填入示例|Use example|Вставить пример|Misolni kiritish',
+  replaceModels:
+    '请将示例型号和色号替换为实际商品。|Replace sample models and shades with your own.|Замените модели и тона из примера на нужные.|Misoldagi model va ranglarni haqiqiylariga almashtiring.',
   resetPrices:
     '切换币种将清空售价、成本、折扣和运费，继续吗？|Changing currency clears prices, costs, discounts and delivery. Continue?|Смена валюты сбросит цены, затраты, скидки и доставку. Продолжить?|Valyuta o‘zgarsa narxlar, tannarx, chegirma va yetkazish qiymati tozalanadi. Davom etilsinmi?',
   room: '查看铺贴效果|View room|Посмотреть интерьер|Xonani ko‘rish',

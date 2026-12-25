@@ -83,6 +83,13 @@ for (const role of ['customer', 'child', 'clerk', 'admin', 'fin_customer', 'gues
         await shot('member')
         return
       }
+      if (role === 'customer') {
+        await shot('guide')
+        await root.locator('.guide .sample button').click()
+        await expect(dialog.locator('textarea')).toHaveValue(/A60F101/)
+        await expect(root.locator('article')).toHaveCount(0)
+        await dialog.locator('.top button').click()
+      }
       await root.locator('#documentTitle').fill(n === 4 ? '塔什干 · 门店补货' : '展厅补货 · 12 月')
       await root.locator('.actions').getByText('文字清单').click()
       await dialog

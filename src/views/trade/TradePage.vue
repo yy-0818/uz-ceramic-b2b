@@ -7,6 +7,8 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   Plus,
   ClipboardList,
+  CircleHelp,
+  LoaderCircle,
   Truck,
   History,
   Search,
@@ -595,6 +597,17 @@ function logo(file?: File) {
   reader.readAsDataURL(file)
 }
 const linkLive = (l: Link) => !l.stopped && Date.parse(l.expires) > Date.now()
+const sampleList = computed(() => 'A60F101 L1 D8 20 ' + w('boxes') + '\nB12P702 180 m2')
+const guideSteps = [
+  ['paste', 'startList'],
+  ['recheck', 'checkList'],
+  ['cart', 'finishList'],
+]
+function tryList() {
+  if (!raw.value.trim()) raw.value = sampleList.value
+  if (panel.value !== 'paste') open('paste')
+  nextTick(() => modal.value?.querySelector('textarea')?.focus())
+}
 const actions = computed(() => [
   'paste',
   'search',
@@ -649,7 +662,13 @@ function newDoc() {
 </script>
 <template>
   <section class="trade" :class="{ sales: sell }">
-    <div v-if="loading" role="status" class="card p-8">{{ w('loading') }}</div>
+    <div v-if="loading" class="card loading-state" role="status">
+      <span>
+        <LoaderCircle class="motion-safe:animate-spin" />
+        {{ w('loading') }}
+      </span>
+      <div aria-hidden="true" class="motion-safe:animate-pulse"><i v-for="i in 3" :key="i" /></div>
+    </div>
     <div v-else-if="denied || !D" class="card p-8">
       {{ message || w('denied') }}
       <button @click="load()">{{ w('refresh') }}</button>
@@ -682,7 +701,8 @@ function newDoc() {
           :disabled="busy || conflict || (!dirty && !!rev)"
           @click="run(persist)"
         >
-          <Check />
+          <LoaderCircle v-if="busy" class="motion-safe:animate-spin" />
+          <Check v-else />
           {{ dirty || !rev ? w('save') : w('saved') }}
         </button>
       </header>
@@ -694,7 +714,7 @@ function newDoc() {
         </template>
         <RouterLink v-if="cartAdded" to="/checkout">{{ w('checkout') }} →</RouterLink>
       </div>
-      <div class="layout">
+      <div class="layout" :class="{ solo: !sell && book.docs.filter((d) => !d.archived).length < 2 }">
         <aside class="rail card">
           <b>{{ w('drafts') }}</b>
           <button
@@ -716,7 +736,8 @@ function newDoc() {
         <div class="editor">
           <section class="card document">
             <div class="kicker">
-              <span>{{ sell ? D.number : w('draft') }}</span>
+              <span v-if="sell">{{ D.number }}</span>
+              <input v-else id="documentTitle" class="title" v-model="D.title" maxlength="70" :aria-label="w('name')" />
               <span v-if="D.archived">{{ w('archive') }}</span>
               <button v-if="!sell" @click="run(refresh)" :aria-label="w('refresh')"><RefreshCw /></button>
               <select v-else v-model="D.type" @change="D.hidden = D.type === 'album'" :aria-label="w('quote')">
@@ -724,7 +745,14 @@ function newDoc() {
                 <option value="album">{{ w('album') }}</option>
               </select>
             </div>
-            <input id="documentTitle" class="title" v-model="D.title" maxlength="70" :aria-label="w('name')" />
+            <input
+              v-if="sell"
+              id="documentTitle"
+              class="title"
+              v-model="D.title"
+              maxlength="70"
+              :aria-label="w('name')"
+            />
             <div v-if="sell" class="inline">
               <input class="grow" list="clients" :placeholder="w('client')" v-model="D.customer" maxlength="80" />
               <datalist id="clients">
@@ -746,7 +774,33 @@ function newDoc() {
               </button>
             </div>
           </section>
-          <section class="card lines">
+          <details v-if="!sell" class="card guide" :open="!rows.length">
+            <summary>
+              <CircleHelp :size="17" />
+              {{ w('guide') }}
+              <ChevronDown class="ml-auto" :size="16" />
+            </summary>
+            <ol>
+              <li v-for="([title, desc], index) in guideSteps" :key="desc">
+                <b>{{ index + 1 }}</b>
+                <div>
+                  <strong>{{ label(title) }}</strong>
+                  <p>{{ label(desc) }}</p>
+                </div>
+              </li>
+            </ol>
+            <div class="sample">
+              <div>
+                <strong>{{ w('example') }}</strong>
+                <pre>{{ sampleList }}</pre>
+              </div>
+              <button @click="tryList">
+                <ClipboardList />
+                {{ raw.trim() ? w('paste') : w('tryList') }}
+              </button>
+            </div>
+          </details>
+          <section v-if="sell || rows.length" class="card lines">
             <div v-if="rows.length" class="bar px-3 py-2">
               <label>
                 <input
@@ -936,7 +990,7 @@ function newDoc() {
               </button>
             </template>
           </section>
-          <div class="dock card">
+          <div v-if="sell || D.lines.length" class="dock card">
             <div class="min-w-0">
               <small>{{ rows.length }} {{ w('lines') }} · {{ fmt(area) }} ㎡</small>
               <b>{{ sell && quote && priced ? fmt(amount) + ' ' + D.currency : fmt(boxes) + ' ' + w('boxes') }}</b>
@@ -988,12 +1042,11 @@ function newDoc() {
             </div>
           </template>
           <template v-if="panel === 'paste'">
-            <textarea
-              v-model="raw"
-              rows="7"
-              placeholder="A12F001 L1 D8 100箱&#10;A60F101 180㎡&#10;A12F005 2 palet"
-              maxlength="100000"
-            />
+            <div v-if="!sell" class="bar">
+              <small class="flex-1">{{ w('replaceModels') }}</small>
+              <button v-if="!raw.trim()" class="outlined" @click="tryList">{{ w('tryList') }}</button>
+            </div>
+            <textarea v-model="raw" rows="7" :placeholder="sampleList" :aria-label="w('paste')" maxlength="100000" />
             <div class="actions wrap">
               <label>
                 {{ w('default') }}
@@ -1918,6 +1971,129 @@ summary {
   }
   .trade .rail button[aria-pressed='true'] {
     box-shadow: inset 3px 0 hsl(var(--primary));
+  }
+}
+
+.loading-state {
+  padding: 20px;
+  color: hsl(var(--muted-foreground));
+}
+.loading-state span,
+.guide summary,
+.sample {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.loading-state i {
+  display: block;
+  background: hsl(var(--muted));
+  height: 52px;
+  border-radius: 10px;
+  margin-top: 12px;
+}
+.loading-state i:first-child {
+  width: 55%;
+  height: 28px;
+}
+.guide {
+  padding: 0 16px;
+  container-type: inline-size;
+}
+.guide summary {
+  cursor: pointer;
+  min-height: 44px;
+  color: hsl(var(--primary));
+  font-weight: 600;
+  list-style: none;
+}
+.guide summary::-webkit-details-marker {
+  display: none;
+}
+.guide[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.guide ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 8px 0 16px;
+}
+.guide li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.guide li b {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  background: hsl(var(--primary) / 0.1);
+  color: hsl(var(--primary));
+  border-radius: 50%;
+}
+.guide p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: hsl(var(--muted-foreground));
+  margin-top: 3px;
+}
+.sample {
+  padding: 12px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  background: hsl(var(--muted) / 0.65);
+  border-radius: 10px;
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.sample pre {
+  white-space: pre-wrap;
+  margin-top: 4px;
+}
+.sample button {
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  color: hsl(var(--primary));
+}
+.trade .kicker input.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: hsl(var(--foreground));
+  font-size: 19px;
+}
+.trade:not(.sales) .document {
+  border-top: 1px solid hsl(var(--border));
+}
+.trade:not(.sales) .document .actions {
+  margin-top: 12px;
+}
+@container (max-width:620px) {
+  .guide ol {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+@media (min-width: 1300px) {
+  .layout.solo {
+    grid-template-columns: minmax(0, 1fr) minmax(288px, 26%);
+  }
+  .solo .rail {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .guide {
+    padding: 0 12px;
+  }
+  .sample button {
+    width: 100%;
+  }
+  .trade .kicker input.title {
+    font-size: 17px;
   }
 }
 </style>

@@ -5,7 +5,7 @@ import { useLocalStorage, useMediaQuery } from '@vueuse/core'
 import { useSales } from '@/views/trade/access'
 import { useTradeWords } from '@/views/trade/words'
 import { accessible } from '@/lib/staffPermissions'
-import { ListChecks } from 'lucide-vue-next'
+import { ListChecks, Package, ScanSearch, SlidersHorizontal, PackageCheck, History } from 'lucide-vue-next'
 const sales = useSales(),
   trade = useTradeWords(),
   batch = ref(false),
@@ -323,28 +323,36 @@ onDeactivated(() => {
     <div class="finder-panel">
       <div class="head">
         <nav class="finder-nav" :aria-label="w('hub')">
-          <RouterLink to="/catalog" aria-current-value="false">{{ t('nav.catalog') }}</RouterLink>
+          <RouterLink :title="t('nav.catalog')" to="/catalog" aria-current-value="false">
+            <Package class="mini" :size="18" />
+            <span class="caption">{{ t('nav.catalog') }}</span>
+          </RouterLink>
           <RouterLink
             :aria-current-value="fav ? 'false' : 'page'"
+            :title="w('hub')"
             to="/catalog?hub=find"
             :aria-current="!fav ? 'page' : undefined"
           >
-            {{ w('hub') }}
+            <ScanSearch class="mini" :size="18" />
+            <span class="caption">{{ w('hub') }}</span>
           </RouterLink>
           <RouterLink
             v-if="customer"
             :aria-current-value="fav ? 'page' : 'false'"
+            :title="w('fav')"
             to="/catalog?hub=fav"
             :aria-current="fav ? 'page' : undefined"
           >
-            {{ w('fav') }}
+            <Star class="mini" :size="18" />
+            <span class="caption">{{ w('fav') }}</span>
           </RouterLink>
         </nav>
         <div class="count">
           <h2 class="text-lg font-semibold">
             <span class="sr-only">{{ fav ? w('fav') : w('hub') }}</span>
-            <small aria-live="polite" class="!text-sm !font-semibold !text-foreground tabular-nums">
-              {{ results.length }} {{ w('items') }}
+            <small aria-live="polite" class="!text-xs !font-semibold tabular-nums">
+              {{ results.length }}
+              <span class="caption">{{ w('items') }}</span>
             </small>
           </h2>
         </div>
@@ -352,6 +360,7 @@ onDeactivated(() => {
           <button
             :class="{ on: batch }"
             v-if="appUser && accessible(appUser, '/purchase')"
+            :title="trade('selectAll')"
             :aria-pressed="batch"
             @click="
               () => {
@@ -361,11 +370,12 @@ onDeactivated(() => {
             "
           >
             <ListChecks :size="17" />
-            {{ trade('selectAll') }} {{ picks.length || '' }}
+            <span class="caption">{{ trade('selectAll') }}</span>
+            <b v-if="picks.length" class="picked">{{ picks.length }}</b>
           </button>
-          <button :aria-expanded="advanced" @click="advanced = !advanced" :class="{ on: advanced }">
+          <button :title="w('find')" :aria-expanded="advanced" @click="advanced = !advanced" :class="{ on: advanced }">
             <Calculator :size="16" />
-            {{ w('find') }}
+            <span class="caption">{{ w('find') }}</span>
           </button>
           <button
             :title="w('display')"
@@ -400,18 +410,20 @@ onDeactivated(() => {
           <input
             v-model="q"
             :aria-label="t('common.search')"
-            :placeholder="t('common.search') + ' · 600×600'"
+            :placeholder="t('common.search') + (phone ? '' : ' · 600×600')"
             type="search"
             class="grow w-24 !border-0 !bg-transparent"
           />
         </label>
         <button
+          :title="t('catalogUi.filters')"
           class="toggle-filters"
           :class="{ on: showFilters || category || size || finish }"
           :aria-expanded="showFilters"
           @click="showFilters = !showFilters"
         >
-          {{ t('catalogUi.filters') }}
+          <SlidersHorizontal class="mini" :size="17" />
+          <span class="caption">{{ t('catalogUi.filters') }}</span>
           <span v-if="category || size || finish">{{ [category, size, finish].filter(Boolean).length }}</span>
         </button>
         <select v-model="category" :aria-label="w('all')">
@@ -428,9 +440,18 @@ onDeactivated(() => {
             {{ t('accountPricing.finish.' + f) }}
           </option>
         </select>
-        <button :aria-pressed="stock" :class="{ on: stock }" @click="stock = !stock">{{ w('stock') }}</button>
-        <button :aria-pressed="recentOnly" :class="{ on: recentOnly }" @click="recentOnly = !recentOnly">
-          {{ w('recent') }}
+        <button :title="w('stock')" :aria-pressed="stock" :class="{ on: stock }" @click="stock = !stock">
+          <PackageCheck class="mini" :size="17" />
+          <span class="caption">{{ w('stock') }}</span>
+        </button>
+        <button
+          :title="w('recent')"
+          :aria-pressed="recentOnly"
+          :class="{ on: recentOnly }"
+          @click="recentOnly = !recentOnly"
+        >
+          <History class="mini" :size="17" />
+          <span class="caption">{{ w('recent') }}</span>
         </button>
         <div class="flex ml-auto bg-muted rounded-xl">
           <button
@@ -997,6 +1018,13 @@ select {
   padding-bottom: 9px;
 }
 @container (max-width: 980px) {
+  .filters:not(.collapsed)::after {
+    content: '';
+    order: 4;
+    flex-basis: 100%;
+    height: 0;
+  }
+
   .filters.collapsed select {
     display: none;
   }
@@ -1010,64 +1038,83 @@ select {
     min-width: 0;
   }
 }
-@container (max-width: 740px) {
-  .head {
-    gap: 0 6px;
-    padding: 3px 6px;
+
+.mini {
+  display: none;
+}
+@container (max-width:740px) {
+  .caption,
+  .finder-actions button span {
+    @apply sr-only;
+  }
+  .mini {
+    display: block;
+  }
+  .head,
+  .filters {
+    display: flex;
+    gap: 0;
+    padding: 3px 4px;
   }
   .head .count {
-    margin: 0 0 0 auto;
-    padding-right: 4px;
+    margin: 0 auto 0 5px;
+  }
+  .finder-nav,
+  .finder-actions {
+    gap: 0;
+    flex-wrap: nowrap;
   }
   .finder-actions {
-    width: 100%;
-    margin: 0;
-    gap: 2px;
+    margin-left: auto;
   }
-  .finder-actions button {
+  .finder-actions button,
+  .finder-nav a,
+  .filters button {
+    position: relative;
+    justify-content: center;
     min-height: 40px;
-    padding: 4px 6px;
-    flex: 0 0 40px;
-  }
-  .finder-actions button[aria-expanded],
-  .finder-actions button[aria-pressed] {
-    flex: 1 1 auto;
-  }
-  .finder-actions button svg {
-    flex-shrink: 0;
-  }
-  .finder-actions button {
-    overflow-wrap: anywhere;
-  }
-  .finder-actions button span {
-    display: none;
-  }
-  .filters {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) auto;
-    gap: 4px;
-    padding: 6px;
+    width: clamp(36px, 10cqi, 44px);
+    padding: 0;
+    gap: 0;
   }
   .filters label {
-    grid-column: 1/3;
     min-width: 0;
-    max-width: none;
+    flex: 1 1 0;
+    padding-inline: 8px;
+    gap: 0;
+    margin-right: 3px;
   }
-  .filters button {
-    padding-inline: 6px;
-    font-size: 13px;
-    min-height: 40px;
-  }
-  .filters > div button {
-    min-width: 36px;
+  .filters label input {
+    padding-inline: 5px;
   }
   .filters select {
-    width: 100%;
     height: 40px;
     padding-left: 4px;
+    margin-top: 4px;
   }
-  .filters > button[aria-pressed] {
-    overflow-wrap: anywhere;
+  .filters button span:not(.caption),
+  .picked {
+    position: absolute;
+    top: 0;
+    right: 0;
+    font-size: 10px;
+  }
+  .filters > div {
+    margin-left: 3px;
+  }
+  .filters > div button {
+    width: clamp(32px, 9cqi, 42px);
+  }
+}
+@container (max-width:337px) {
+  .count {
+    @apply sr-only;
+  }
+  .filters label svg {
+    display: none;
+  }
+  .filters label {
+    padding-inline: 0;
   }
 }
 </style>
