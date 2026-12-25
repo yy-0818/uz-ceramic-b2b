@@ -126,7 +126,7 @@ onMounted(async () => {
         <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card">
           <!-- 筛选 -->
           <div class="flex shrink-0 items-center gap-2 border-b p-2 sm:p-3 flex-wrap">
-            <div class="inline-flex rounded-xl bg-muted p-0.5 text-sm">
+            <div class="ui-tabs text-sm">
               <button
                 class="min-h-10 px-3 rounded-lg font-medium"
                 :class="filter === 'all' ? 'bg-background shadow-sm' : 'text-muted-foreground'"

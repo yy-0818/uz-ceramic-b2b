@@ -1,5 +1,17 @@
 /** Short labels for mobile; keep business rules and placeholders in hints. */
 export default {
+  quickSearch: 'Search pages, products or orders',
+  densityLabel: 'Density',
+  densitydense: 'Compact',
+  densitynormal: 'Default',
+  densityrelaxed: 'Spacious',
+  quickEmpty: 'No matching pages',
+  offlineHint: 'Offline. Stock and prices may have changed.',
+  closeSearch: 'Close search',
+  navSupply: 'Products & stock',
+  navTrade: 'Orders & purchasing',
+  resetCols: 'Reset columns',
+
   tradeBuy: 'Purchasing',
   tradeSell: 'Sales studio',
   finderTitle: 'Product finder',

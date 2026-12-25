@@ -297,8 +297,19 @@ test('staff access updates remove a protected page without a new session', async
   await expect(page.getByText('GUEST-001').first()).toBeVisible()
 })
 test('admin loses management and then switches to guest live', async ({ page }) => {
+  const body = uiSupabaseModule.replace(
+    'users: [admin, guest, testCustomer]',
+    "users: [admin, guest, testCustomer, {...guest,id:'admin-2',role:'admin',full_name:'Test Admin'}]",
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
   await page.goto('/settings/permissions')
-  await expect(page.getByRole('checkbox')).toHaveCount(14)
+  const member = page.getByRole('combobox', { name: '团队成员' })
+  await member.click()
+  await page.getByRole('option', { name: /Test Admin/ }).click()
+  await expect(page.locator('fieldset').getByRole('checkbox')).toHaveCount(14)
+  await expect(page.getByRole('checkbox', { name: '编辑员工资料' })).toBeVisible()
   await page.evaluate(() => Reflect.get(window, '__accessChange')({ is_super_admin: false, staff_permissions: [] }))
   await expect(page).toHaveURL(/\/settings$/)
   await expect(page.getByRole('checkbox')).toHaveCount(0)

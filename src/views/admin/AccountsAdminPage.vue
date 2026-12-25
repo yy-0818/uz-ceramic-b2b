@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useField } from '@/views/layout/quick'
 import UsagePanel from './accounts-admin/UsagePanel.vue'
 import { useSummary, summary } from '@/lib/accountUsage'
 import { invalidatePages } from '@/lib/pageCache'
@@ -81,7 +82,7 @@ let reloadPending = false
 const saving = ref(false)
 const error = ref<string | null>(null)
 const dialogError = ref<string | null>(null)
-const search = ref('')
+const search = useField('/admin/accounts')
 const includeArchived = ref(false)
 const expanded = ref(new Set<string>())
 const selected = ref<string[]>([])
@@ -417,12 +418,12 @@ onBeforeUnmount(() => {
   <div class="accounts-admin-page">
     <header class="glass flex shrink-0 items-center justify-between gap-2 px-3 py-2">
       <div class="min-w-0 flex flex-wrap items-center gap-x-3">
-        <h1 class="truncate text-base font-semibold tracking-tight">
+        <h1 class="sr-only">
           {{ t('admin.accounts.title') }}
         </h1>
-        <div v-if="loaded" class="hidden sm:flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+        <div v-if="loaded" class="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
           <span>{{ t('externalCustomers.count', { parents: parents.length, customers: subs.length }) }}</span>
-          <span class="tabular-nums">{{ t('externalCustomers.updated', { time: updatedAt }) }}</span>
+          <span class="hidden sm:inline tabular-nums">{{ t('externalCustomers.updated', { time: updatedAt }) }}</span>
         </div>
       </div>
       <div class="flex shrink-0 items-center gap-2">
@@ -577,6 +578,7 @@ onBeforeUnmount(() => {
               <div class="relative min-w-0 flex-1">
                 <Search class="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                 <Input
+                  type="search"
                   v-model="search"
                   class="pl-9"
                   :placeholder="t('externalCustomers.search')"

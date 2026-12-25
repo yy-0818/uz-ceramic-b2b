@@ -382,7 +382,7 @@ const onSubmit = async () => {
         </Button>
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2 flex-wrap">
-            <h1 class="text-xl sm:text-2xl font-semibold tracking-tight leading-tight">
+            <h1 class="text-base sm:text-lg font-semibold tracking-tight leading-tight">
               {{ t('customer.checkout.stepTitle') }}
             </h1>
             <span class="text-[10px] font-semibold tracking-wider text-primary uppercase">

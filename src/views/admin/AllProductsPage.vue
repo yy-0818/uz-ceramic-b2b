@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ProductNav from '@/components/finder/ProductNav.vue'
 import { useWords } from '@/components/finder/tools'
 const fw = useWords()
 import { useRoute } from 'vue-router'
@@ -55,6 +54,12 @@ const loading = ref(true)
 const showSkeleton = computed(() => loading.value && items.value.length === 0)
 const error = ref<string | null>(null)
 const search = ref(typeof libraryRoute.query.q === 'string' ? libraryRoute.query.q : '')
+watch(
+  () => libraryRoute.query.q,
+  (value) => {
+    if (typeof value === 'string') search.value = value
+  },
+)
 const categoryFilter = ref<string>('all')
 const onlyWithStock = ref(false)
 const { appUser } = useAuth()
@@ -237,7 +242,6 @@ const onBulkDone = async () => {
 
 <template>
   <div class="collection space-y-3">
-    <ProductNav :term="search" />
     <button
       v-if="editable"
       class="rounded-xl hover:bg-muted min-h-10 px-3 text-sm text-muted-foreground aria-pressed:bg-primary/10"
@@ -250,7 +254,7 @@ const onBulkDone = async () => {
     </button>
     <CollectionCover :title="t('nav.allProducts')" />
     <header
-      class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 grid items-center gap-x-2 gap-y-1 rounded-[16px] border border-border/60 bg-card px-3 py-2 shadow-sm"
+      class="catalog-tools glass sticky top-[calc(3.25rem+env(safe-area-inset-top))] md:top-14 z-20 grid items-center gap-x-2 gap-y-1 rounded-[16px] border border-border/60 bg-card px-3 py-2 shadow-sm"
     >
       <div class="flex min-w-0 items-center gap-1 sm:gap-2">
         <Button size="icon" variant="ghost" :aria-label="t('catalogUi.back')" class="shrink-0" @click="goBack">

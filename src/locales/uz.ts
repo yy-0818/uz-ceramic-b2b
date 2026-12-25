@@ -1,4 +1,16 @@
 export default {
+  quickSearch: 'Bo‘lim, mahsulot yoki buyurtma qidirish',
+  densityLabel: 'Zichlik',
+  densitydense: 'Ixcham',
+  densitynormal: 'Oddiy',
+  densityrelaxed: 'Keng',
+  quickEmpty: 'Bo‘lim topilmadi',
+  offlineHint: 'Aloqa yo‘q. Narxlar va qoldiq o‘zgargan bo‘lishi mumkin.',
+  closeSearch: 'Qidiruvni yopish',
+  navSupply: 'Mahsulotlar va ombor',
+  navTrade: 'Buyurtma va xarid',
+  resetCols: 'Ustunlarni tiklash',
+
   tradeBuy: 'Xaridlar',
   tradeSell: 'Savdo',
   finderTitle: 'Mahsulot tanlash',

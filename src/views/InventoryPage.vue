@@ -1,6 +1,9 @@
 <script setup lang="ts">
-import ProductNav from '@/components/finder/ProductNav.vue'
+import { useField } from './layout/quick'
+import { onBeforeUnmount } from 'vue'
 import { useWords } from '@/components/finder/tools'
+import { Columns3, X } from 'lucide-vue-next'
+const columnDialog = ref<HTMLDialogElement>()
 const fw = useWords()
 import { useLocalStorage } from '@vueuse/core'
 import { allows } from '@/lib/staffPermissions'
@@ -265,6 +268,20 @@ async function load() {
     if (id === request) loading.value = false
   }
 }
+const stockOwner = () => [appUser.value?.id, account.value?.id, account.value?.parent_id].join(':')
+const lastStock = useField('/inventory')
+const stockSession = stockOwner()
+onBeforeUnmount(() => {
+  if (stockSession !== stockOwner()) return
+  lastStock.value = JSON.stringify({
+    owner: stockOwner(),
+    search: search.value,
+    reserved: reserved.value,
+    filter: filter.value,
+    sort: sort.value,
+    desc: desc.value,
+  })
+})
 watch(
   [() => appUser.value?.id, () => appUser.value?.role, () => account.value?.id, access, reserved],
   () => {
@@ -272,6 +289,15 @@ watch(
     search.value = typeof route.query.q === 'string' ? route.query.q : ''
     sort.value = reserved.value ? 'date' : 'model'
     desc.value = reserved.value
+    if (!route.query.q && lastStock.value) {
+      const last = JSON.parse(lastStock.value)
+      if (last.owner === stockOwner() && last.reserved === reserved.value) {
+        search.value = last.search
+        filter.value = last.filter
+        sort.value = last.sort
+        desc.value = last.desc
+      }
+    }
     page.value = 1
     if (access.value && !modes.value.length) void router.replace('/catalog')
     if (
@@ -460,44 +486,8 @@ function clearFilters() {
 </script>
 <template>
   <section v-if="modes.length" class="min-w-0 space-y-2 sm:space-y-3 md:flex md:min-h-[22rem] md:flex-1 md:flex-col">
-    <ProductNav :term="reserved ? '' : search" />
-    <div class="flex items-center gap-3 shrink-0">
-      <button
-        v-if="!reserved && !fullWarehouse"
-        class="rounded-lg bg-muted p-2 text-xs font-semibold"
-        :aria-pressed="square"
-        @click="square = !square"
-      >
-        {{ t('customer.catalog.box') }} ⇄ ㎡
-      </button>
-      <RouterLink
-        v-if="allows(appUser, 'catalog') && !reserved"
-        class="text-sm text-primary"
-        :to="{ path: '/catalog', query: { hub: 'area', q: search || undefined } }"
-      >
-        {{ fw('find') }} ›
-      </RouterLink>
-      <details class="text-sm max-w-full open:bg-muted/50 rounded-xl">
-        <summary class="cursor-pointer text-primary p-2.5">{{ fw('columns') }}</summary>
-        <div class="flex flex-wrap gap-3 p-2">
-          <span class="basis-full text-xs text-muted-foreground">{{ fw('local') }}</span>
-          <label
-            class="inline-flex items-center gap-2 min-h-10 cursor-pointer"
-            v-for="k in fields.filter((c) => c !== 'model' && c !== mobileQuantity)"
-            :key="k"
-          >
-            <input
-              type="checkbox"
-              :checked="!hidden.includes(k)"
-              @change="hidden = hidden.includes(k) ? hidden.filter((x) => x !== k) : [...hidden, k]"
-            />
-            {{ label(k) }}
-          </label>
-        </div>
-      </details>
-    </div>
     <div class="flex flex-wrap items-center gap-2">
-      <div class="flex flex-1 basis-max flex-wrap gap-1 text-sm font-medium">
+      <div class="ui-tabs flex-1 basis-max text-sm max-md:basis-full">
         <button
           v-for="mode in modes"
           :key="String(mode)"
@@ -518,6 +508,66 @@ function clearFilters() {
             )
           }}
         </button>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap text-sm mr-auto">
+        <button
+          v-if="!reserved && !fullWarehouse"
+          class="rounded-lg bg-muted p-2 text-xs font-semibold"
+          :aria-pressed="square"
+          @click="square = !square"
+        >
+          {{ t('customer.catalog.box') }} ⇄ ㎡
+        </button>
+        <RouterLink
+          v-if="allows(appUser, 'catalog') && !reserved"
+          class="text-sm text-primary inline-flex min-h-10 items-center px-2 hover:bg-muted rounded-lg"
+          :to="{ path: '/catalog', query: { hub: 'area', q: search || undefined } }"
+        >
+          {{ fw('find') }} ›
+        </RouterLink>
+        <button
+          class="border bg-card px-3 rounded-lg inline-flex items-center gap-2 min-h-10"
+          @click="columnDialog?.showModal()"
+        >
+          <Columns3 class="size-4" />
+          {{ fw('columns') }}
+          <span v-if="hidden.length">· {{ hidden.length }}</span>
+        </button>
+        <dialog
+          ref="columnDialog"
+          class="bg-card text-foreground border rounded-2xl shadow-lg m-auto w-[min(92vw,25rem)] max-h-[80dvh] backdrop:bg-black/30"
+          :aria-label="fw('columns')"
+          @click.self="columnDialog?.close()"
+        >
+          <div class="p-3">
+            <div class="flex items-center justify-between border-b pl-2">
+              <b>{{ fw('columns') }}</b>
+              <button
+                class="size-11 grid place-items-center"
+                @click="columnDialog?.close()"
+                :aria-label="t('common.close')"
+              >
+                <X class="size-4" />
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-x-3 gap-y-1 p-2">
+              <span class="col-span-2 text-xs text-muted-foreground">{{ fw('local') }}</span>
+              <label
+                class="inline-flex items-center gap-2 min-h-10 cursor-pointer"
+                v-for="k in fields.filter((c) => c !== 'model' && c !== mobileQuantity)"
+                :key="k"
+              >
+                <input
+                  type="checkbox"
+                  :checked="!hidden.includes(k)"
+                  @change="hidden = hidden.includes(k) ? hidden.filter((x) => x !== k) : [...hidden, k]"
+                />
+                {{ label(k) }}
+              </label>
+            </div>
+            <button class="min-h-11 px-2 text-primary" @click="hidden = []">{{ t('resetCols') }}</button>
+          </div>
+        </dialog>
       </div>
       <label
         v-if="priorityOwner"
@@ -721,7 +771,7 @@ function clearFilters() {
                   :key="k"
                   :aria-sort="sort === k ? (desc ? 'descending' : 'ascending') : 'none'"
                 >
-                  <button class="inline-flex items-center gap-1 py-3" @click="reorder(k)">
+                  <button class="inline-flex items-center gap-1 py-2" @click="reorder(k)">
                     {{ label(k) }}
                     <ArrowUpDown v-if="sort !== k" class="size-3 opacity-50" />
                     <span v-else>{{ desc ? '↓' : '↑' }}</span>

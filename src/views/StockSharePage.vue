@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ProductNav from '@/components/finder/ProductNav.vue'
 import { useWords } from '@/components/finder/tools'
 const fw = useWords()
 import { useFavoriteFilter } from '@/components/finder/useFavoriteFilter'
@@ -239,21 +238,9 @@ function printSheet(el: HTMLElement) {
     </div>
   </Card>
   <section v-else class="flex min-w-0 flex-col gap-2.5" :aria-busy="loading">
-    <ProductNav :term="filter" />
-    <button
-      v-if="favorites.allowed.value"
-      class="w-fit text-sm rounded-xl px-3 min-h-10 text-primary hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:font-semibold"
-      :aria-pressed="favorites.only.value"
-      @click="favorites.toggle"
-    >
-      {{ favorites.only.value ? '★' : '☆' }} {{ fw('fav') }} {{ favorites.error.value ? fw('fail') : '' }}
-    </button>
     <Card class="space-y-3 p-3 sm:p-5">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <h2 class="flex items-center gap-2 text-lg font-semibold">
-          <PackagePlus class="size-5 shrink-0 text-primary" />
-          {{ t('share.daily') }}
-        </h2>
+        <h2 class="sr-only">{{ t('share.daily') }}</h2>
         <ReceiptDatePicker v-model="day" :loading="loading" @reload="load(true)" />
       </div>
       <p class="flex gap-2 rounded-[10px] bg-muted/60 p-2.5 text-xs leading-5 text-foreground/80">
@@ -270,6 +257,14 @@ function printSheet(el: HTMLElement) {
           <span class="h-3 border-l border-primary/25"></span>
           {{ fmt(favorites.only.value ? visible.reduce((n, s) => n + s.boxes, 0) : total) }} {{ t('share.boxes') }}
         </div>
+        <button
+          v-if="favorites.allowed.value"
+          class="w-fit text-sm rounded-xl px-3 min-h-10 text-primary hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:font-semibold"
+          :aria-pressed="favorites.only.value"
+          @click="favorites.toggle"
+        >
+          {{ favorites.only.value ? '★' : '☆' }} {{ fw('fav') }} {{ favorites.error.value ? fw('fail') : '' }}
+        </button>
         <label class="relative order-last w-full sm:order-none sm:ml-auto sm:w-60">
           <Search class="pointer-events-none absolute left-3 top-3 size-4 text-muted-foreground" />
           <Input

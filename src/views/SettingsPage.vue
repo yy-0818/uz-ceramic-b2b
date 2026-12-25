@@ -188,11 +188,7 @@ const onSubmit = async () => {
         {{ t(password ? 'child.password' : 'child.title') }}
       </button>
     </div>
-    <nav
-      v-if="canEditStaff"
-      :aria-label="t('nav.settings')"
-      class="grid grid-cols-2 gap-1 rounded-xl border bg-card p-1 shadow-sm md:flex md:flex-wrap"
-    >
+    <nav v-if="canEditStaff" :aria-label="t('nav.settings')" class="ui-tabs settings-tabs">
       <RouterLink
         v-for="tab in [
           { to: '/settings', label: t('staff.profileTitle') },

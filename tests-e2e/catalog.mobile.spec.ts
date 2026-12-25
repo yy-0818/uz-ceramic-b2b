@@ -689,14 +689,19 @@ for (const [theme, locale, width] of [
     await expect(breadcrumb.locator('a[href="/catalog"]')).toBeVisible()
     await expect(breadcrumb.locator('[aria-current="page"]')).toBeVisible()
     await expect(page.locator('main nav [aria-current="page"]')).toHaveCount(0)
-    const gridAnimation = () => page.locator('.studio').evaluate((el) => getComputedStyle(el, '::before').animationName)
-    const dotAnimation = () => page.locator('.studio').evaluate((el) => getComputedStyle(el, '::after').animationName)
-    await page.emulateMedia({ reducedMotion: 'no-preference' })
-    await expect.poll(dotAnimation).toBe('grid-drift, grid-breathe')
-    await expect.poll(gridAnimation).toBe('grid-drift')
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await expect.poll(gridAnimation).toBe('none')
-    await expect.poll(dotAnimation).toBe('none')
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      await page.emulateMedia({ reducedMotion })
+      const layers = await page.locator('.studio').evaluate((el) =>
+        ['::before', '::after'].map((layer) => {
+          const style = getComputedStyle(el, layer)
+          return [style.animationName, style.backgroundImage]
+        }),
+      )
+      expect(layers).toEqual([
+        ['none', 'none'],
+        ['none', 'none'],
+      ])
+    }
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await capture('checkout')
     const submit = page.locator(width >= 1024 ? 'aside button' : 'div.fixed button').last()

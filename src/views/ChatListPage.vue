@@ -7,6 +7,6 @@ const { owner } = useMessaging()
   <ChatDesk
     v-if="owner"
     :key="owner"
-    class="max-md:flex-1 max-md:min-h-0 md:h-[calc(100dvh-7rem)] md:min-h-72 rounded-2xl border shadow-sm"
+    class="max-md:flex-1 max-md:min-h-0 md:h-[calc(100dvh-5.5rem)] md:min-h-72 rounded-xl border"
   />
 </template>

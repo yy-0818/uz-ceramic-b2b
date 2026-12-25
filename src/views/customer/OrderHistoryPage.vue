@@ -3,6 +3,7 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import { useField } from '@/views/layout/quick'
 import { historyStatus, historyLabel, orderProgress, salesDocument } from '@/lib/orderProgress'
 import { catalogUnit } from '@/lib/catalogUnit'
 import { useMediaQuery } from '@vueuse/core'
@@ -68,7 +69,7 @@ function chatTarget(o: OrderRow) {
   return { path: '/chat', query: { room: 's:' + id, ...(attach ? { order: o.id, no: o.order_no } : {}) } }
 }
 
-const keyword = ref('')
+const keyword = useField('/orders')
 
 const delayed = ref(false)
 let timer: ReturnType<typeof setTimeout>

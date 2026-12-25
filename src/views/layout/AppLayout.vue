@@ -3,8 +3,12 @@
   按角色显示导航；移动端底部精简为 4 个主项，工作台直达
 -->
 <script setup lang="ts">
+import QuickSearch from './QuickSearch.vue'
+import { provideFields } from './quick'
+import { useLocalStorage } from '@vueuse/core'
+provideFields()
 import { provideSales } from '@/views/trade/access'
-import { ShoppingBag, Store } from 'lucide-vue-next'
+import { ShoppingBag, Store, ChevronDown } from 'lucide-vue-next'
 const salesEnabled = provideSales()
 import { allows, accessible } from '@/lib/staffPermissions'
 import { useUsageTracking } from '@/lib/accountUsage'
@@ -50,11 +54,25 @@ import NotificationBell from '@/components/chat/NotificationBell.vue'
 
 const { t } = useI18n()
 const inventoryAccess = provideInventoryAccess()
-const compact = ref(false)
+
 const router = useRouter()
 const route = useRoute()
 const productDetail = computed(() => route.path === '/catalog' && !!(route.query.product || route.query.model))
 const { account, appUser, authUser, isAdmin, signOut } = useAuth()
+const uiKey = computed(() => ['tp:ui3', appUser.value?.id, account.value?.id, account.value?.parent_id].join(':'))
+const preferences = useLocalStorage<Record<string, { compact?: boolean; density?: string }>>('tp:ui3:preferences', {})
+const compact = computed({
+  get: () => preferences.value[uiKey.value]?.compact === true,
+  set: (compact: boolean) => {
+    preferences.value[uiKey.value] = { ...preferences.value[uiKey.value], compact }
+  },
+})
+const density = computed({
+  get: () => preferences.value[uiKey.value]?.density || 'normal',
+  set: (density: string) => {
+    preferences.value[uiKey.value] = { ...preferences.value[uiKey.value], density }
+  },
+})
 useUsageTracking(() =>
   ['customer', 'fin_customer'].includes(appUser.value?.role ?? '') ? appUser.value?.id : undefined,
 )
@@ -149,13 +167,33 @@ const primaryItems = computed<NavItem[]>(() => {
   return picked
 })
 
+const folded = useLocalStorage<Record<string, string[]>>('tp:ui3:groups', {})
+function isExpanded(key: string) {
+  return !folded.value[uiKey.value]?.includes(key)
+}
+function toggleSection(key: string) {
+  const list = folded.value[uiKey.value] || []
+  folded.value[uiKey.value] = list.includes(key) ? list.filter((k) => k !== key) : [...list, key]
+}
 const navigationGroups = computed(() => {
   const groups = [
     {
       key: 'workspace',
       title: t('nav.workspaceSection'),
-      items: navItems.value.filter(
-        (item) => !item.to.startsWith('/admin/') && !['/chat', '/notifications', '/settings'].includes(item.to),
+      items: navItems.value.filter((item) => item.to === '/workspace'),
+    },
+    {
+      key: 'supply',
+      title: t('navSupply'),
+      items: navItems.value.filter((item) =>
+        ['/catalog', '/inventory', '/receipts', '/prices', '/showroom', '/guest/products'].includes(item.to),
+      ),
+    },
+    {
+      key: 'trade',
+      title: t('navTrade'),
+      items: navItems.value.filter((item) =>
+        ['/purchase', '/sales', '/orders', '/finance', '/finance/balances'].includes(item.to),
       ),
     },
     {
@@ -171,6 +209,14 @@ const navigationGroups = computed(() => {
   ]
   return groups.filter((group) => group.items.length)
 })
+watch(
+  () => route.path,
+  (path) => {
+    const current = navigationGroups.value.find((group) => group.items.some((i) => i.to === path))
+    if (current && !isExpanded(current.key)) toggleSection(current.key)
+  },
+  { immediate: true },
+)
 const isTestCustomer = computed(() => appUser.value?.role === 'test_customer')
 const isGuest = computed(() => appUser.value?.role === 'guest')
 const roleLabel = computed(() =>
@@ -298,6 +344,7 @@ const onBack = usePageBack()
 
 <template>
   <div
+    :data-density="density"
     class="studio min-h-dvh flex flex-col md:flex-row"
     :class="{ 'product-detail': productDetail, 'daily-receipts': route.name === 'receipts' }"
   >
@@ -306,8 +353,8 @@ const onBack = usePageBack()
       :class="{ compact }"
       class="app-sidebar glass hidden md:sticky top-0 md:flex w-64 shrink-0 border-r border-border/60 flex-col h-dvh self-start"
     >
-      <div class="flex h-20 shrink-0 items-center justify-between px-4">
-        <span class="rail-label inline-flex items-center gap-2 text-2xl font-bold tracking-tight">
+      <div class="flex h-16 shrink-0 items-center justify-between px-4">
+        <span class="rail-label inline-flex items-center gap-2 text-xl font-bold tracking-tight">
           <img src="/icon-192.png" width="36" height="36" alt="" />
           TilePort
         </span>
@@ -323,36 +370,46 @@ const onBack = usePageBack()
         </Button>
       </div>
       <nav class="flex-1 min-h-0 overflow-y-auto px-3 pb-4">
-        <div v-for="group in navigationGroups" :key="group.key" class="mt-4 first:mt-1">
-          <p
-            class="rail-label mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/80"
+        <div v-for="group in navigationGroups" :key="group.key" class="mt-2 first:mt-1">
+          <button
+            v-if="group.key !== 'workspace' && !compact"
+            class="flex items-center w-full justify-between text-xs text-muted-foreground px-3 py-1.5 hover:text-primary"
+            :aria-expanded="isExpanded(group.key)"
+            @click="toggleSection(group.key)"
           >
             {{ group.title }}
-          </p>
-          <RouterLink
-            v-for="item in group.items"
-            :key="item.to"
-            :to="item.to"
-            :title="item.name"
-            :aria-label="item.name"
-            :aria-current="isActive(item.to) ? 'page' : undefined"
-            class="mb-1 flex items-center gap-3 rounded-full border px-3 py-2.5 text-[13px] font-medium transition-[background-color,color,border-color] duration-150"
-            :class="
-              isActive(item.to)
-                ? 'liquid-action border-transparent bg-primary text-primary-foreground'
-                : 'border-transparent text-muted-foreground hover:bg-muted/70 hover:text-foreground'
-            "
-          >
-            <component :is="item.icon" class="h-[18px] w-[18px] shrink-0" :stroke-width="isActive(item.to) ? 2 : 1.7" />
-            <span class="rail-label">{{ item.name }}</span>
-            <span
-              v-if="item.to === '/chat' && chatUnread"
-              class="ml-auto rounded-full bg-red-600 px-1.5 text-xs text-white"
+            <ChevronDown class="size-3 shrink-0" :class="{ '-rotate-90': !isExpanded(group.key) }" />
+          </button>
+          <div v-show="compact || isExpanded(group.key)">
+            <RouterLink
+              v-for="item in group.items"
+              :key="item.to"
+              :to="item.to"
+              :title="item.name"
+              :aria-label="item.name"
+              :aria-current="isActive(item.to) ? 'page' : undefined"
+              class="mb-0.5 flex items-center gap-3 rounded-lg border px-3 py-2.5 text-[13px] font-medium transition-[background-color,color,border-color] duration-150"
+              :class="
+                isActive(item.to)
+                  ? 'border-transparent bg-primary/10 text-primary'
+                  : 'border-transparent text-muted-foreground hover:bg-muted/70 hover:text-foreground'
+              "
             >
-              {{ chatUnread }}
-            </span>
-            <span v-else-if="isActive(item.to)" class="rail-label ml-auto h-1.5 w-1.5 rounded-full bg-current" />
-          </RouterLink>
+              <component
+                :is="item.icon"
+                class="h-[18px] w-[18px] shrink-0"
+                :stroke-width="isActive(item.to) ? 2 : 1.7"
+              />
+              <span class="rail-label">{{ item.name }}</span>
+              <span
+                v-if="item.to === '/chat' && chatUnread"
+                class="ml-auto rounded-full bg-red-600 px-1.5 text-xs text-white"
+              >
+                {{ chatUnread }}
+              </span>
+              <span v-else-if="isActive(item.to)" class="rail-label ml-auto h-1.5 w-1.5 rounded-full bg-current" />
+            </RouterLink>
+          </div>
         </div>
       </nav>
       <div :title="sidebarName" class="rail-account mx-3 mb-3 shrink-0 rounded-xl border border-border/50 bg-card/70">
@@ -386,6 +443,7 @@ const onBack = usePageBack()
         'tools-covered': toolsCovered,
         'gallery-page': route.name === 'showroom',
         'chat-page': route.path === '/chat',
+        'stock-page': route.name === 'inventory',
         'bounded-page': ['inventory', 'notifications', 'orders', 'prices', 'balances', 'finance'].includes(
           String(route.name),
         ),
@@ -396,7 +454,7 @@ const onBack = usePageBack()
         :class="{ 'app-header--scrolled': headerScrolled }"
         class="app-header glass sticky top-0 z-40 min-h-16 shrink-0 border-b border-border/70 flex items-center justify-between gap-2 px-3 md:px-7"
       >
-        <div class="flex items-center gap-2 min-w-0">
+        <div class="flex items-center gap-2 min-w-0 max-lg:mr-auto">
           <button
             v-if="showBack && !isGuest"
             type="button"
@@ -430,6 +488,7 @@ const onBack = usePageBack()
             <span class="text-[15px] font-semibold tracking-tight truncate">{{ pageTitle }}</span>
           </template>
           <Badge
+            v-if="isTestCustomer || isGuest"
             variant="secondary"
             :class="
               route.meta.title === 'nav.allProducts'
@@ -442,6 +501,7 @@ const onBack = usePageBack()
             {{ roleLabel }}
           </Badge>
         </div>
+        <QuickSearch :items="navItems" :density="density" :test-user="isTestCustomer" @density="density = $event" />
         <div class="flex shrink-0 items-center gap-1">
           <NotificationBell v-if="appUser && allows(appUser, 'notifications') && !isGuest && !isTestCustomer" />
           <LocaleMenu v-if="!isGuest" />
@@ -527,6 +587,7 @@ const onBack = usePageBack()
         productDetail ||
         route.path === '/notifications' ||
         ((route.name === 'workspace' ||
+          route.name === 'inventory' ||
           route.name === 'receipts' ||
           route.path === '/catalog' ||
           route.path === '/admin/products' ||
@@ -580,17 +641,18 @@ const onBack = usePageBack()
 
 .app-header {
   padding-top: env(safe-area-inset-top);
-  margin: 0.5rem 0.75rem 0;
-  top: 0.5rem;
-  min-height: 3.5rem;
-  border-radius: 1.65rem;
+  margin: 0;
+  top: 0;
+  min-height: calc(52px + env(safe-area-inset-top));
+  border-radius: 0;
+  padding-inline: 10px;
+  gap: 2px;
 }
 @media (min-width: 768px) {
   .app-header {
-    margin: 1rem 1rem 0;
-    top: 1rem;
-    min-height: 4rem;
-    border-radius: 1.8rem;
+    min-height: 56px;
+    padding-inline: var(--gutter);
+    gap: 12px;
   }
 }
 .app-sidebar {
@@ -609,7 +671,9 @@ const onBack = usePageBack()
   overflow-x: hidden;
 }
 .app-sidebar nav a {
-  height: 42px;
+  min-height: 38px;
+  height: auto;
+  padding-block: 7px;
   overflow: hidden;
 }
 .rail-label {
@@ -690,14 +754,16 @@ const onBack = usePageBack()
   }
 }
 .app-sidebar.compact {
-  width: 4.6rem;
+  width: 72px;
 }
 .app-sidebar {
-  top: 1rem;
-  margin: 1rem 0 1rem 1rem;
-  height: calc(100dvh - 2rem);
-  border-radius: 1.8rem;
-  width: clamp(13rem, 20vw, 16rem);
+  top: 0;
+  margin: 0;
+  height: 100dvh;
+  border-radius: 0;
+  width: clamp(216px, 17vw, 232px);
+  background: hsl(var(--card));
+  box-shadow: none;
 }
 
 @media (max-width: 767px) {
@@ -788,17 +854,18 @@ const onBack = usePageBack()
     min-height: 0;
   }
   .bounded-page > main {
-    padding-bottom: 1rem;
+    padding-bottom: 0;
   }
   .workspace {
-    --gutter: clamp(1.5rem, 3.65vw, 6rem);
+    --gutter: clamp(16px, 1.4vw, 24px);
   }
 }
 .workspace > main {
   padding-inline: var(--gutter);
 }
 .workspace > .app-header {
-  margin-inline: max(var(--gutter), calc(50% - 72rem + var(--gutter)));
+  margin-inline: 0;
+  box-shadow: none;
 }
 
 @supports ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {

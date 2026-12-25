@@ -101,7 +101,6 @@ const {
   pagedModels,
 } = useCatalogInventory()
 
-const finderQuery = ref('')
 const hub = computed<boolean>(
   (previous) =>
     role.value !== 'test_customer' &&
@@ -421,7 +420,6 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
       'finder-split': finderSplit,
     }"
   >
-    <ProductNav v-if="hub && !fullDetail && role !== 'test_customer'" :term="finderQuery" />
     <Finder
       v-if="hub && appUser && fetched"
       v-show="!fullDetail || finderSplit"
@@ -429,7 +427,6 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
       :uid="appUser.id"
       :products="products"
       :groups="groups"
-      @term="finderQuery = $event"
       @refresh="
         () => {
           invalidatePages('inventory')
@@ -439,7 +436,7 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
     />
     <header
       v-if="!hub || fullDetail"
-      class="catalog-tools glass sticky top-[calc(4.5rem+env(safe-area-inset-top))] md:top-24 z-20 rounded-[16px] border border-border/60 bg-card shadow-sm"
+      class="catalog-tools glass sticky top-[calc(3.25rem+env(safe-area-inset-top))] md:top-14 z-20 rounded-[16px] border border-border/60 bg-card shadow-sm"
       :class="fullDetail ? 'space-y-2 p-1.5 sm:px-3 sm:py-2' : ['browse-tools', { 'catalog-home': !showModels }]"
     >
       <div class="catalog-heading flex items-center gap-2">

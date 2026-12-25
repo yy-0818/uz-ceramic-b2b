@@ -46,6 +46,7 @@ const customer = computed(() => ['customer', 'fin_customer'].includes(appUser.va
 const fav = computed<boolean>(
   (previous) => customer.value && (route.path === '/catalog' ? route.query.hub === 'fav' : !!previous),
 )
+const showFilters = ref(false)
 const phone = useMediaQuery('(max-width:767px)')
 const key = 'finder:' + props.uid + ':'
 const mobileMode = useLocalStorage(key + 'phone', appUser.value?.role === 'admin' ? 'list' : 'grid')
@@ -320,6 +321,24 @@ onDeactivated(() => {
 <template>
   <section class="finder">
     <div class="head">
+      <nav class="finder-nav" :aria-label="w('hub')">
+        <RouterLink to="/catalog" aria-current-value="false">{{ t('nav.catalog') }}</RouterLink>
+        <RouterLink
+          :aria-current-value="fav ? 'false' : 'page'"
+          to="/catalog?hub=find"
+          :aria-current="!fav ? 'page' : undefined"
+        >
+          {{ w('hub') }}
+        </RouterLink>
+        <RouterLink
+          v-if="customer"
+          :aria-current-value="fav ? 'page' : 'false'"
+          to="/catalog?hub=fav"
+          :aria-current="fav ? 'page' : undefined"
+        >
+          {{ w('fav') }}
+        </RouterLink>
+      </nav>
       <div>
         <h2 class="text-lg font-semibold">
           <span class="sr-only">{{ fav ? w('fav') : w('hub') }}</span>
@@ -328,6 +347,20 @@ onDeactivated(() => {
           </small>
         </h2>
       </div>
+      <button
+        :class="{ on: batch }"
+        v-if="appUser && accessible(appUser, '/purchase')"
+        :aria-pressed="batch"
+        @click="
+          () => {
+            batch = !batch
+            picks = []
+          }
+        "
+      >
+        <ListChecks :size="17" />
+        {{ trade('selectAll') }} {{ picks.length || '' }}
+      </button>
       <button :aria-expanded="advanced" @click="advanced = !advanced" :class="{ on: advanced }">
         <Calculator :size="16" />
         {{ w('find') }}
@@ -356,7 +389,7 @@ onDeactivated(() => {
         <RefreshCw :size="16" />
       </button>
     </div>
-    <div class="tools filters">
+    <div class="tools filters" :class="{ collapsed: !showFilters }">
       <label class="flex items-center gap-2 grow min-w-0 rounded-xl px-3 bg-muted">
         <Search :size="17" />
         <input
@@ -367,6 +400,15 @@ onDeactivated(() => {
           class="grow w-24 !border-0 !bg-transparent"
         />
       </label>
+      <button
+        class="toggle-filters"
+        :class="{ on: showFilters || category || size || finish }"
+        :aria-expanded="showFilters"
+        @click="showFilters = !showFilters"
+      >
+        {{ t('catalogUi.filters') }}
+        <span v-if="category || size || finish">{{ [category, size, finish].filter(Boolean).length }}</span>
+      </button>
       <select v-model="category" :aria-label="w('all')">
         <option value="">{{ w('all') }}</option>
         <option v-for="c in cats" :key="c">{{ c }}</option>
@@ -458,20 +500,7 @@ onDeactivated(() => {
     >
       {{ w('empty') }}
     </p>
-    <div v-if="appUser && accessible(appUser, '/purchase')" class="flex flex-wrap items-center gap-2">
-      <button
-        class="text-primary"
-        :aria-pressed="batch"
-        @click="
-          () => {
-            batch = !batch
-            picks = []
-          }
-        "
-      >
-        <ListChecks :size="17" />
-        {{ trade('selectAll') }} {{ picks.length || '' }}
-      </button>
+    <div v-if="picks.length && appUser && accessible(appUser, '/purchase')" class="flex flex-wrap items-center gap-2">
       <template v-if="picks.length">
         <RouterLink
           class="text-sm px-3 py-2 rounded-xl bg-primary text-primary-foreground"
@@ -505,15 +534,19 @@ onDeactivated(() => {
           :disabled="picks.length >= 100 && !picks.includes(p.product_id)"
         />
         <button class="tile" @click="open(p, best?.code)">
-          <img v-if="p.image_url" :src="p.image_url" loading="lazy" alt="" />
+          <img v-if="p.image_url" :src="p.image_url" loading="lazy" decoding="async" alt="" />
           <span v-else class="blank"><Photo /></span>
           <span class="title">
             <strong>{{ p.model }}</strong>
             <small>{{ p.category }} · {{ sizeOf(p) }}</small>
           </span>
           <span v-if="!active" class="nums">
-            <b>L1 · {{ p.total_boxes_level1 }}</b>
-            <small>L2 · {{ p.total_boxes_level2 }} {{ t('customer.catalog.box') }}</small>
+            <b :class="{ 'text-muted-foreground font-normal': !p.total_boxes_level1 }">
+              L1 · {{ p.total_boxes_level1 }}
+            </b>
+            <small :class="{ '!text-primary !font-semibold': !p.total_boxes_level1 && p.total_boxes_level2 }">
+              L2 · {{ p.total_boxes_level2 }} {{ t('customer.catalog.box') }}
+            </small>
           </span>
           <span v-else class="nums">
             <b>L{{ level }} · {{ w('need') }} {{ n }} {{ t('customer.catalog.box') }}</b>
@@ -566,7 +599,7 @@ onDeactivated(() => {
       </div>
       <div v-else-if="showing" class="tiles grid">
         <button v-for="{ p } in results" :key="p.product_id" class="!block" @click="shown = p">
-          <img v-if="p.image_url" :src="p.image_url" loading="lazy" alt="" />
+          <img v-if="p.image_url" :src="p.image_url" loading="lazy" decoding="async" alt="" />
           {{ p.model }} · {{ sizeOf(p) }}
         </button>
       </div>
@@ -575,7 +608,7 @@ onDeactivated(() => {
 </template>
 <style scoped>
 .finder {
-  @apply space-y-3 min-w-0;
+  @apply space-y-2 min-w-0;
 }
 .head,
 .tools,
@@ -795,5 +828,132 @@ select {
     calc(100% - 10px) 50%;
   background-size: 4px 4px;
   background-repeat: no-repeat;
+}
+.finder-nav {
+  @apply flex items-center flex-wrap text-sm gap-1;
+}
+.finder-nav a {
+  @apply inline-flex items-center min-h-10 px-2 rounded-lg text-muted-foreground hover:bg-muted;
+}
+.finder-nav [aria-current='page'] {
+  @apply bg-primary/10 text-primary font-semibold;
+}
+.head button:not(.on) {
+  @apply bg-transparent border-transparent hover:bg-muted;
+}
+.head .on {
+  color: hsl(var(--primary-foreground));
+  background: hsl(var(--primary));
+}
+@media (max-width: 767px) {
+  .head {
+    gap: 2px;
+  }
+  .head button {
+    min-height: 44px;
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .finder-nav a {
+    padding-inline: 6px;
+    font-size: 13px;
+  }
+  .head > div {
+    margin-left: auto;
+    margin-right: 0;
+  }
+  .filters {
+    padding: 6px;
+    gap: 4px;
+  }
+  .filters input {
+    font-size: 16px;
+  }
+}
+@media (min-width: 768px) {
+  .head button,
+  .filters :is(button, input, select) {
+    min-height: 36px;
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+  .filters {
+    border-radius: 12px;
+  }
+  .tiles.grid {
+    gap: 10px;
+  }
+}
+.tiles.table {
+  display: block;
+  width: 100%;
+  border: 1px solid hsl(var(--border));
+  border-radius: 12px;
+  overflow: hidden;
+}
+.tiles.table article {
+  border-radius: 0;
+  border: 0;
+  border-bottom: 1px solid hsl(var(--border));
+}
+.tiles.table article:last-child {
+  border: 0;
+}
+.tiles.table .tile {
+  padding-block: var(--ui-cell);
+}
+.tiles.table .tile .title {
+  flex: 1;
+}
+.tiles.table .tile .nums {
+  font-variant-numeric: tabular-nums;
+}
+.tiles article:has(input:checked) {
+  box-shadow: inset 3px 0 hsl(var(--primary));
+  background: hsl(var(--primary) / 0.07);
+}
+.tiles .tile:focus-visible {
+  outline-offset: -3px;
+}
+@media (min-width: 900px) {
+  .tiles.list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    gap: 8px;
+  }
+  .tiles.list article {
+    margin: 0;
+  }
+  .tiles.table .tile .title {
+    flex-direction: row;
+    align-items: center;
+    gap: 18px;
+  }
+  .tiles.table .title b {
+    min-width: 35%;
+  }
+}
+.filters .toggle-filters {
+  display: none;
+}
+@media (max-width: 767px) {
+  .filters.collapsed select {
+    display: none;
+  }
+  .filters .toggle-filters {
+    display: inline-flex;
+    min-height: 44px;
+  }
+  .filters label {
+    flex-basis: calc(100% - 116px);
+    min-width: 0;
+  }
+  .filters button {
+    min-height: 44px;
+  }
+  .filters label input {
+    width: 0;
+    min-width: 0;
+  }
 }
 </style>

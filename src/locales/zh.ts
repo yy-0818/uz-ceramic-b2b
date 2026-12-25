@@ -1,4 +1,16 @@
 export default {
+  quickSearch: '搜索功能、商品或订单',
+  densityLabel: '显示密度',
+  densitydense: '紧凑',
+  densitynormal: '标准',
+  densityrelaxed: '舒适',
+  quickEmpty: '未找到可用功能',
+  offlineHint: '当前离线，库存和价格可能已变化',
+  closeSearch: '关闭搜索',
+  navSupply: '商品与库存',
+  navTrade: '订单与采购',
+  resetCols: '恢复默认列',
+
   tradeBuy: '采购中心',
   tradeSell: '销售助手',
   finderTitle: '选品中心',

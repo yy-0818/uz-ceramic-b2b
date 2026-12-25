@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ProductNav from '@/components/finder/ProductNav.vue'
 import { useWords } from '@/components/finder/tools'
 const fw = useWords()
 import { useRoute } from 'vue-router'
@@ -284,43 +283,9 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section class="flex min-w-0 flex-col gap-3 md:min-h-[25rem] md:flex-1 md:gap-4">
-    <div class="flex gap-2 min-w-0 shrink-0 items-center">
-      <ProductNav class="flex-1" />
-      <details v-if="sheet" class="relative text-sm">
-        <summary class="cursor-pointer whitespace-nowrap rounded-xl min-h-10 p-2.5 bg-muted hover:text-primary">
-          {{ currency }} {{ priceMin || priceMax ? '●' : '' }}
-        </summary>
-        <div class="absolute right-0 z-30 bg-card border shadow-lg p-3 rounded-xl mt-2 w-56 max-w-[80vw] space-y-2">
-          <input
-            :aria-label="fw('minimum')"
-            v-model.trim="priceMin"
-            class="w-full p-2 rounded-lg border bg-background"
-            inputmode="decimal"
-            :placeholder="fw('minimum')"
-          />
-          <input
-            :aria-label="fw('maximum')"
-            v-model.trim="priceMax"
-            class="w-full p-2 rounded-lg border bg-background"
-            inputmode="decimal"
-            :placeholder="fw('maximum')"
-          />
-          <button
-            @click="
-              () => {
-                priceMin = ''
-                priceMax = ''
-              }
-            "
-          >
-            {{ fw('reset') }}
-          </button>
-        </div>
-      </details>
-    </div>
     <Card class="flex min-w-0 flex-col overflow-hidden md:min-h-0 md:flex-1" :aria-busy="busy">
       <div
-        class="grid shrink-0 border-b p-2 sm:p-3 grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_2.75rem] items-center gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-2"
+        class="grid shrink-0 border-b p-2 sm:p-3 grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_auto] items-center gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-2"
       >
         <template v-if="data?.accounts.length">
           <div class="col-span-2 min-w-0 sm:col-span-1">
@@ -347,16 +312,53 @@ onBeforeUnmount(() => {
             :placeholder="t('common.search') + ' · ' + t('accountPricing.series')"
           />
         </template>
-        <Button
-          class="max-sm:col-start-3 max-sm:row-start-1 max-sm:justify-self-end size-11 p-0 sm:col-start-4"
-          size="sm"
-          :aria-label="t('common.refresh')"
-          variant="outline"
-          :disabled="busy"
-          @click="load(true)"
-        >
-          <RefreshCw class="size-4" :class="{ 'animate-spin': busy }" />
-        </Button>
+        <div class="flex gap-1 items-center justify-end max-sm:col-start-3 max-sm:row-start-1 sm:col-start-4">
+          <div v-if="sheet" class="flex justify-end">
+            <details v-if="sheet" class="relative text-sm">
+              <summary class="cursor-pointer whitespace-nowrap rounded-xl min-h-10 p-2.5 bg-muted hover:text-primary">
+                {{ currency }} {{ priceMin || priceMax ? '●' : '' }}
+              </summary>
+              <div
+                class="absolute right-0 z-30 bg-card border shadow-lg p-3 rounded-xl mt-2 w-56 max-w-[80vw] space-y-2"
+              >
+                <input
+                  :aria-label="fw('minimum')"
+                  v-model.trim="priceMin"
+                  class="w-full p-2 rounded-lg border bg-background"
+                  inputmode="decimal"
+                  :placeholder="fw('minimum')"
+                />
+                <input
+                  :aria-label="fw('maximum')"
+                  v-model.trim="priceMax"
+                  class="w-full p-2 rounded-lg border bg-background"
+                  inputmode="decimal"
+                  :placeholder="fw('maximum')"
+                />
+                <button
+                  @click="
+                    () => {
+                      priceMin = ''
+                      priceMax = ''
+                    }
+                  "
+                >
+                  {{ fw('reset') }}
+                </button>
+              </div>
+            </details>
+          </div>
+          <Button
+            class="max-sm:col-start-3 max-sm:row-start-1 max-sm:justify-self-end size-11 p-0 sm:col-start-4"
+            size="sm"
+            :aria-label="t('common.refresh')"
+            variant="outline"
+            :disabled="busy"
+            @click="load(true)"
+          >
+            <RefreshCw class="size-4" :class="{ 'animate-spin': busy }" />
+          </Button>
+        </div>
       </div>
       <DataLoading v-if="busy && !data" class="overflow-hidden p-3" />
       <p v-else-if="failed" role="alert" class="p-6 text-center text-destructive">

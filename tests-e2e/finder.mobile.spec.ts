@@ -6,7 +6,7 @@ for (const role of ['admin', 'clerk', 'customer', 'child', 'fin_customer', 'gues
     const width = isMobile ? 390 : 1440
     await page.setViewportSize({ width, height: isMobile ? 844 : 930 })
     await page.addInitScript((role) => {
-      localStorage.setItem('app:locale', 'zh')
+      if (!localStorage.getItem('app:locale')) localStorage.setItem('app:locale', 'zh')
       if (role === 'guest') Reflect.set(window, '__catalogGuest', true)
       if (role === 'test_customer') Reflect.set(window, '__testCustomer', true)
     }, role)
@@ -35,7 +35,7 @@ function from(table)`,
         `
 if(body.action==='stock-share')return {data:{day:body.day,sheets:[{name:'Tashkent',items:[{model:'A60F101',level:1,color:'D1',boxes:300},{model:'A60F102',level:1,color:'D2',boxes:60},{model:'A12P103',level:1,color:'D1',boxes:240}]}]},error:null}
 if(body.action==='prices')return {data:{date:new Date(Date.now()+18000000).toISOString().slice(0,10),accounts:[{id:'p1',name:'Tashkent Ceramics',category:'UZ',company:'Tashkent Ceramics',inn:'123456789',level:1,sheets:[{id:1,no:'N01',grade:1,country:'UZ',from:'2026-12-01'}]}],prices:['60F','60P','36E','12P'].map((code,i)=>({table:1,code,kind:'标准',value:5.25+i}))},error:null}
-if(body.action==='inventory') return {data:{rows:records.v_products_with_colors.map(p=>({model:p.model,series:p.category,group:'Tashkent',physical:p.total_boxes_level1+48,held:12,first:p.total_boxes_level1,second:36,available:p.total_boxes_level1+36}))},error:null}
+if(body.action==='inventory') return {data:{rows:[...records.v_products_with_colors,...records.v_products_with_colors.slice(0,8).map((p,i)=>({...p,model:'Z60F'+(300+i)}))].map(p=>({model:p.model,series:p.category,group:'Tashkent',physical:p.total_boxes_level1+48,held:12,first:p.total_boxes_level1,second:36,available:p.total_boxes_level1+36}))},error:null}
 window.__directoryCalls =`,
       )
     await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
@@ -113,9 +113,63 @@ window.__directoryCalls =`,
       await expect(page.getByText('A60F101', { exact: true })).toBeVisible()
     }
     if (role === 'admin') {
-      await nav.locator('[href^="/inventory"]').click()
+      await expect(nav.locator('[href^="/inventory"]')).toHaveCount(0)
+      if (isMobile) {
+        await page.locator('.quick-launch').click()
+        await page.getByRole('option', { name: '库存查询', exact: true }).click()
+      } else await page.locator('.app-sidebar a[href="/inventory"]').click()
       await expect(page.getByText('A60F101', { exact: true }).first()).toBeVisible()
+      await expect(page).toHaveURL(/inventory/)
+      await expect(page.locator(isMobile ? '.stock-list li' : '.stock-table tbody tr').first()).toBeVisible()
+      await expect(page.locator('.finder-nav')).toHaveCount(0)
       await shot('inventory')
+      await page.getByRole('button', { name: '显示列' }).click()
+      await expect(page.locator('dialog[open] input').first()).toBeVisible()
+      await shot('columns')
+      await page.keyboard.press('Escape')
+      if (!isMobile)
+        for (const [width, height, minimum] of [
+          [1366, 768, 10],
+          [1920, 1080, 16],
+        ] as const) {
+          await page.setViewportSize({ width, height })
+          const count = await page
+            .locator('.stock-table tbody tr')
+            .evaluateAll(
+              (rows) =>
+                rows.filter(
+                  (row) =>
+                    row.getBoundingClientRect().bottom <=
+                    Math.min(innerHeight, row.closest('.stock-table')!.getBoundingClientRect().bottom + 1),
+                ).length,
+            )
+          console.log('Visible inventory rows', width, count)
+          expect(count).toBeGreaterThanOrEqual(minimum)
+        }
+      if (!isMobile) await page.setViewportSize({ width: 1440, height: 930 })
+      if (isMobile) await page.locator('.quick-launch').click()
+      else await page.keyboard.press('Control+k')
+      const quick = page.locator('.quick-dialog')
+      await quick.getByRole('button', { name: '紧凑' }).click()
+      await quick.locator('input').fill('A60F101')
+      await expect(quick.getByRole('option', { name: /A60F101 商品/ })).toBeVisible()
+      await shot('search')
+      await quick.getByRole('option', { name: /库存查询/ }).click()
+      await expect(page.locator('.studio')).toHaveAttribute('data-density', 'dense')
+      await expect(page.locator('main input[type=search]').first()).toHaveValue('A60F101')
+      await page.reload()
+      await expect(page.locator('.studio')).toHaveAttribute('data-density', 'dense')
+      await expect(page.locator('main input[type=search]').first()).toHaveValue('A60F101')
+      for (const lang of ['ru', 'uz', 'en', 'zh']) {
+        await page.evaluate((l) => {
+          localStorage.setItem('app:locale', l)
+          localStorage.setItem('app:theme', 'dark')
+        }, lang)
+        await page.goto('/inventory')
+        await expect(page.locator('html')).toHaveClass(/dark/)
+        await expect(page.locator(isMobile ? '.stock-list li' : '.stock-table tbody tr').first()).toBeVisible()
+        await shot('inventory-' + lang)
+      }
     }
   })
 }

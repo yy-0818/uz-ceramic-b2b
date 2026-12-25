@@ -1,4 +1,16 @@
 export default {
+  quickSearch: 'Поиск разделов, товаров и заказов',
+  densityLabel: 'Плотность',
+  densitydense: 'Компактно',
+  densitynormal: 'Обычно',
+  densityrelaxed: 'Свободно',
+  quickEmpty: 'Разделы не найдены',
+  offlineHint: 'Нет сети. Цены и остатки могли измениться.',
+  closeSearch: 'Закрыть поиск',
+  navSupply: 'Товары и склад',
+  navTrade: 'Заказы и закупки',
+  resetCols: 'Сбросить столбцы',
+
   tradeBuy: 'Закупки',
   tradeSell: 'Продажи',
   finderTitle: 'Подбор плитки',
