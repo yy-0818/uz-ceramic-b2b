@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ChevronDown, RefreshCw } from 'lucide-vue-next'
+import { ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-vue-next'
 import Select from '@/components/ui/Select.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import { useI18n } from '@/lib/i18n'
@@ -139,36 +139,77 @@ const scope = computed(() =>
         .join(',')
     : '',
 )
-watch([selected, scope], () => (page.value = 0), { flush: 'sync' })
+const historyPage = ref(0)
+const historyRows = ref<Login[]>([])
+const loading = ref(false)
+const historyError = ref(false)
+const historyList = ref<HTMLElement>()
+watch(historyPage, () => {
+  if (window.matchMedia('(max-width: 767px)').matches) historyList.value?.scrollIntoView({ block: 'start' })
+})
+const identity = computed(() => {
+  const u = person.value
+  return u
+    ? [...new Set([u.p.account_name, u.a.account_name, u.name].filter((v) => v && v !== u.email))].join(' · ')
+    : ''
+})
+watch(scope, () => (historyPage.value = 0), { flush: 'sync' })
 watch(
-  [selected, scope, page, retry],
-  async ([id, ids, n], _, cleanup) => {
-    records.value = []
-    detail.value = undefined
-    error.value = false
-    if (!id && !props.history) return
-    let current = true
+  [scope, historyPage, retry],
+  async ([ids, n], _, cleanup) => {
+    let active = true
     cleanup(() => {
-      current = false
+      active = false
     })
-    busy.value = true
+    historyRows.value = []
+    historyError.value = false
+    loading.value = !!ids
+    if (!ids) return
+    if (historyList.value) historyList.value.scrollTop = 0
     try {
-      const [logs, details] = await Promise.all([
-        readUsage<Login>('history', id || null, n, id ? null : ids.split(',').filter(Boolean)),
-        id ? readUsage<Usage>('summary', id) : Promise.resolve([]),
-      ])
-      if (current) {
-        records.value = logs
-        detail.value = details[0]
-      }
+      const logs = await readUsage<Login>('history', null, n, ids.split(','))
+      if (active) historyRows.value = logs
     } catch {
-      if (current) error.value = true
+      if (active) historyError.value = true
     } finally {
-      if (current) busy.value = false
+      if (active) loading.value = false
     }
   },
   { immediate: true },
 )
+watch(
+  selected,
+  () => {
+    page.value = 0
+    detail.value = undefined
+  },
+  { flush: 'sync' },
+)
+const retryDetail = ref(0)
+watch([selected, page, retryDetail], async ([id, n], _, cleanup) => {
+  if (!id) return
+  let active = true
+  cleanup(() => {
+    active = false
+  })
+  busy.value = true
+  error.value = false
+  records.value = []
+  try {
+    const [logs, summaryRows] = await Promise.all([
+      readUsage<Login>('history', id, n),
+      detail.value ? [detail.value] : readUsage<Usage>('summary', id),
+    ])
+    if (active) {
+      records.value = logs
+      detail.value = summaryRows[0]
+    }
+  } catch {
+    if (active) error.value = true
+  } finally {
+    if (active) busy.value = false
+  }
+})
 const bars = computed(() => Array.from({ length: 7 }, (_, i) => detail.value?.days[6 - i] || 0))
 const day = (i: number) =>
   new Date(now.value - (6 - i) * 86400000).toLocaleDateString(numberLocale.value, {
@@ -208,14 +249,17 @@ function manage(a: Account) {
           <strong class="text-lg tabular-nums">{{ counts[key] }}</strong>
         </button>
       </div>
-      <div class="toolbar box">
-        <input
-          v-model="query"
-          type="search"
-          class="w-full min-w-0"
-          :placeholder="l('search')"
-          :aria-label="l('search')"
-        />
+      <div class="toolbar box" :class="{ 'history-tools': history }">
+        <label class="relative flex items-center">
+          <Search class="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
+          <input
+            v-model="query"
+            type="search"
+            class="w-full min-w-0 !pl-9"
+            :placeholder="l('search')"
+            :aria-label="l('search')"
+          />
+        </label>
         <button :aria-label="l('retry')" @click="reload()">
           <RefreshCw class="size-4" />
         </button>
@@ -341,22 +385,64 @@ function manage(a: Account) {
           </template>
         </div>
       </div>
-      <component
-        :is="history && !selected ? 'div' : Dialog"
-        v-if="history || selected"
-        :open="!!selected"
-        :title="person?.email || l('history')"
-        class="usage text-sm"
-        :class="selected ? 'sm:ml-auto sm:h-full sm:max-w-lg' : 'box'"
+      <section v-if="history" class="overflow-hidden rounded-xl border bg-card">
+        <div class="log-line log-head bg-muted/60 text-xs font-semibold text-muted-foreground">
+          <span>{{ l('people') }}</span>
+          <span>{{ l('signedAt') }}</span>
+          <span>{{ l('client') }}</span>
+        </div>
+        <div ref="historyList" class="log-list divide-y" :aria-busy="loading">
+          <button v-if="historyError" @click="retry++">{{ t('feedback.failed') }} · {{ l('retry') }}</button>
+          <div v-else-if="loading" class="space-y-3 p-4">
+            <div v-for="i in 5" :key="i" class="h-10 rounded-lg bg-muted motion-safe:animate-pulse" />
+          </div>
+          <p v-else-if="!historyRows.length" class="py-10 text-center text-muted-foreground">{{ l('empty') }}</p>
+          <button
+            v-for="(r, i) in historyRows"
+            :key="i"
+            class="log-line text-left transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+            :aria-expanded="selected === r.uid"
+            @click="selected = r.uid"
+          >
+            <span class="who">
+              <strong class="block text-sm">{{ byId.get(r.uid)?.p.account_name }}</strong>
+              <small>{{ byId.get(r.uid)?.email }}</small>
+            </span>
+            <time class="tabular-nums">{{ date(r.started) }}</time>
+            <small>{{ r.device || '—' }}</small>
+            <ChevronRight class="size-4 text-muted-foreground" />
+          </button>
+        </div>
+        <div v-if="historyPage || historyRows.length === 50" class="flex items-center justify-center gap-3 border-t">
+          <button :disabled="!historyPage || loading" @click="historyPage--">
+            {{ t('externalCustomers.previous') }}
+          </button>
+          {{ historyPage + 1 }}
+          <button :disabled="historyRows.length < 50" @click="historyPage++">{{ t('externalCustomers.next') }}</button>
+        </div>
+      </section>
+      <Dialog
+        v-if="person"
+        open
+        :title="person.email || l('usage')"
+        class="usage text-sm sm:max-w-2xl"
         @update:open="selected = ''"
       >
-        <template v-if="person && detail">
-          <p class="font-semibold">{{ person.p.account_name }} · {{ person.a.account_name }} · {{ person.name }}</p>
-          <button class="my-2" @click="manage(person.a)">
-            {{ l('manage') }}
-          </button>
-          <dl class="grid grid-cols-2 gap-3">
+        <div class="mb-3 flex items-center justify-between gap-2">
+          <div>
+            <strong>{{ identity }}</strong>
+            <small class="block">{{ l(person.type) }} · {{ l(person.state) }}</small>
+          </div>
+          <button class="shrink-0 border text-primary" @click="manage(person.a)">{{ l('manage') }} ↗</button>
+        </div>
+        <div v-if="busy && !detail" aria-busy="true" class="grid grid-cols-2 gap-2 motion-safe:animate-pulse">
+          <div v-for="i in 6" :key="i" class="h-16 rounded-xl bg-muted" />
+          <div class="col-span-2 h-32 rounded-xl bg-muted" />
+        </div>
+        <template v-if="detail">
+          <dl class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-3">
             <div
+              class="bg-card p-2.5 last:col-span-2 sm:last:col-span-1"
               v-for="(value, k) in {
                 created: date(detail.created_at),
                 first: date(detail.first_login),
@@ -373,11 +459,11 @@ function manage(a: Account) {
               <dt>
                 <small>{{ l(String(k)) }}</small>
               </dt>
-              <dd>{{ value }}</dd>
+              <dd class="font-semibold tabular-nums">{{ value }}</dd>
             </div>
           </dl>
           <h3>{{ l('trend') }}</h3>
-          <div class="flex justify-around gap-1">
+          <div class="grid grid-cols-7 gap-1 rounded-xl bg-muted/50 py-3">
             <div v-for="(v, i) in bars" :key="i" class="flex flex-col items-center justify-end text-xs">
               {{ v }}
               <i
@@ -396,27 +482,18 @@ function manage(a: Account) {
           <h3>{{ l('history') }}</h3>
           <small>{{ l('notice') }}</small>
         </template>
-        <template v-if="selected || history">
-          <button v-if="error" @click="retry++">{{ t('feedback.failed') }} · {{ l('retry') }}</button>
-          <p v-else-if="busy">…</p>
-          <p v-else-if="!records.length">{{ l('empty') }}</p>
-          <button
-            v-for="(r, i) in records"
-            :key="i"
-            class="flex w-full flex-wrap justify-between gap-2 border-t text-left"
-            :disabled="!!selected"
-            @click="selected = r.uid"
-          >
-            <b v-if="!selected">{{ byId.get(r.uid)?.p?.account_name }} · {{ byId.get(r.uid)?.email }}</b>
-            <span>{{ date(r.started) }}</span>
-            <small>{{ r.device }}</small>
-          </button>
-          <div v-if="page || records.length === 50" class="flex justify-center gap-3">
-            <button :disabled="!page" @click="page--">{{ t('externalCustomers.previous') }}</button>
-            <button :disabled="records.length < 50" @click="page++">{{ t('externalCustomers.next') }}</button>
-          </div>
-        </template>
-      </component>
+        <button v-if="error" @click="retryDetail++">{{ t('feedback.failed') }} · {{ l('retry') }}</button>
+        <div v-else-if="busy && detail" class="h-14 rounded-lg bg-muted motion-safe:animate-pulse" />
+        <p v-else-if="!busy && !records.length">{{ l('empty') }}</p>
+        <div v-for="(r, i) in records" :key="i" class="flex justify-between gap-2 border-t py-2 text-xs">
+          <time>{{ date(r.started) }}</time>
+          <small>{{ r.device }}</small>
+        </div>
+        <div v-if="page || records.length === 50" class="flex justify-center gap-3">
+          <button :disabled="!page" @click="page--">{{ t('externalCustomers.previous') }}</button>
+          <button :disabled="records.length < 50" @click="page++">{{ t('externalCustomers.next') }}</button>
+        </div>
+      </Dialog>
     </template>
   </div>
 </template>
@@ -585,6 +662,53 @@ button.summaryRow {
   .usage-scroll {
     flex: none;
     overflow: visible;
+  }
+}
+
+.usage .history-tools {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.usage .log-line {
+  display: grid;
+  width: 100%;
+  align-items: center;
+  grid-template-columns: minmax(0, 2fr) 1fr 1fr 1rem;
+  gap: 4px 12px;
+  padding: 10px 14px;
+  border-radius: 0;
+}
+.log-line[aria-expanded='true'] {
+  @apply bg-primary/10;
+}
+@media (min-width: 768px) {
+  .usage:has(.history-tools),
+  .usage:has(.history-tools) section {
+    display: flex;
+    flex-direction: column;
+  }
+  .history-tools {
+    flex: none;
+  }
+  .log-list {
+    overflow-y: auto;
+    min-height: 0;
+  }
+}
+@container (max-width:620px) {
+  .usage .log-head {
+    display: none;
+  }
+  .usage button.log-line {
+    grid-template-columns: 1fr auto 1rem;
+    gap: 4px 8px;
+    padding: 10px;
+  }
+  .who {
+    grid-column: 1/3;
+  }
+  .log-line svg {
+    grid-column: 3;
+    grid-row: 1/3;
   }
 }
 </style>

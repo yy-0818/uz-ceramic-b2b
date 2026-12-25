@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useResizeObserver } from '@vueuse/core'
 import { useField } from '@/views/layout/quick'
 import UsagePanel from './accounts-admin/UsagePanel.vue'
 import { useSummary, summary } from '@/lib/accountUsage'
@@ -98,7 +99,7 @@ const includeArchived = ref(false)
 const expanded = ref(new Set<string>())
 const selected = ref<string[]>([])
 const page = ref(1)
-const pageSize = 12
+const pageSize = ref(12)
 const isMobile = ref(typeof window !== 'undefined' && window.innerWidth < 768)
 const loginOpen = ref(false)
 const stockOpen = ref(false)
@@ -181,8 +182,30 @@ const filtered = computed(() => {
       )
     })
 })
-const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize)))
-const paged = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
+const listEl = ref<HTMLElement>()
+// Keep the first visible group on the current page when the viewport changes.
+useResizeObserver(listEl, ([entry]) => {
+  if (!entry || isMobile.value || window.innerHeight <= 560 || entry.contentRect.height <= 0) return
+  const rowHeight = window.innerWidth >= 1024 ? 47 : 72
+  const size = Math.max(1, Math.min(30, Math.floor(entry.contentRect.height / rowHeight)))
+  if (size === pageSize.value) return
+  const start = (page.value - 1) * pageSize.value
+  pageSize.value = size
+  page.value = Math.floor(start / size) + 1
+})
+const pageLinks = computed(() => {
+  const start = Math.max(1, Math.min(page.value - 2, pageCount.value - 4))
+  return Array.from({ length: Math.min(5, pageCount.value) }, (_, i) => start + i)
+})
+watch(
+  [page, search, selectedCategory, includeArchived],
+  () => {
+    if (listEl.value) listEl.value.scrollTop = 0
+  },
+  { flush: 'post' },
+)
+const paged = computed(() => filtered.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 const visibleParents = computed(() => (isMobile.value ? filtered.value : paged.value))
 const children = (id: string) => subs.value.filter((sub) => sub.parent_id === id)
 const updatedAt = computed(() =>
@@ -427,7 +450,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="accounts-admin-page">
-    <header class="glass flex shrink-0 items-center justify-between gap-2 px-3 py-2">
+    <header class="account-toolbar flex shrink-0 items-center justify-between gap-2">
       <div class="min-w-0 flex flex-wrap items-center gap-x-3">
         <h1 class="sr-only">
           {{ t('admin.accounts.title') }}
@@ -521,7 +544,12 @@ onBeforeUnmount(() => {
           >
             <span class="flex min-w-0 flex-1 items-center gap-2">
               <span class="truncate" :title="category.name">{{ category.name }}</span>
-              <span class="h-1 w-9 shrink-0 overflow-hidden rounded-full bg-primary/15" aria-hidden="true">
+              <span
+                v-if="category.score != null || category.last"
+                class="activity-meter ml-auto h-1 w-8 shrink-0 overflow-hidden rounded-full bg-primary/15"
+                :title="category.score != null ? t('activity.title') + ' ' + category.score : category.last"
+                aria-hidden="true"
+              >
                 <span
                   class="block h-full rounded-full bg-primary motion-safe:transition-[width]"
                   :style="{ width: category.progress + '%' }"
@@ -538,8 +566,8 @@ onBeforeUnmount(() => {
         </nav>
       </aside>
 
-      <main class="accounts-main min-w-0">
-        <nav class="flex shrink-0 rounded-xl border bg-card p-1 text-xs font-medium sm:text-sm">
+      <div class="accounts-main min-w-0">
+        <nav class="account-tabs flex shrink-0 rounded-xl border bg-card p-1 text-xs font-medium sm:text-sm">
           <button
             v-for="key in ['manage', 'usage', 'history']"
             :key="key"
@@ -564,7 +592,7 @@ onBeforeUnmount(() => {
           @manage="openInvite"
         />
         <template v-else>
-          <section class="rounded-xl border bg-card px-3 py-2">
+          <section class="account-filter rounded-xl border bg-card px-3 py-2">
             <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <div class="flex min-w-0 items-center gap-2">
                 <h2 class="truncate text-base font-semibold tracking-tight">
@@ -587,7 +615,9 @@ onBeforeUnmount(() => {
             </div>
             <div class="mt-1 flex flex-col gap-2 sm:flex-row">
               <div class="relative min-w-0 flex-1">
-                <Search class="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <Search
+                  class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+                />
                 <Input
                   type="search"
                   v-model="search"
@@ -621,9 +651,12 @@ onBeforeUnmount(() => {
           >
             {{ search ? t('externalCustomers.noResults') : t('externalCustomers.empty') }}
           </div>
-          <div v-else-if="filtered.length" class="accounts-list overflow-hidden rounded-xl border bg-card">
+          <div v-else-if="filtered.length" ref="listEl" class="accounts-list overflow-hidden rounded-xl border bg-card">
             <section v-for="parent in visibleParents" :key="parent.id" class="border-b last:border-b-0">
-              <div class="group flex items-center gap-2 px-3 py-1 transition-colors hover:bg-muted/20">
+              <div
+                class="account-row group flex items-center gap-2"
+                :class="{ 'row-open': expanded.has(parent.id), 'row-selected': selected.includes(parent.id) }"
+              >
                 <input
                   v-if="!parent.uzi_erp_archived"
                   v-model="selected"
@@ -633,7 +666,7 @@ onBeforeUnmount(() => {
                   :aria-label="parent.account_name"
                 />
                 <button
-                  class="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
+                  class="account-toggle flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left"
                   :aria-expanded="expanded.has(parent.id)"
                   @click="toggle(parent.id)"
                 >
@@ -644,7 +677,10 @@ onBeforeUnmount(() => {
                   <span class="min-w-0">
                     <span class="block break-words text-sm font-semibold">{{ parent.account_name }}</span>
                     <span class="block text-xs text-muted-foreground">
-                      {{ categoryName(parent) }} · {{ children(parent.id).length }} {{ t('admin.accounts.subsUnit') }}
+                      <template v-if="categoryName(parent) !== parent.account_name">
+                        {{ categoryName(parent) }} ·
+                      </template>
+                      {{ children(parent.id).length }} {{ t('admin.accounts.subsUnit') }}
                     </span>
                     <span
                       v-if="ready && !failed && !parent.uzi_erp_archived"
@@ -656,7 +692,7 @@ onBeforeUnmount(() => {
                   </span>
                   <span
                     v-if="ready && !failed && !parent.uzi_erp_archived"
-                    class="ml-auto hidden min-w-0 flex-wrap justify-end gap-x-4 text-xs text-muted-foreground lg:flex"
+                    class="account-metrics ml-auto hidden min-w-0 flex-wrap justify-end gap-x-4 text-xs text-muted-foreground lg:flex"
                   >
                     <span>
                       {{ t('usage.total') }}
@@ -722,9 +758,13 @@ onBeforeUnmount(() => {
                   </DropdownMenuPortal>
                 </DropdownMenuRoot>
               </div>
-              <div v-if="expanded.has(parent.id)" class="border-t bg-muted/10 px-3 sm:px-4">
+              <div v-if="expanded.has(parent.id)" class="account-children border-t bg-muted/10 px-3 sm:px-4">
                 <div class="ml-4 divide-y border-l border-border/80 pl-3 sm:ml-6 sm:pl-4">
-                  <div v-for="sub in children(parent.id)" :key="sub.id" class="flex flex-wrap items-center gap-2 py-3">
+                  <div
+                    v-for="sub in children(parent.id)"
+                    :key="sub.id"
+                    class="child-account flex flex-wrap items-center gap-2 py-3"
+                  >
                     <div class="min-w-0 flex-1 basis-40">
                       <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <span class="min-w-0 break-words text-sm font-medium">{{ sub.account_name }}</span>
@@ -768,7 +808,7 @@ onBeforeUnmount(() => {
                     <Button v-if="sub.user_id" size="sm" variant="outline" @click="resetLogin(sub)">
                       {{ t('child.reset') }}
                     </Button>
-                    <Badge :variant="sub.status === 'active' ? 'secondary' : 'outline'">
+                    <Badge class="child-state" :variant="sub.status === 'active' ? 'secondary' : 'outline'">
                       {{ sub.status === 'active' ? t('admin.accounts.active') : t('admin.accounts.inactive') }}
                     </Badge>
                     <Button
@@ -786,6 +826,8 @@ onBeforeUnmount(() => {
                       size="icon"
                       variant="ghost"
                       :disabled="saving"
+                      class="child-main"
+                      :aria-pressed="sub.is_main"
                       :aria-label="t('admin.accounts.setMain')"
                       @click="setMain(parent.id, sub.id)"
                     >
@@ -810,7 +852,7 @@ onBeforeUnmount(() => {
           </div>
           <nav
             v-if="!isMobile && pageCount > 1"
-            class="accounts-pagination flex items-center justify-center gap-3"
+            class="accounts-pagination flex items-center justify-center gap-1"
             :aria-label="t('externalCustomers.pagination')"
           >
             <Button
@@ -822,7 +864,18 @@ onBeforeUnmount(() => {
             >
               <ChevronLeft class="h-4 w-4" />
             </Button>
-            <span class="text-sm">{{ page }} / {{ pageCount }}</span>
+            <button
+              v-for="n in pageLinks"
+              :key="n"
+              class="page-number"
+              :aria-current="n === page ? 'page' : undefined"
+              @click="page = n"
+            >
+              {{ n }}
+            </button>
+            <span class="text-xs text-muted-foreground tabular-nums px-2" aria-live="polite">
+              {{ page }} / {{ pageCount }}
+            </span>
             <Button
               variant="outline"
               size="icon"
@@ -834,7 +887,7 @@ onBeforeUnmount(() => {
             </Button>
           </nav>
         </template>
-      </main>
+      </div>
     </div>
     <Dialog
       v-model:open="ratesOpen"
@@ -935,7 +988,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .accounts-admin-page {
   display: flex;
-  height: max(0px, calc(100dvh - 8.25rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+  flex: 1 1 0;
   min-height: 0;
   flex-direction: column;
   gap: 0.5rem;
@@ -987,19 +1040,9 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-@media (min-width: 640px) {
-  .accounts-admin-page {
-    height: max(0px, calc(100dvh - 8.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
-  }
-}
-@media (min-width: 768px) {
-  .accounts-admin-page {
-    height: max(0px, calc(100dvh - 7.75rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
-  }
-}
 @media (min-width: 1024px) {
   .accounts-workspace {
-    grid-template-columns: 13rem minmax(0, 1fr);
+    grid-template-columns: clamp(12rem, 15vw, 16rem) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
   .accounts-category-nav {
@@ -1026,15 +1069,14 @@ onBeforeUnmount(() => {
     background-color 120ms ease,
     color 120ms ease;
 }
-.category-item:hover {
+.category-item:not(.category-item-active):hover {
   background: hsl(var(--muted) / 0.65);
   color: hsl(var(--foreground));
 }
 .category-item-active {
-  background: hsl(var(--primary) / 0.09);
-  color: hsl(var(--primary));
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
   font-weight: 600;
-  box-shadow: inset 2px 0 0 hsl(var(--primary));
 }
 .category-item:focus-visible {
   outline: 2px solid hsl(var(--ring));
@@ -1052,8 +1094,8 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 .category-item-active .category-count {
-  background: hsl(var(--primary) / 0.12);
-  color: hsl(var(--primary));
+  background: hsl(var(--primary-foreground) / 0.16);
+  color: inherit;
 }
 @media (min-width: 1024px) {
   .category-item {
@@ -1076,7 +1118,7 @@ onBeforeUnmount(() => {
 .account-action[data-highlighted] {
   background: hsl(var(--muted));
 }
-@media (max-width: 767px), (max-width: 1023px) and (max-height: 600px) {
+@media (max-width: 767px), (max-height: 560px) {
   .accounts-admin-page {
     overflow-y: auto;
     padding-bottom: 0.5rem;
@@ -1090,6 +1132,245 @@ onBeforeUnmount(() => {
     /* Let gestures over rows scroll the outer page, including at list boundaries. */
     overflow: clip;
     overscroll-behavior: auto;
+  }
+}
+
+.account-toolbar {
+  padding: 0 2px;
+  flex-wrap: wrap;
+}
+.account-toolbar > div:last-child {
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+.account-tabs button[aria-pressed='true'] {
+  font-weight: 650;
+  background: hsl(var(--primary) / 0.11);
+  color: hsl(var(--primary));
+}
+.account-tabs button[aria-pressed='false']:hover,
+.page-number:hover {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+}
+.accounts-admin-page input[type='checkbox'] {
+  accent-color: hsl(var(--primary));
+  cursor: pointer;
+  border-radius: 4px;
+}
+.accounts-category-nav,
+.accounts-list {
+  scrollbar-width: thin;
+  scroll-padding: 6px;
+}
+.category-item-active .activity-meter {
+  background: hsl(var(--primary-foreground) / 0.25);
+}
+.category-item-active .activity-meter span {
+  background: currentColor;
+}
+.account-row {
+  padding: 3px 10px;
+  border-inline-start: 3px solid transparent;
+}
+.account-row:hover,
+.account-row:focus-within {
+  background: hsl(var(--muted) / 0.65);
+}
+.account-row.row-open {
+  background: hsl(var(--primary) / 0.06);
+  border-inline-start-color: hsl(var(--primary) / 0.55);
+}
+.account-row.row-selected {
+  background: hsl(var(--primary) / 0.12);
+  border-inline-start-color: hsl(var(--primary));
+}
+.account-row:is(.row-open, .row-selected) .account-toggle > svg,
+.account-row:is(.row-open, .row-selected) .account-toggle > span:first-of-type > span:first-child {
+  color: hsl(var(--primary));
+}
+.account-children {
+  background: hsl(var(--muted) / 0.3);
+}
+.account-metrics {
+  font-variant-numeric: tabular-nums;
+  align-items: center;
+}
+.account-row [data-row-menu][data-state='open'] {
+  color: hsl(var(--primary));
+  background: hsl(var(--primary) / 0.12);
+}
+.page-number {
+  min-width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.page-number[aria-current] {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .account-tabs button,
+  .account-row,
+  .page-number,
+  .account-row [data-row-menu] {
+    transition:
+      color 0.15s,
+      background-color 0.15s,
+      border-color 0.15s;
+  }
+  .account-children {
+    animation: show-accounts 0.16s ease-out;
+  }
+  .category-item:active,
+  .page-number:active {
+    transform: scale(0.98);
+  }
+}
+@keyframes show-accounts {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+@media (min-width: 1024px) {
+  .accounts-sidebar > div:first-child {
+    min-height: 42px;
+  }
+  .account-filter {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .account-filter > div:first-child {
+    display: contents;
+  }
+  .account-filter > div:last-child {
+    flex: 1 1 250px;
+    margin: 0;
+    order: 1;
+  }
+  .account-filter > div > label {
+    order: 2;
+  }
+  .account-filter > div > div.tabular-nums {
+    order: 3;
+    width: 100%;
+  }
+  .account-row .account-toggle,
+  .account-row [data-row-menu] {
+    min-height: 40px;
+  }
+  .account-row [data-row-menu] {
+    width: 36px;
+    height: 36px;
+  }
+  .accounts-pagination button {
+    height: 34px;
+    min-height: 34px;
+  }
+}
+@media (min-width: 1350px) {
+  .account-metrics {
+    display: grid;
+    grid-template-columns: minmax(7rem, auto) minmax(5rem, auto) minmax(10rem, auto) 9rem;
+    text-align: end;
+  }
+}
+@media (max-width: 1023px) {
+  .activity-meter {
+    display: none;
+  }
+  .accounts-category-nav {
+    scroll-snap-type: x proximity;
+  }
+  .category-item {
+    scroll-snap-align: start;
+    min-height: 40px;
+    padding: 5px 10px;
+    font-size: 13px;
+  }
+  .accounts-sidebar {
+    min-height: 50px;
+  }
+}
+@media (max-width: 767px) {
+  .account-toolbar {
+    gap: 4px;
+  }
+  .account-toolbar > div:first-child {
+    flex: 1 1 80px;
+  }
+  .account-toolbar > div:last-child {
+    gap: 2px;
+  }
+  .account-row {
+    padding: 6px 5px;
+    gap: 5px;
+  }
+  .account-toggle {
+    gap: 4px;
+  }
+  .account-filter {
+    padding: 6px 9px;
+  }
+  .account-filter > div:first-child {
+    gap: 2px 8px;
+  }
+  .accounts-main,
+  .accounts-workspace,
+  .accounts-admin-page {
+    gap: 6px;
+  }
+}
+
+@media (max-width: 767px) {
+  .account-children {
+    padding-inline: 8px;
+  }
+  .account-children > div {
+    margin-left: 6px;
+    padding-left: 8px;
+  }
+  .child-account {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    position: relative;
+  }
+  .child-account > div {
+    grid-column: 1/-1;
+    overflow-wrap: anywhere;
+  }
+  .child-account > div:first-child {
+    padding-right: 66px;
+    min-height: 62px;
+  }
+  .child-account .child-state,
+  .child-account .child-main {
+    position: absolute;
+    right: 0;
+  }
+  .child-account .child-state {
+    top: 10px;
+    max-width: 66px;
+    white-space: normal;
+    text-align: center;
+  }
+  .child-account .child-main {
+    top: 32px;
+  }
+  .child-account > button:not(.child-main) {
+    width: 100%;
+    height: auto;
+    min-height: 40px;
+    padding: 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 }
 </style>

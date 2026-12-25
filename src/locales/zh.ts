@@ -47,6 +47,8 @@ export default {
   finderTitle: '选品中心',
   finderRecent: '最近浏览',
   usage: {
+    signedAt: '登录时间',
+    client: '登录设备',
     unbound: '未开通',
     monthOrders: '30天提交订单',
     manage: '账户管理',

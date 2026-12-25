@@ -47,6 +47,8 @@ export default {
   finderTitle: 'Mahsulot tanlash',
   finderRecent: 'Yaqinda ko‘rilgan',
   usage: {
+    signedAt: 'Kirish vaqti',
+    client: 'Qurilma',
     unbound: 'Login ochilmagan',
     monthOrders: '30 kunlik buyurtmalar',
     manage: 'Boshqaruv',

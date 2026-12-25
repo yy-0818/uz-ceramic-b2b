@@ -47,6 +47,8 @@ export default {
   finderTitle: 'Подбор плитки',
   finderRecent: 'Недавние',
   usage: {
+    signedAt: 'Время входа',
+    client: 'Устройство',
     unbound: 'Без логина',
     monthOrders: 'Заказов за 30 дней',
     manage: 'Управление',

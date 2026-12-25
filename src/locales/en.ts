@@ -48,6 +48,8 @@ export default {
   finderTitle: 'Product finder',
   finderRecent: 'Recently viewed',
   usage: {
+    signedAt: 'Sign-in time',
+    client: 'Device',
     unbound: 'Not set up',
     monthOrders: 'Orders placed · 30d',
     manage: 'Manage accounts',
