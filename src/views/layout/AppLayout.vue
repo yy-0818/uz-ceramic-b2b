@@ -444,6 +444,7 @@ const onBack = usePageBack()
         'chat-page': route.path === '/chat',
         'stock-page': route.name === 'inventory',
         'accounts-page': route.path === '/admin/accounts',
+        'posted-page': route.name === 'orders' && ['sales', 'returns', 'posted'].includes(String(route.query.tab)),
         'bounded-page':
           route.path === '/admin/accounts' ||
           ['inventory', 'notifications', 'orders', 'prices', 'balances', 'finance'].includes(String(route.name)),
@@ -964,18 +965,18 @@ const onBack = usePageBack()
   }
 }
 
-.workspace.accounts-page {
+.workspace:is(.accounts-page, .posted-page) {
   height: 100dvh;
 }
-.accounts-page > main,
-.accounts-page > main > .flow-root {
+:is(.accounts-page, .posted-page) > main,
+:is(.accounts-page, .posted-page) > main > .flow-root {
   display: flex;
   flex-direction: column;
   flex: 1 1 0;
   min-height: 0;
 }
 @media (min-width: 768px) {
-  .workspace.accounts-page > main {
+  .workspace:is(.accounts-page, .posted-page) > main {
     padding-bottom: var(--ui-gap, 12px);
   }
 }

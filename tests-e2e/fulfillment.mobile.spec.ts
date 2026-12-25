@@ -14,11 +14,14 @@ for (const [role, lang, phase] of [
     test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
     await page.setViewportSize({ width: isMobile ? 390 : 1366, height: isMobile ? 844 : 930 })
     await page.addInitScript(
-      ({ role, lang }) => {
+      ({ role, lang, isMobile }) => {
         localStorage.setItem('app:locale', lang)
-        localStorage.setItem('app:theme', role === 'child' || role === 'parent' ? 'dark' : 'light')
+        localStorage.setItem(
+          'app:theme',
+          role === 'child' || role === 'parent' || (isMobile && role === 'guide') ? 'dark' : 'light',
+        )
       },
-      { role, lang },
+      { role, lang, isMobile },
     )
     const sample = guide[3]!
     const snapshot = projectFulfillment(sample, [sample.customer], { doc: sample.doc, customer: sample.customer }, true)
@@ -44,6 +47,7 @@ if (name === 'catalog_compact')`,
       .replace(
         'window.__directoryCalls =',
         `
+if(body.invoiceDocs)return {data:{statuses:body.invoiceDocs.map(()=>({status:'signed',active:2,signed:2}))}}
 if(body.fulfillment){
  if('${phase}'==='legacy')return {data:{availability:'legacy'}}
  if('${phase}'==='guide')return {data:{availability:'current',snapshot:${JSON.stringify(snapshot)}}}
@@ -64,6 +68,36 @@ window.__directoryCalls =`,
       await page.getByRole('button', { name: '销售与退货' }).click()
       await expect(page.getByRole('table')).toBeVisible()
       await expect(page.getByRole('button', { name: '全部子账户' })).toHaveCount(0)
+      const table = page.getByRole('table')
+      await expect(table.getByText(/已签署/)).toBeVisible()
+      await expect(table.getByText('2/2')).toBeVisible()
+      await expect(page.locator('.fulfillment')).toHaveCount(0)
+      if (process.env.FUL_DIR)
+        await page.screenshot({
+          animations: 'disabled',
+          path: process.env.FUL_DIR + '/grid' + (isMobile ? '-mobile' : '') + '.png',
+          scale: 'css',
+        })
+      const viewport = table.locator('..')
+      const height = await viewport.evaluate((el) => el.clientHeight)
+      await page.setViewportSize({ width: isMobile ? 390 : 1366, height: 650 })
+      await expect.poll(() => viewport.evaluate((el) => el.clientHeight)).toBeLessThan(height)
+      await page.setViewportSize({ width: isMobile ? 390 : 1366, height: isMobile ? 844 : 930 })
+      await table.getByRole('button', { name: '单号' }).click()
+      const menu = page.getByRole('dialog')
+      await menu.getByRole('searchbox').fill('003')
+      await menu.getByText(sample.doc, { exact: true }).click()
+      await expect(table.locator('tbody')).toHaveCount(1)
+      await page.getByRole('button', { name: /单号.*003/ }).click()
+      await expect(table.locator('tbody')).toHaveCount(2)
+      await table.getByRole('button', { name: 'Didox' }).click()
+      await page.getByRole('dialog').getByRole('button', { name: '已签署' }).click()
+      await expect(table.getByText('XSTH-示例-001', { exact: true })).toHaveCount(0)
+      await page.getByRole('button', { name: '清除筛选', exact: true }).click()
+      await table.getByRole('button', { name: '箱数' }).click()
+      await page.getByRole('dialog').getByText('降序').click()
+      await expect(table.locator('tbody tr').first()).toContainText('202')
+      await page.getByRole('button', { name: '清除筛选', exact: true }).click()
       await page.getByText(sample.doc, { exact: true }).click()
     } else await page.goto('/orders/NEW-ORDER')
     const panel = page.locator('.fulfillment')

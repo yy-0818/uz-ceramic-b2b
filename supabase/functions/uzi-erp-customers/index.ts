@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
   let request: HistoryQuery & {
+    invoiceDocs?: { customer: number; doc: string }[]
     fulfillment?: { order?: string; doc?: string }
     review?: Record<string, unknown>
     day?: string
@@ -693,6 +694,70 @@ Deno.serve(async (req) => {
         } catch {
           return json({ error: 'Review unavailable or stale' }, 409)
         }
+      }
+      if (request.invoiceDocs !== undefined) {
+        const docs = request.invoiceDocs
+        if (
+          !authUserId ||
+          finance ||
+          request.mode !== 'sales' ||
+          request.fulfillment ||
+          !Array.isArray(docs) ||
+          !docs.length ||
+          docs.length > 25 ||
+          docs.some(
+            (d) =>
+              !d ||
+              !scope.args.p_ids.includes(d.customer) ||
+              d.customer <= 0 ||
+              typeof d.doc !== 'string' ||
+              !d.doc.trim() ||
+              d.doc.length > 80,
+          )
+        )
+          return json({ error: 'Forbidden' }, 403)
+        if (!['sales', 'true'].includes(Deno.env.get('LEDGER_FULFILLMENT') ?? ''))
+          return json({ availability: 'legacy' })
+        // One authenticated Ledger session per page. Keep price and invoice identifiers out of this response.
+        const statuses = await fromLedger(async (source) => {
+          let cursor = 0
+          const output: Array<{ status: string; active: number; signed: number; unavailable?: boolean }> = docs.map(
+            () => ({ status: 'unknown', active: 0, signed: 0 }),
+          )
+          async function worker() {
+            while (cursor < docs.length) {
+              const i = cursor++,
+                key = docs[i]!
+              try {
+                const { data, error } = await source.rpc('b2b_fulfillment_v2', {
+                  p_ids: [key.customer],
+                  p_doc: key.doc,
+                  p_order: null,
+                  p_prices: false,
+                })
+                if (error) throw Error('lookup failed')
+                if (!data) continue
+                const { invoices } = projectFulfillment(data, [key.customer], key, false)
+                const active = invoices.filter((x) => x.current)
+                const signed = active.filter((x) => x.state === 'signed').length
+                let status = 'unknown'
+                if (active.length && signed === active.length) status = 'signed'
+                else if (active.some((x) => x.state === 'rejected')) status = 'rejected'
+                else if (active.some((x) => x.state === 'signing')) status = 'signing'
+                else if (active.length && active.every((x) => x.state === active[0]!.state)) status = active[0]!.state
+                else if (!active.length && invoices.length && invoices.every((x) => x.state === 'rejected'))
+                  status = 'rejected'
+                else if (!active.length && invoices.length && invoices.every((x) => x.state === 'void')) status = 'void'
+                output[i] = { status, active: active.length, signed }
+              } catch {
+                output[i]!.unavailable = true
+              }
+            }
+          }
+          await Promise.all(Array.from({ length: Math.min(4, docs.length) }, worker))
+          return output
+        })
+        return json({ statuses })
       }
       if (request.fulfillment) {
         const { order, doc } = request.fulfillment

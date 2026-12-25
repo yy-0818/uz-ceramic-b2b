@@ -77,6 +77,7 @@ function toggleStatement(event: Event, i: number) {
   if ((event.currentTarget as HTMLDetailsElement).open) expanded.value.add(i)
   else expanded.value.delete(i)
 }
+const filtering = ref(false)
 let ticket = 0
 const combined = salesPages((q) => invokeCustomerService<Result>({ action: 'history', ...q }))
 function readHistory(request: Query, id: number) {
@@ -133,6 +134,7 @@ async function download() {
 }
 async function load(n = 1) {
   if (closing) return
+  filtering.value = false
   const id = ++ticket
   page.value = n
   const request = query(n)
@@ -200,11 +202,17 @@ watch(
   [
     () => appUser.value?.id,
     () => appUser.value?.account_id,
+    () => appUser.value?.role,
+    () => appUser.value?.staff_permissions,
     () => identity.value?.status,
     () => identity.value?.can_view_balance,
     () => identity.value?.can_view_prices,
   ],
-  () => emit('close'),
+  () => {
+    if (props.inline) withdrawHistory()
+    else emit('close')
+  },
+  { flush: 'sync' },
 )
 let closing = false
 async function dismiss() {
@@ -235,6 +243,7 @@ useLedgerRefresh(async () => {
       throw Error()
     props.reader?.clear()
     if (JSON.stringify(next.rows) !== JSON.stringify(result.value?.rows)) {
+      filtering.value = false
       ticket++
       expanded.value.clear()
     }
@@ -255,6 +264,8 @@ onBeforeUnmount(() => {
 const hiddenHistory = ref(false)
 const fulfillmentWord = useFulfillmentWords()
 function withdrawHistory() {
+  applied.value = undefined
+  filtering.value = false
   hiddenHistory.value = true
   ticket++
   props.reader?.clear()
@@ -284,7 +295,7 @@ function withdrawHistory() {
     "
     @update:open="dismiss"
   >
-    <div ref="top" class="space-y-2.5 text-sm tabular-nums">
+    <div ref="top" class="text-sm tabular-nums" :class="inline ? 'flex flex-col min-h-0 flex-1 gap-2' : 'space-y-2.5'">
       <div v-if="!inline" :class="account && 'sticky -top-3 z-10 bg-card py-1 sm:-top-5'">
         <nav :class="account ? 'grid grid-cols-5 rounded-xl bg-muted p-1' : 'flex flex-wrap gap-1'">
           <button
@@ -480,7 +491,10 @@ function withdrawHistory() {
           </div>
         </section>
         <SalesTable
-          v-if="inline && result.rows.length"
+          v-if="inline && applied && result.rows.length"
+          :multiple="page > 1 || result.more"
+          :request="applied"
+          @filtering="filtering = $event"
           :key="ticket"
           :rows="result.rows"
           @unavailable="withdrawHistory"
@@ -589,7 +603,7 @@ function withdrawHistory() {
         </template>
       </template>
     </div>
-    <template v-if="page > 1 || result?.more" #footer>
+    <template v-if="!filtering && (page > 1 || result?.more)" #footer>
       <div class="flex items-center justify-center gap-4">
         <Button variant="outline" :disabled="busy || page === 1 || dirty" @click="load(page - 1)">
           {{ t('externalCustomers.previous') }}

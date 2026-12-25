@@ -318,7 +318,11 @@ function clearFilters() {
 </script>
 
 <template>
-  <div ref="list" class="flex min-w-0 flex-col gap-3 md:min-h-[24rem] md:flex-1 md:gap-4">
+  <div
+    ref="list"
+    class="flex min-w-0 flex-col gap-3 md:gap-4"
+    :class="tab === 'posted' ? 'min-h-0 flex-1' : 'md:min-h-[24rem] md:flex-1'"
+  >
     <LedgerHistory v-if="archiveOpen" @close="archiveOpen = false" />
     <nav class="grid grid-cols-2 gap-1 rounded-xl border bg-card p-1">
       <button

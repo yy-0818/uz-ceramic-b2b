@@ -757,3 +757,34 @@ it('checks the original order without pushing, rejects foreign lines and clears 
   expect((await call(query)).status).toBe(403)
   expect(state.fulfillmentArgs).toHaveLength(count)
 })
+
+it('scopes Didox batches and counts only effective signatures without returning invoice details', async () => {
+  const { call, state } = await endpoint('uzi-erp-customers')
+  state.profile = { role: 'customer', account_id: root }
+  state.fulfillment = 'sales'
+  const key = { doc: 'S', customer: 1 }
+  const body = { action: 'history', mode: 'sales', invoiceDocs: [key] }
+  expect((await call({ ...body, invoiceDocs: [key, { doc: 'S', customer: 2 }] })).status).toBe(403)
+  expect((await call({ ...body, invoiceDocs: Array(26).fill(key) })).status).toBe(403)
+  expect(state.fulfillmentArgs).toHaveLength(0)
+  const invoice = { customer: 1, number: 'private', state: 'signed', current: true }
+  state.fulfillmentResponse = {
+    ...key,
+    name: 'X',
+    verified: true,
+    revision: 1,
+    updated: '2026-12-20',
+    lines: [],
+    returns: [],
+    invoices: [
+      { ...invoice, id: '1' },
+      { ...invoice, id: '2', state: 'signing' },
+      { ...invoice, id: '3', current: false, state: 'rejected' },
+    ],
+  }
+  expect(await (await call(body)).json()).toEqual({ statuses: [{ status: 'signing', active: 2, signed: 1 }] })
+  expect(state.fulfillmentArgs[0]).toMatchObject({ p_ids: [1], p_prices: false, p_doc: 'S' })
+  expect(await (await call({ ...body, invoiceDocs: [{ ...key, doc: 'other' }] })).json()).toEqual({
+    statuses: [{ status: 'unknown', active: 0, signed: 0, unavailable: true }],
+  })
+})
