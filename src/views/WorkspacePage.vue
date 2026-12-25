@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReviewInbox from './finance/ReviewInbox.vue'
 import TradeSummary from './trade/TradeSummary.vue'
 import { computed, inject, ref, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { useRoute, onBeforeRouteLeave } from 'vue-router'
@@ -307,6 +308,11 @@ watch(
   >
     <QueuePanel v-if="full" :key="full" v-bind="queueProps" full :progress="full === 'progress'" />
     <template v-else>
+      <ReviewInbox
+        v-if="has('/finance') || has('/finance/balances')"
+        :key="identity"
+        :path="admin ? '/finance' : '/finance/balances'"
+      />
       <div class="flex items-center gap-2 flex-wrap">
         <UserRound class="size-9 rounded-xl p-2 bg-accent text-primary max-[359px]:hidden" />
         <div class="flex-1 min-w-20">

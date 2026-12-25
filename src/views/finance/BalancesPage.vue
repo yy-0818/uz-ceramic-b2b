@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { createStatementReader, ledgerQuery } from '@/lib/financeHistory'
+import { useRoute } from 'vue-router'
+import ReviewPage from './ReviewPage.vue'
+import { useReviewLabels } from '@/lib/reviewLabels'
 import LedgerHistory from '@/components/LedgerHistory.vue'
 import Select from '@/components/ui/Select.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
@@ -33,8 +36,19 @@ const { appUser, account: identity } = useAuth()
 const canReconcile = computed(
   () => !identity.value?.parent_id || (identity.value.can_view_prices && identity.value.can_view_balance),
 )
-const selectedHistory = ref<Row>()
+const route = useRoute()
+const l = useReviewLabels()
 const rows = ref<Row[]>([])
+const reviewing = ref<Row>()
+const inbox = ref(false)
+watch([rows, () => route.query.review], () => {
+  const hit = rows.value.find((r) => r.active && r.id === Number(route.query.review))
+  if (hit && canReconcile.value && !reviewing.value && !inbox.value) {
+    inbox.value = true
+    reviewing.value = hit
+  }
+})
+const selectedHistory = ref<Row>()
 const busy = ref(false)
 const failed = ref(false)
 const search = ref('')
@@ -68,6 +82,13 @@ async function load(force = false) {
       force,
     )
     if (ticket !== revision) return
+    if (
+      reviewing.value &&
+      !result.rows.some((r) => r.id === reviewing.value?.id && r.active && r.currency === reviewing.value?.currency)
+    ) {
+      reviewing.value = undefined
+      selectedHistory.value = undefined
+    }
     rows.value = result.rows
       .slice()
       .sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name))
@@ -84,6 +105,8 @@ watch(
       appUser.value?.id,
       appUser.value?.account_id,
       appUser.value?.role,
+      appUser.value?.is_super_admin,
+      appUser.value?.staff_permissions,
       identity.value?.id,
       identity.value?.status,
       identity.value?.parent_id,
@@ -91,6 +114,7 @@ watch(
       identity.value?.can_view_prices,
     ].join('/'),
   () => {
+    reviewing.value = undefined
     selectedHistory.value = undefined
     reader.clear()
     revision++
@@ -243,202 +267,225 @@ async function exportBalances() {
       :account="selectedHistory"
       @close="selectedHistory = undefined"
     />
-    <p v-if="failed" role="alert" class="text-destructive text-sm">{{ t('funds.failed') }}</p>
-    <p v-if="exportFailed" role="alert" class="text-destructive text-sm">{{ t('funds.exportFailed') }}</p>
-    <div ref="list" class="glass scroll-mt-28 funds-panel shrink-0">
-      <div class="grid grid-cols-[1fr_1fr_auto] gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] sm:px-3">
-        <Input
-          v-model="search"
-          type="search"
-          :placeholder="t('funds.search')"
-          :aria-label="t('funds.search')"
-          class="col-span-2 h-10 sm:col-span-1 sm:h-9"
-        />
+    <ReviewPage
+      v-if="reviewing"
+      :account="reviewing"
+      :inbox="inbox && Number(route.query.review) === reviewing.id"
+      :doc="String(route.query.doc || '').slice(0, 80)"
+      @back="reviewing = undefined"
+      @details="selectedHistory = reviewing"
+    />
+    <div v-show="!reviewing" class="contents">
+      <p v-if="failed" role="alert" class="text-destructive text-sm">{{ t('funds.failed') }}</p>
+      <p v-if="exportFailed" role="alert" class="text-destructive text-sm">{{ t('funds.exportFailed') }}</p>
+      <div ref="list" class="glass scroll-mt-28 funds-panel shrink-0">
+        <div class="grid grid-cols-[1fr_1fr_auto] gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] sm:px-3">
+          <Input
+            v-model="search"
+            type="search"
+            :placeholder="t('funds.search')"
+            :aria-label="t('funds.search')"
+            class="col-span-2 h-10 sm:col-span-1 sm:h-9"
+          />
 
-        <Button
-          variant="outline"
-          size="sm"
-          class="col-start-3 row-start-1 size-10 p-0 sm:col-start-4 sm:h-9 sm:w-auto sm:px-3"
-          :aria-label="t('common.refresh')"
-          :disabled="busy"
-          @click="load(true)"
-        >
-          <RefreshCw class="size-4 sm:mr-2" :class="{ 'animate-spin': busy }" />
-          <span class="hidden sm:inline">{{ t('common.refresh') }}</span>
-        </Button>
-        <Select
-          v-model="currency"
-          class="h-10 px-2 sm:h-9 sm:px-3"
-          :aria-label="t('funds.currencies')"
-          :options="['', 'UZS', 'USD'].map((value) => ({ value, label: value || t('funds.currencies') }))"
-        />
-        <Select
-          v-model="state"
-          class="h-10 px-2 sm:h-9 sm:px-3"
-          :aria-label="t('funds.states')"
-          :options="
-            ['', 'deposit', 'debt', 'zero', 'missing'].map((value) => ({
-              value,
-              label: t('funds.' + (value || 'states')),
-            }))
-          "
-        />
-        <Button
-          variant="outline"
-          size="sm"
-          class="size-10 p-0 sm:h-9 sm:w-auto sm:px-3"
-          :aria-label="t('funds.export')"
-          :title="t('funds.export')"
-          :disabled="busy || failed || exporting || !filtered.length"
-          @click="exportBalances"
-        >
-          <Download class="size-4 sm:mr-2" />
-          <span class="hidden sm:inline">{{ exporting ? t('common.loading') : t('funds.export') }}</span>
-        </Button>
-      </div>
-
-      <div v-if="summaries.length" class="border-t bg-muted/30">
-        <div class="funds-summary grid tabular-nums">
-          <article
-            v-for="s in summaries"
-            :key="s.code"
-            class="funds-currency grid min-w-0 items-center gap-x-3 gap-y-1 px-3 py-2"
+          <Button
+            variant="outline"
+            size="sm"
+            class="col-start-3 row-start-1 size-10 p-0 sm:col-start-4 sm:h-9 sm:w-auto sm:px-3"
+            :aria-label="t('common.refresh')"
+            :disabled="busy"
+            @click="load(true)"
           >
-            <div>
-              <h2 class="flex items-center gap-1.5 text-sm font-semibold">
-                <Wallet class="size-4 text-primary" />
-                {{ s.code }}
-              </h2>
-              <p class="text-xs text-muted-foreground">{{ t('funds.count', { n: s.count }) }}</p>
-            </div>
-            <dl class="funds-values grid min-w-0 gap-x-3 gap-y-1">
-              <div
-                v-for="key in ['deposit', 'debt'] as const"
-                :key="key"
-                class="flex min-w-0 items-baseline justify-between gap-x-2"
-              >
-                <dt class="text-xs text-muted-foreground">{{ t('funds.' + key) }}</dt>
-                <dd
-                  class="text-right text-sm font-semibold [overflow-wrap:anywhere]"
-                  :class="s[key] < 0 ? 'text-destructive' : s[key] > 0 ? 'text-primary' : 'text-muted-foreground'"
-                >
-                  {{ orderMoney(s[key], s.code).replace(' ' + s.code, '') }}
-                </dd>
-              </div>
-            </dl>
-            <p v-if="s.missing" class="col-span-full text-xs">{{ t('funds.excluded', { n: s.missing }) }}</p>
-          </article>
+            <RefreshCw class="size-4 sm:mr-2" :class="{ 'animate-spin': busy }" />
+            <span class="hidden sm:inline">{{ t('common.refresh') }}</span>
+          </Button>
+          <Select
+            v-model="currency"
+            class="h-10 px-2 sm:h-9 sm:px-3"
+            :aria-label="t('funds.currencies')"
+            :options="['', 'UZS', 'USD'].map((value) => ({ value, label: value || t('funds.currencies') }))"
+          />
+          <Select
+            v-model="state"
+            class="h-10 px-2 sm:h-9 sm:px-3"
+            :aria-label="t('funds.states')"
+            :options="
+              ['', 'deposit', 'debt', 'zero', 'missing'].map((value) => ({
+                value,
+                label: t('funds.' + (value || 'states')),
+              }))
+            "
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            class="size-10 p-0 sm:h-9 sm:w-auto sm:px-3"
+            :aria-label="t('funds.export')"
+            :title="t('funds.export')"
+            :disabled="busy || failed || exporting || !filtered.length"
+            @click="exportBalances"
+          >
+            <Download class="size-4 sm:mr-2" />
+            <span class="hidden sm:inline">{{ exporting ? t('common.loading') : t('funds.export') }}</span>
+          </Button>
         </div>
-        <p class="px-3 pb-2 text-xs text-muted-foreground">{{ t('funds.note') }}</p>
-      </div>
-    </div>
-    <div class="glass funds-details md:flex md:flex-col md:min-h-32 md:flex-1 md:overflow-hidden">
-      <div ref="details" class="rounded-t-[inherit] md:overflow-auto md:min-h-0 md:flex-1">
-        <DataLoading v-if="busy && !rows.length" />
-        <p v-else-if="!shown.length" class="py-10 text-center text-muted-foreground">
-          {{ busy ? t('common.loading') : failed ? '—' : t('externalCustomers.noResults') }}
-        </p>
-        <ul v-else-if="!desktop" class="divide-y px-3 [overflow-wrap:anywhere]">
-          <li v-for="r in shown" :key="r.id" class="relative">
-            <Button
-              v-if="r.active && canReconcile"
-              variant="outline"
-              size="sm"
-              class="absolute right-0 top-1 h-11 w-16 px-1 text-xs text-primary"
-              @pointerdown="warm(r)"
-              @click="selectedHistory = r"
+
+        <div v-if="summaries.length" class="border-t bg-muted/30">
+          <div class="funds-summary grid tabular-nums">
+            <article
+              v-for="s in summaries"
+              :key="s.code"
+              class="funds-currency grid min-w-0 items-center gap-x-3 gap-y-1 px-3 py-2"
             >
-              {{ t('funds.details') }}
-            </Button>
-            <details class="group" @toggle="($event.currentTarget as HTMLDetailsElement).open && warm(r)">
-              <summary class="cursor-pointer list-none py-3 [&::-webkit-details-marker]:hidden">
-                <div class="flex min-h-7 items-center gap-2" :class="r.active && canReconcile && 'pr-[4.5rem]'">
-                  <span class="min-w-0 flex-1 text-sm font-semibold">{{ r.name }}</span>
-                  <span class="text-xs text-muted-foreground">#{{ r.id }}</span>
-                  <ChevronDown aria-hidden="true" class="size-4 shrink-0 text-muted-foreground group-open:rotate-180" />
-                </div>
-                <div
-                  class="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1"
-                  :class="balanceColor(r.balance)"
-                >
-                  <span class="text-xs">{{ t('funds.' + kind(r.balance)) }}</span>
-                  <strong class="ml-auto text-right tabular-nums text-base font-semibold">
-                    {{ orderMoney(r.balance, r.currency) }}
-                  </strong>
-                </div>
-                <span v-if="!r.active" class="text-xs text-muted-foreground">{{ t('admin.accounts.inactive') }}</span>
-              </summary>
-              <div class="mb-3 rounded-xl bg-muted/50 p-3 text-xs">
-                <p class="mb-2 font-medium">{{ r.category }} · {{ t('funds.level' + r.level) }}</p>
-                <dl class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
-                  <dt class="text-muted-foreground">{{ t('funds.company') }}</dt>
-                  <dd class="text-right">{{ companyName(r) || '—' }}</dd>
-                  <dt class="text-muted-foreground">{{ t('admin.accounts.subInnLabel') }}</dt>
-                  <dd class="text-right">{{ r.tax_number || '—' }}</dd>
-                  <dt class="text-muted-foreground">{{ t('funds.ship') }}</dt>
-                  <dd class="text-right">{{ r.last_ship || '—' }}</dd>
-                  <dt class="text-muted-foreground">{{ t('funds.asOf') }}</dt>
-                  <dd class="text-right">{{ r.as_of || '—' }}</dd>
-                </dl>
+              <div>
+                <h2 class="flex items-center gap-1.5 text-sm font-semibold">
+                  <Wallet class="size-4 text-primary" />
+                  {{ s.code }}
+                </h2>
+                <p class="text-xs text-muted-foreground">{{ t('funds.count', { n: s.count }) }}</p>
               </div>
-            </details>
-          </li>
-        </ul>
-        <table
-          v-else
-          class="funds-table tabular-nums hidden md:table w-full text-left text-sm border-separate border-spacing-0"
-        >
-          <thead class="sticky top-0 z-10 bg-card text-xs text-muted-foreground">
-            <tr>
-              <th scope="col">{{ t('funds.account') }}</th>
-              <th scope="col" class="text-right">{{ t('funds.balance') }}</th>
-              <th scope="col">{{ t('funds.status') }}</th>
-              <th scope="col">{{ t('funds.company') }}</th>
-              <th scope="col">{{ t('admin.accounts.subInnLabel') }}</th>
-              <th scope="col">{{ t('funds.ship') }}</th>
-              <th scope="col">{{ t('funds.asOf') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in shown" :key="r.id" class="hover:bg-muted/40">
-              <th scope="row" class="font-semibold min-w-36 [overflow-wrap:anywhere]">
-                <span>{{ r.name }}</span>
-                <Button
-                  v-if="r.active && canReconcile"
-                  size="sm"
-                  variant="outline"
-                  class="ml-2"
-                  @pointerdown="warm(r)"
-                  @click="selectedHistory = r"
+              <dl class="funds-values grid min-w-0 gap-x-3 gap-y-1">
+                <div
+                  v-for="key in ['deposit', 'debt'] as const"
+                  :key="key"
+                  class="flex min-w-0 items-baseline justify-between gap-x-2"
                 >
-                  {{ t('funds.details') }}
-                </Button>
-                <div class="mt-0.5 text-xs font-normal text-muted-foreground">
-                  {{ r.category }} · {{ t('funds.level' + r.level) }} · #{{ r.id }}
-                  <span v-if="!r.active">· {{ t('admin.accounts.inactive') }}</span>
+                  <dt class="text-xs text-muted-foreground">{{ t('funds.' + key) }}</dt>
+                  <dd
+                    class="text-right text-sm font-semibold [overflow-wrap:anywhere]"
+                    :class="s[key] < 0 ? 'text-destructive' : s[key] > 0 ? 'text-primary' : 'text-muted-foreground'"
+                  >
+                    {{ orderMoney(s[key], s.code).replace(' ' + s.code, '') }}
+                  </dd>
                 </div>
-              </th>
-              <td class="text-right whitespace-nowrap font-semibold" :class="balanceColor(r.balance)">
-                {{ orderMoney(r.balance, r.currency) }}
-              </td>
-              <td class="text-xs text-muted-foreground">{{ t('funds.' + kind(r.balance)) }}</td>
-              <td class="min-w-48 [overflow-wrap:anywhere]">{{ companyName(r) || '—' }}</td>
-              <td class="whitespace-nowrap">{{ r.tax_number || '—' }}</td>
-              <td class="whitespace-nowrap">{{ r.last_ship || '—' }}</td>
-              <td class="whitespace-nowrap">{{ r.as_of || '—' }}</td>
-            </tr>
-          </tbody>
-        </table>
+              </dl>
+              <p v-if="s.missing" class="col-span-full text-xs">{{ t('funds.excluded', { n: s.missing }) }}</p>
+            </article>
+          </div>
+          <p class="px-3 pb-2 text-xs text-muted-foreground">{{ t('funds.note') }}</p>
+        </div>
       </div>
-      <nav v-if="pages > 1" class="flex shrink-0 flex-wrap justify-center items-center gap-3 text-sm border-t py-2">
-        <Button variant="outline" size="sm" :disabled="page === 1" @click="turn(-1)">
-          {{ t('externalCustomers.previous') }}
-        </Button>
-        {{ page }} / {{ pages }}
-        <Button variant="outline" size="sm" :disabled="page === pages" @click="turn(1)">
-          {{ t('externalCustomers.next') }}
-        </Button>
-      </nav>
+      <div class="glass funds-details md:flex md:flex-col md:min-h-32 md:flex-1 md:overflow-hidden">
+        <div ref="details" class="rounded-t-[inherit] md:overflow-auto md:min-h-0 md:flex-1">
+          <DataLoading v-if="busy && !rows.length" />
+          <p v-else-if="!shown.length" class="py-10 text-center text-muted-foreground">
+            {{ busy ? t('common.loading') : failed ? '—' : t('externalCustomers.noResults') }}
+          </p>
+          <ul v-else-if="!desktop" class="divide-y px-3 [overflow-wrap:anywhere]">
+            <li v-for="r in shown" :key="r.id" class="relative">
+              <Button
+                v-if="r.active && canReconcile"
+                variant="outline"
+                size="sm"
+                class="absolute right-0 top-1 h-11 w-16 px-1 text-xs text-primary"
+                @pointerdown="warm(r)"
+                @click="selectedHistory = r"
+              >
+                {{ t('funds.details') }}
+              </Button>
+              <details class="group" @toggle="($event.currentTarget as HTMLDetailsElement).open && warm(r)">
+                <summary class="cursor-pointer list-none py-3 [&::-webkit-details-marker]:hidden">
+                  <div class="flex min-h-7 items-center gap-2" :class="r.active && canReconcile && 'pr-[4.5rem]'">
+                    <span class="min-w-0 flex-1 text-sm font-semibold">{{ r.name }}</span>
+                    <span class="text-xs text-muted-foreground">#{{ r.id }}</span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      class="size-4 shrink-0 text-muted-foreground group-open:rotate-180"
+                    />
+                  </div>
+                  <div
+                    class="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1"
+                    :class="balanceColor(r.balance)"
+                  >
+                    <span class="text-xs">{{ t('funds.' + kind(r.balance)) }}</span>
+                    <strong class="ml-auto text-right tabular-nums text-base font-semibold">
+                      {{ orderMoney(r.balance, r.currency) }}
+                    </strong>
+                  </div>
+                  <span v-if="!r.active" class="text-xs text-muted-foreground">{{ t('admin.accounts.inactive') }}</span>
+                </summary>
+                <div class="mb-3 rounded-xl bg-muted/50 p-3 text-xs">
+                  <p class="mb-2 font-medium">{{ r.category }} · {{ t('funds.level' + r.level) }}</p>
+                  <dl class="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
+                    <dt class="text-muted-foreground">{{ t('funds.company') }}</dt>
+                    <dd class="text-right">{{ companyName(r) || '—' }}</dd>
+                    <dt class="text-muted-foreground">{{ t('admin.accounts.subInnLabel') }}</dt>
+                    <dd class="text-right">{{ r.tax_number || '—' }}</dd>
+                    <dt class="text-muted-foreground">{{ t('funds.ship') }}</dt>
+                    <dd class="text-right">{{ r.last_ship || '—' }}</dd>
+                    <dt class="text-muted-foreground">{{ t('funds.asOf') }}</dt>
+                    <dd class="text-right">{{ r.as_of || '—' }}</dd>
+                  </dl>
+                </div>
+              </details>
+              <button
+                v-if="r.active && canReconcile"
+                class="block w-full rounded-lg bg-accent mb-2 min-h-11 text-sm text-primary font-medium"
+                @click="reviewing = r"
+              >
+                {{ l('title') }}
+              </button>
+            </li>
+          </ul>
+          <table
+            v-else
+            class="funds-table tabular-nums hidden md:table w-full text-left text-sm border-separate border-spacing-0"
+          >
+            <thead class="sticky top-0 z-10 bg-card text-xs text-muted-foreground">
+              <tr>
+                <th scope="col">{{ t('funds.account') }}</th>
+                <th scope="col" class="text-right">{{ t('funds.balance') }}</th>
+                <th scope="col">{{ t('funds.status') }}</th>
+                <th scope="col">{{ t('funds.company') }}</th>
+                <th scope="col">{{ t('admin.accounts.subInnLabel') }}</th>
+                <th scope="col">{{ t('funds.ship') }}</th>
+                <th scope="col">{{ t('funds.asOf') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="r in shown" :key="r.id" class="hover:bg-muted/40">
+                <th scope="row" class="font-semibold min-w-36 [overflow-wrap:anywhere]">
+                  <span>{{ r.name }}</span>
+                  <Button
+                    v-if="r.active && canReconcile"
+                    size="sm"
+                    variant="outline"
+                    class="ml-2"
+                    @pointerdown="warm(r)"
+                    @click="selectedHistory = r"
+                  >
+                    {{ t('funds.details') }}
+                  </Button>
+                  <Button v-if="r.active && canReconcile" class="ml-2" size="sm" @click="reviewing = r">
+                    {{ l('title') }}
+                  </Button>
+                  <div class="mt-0.5 text-xs font-normal text-muted-foreground">
+                    {{ r.category }} · {{ t('funds.level' + r.level) }} · #{{ r.id }}
+                    <span v-if="!r.active">· {{ t('admin.accounts.inactive') }}</span>
+                  </div>
+                </th>
+                <td class="text-right whitespace-nowrap font-semibold" :class="balanceColor(r.balance)">
+                  {{ orderMoney(r.balance, r.currency) }}
+                </td>
+                <td class="text-xs text-muted-foreground">{{ t('funds.' + kind(r.balance)) }}</td>
+                <td class="min-w-48 [overflow-wrap:anywhere]">{{ companyName(r) || '—' }}</td>
+                <td class="whitespace-nowrap">{{ r.tax_number || '—' }}</td>
+                <td class="whitespace-nowrap">{{ r.last_ship || '—' }}</td>
+                <td class="whitespace-nowrap">{{ r.as_of || '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <nav v-if="pages > 1" class="flex shrink-0 flex-wrap justify-center items-center gap-3 text-sm border-t py-2">
+          <Button variant="outline" size="sm" :disabled="page === 1" @click="turn(-1)">
+            {{ t('externalCustomers.previous') }}
+          </Button>
+          {{ page }} / {{ pages }}
+          <Button variant="outline" size="sm" :disabled="page === pages" @click="turn(1)">
+            {{ t('externalCustomers.next') }}
+          </Button>
+        </nav>
+      </div>
     </div>
   </section>
 </template>

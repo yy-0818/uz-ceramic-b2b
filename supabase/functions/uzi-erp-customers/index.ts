@@ -1,3 +1,4 @@
+import { review } from './review.ts'
 import { historyParams, type HistoryQuery } from './history.ts'
 import { warehouseInventory, inventoryReservations } from '../_shared/inventory-report.ts'
 import { MissingShareRules, readShareReport, validDay } from '../_shared/stock-share.ts'
@@ -41,6 +42,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
   let request: HistoryQuery & {
+    review?: Record<string, unknown>
     day?: string
     action?:
       | 'prices'
@@ -627,8 +629,69 @@ Deno.serve(async (req) => {
 
     if (request.action === 'history' || request.action === 'statement') {
       const finance = request.action === 'statement'
+      if (finance && request.review?.op === 'inbox') {
+        const staff = profile.role === 'admin'
+        if (!authUserId || (!staff && !familyId)) return json({ error: 'Scope' }, 403)
+        let inbox = admin
+          .from('finance_review_pending')
+          .select('family,child,customer')
+          .eq('staff', !staff)
+          .order('created_at', { ascending: false })
+          .limit(100)
+        if (!staff) inbox = inbox.eq('family', familyId!)
+        const { data, error } = await inbox
+        if (error) return json({ error: 'Inbox' }, 503)
+        const pending = new Set<number>()
+        for (const e of data) {
+          const link = currentIdentities.find((a) => a.id === e.child && a.parent_id === e.family)
+          if (!link || !customers.some((c) => c.id === link.uzi_erp_customer_id && c.ledger_customer_id === e.customer))
+            continue
+          if (historyParams({ customer: e.customer }, customers, currentIdentities, profile, true))
+            pending.add(e.customer)
+        }
+        return json({ pending: [...pending] })
+      }
       const scope = historyParams(request, customers, currentIdentities, profile, finance)
       if (!scope) return json({ error: '没有对应账户的查询权限或查询条件无效' }, 403)
+      if (finance && request.review) {
+        const customer = scope.args.p_ids[0]!
+        const matches = customers.filter((c) => c.is_active && c.ledger_customer_id === customer)
+        const erp = matches[0]
+        const links = currentIdentities.filter(
+          (a) => a.parent_id && a.status === 'active' && !a.uzi_erp_archived && a.uzi_erp_customer_id === erp?.id,
+        )
+        const link = links[0]
+        if (!authUserId || !erp || matches.length !== 1 || links.length !== 1 || !link?.parent_id)
+          return json({ error: 'Scope' }, 403)
+        const staff = profile.role === 'admin'
+        const dual =
+          staff &&
+          (await admin.from('users').select('is_super_admin').eq('id', authUserId).single()).data?.is_super_admin ===
+            true
+        try {
+          return json(
+            await review(
+              admin,
+              () =>
+                Deno.env.get('LEDGER_RECONCILIATION_V2') !== 'true'
+                  ? Promise.resolve(null)
+                  : fromLedger(
+                      async (source) =>
+                        await source.rpc('b2b_reconciliation_v2', { p_customer: customer, p_dual: dual }),
+                    ),
+              request.review,
+              { customer, family: link.parent_id, child: link.id },
+              authUserId,
+              staff,
+              !staff && profile.account_id === link.parent_id,
+              dual,
+              erp.account_level === 1 ? 'UZS' : 'USD',
+            ),
+          )
+        } catch {
+          return json({ error: 'Review unavailable or stale' }, 409)
+        }
+      }
       const { data, error } = (await fromLedger((source) => source.rpc('b2b_history_v1', scope.args))) as {
         data: any
         error: any

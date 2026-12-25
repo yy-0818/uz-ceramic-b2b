@@ -77,7 +77,7 @@ function print() {
       </button>
       <RouterLink
         v-if="finance && salesDocument(order)"
-        :to="finance"
+        :to="{ path: finance, query: { doc: salesDocument(order) } }"
         class="inline-flex items-center gap-1 text-primary p-2 hover:bg-muted rounded-lg"
       >
         {{ oc('finance') }}

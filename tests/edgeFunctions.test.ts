@@ -1,3 +1,4 @@
+import * as reviewApi from '../supabase/functions/uzi-erp-customers/review'
 // @vitest-environment node
 import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
@@ -143,6 +144,7 @@ async function endpoint(name: string) {
         return { readExchangeRates: async () => [{ currency: 'USD', uzsPerUnit: 12000, effectiveDate: '2026-01-01' }] }
       if (specifier.endsWith('inventory-report.ts')) return { inventoryReservations, warehouseInventory }
       if (specifier.endsWith('stock-share.ts')) return { validDay, readShareReport }
+      if (specifier.endsWith('/review.ts')) return reviewApi
       if (specifier.endsWith('/history.ts')) return historyApi
       if (specifier.endsWith('directory-pricing.ts')) return directoryPricing
       if (specifier.endsWith('ledger-price-service.ts'))
