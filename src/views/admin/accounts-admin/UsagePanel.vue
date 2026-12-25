@@ -15,11 +15,11 @@ const props = defineProps<{
   ready: boolean
 }>()
 const emit = defineEmits<{ refresh: []; manage: [a: Account] }>()
-const { t, numberLocale } = useI18n()
+const { t, locale } = useI18n()
 const l = (key: string) => t('usage.' + key)
 const date = (s?: string | null) =>
   s
-    ? new Date(s).toLocaleString(numberLocale.value, {
+    ? new Date(s).toLocaleString(locale.value, {
         dateStyle: 'short',
         timeStyle: 'short',
         timeZone: 'Asia/Tashkent',
@@ -212,7 +212,7 @@ watch([selected, page, retryDetail], async ([id, n], _, cleanup) => {
 })
 const bars = computed(() => Array.from({ length: 7 }, (_, i) => detail.value?.days[6 - i] || 0))
 const day = (i: number) =>
-  new Date(now.value - (6 - i) * 86400000).toLocaleDateString(numberLocale.value, {
+  new Date(now.value - (6 - i) * 86400000).toLocaleDateString(locale.value, {
     weekday: 'short',
     timeZone: 'Asia/Tashkent',
   })
@@ -425,7 +425,7 @@ function manage(a: Account) {
         v-if="person"
         open
         :title="person.email || l('usage')"
-        class="usage text-sm sm:max-w-2xl"
+        class="usage !bg-card text-sm sm:max-w-2xl"
         @update:open="selected = ''"
       >
         <div class="mb-3 flex items-center justify-between gap-2">
