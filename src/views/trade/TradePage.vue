@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
+import PurchaseTour from './PurchaseTour.vue'
 import { useSales } from './access'
 import { sharedShowroom } from '@/lib/sharedShowroom'
 const sales = useSales()
@@ -8,7 +10,6 @@ import {
   Plus,
   ClipboardList,
   CircleHelp,
-  LoaderCircle,
   Truck,
   History,
   Search,
@@ -268,7 +269,26 @@ async function load(recover: 'auto' | 'copy' | 'reload' = 'auto') {
     if (!D.value) denied.value = true
   }
 }
-onMounted(() => load())
+onMounted(async () => {
+  await load()
+  if (
+    !alive ||
+    !directVisit ||
+    route.path !== '/purchase' ||
+    !D.value ||
+    D.value.lines.length ||
+    panel.value ||
+    message.value ||
+    denied.value ||
+    (dirty.value && rev.value > 0)
+  )
+    return
+  try {
+    tour.value = localStorage.getItem(tourKey) !== 'seen'
+  } catch {
+    /* Keep manual tour available */
+  }
+})
 const byModel = computed(() => {
   const map = new Map<string, Product>(),
     ambiguous = new Set<string>()
@@ -299,6 +319,25 @@ watch(
 const rows = computed(() =>
   resolve(D.value.lines, byModel.value, sell ? [] : cart.items.value, D.value.loss, book.value.weights),
 )
+const grades = [
+  { value: 1, label: 'L1' },
+  { value: 2, label: 'L2' },
+] as const
+const units = computed(
+  () =>
+    [
+      { value: 'box', label: w('boxes') },
+      { value: 'm2', label: '㎡' },
+      { value: 'pallet', label: w('pallet') },
+    ] as const,
+)
+function shadeOptions(r: (typeof rows.value)[number]) {
+  const options = new Map<string, string>()
+  options.set('', sell ? w('shade') : w('suggest') + (r.best ? ' ' + r.best.color_code : ''))
+  if (r.l.shade) options.set(r.l.shade, r.l.shade + ' · 0')
+  for (const o of r.options) if (o.color_code) options.set(o.color_code, o.color_code + ' · ' + o.left)
+  return Array.from(options, ([value, label]) => ({ value, label }))
+}
 const boxes = computed(() => rows.value.reduce((n, x) => n + x.boxes, 0))
 const area = computed(() => rows.value.reduce((n, x) => n + x.area, 0))
 const vehicle = computed(() => book.value.trucks.find((t) => t.name === D.value.truck))
@@ -598,11 +637,25 @@ function logo(file?: File) {
 }
 const linkLive = (l: Link) => !l.stopped && Date.parse(l.expires) > Date.now()
 const sampleList = computed(() => 'A60F101 L1 D8 20 ' + w('boxes') + '\nB12P702 180 m2')
-const guideSteps = [
-  ['paste', 'startList'],
-  ['recheck', 'checkList'],
-  ['cart', 'finishList'],
-]
+const tradeRoot = ref<HTMLElement>()
+const tour = ref(false)
+const tourKey = 'tp:purchase-tour:v1:' + uid
+const directVisit = !sell && !Object.keys(route.query).length
+function finishTour(fill: boolean) {
+  tour.value = false
+  try {
+    localStorage.setItem(tourKey, 'seen')
+  } catch {
+    /* Private browsing */
+  }
+  if (fill && !raw.value.trim()) nextTick(tryList)
+}
+watch(
+  () => route.fullPath,
+  () => {
+    tour.value = false
+  },
+)
 function tryList() {
   if (!raw.value.trim()) raw.value = sampleList.value
   if (panel.value !== 'paste') open('paste')
@@ -661,13 +714,15 @@ function newDoc() {
 }
 </script>
 <template>
-  <section class="trade" :class="{ sales: sell }">
+  <section ref="tradeRoot" class="trade" :class="{ sales: sell }">
     <div v-if="loading" class="card loading-state" role="status">
-      <span>
-        <LoaderCircle class="motion-safe:animate-spin" />
-        {{ w('loading') }}
-      </span>
-      <div aria-hidden="true" class="motion-safe:animate-pulse"><i v-for="i in 3" :key="i" /></div>
+      <span class="sr-only">{{ w('loading') }}</span>
+      <div aria-hidden="true" class="skeleton">
+        <i />
+        <i />
+        <i />
+        <i />
+      </div>
     </div>
     <div v-else-if="denied || !D" class="card p-8">
       {{ message || w('denied') }}
@@ -698,11 +753,11 @@ function newDoc() {
         <button class="outlined" @click="open('more')" :aria-label="w('more')"><Ellipsis /></button>
         <button
           :class="dirty || !rev ? 'primary' : 'outlined'"
+          :aria-busy="busy"
           :disabled="busy || conflict || (!dirty && !!rev)"
           @click="run(persist)"
         >
-          <LoaderCircle v-if="busy" class="motion-safe:animate-spin" />
-          <Check v-else />
+          <Check />
           {{ dirty || !rev ? w('save') : w('saved') }}
         </button>
       </header>
@@ -734,11 +789,23 @@ function newDoc() {
           </button>
         </aside>
         <div class="editor">
-          <section class="card document">
+          <section class="document" :class="{ card: sell }">
             <div class="kicker">
               <span v-if="sell">{{ D.number }}</span>
-              <input v-else id="documentTitle" class="title" v-model="D.title" maxlength="70" :aria-label="w('name')" />
+              <input
+                v-else
+                data-tour="draft"
+                id="documentTitle"
+                class="title"
+                v-model="D.title"
+                maxlength="70"
+                :aria-label="w('name')"
+              />
               <span v-if="D.archived">{{ w('archive') }}</span>
+              <button v-if="!sell" class="guide-btn" :title="w('guide')" :aria-label="w('guide')" @click="tour = true">
+                <CircleHelp />
+                <span class="hidden sm:inline">{{ w('guide') }}</span>
+              </button>
               <button v-if="!sell" @click="run(refresh)" :aria-label="w('refresh')"><RefreshCw /></button>
               <select v-else v-model="D.type" @change="D.hidden = D.type === 'album'" :aria-label="w('quote')">
                 <option value="quote">{{ w('quote') }}</option>
@@ -767,39 +834,20 @@ function newDoc() {
               </select>
             </div>
             <div class="actions">
-              <button v-for="a in actions" :key="a" @click="open(a)">
+              <button v-for="a in actions" :data-tour="a" :key="a" @click="open(a)">
                 <component :is="icons[a]" />
                 {{ label(a) }}
                 <b v-if="a === 'link' && salesDrafts">{{ salesDrafts }}</b>
               </button>
             </div>
           </section>
-          <details v-if="!sell" class="card guide" :open="!rows.length">
-            <summary>
-              <CircleHelp :size="17" />
-              {{ w('guide') }}
-              <ChevronDown class="ml-auto" :size="16" />
-            </summary>
-            <ol>
-              <li v-for="([title, desc], index) in guideSteps" :key="desc">
-                <b>{{ index + 1 }}</b>
-                <div>
-                  <strong>{{ label(title) }}</strong>
-                  <p>{{ label(desc) }}</p>
-                </div>
-              </li>
-            </ol>
-            <div class="sample">
-              <div>
-                <strong>{{ w('example') }}</strong>
-                <pre>{{ sampleList }}</pre>
-              </div>
-              <button @click="tryList">
-                <ClipboardList />
-                {{ raw.trim() ? w('paste') : w('tryList') }}
-              </button>
-            </div>
-          </details>
+          <PurchaseTour
+            v-if="tour && tradeRoot && !sell"
+            :root="tradeRoot"
+            :sample="sampleList"
+            :can-fill="!raw.trim()"
+            @finish="finishTour"
+          />
           <section v-if="sell || rows.length" class="card lines">
             <div v-if="rows.length" class="bar px-3 py-2">
               <label>
@@ -845,19 +893,8 @@ function newDoc() {
                 </button>
               </div>
               <div class="spec">
-                <select v-model="r.l.level" aria-label="L1 / L2">
-                  <option :value="1">L1</option>
-                  <option :value="2">L2</option>
-                </select>
-                <select v-model="r.l.shade" :aria-label="w('shade')">
-                  <option value="">
-                    {{ sell ? w('shade') : w('suggest') + (r.best ? ' ' + r.best.color_code : '') }}
-                  </option>
-                  <option v-if="r.l.shade && !r.best" :value="r.l.shade">{{ r.l.shade }} · 0</option>
-                  <option v-for="o in r.options.filter((x) => x.color_code)" :key="o.key" :value="o.color_code">
-                    {{ o.color_code }} · {{ o.left }}
-                  </option>
-                </select>
+                <Select v-model="r.l.level" aria-label="L1 / L2" :options="grades" class="trade-select" />
+                <Select v-model="r.l.shade" :aria-label="w('shade')" :options="shadeOptions(r)" class="trade-select" />
                 <input
                   type="number"
                   :aria-label="w('amount')"
@@ -866,11 +903,7 @@ function newDoc() {
                   @input="r.l.raw = undefined"
                   inputmode="decimal"
                 />
-                <select v-model="r.l.unit" :aria-label="w('unit')">
-                  <option value="box">{{ w('boxes') }}</option>
-                  <option value="m2">㎡</option>
-                  <option value="pallet">{{ w('pallet') }}</option>
-                </select>
+                <Select v-model="r.l.unit" :aria-label="w('unit')" :options="units" class="trade-select" />
               </div>
               <div v-if="sell" class="inline mt-2">
                 <input v-model="r.l.alias" :placeholder="w('alias')" maxlength="55" />
@@ -914,7 +947,7 @@ function newDoc() {
               {{ sell ? w('quote') : w('total') }}
               <small>{{ sell ? D.currency : w('tip') }}</small>
             </h3>
-            <div class="stats">
+            <div class="stats" data-tour="total">
               <div>
                 <small>{{ w('boxes') }}</small>
                 <strong>{{ fmt(boxes) }}</strong>
@@ -990,12 +1023,17 @@ function newDoc() {
               </button>
             </template>
           </section>
-          <div v-if="sell || D.lines.length" class="dock card">
+          <div v-if="sell || D.lines.length || tour" class="dock card">
             <div class="min-w-0">
               <small>{{ rows.length }} {{ w('lines') }} · {{ fmt(area) }} ㎡</small>
               <b>{{ sell && quote && priced ? fmt(amount) + ' ' + D.currency : fmt(boxes) + ' ' + w('boxes') }}</b>
             </div>
-            <button class="primary" :disabled="busy || !D.lines.length" @click="sell ? open('preview') : run(check)">
+            <button
+              data-tour="check"
+              class="primary"
+              :disabled="busy || !D.lines.length"
+              @click="sell ? open('preview') : run(check)"
+            >
               {{ sell ? w('preview') : w('recheck') }}
               <ArrowUpRight />
             </button>
@@ -1050,16 +1088,21 @@ function newDoc() {
             <div class="actions wrap">
               <label>
                 {{ w('default') }}
-                <select v-model="grade">
-                  <option :value="1">L1</option>
-                  <option :value="2">L2</option>
-                </select>
+                <Select
+                  v-model="grade"
+                  :portal-target="modal"
+                  :aria-label="w('default')"
+                  :options="grades"
+                  class="trade-select"
+                />
               </label>
-              <select v-model="unit" :aria-label="w('unit')">
-                <option value="box">{{ w('boxes') }}</option>
-                <option value="m2">㎡</option>
-                <option value="pallet">{{ w('pallet') }}</option>
-              </select>
+              <Select
+                v-model="unit"
+                :portal-target="modal"
+                :aria-label="w('unit')"
+                :options="units"
+                class="trade-select"
+              />
               <label class="upload">
                 <Upload />
                 {{ w('file') }}
@@ -1176,10 +1219,16 @@ function newDoc() {
           </template>
           <template v-if="panel === 'truck'">
             <div class="bar">
-              <select v-model="D.truck" class="grow">
-                <option value="">{{ w('vehicle') }}</option>
-                <option v-for="v in book.trucks" :key="v.name">{{ v.name }}</option>
-              </select>
+              <Select
+                v-model="D.truck"
+                :portal-target="modal"
+                :aria-label="w('vehicle')"
+                :options="[
+                  { value: '', label: w('vehicle') },
+                  ...book.trucks.map((v) => ({ value: v.name, label: v.name })),
+                ]"
+                class="trade-select grow"
+              />
               <button
                 @click="
                   () => {
@@ -1975,88 +2024,69 @@ summary {
 }
 
 .loading-state {
-  padding: 20px;
-  color: hsl(var(--muted-foreground));
+  padding: 16px;
 }
-.loading-state span,
-.guide summary,
-.sample {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.skeleton {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26%;
+  gap: 14px;
 }
-.loading-state i {
+.skeleton i {
   display: block;
+  border-radius: 10px;
   background: hsl(var(--muted));
-  height: 52px;
-  border-radius: 10px;
-  margin-top: 12px;
+  min-height: 60px;
 }
-.loading-state i:first-child {
-  width: 55%;
-  height: 28px;
+.skeleton i:first-child {
+  grid-column: 1/-1;
+  width: 44%;
+  min-height: 36px;
 }
-.guide {
-  padding: 0 16px;
-  container-type: inline-size;
+.skeleton i:nth-child(2) {
+  min-height: 104px;
 }
-.guide summary {
-  cursor: pointer;
-  min-height: 44px;
+.skeleton i:nth-child(3) {
+  grid-column: 2;
+  grid-row: 2/4;
+}
+@media (max-width: 900px) {
+  .skeleton {
+    display: flex;
+    flex-direction: column;
+  }
+}
+.trade .kicker .guide-btn {
   color: hsl(var(--primary));
-  font-weight: 600;
-  list-style: none;
+  background: hsl(var(--primary) / 0.07);
+  min-height: 36px;
 }
-.guide summary::-webkit-details-marker {
-  display: none;
+.trade:not(.sales) .kicker {
+  flex-wrap: nowrap;
+  gap: 6px;
 }
-.guide[open] summary svg:last-child {
-  transform: rotate(180deg);
-}
-.guide ol {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin: 8px 0 16px;
-}
-.guide li {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-}
-.guide li b {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
+.trade:not(.sales) .kicker button {
   flex: none;
-  background: hsl(var(--primary) / 0.1);
-  color: hsl(var(--primary));
-  border-radius: 50%;
 }
-.guide p {
-  font-size: 13px;
-  line-height: 1.55;
-  color: hsl(var(--muted-foreground));
-  margin-top: 3px;
-}
-.sample {
-  padding: 12px;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  background: hsl(var(--muted) / 0.65);
-  border-radius: 10px;
-  margin-bottom: 14px;
-  font-size: 13px;
-}
-.sample pre {
-  white-space: pre-wrap;
-  margin-top: 4px;
-}
-.sample button {
-  background: hsl(var(--card));
-  border: 1px solid hsl(var(--border));
-  color: hsl(var(--primary));
+@media (prefers-reduced-motion: no-preference) {
+  .trade:not(.sales) .document .actions button,
+  .guide-btn {
+    transition:
+      background-color 0.16s,
+      transform 0.16s;
+  }
+  .trade:not(.sales) .document .actions button:active,
+  .guide-btn:active {
+    transform: scale(0.97);
+  }
+  .trade:not(.sales) dialog[open] .popup {
+    animation: reveal 0.18s ease-out;
+  }
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
 }
 .trade .kicker input.title {
   flex: 1;
@@ -2071,12 +2101,6 @@ summary {
 .trade:not(.sales) .document .actions {
   margin-top: 12px;
 }
-@container (max-width:620px) {
-  .guide ol {
-    grid-template-columns: 1fr;
-    gap: 12px;
-  }
-}
 @media (min-width: 1300px) {
   .layout.solo {
     grid-template-columns: minmax(0, 1fr) minmax(288px, 26%);
@@ -2086,14 +2110,168 @@ summary {
   }
 }
 @media (max-width: 900px) {
-  .guide {
-    padding: 0 12px;
-  }
-  .sample button {
-    width: 100%;
-  }
   .trade .kicker input.title {
     font-size: 17px;
+  }
+}
+
+.trade .trade-select {
+  min-width: 0;
+  height: 40px;
+  padding: 0 10px;
+  gap: 5px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 9px;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-weight: 500;
+  box-shadow: none;
+}
+.trade .trade-select:is(:hover, [data-state='open']) {
+  border-color: hsl(var(--primary) / 0.6);
+  background: hsl(var(--primary) / 0.04);
+}
+.trade .trade-select[data-state='open'] :deep(svg) {
+  transform: rotate(180deg);
+}
+.trade:not(.sales) {
+  gap: 12px;
+  --edge: 1px solid hsl(var(--border));
+}
+.trade:not(.sales) :is(.editor, .summary, .rail, .popup, .dock) {
+  background: hsl(var(--card));
+  border: var(--edge);
+  border-radius: 14px;
+  box-shadow: 0 2px 5px rgb(12 47 34/0.035);
+}
+.trade:not(.sales) :is(.editor, .summary) {
+  gap: 0;
+}
+.trade:not(.sales) :is(.document, .lines, .pad) {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.trade:not(.sales) .document {
+  padding: 14px 16px;
+}
+.trade:not(.sales) .document .actions {
+  gap: 6px;
+  overflow: visible;
+}
+.trade:not(.sales) .document .actions button {
+  background: hsl(var(--muted) / 0.65);
+  color: hsl(var(--foreground));
+  border: 1px solid transparent;
+}
+.trade:not(.sales) .document .actions button:first-child,
+.trade:not(.sales) .document .actions button:hover {
+  background: hsl(var(--primary) / 0.09);
+  color: hsl(var(--primary));
+  border-color: hsl(var(--primary) / 0.16);
+}
+.trade:not(.sales) .lines > .bar {
+  border-block: var(--edge);
+  background: hsl(var(--muted) / 0.5);
+}
+.trade:not(.sales) .lines article {
+  border-top: 0;
+  border-bottom: var(--edge);
+}
+.trade:not(.sales) .editor > textarea {
+  margin: 12px 16px;
+  width: calc(100% - 32px);
+  box-shadow: none;
+  min-height: 52px;
+  border-radius: 9px;
+}
+.trade:not(.sales) .document:has(+ textarea) {
+  padding-bottom: 0;
+}
+.trade:not(.sales) .stats {
+  border: var(--edge);
+  border-radius: 10px;
+  gap: 0;
+  overflow: hidden;
+}
+.trade:not(.sales) .stats > div {
+  border-radius: 0;
+  padding: 10px 12px;
+}
+.trade:not(.sales) .stats > div + div {
+  border-left: var(--edge);
+}
+.trade:not(.sales) .stats strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.trade:not(.sales) .kicker input.title {
+  border-radius: 6px;
+  min-height: 36px;
+}
+.trade:not(.sales) .primary {
+  color: hsl(var(--primary-foreground));
+}
+.trade:not(.sales) :is(.warn, .notice) {
+  background: hsl(var(--muted));
+  color: hsl(var(--foreground));
+  border-left: 3px solid #d99226;
+}
+@media (min-width: 901px) {
+  .trade:not(.sales) .summary {
+    top: 72px;
+  }
+  .trade:not(.sales) .dock {
+    border: 0;
+    border-radius: 0;
+    border-top: var(--edge);
+    background: none;
+    box-shadow: none;
+    padding: 12px 16px;
+  }
+  .trade:not(.sales) .dock .primary {
+    flex: 1;
+  }
+  .trade:not(.sales) .actions:not(.wrap) > button {
+    flex: 1 1 auto;
+  }
+}
+@media (max-width: 900px) {
+  .trade:not(.sales) .document {
+    padding: 10px;
+  }
+  .trade:not(.sales) .document .actions {
+    gap: 4px;
+    margin-top: 8px;
+  }
+  .trade:not(.sales) .editor > textarea {
+    margin: 10px;
+    width: calc(100% - 20px);
+  }
+  .trade:not(.sales) .dock {
+    box-shadow: 0 4px 22px rgb(7 24 18/0.16);
+  }
+  .trade .spec .trade-select {
+    padding-inline: 6px;
+    gap: 2px;
+  }
+  .trade .spec .trade-select :deep(svg) {
+    width: 13px;
+  }
+}
+@media (max-width: 480px) {
+  .trade:not(.sales) .spec {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    gap: 6px;
+  }
+  .trade:not(.sales) .spec .trade-select {
+    padding-inline: 10px;
+  }
+}
+@media (min-width: 481px) and (max-width: 900px) {
+  .trade:not(.sales) .actions:not(.wrap) {
+    flex-wrap: wrap;
   }
 }
 </style>

@@ -1,12 +1,18 @@
 import { useI18n } from '@/lib/i18n'
 const labels = {
+  tourBack: '上一步|Back|Назад|Orqaga',
+  tourNext: '下一步|Next|Далее|Keyingi',
+  tourDone: '完成|Done|Готово|Tayyor',
+  tourSkip: '跳过|Skip|Пропустить|O‘tkazish',
+  draftTip:
+    '按客户或项目给草稿命名，例如「门店补货」。点击上方的“新建”可分开整理多份清单。|Name your draft after a customer or project, such as “Shop restock”. Use New to keep lists separate.|Назовите черновик по клиенту или проекту, например «Пополнение магазина». Нажмите «Создать» для отдельного списка.|Loyihaga mijoz yoki buyurtma nomini bering, masalan «Do‘kon uchun». Alohida ro‘yxat uchun «Yangi»ni bosing.',
   guide: '采购使用说明|How to purchase|Как оформить закупку|Xarid qilish tartibi',
   startList:
     '每行输入一个型号和数量，可指定等级、色号。也可以搜索商品。|Enter a model and quantity per line, optionally with grade and shade, or search for products.|Укажите модель и количество в каждой строке. Можно добавить сорт и тон или найти товар через поиск.|Har qatorda model va miqdorni kiriting. Nav va rangni ham yozish yoki mahsulotni qidirish mumkin.',
   checkList:
-    '核对箱数、面积和损耗，处理缺货或未匹配的型号。|Review boxes, area and waste. Resolve shortages and unmatched models.|Проверьте коробки, площадь и запас. Уточните позиции с нехваткой или без совпадения.|Quti, maydon va zaxirani tekshiring. Yetishmagan yoki topilmagan modellarni aniqlang.',
+    '核对箱数和面积。按面积采购时，可调整损耗比例，例如 5%。|Check the box count and area. For orders by area, set a waste allowance such as 5%.|Сверьте количество коробок и площадь. При расчёте по площади задайте запас, например 5%.|Quti soni va maydonni tekshiring. Maydon bo‘yicha xarid uchun masalan 5% zaxira belgilang.',
   finishList:
-    '检查库存后，确认要加入购物车的商品。草稿不占库存。|Check stock and confirm items for your cart. Drafts do not reserve stock.|Проверьте остатки и подтвердите добавление в корзину. Черновик не резервирует товар.|Qoldiqni tekshirib, savatga qo‘shiladigan tovarlarni tasdiqlang. Loyiha tovarni band qilmaydi.',
+    '添加商品后，点击“检查库存”，处理缺货或未匹配的型号，再确认加入购物车。草稿不占库存。|After adding items, check stock, resolve shortages or unmatched models, then confirm items for your cart. Drafts do not reserve stock.|Добавьте товары и проверьте остатки. Уточните недостающие или ненайденные позиции и подтвердите добавление в корзину. Черновик не резервирует товар.|Tovarlarni qo‘shib, qoldiqni tekshiring. Yetishmagan yoki topilmagan modellarni aniqlab, savatga qo‘shishni tasdiqlang. Loyiha tovarni band qilmaydi.',
   example: '示例|Example|Пример|Misol',
   tryList: '填入示例|Use example|Вставить пример|Misolni kiritish',
   replaceModels:

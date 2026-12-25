@@ -42,7 +42,7 @@ for (const role of ['customer', 'child', 'clerk', 'admin', 'fin_customer', 'gues
       )
       await page.addInitScript((guest) => {
         if (guest) Reflect.set(window, '__catalogGuest', true)
-        localStorage.setItem('app:locale', 'zh')
+        if (!localStorage.getItem('app:locale')) localStorage.setItem('app:locale', 'zh')
         if (!localStorage.getItem('cart:current:admin-1'))
           localStorage.setItem(
             'cart:current:admin-1',
@@ -72,6 +72,23 @@ for (const role of ['customer', 'child', 'clerk', 'admin', 'fin_customer', 'gues
         return
       }
       await expect(root.locator('#documentTitle')).toBeVisible()
+      const tour = page.locator('.purchase-tour')
+      await expect(tour).toBeVisible()
+      if (role === 'customer') {
+        await shot('start')
+        await tour.locator('.continue').click()
+        await expect(tour.locator('pre')).toContainText('A60F101')
+        await shot('example')
+        await tour.locator('footer button').first().click()
+        await expect(tour.locator('pre')).toHaveCount(0)
+      }
+      await tour.locator('footer button').first().click()
+      await expect(tour).toHaveCount(0)
+      if (role === 'customer') {
+        await page.reload()
+        await expect(root.locator('.guide-btn')).toBeVisible()
+        await expect(tour).toHaveCount(0)
+      }
       if (role === 'child') {
         await page.goto('/sales')
         await expect(root).toContainText('未获授权')
@@ -85,9 +102,16 @@ for (const role of ['customer', 'child', 'clerk', 'admin', 'fin_customer', 'gues
       }
       if (role === 'customer') {
         await shot('guide')
-        await root.locator('.guide .sample button').click()
+        await root.locator('.guide-btn').click()
+        for (let i = 0; i < 3; i++) await tour.locator('.continue').click()
+        await shot('finish')
+        await tour.locator('.fill').click()
         await expect(dialog.locator('textarea')).toHaveValue(/A60F101/)
         await expect(root.locator('article')).toHaveCount(0)
+        await dialog.getByRole('combobox').first().click()
+        await page.getByRole('option', { name: 'L2', exact: true }).click()
+        await dialog.getByRole('combobox').first().click()
+        await page.getByRole('option', { name: 'L1', exact: true }).click()
         await dialog.locator('.top button').click()
       }
       await root.locator('#documentTitle').fill(n === 4 ? '塔什干 · 门店补货' : '展厅补货 · 12 月')
@@ -105,7 +129,34 @@ for (const role of ['customer', 'child', 'clerk', 'admin', 'fin_customer', 'gues
       await page.reload()
       await expect(root.locator('article')).toHaveCount(4)
       await shot(role)
+      if (role === 'customer') {
+        await root.locator('article').first().getByRole('combobox').nth(1).click()
+        await expect(page.getByRole('option').first()).toBeVisible()
+        await shot('shade')
+        await page.keyboard.press('Escape')
+        await expect(page.getByRole('option')).toHaveCount(0)
+      }
       if (n === 4) await expect(page.locator('a[href="/sales"]')).toHaveCount(0)
+      if (role === 'admin') {
+        if (isMobile) await page.setViewportSize({ width: 320, height: 640 })
+        for (const lang of ['zh', 'ru', 'en', 'uz']) {
+          await page.evaluate((l) => {
+            localStorage.setItem('app:locale', l)
+            localStorage.setItem('app:theme', 'dark')
+          }, lang)
+          await page.reload()
+          await expect(page.locator('html')).toHaveClass(/dark/)
+          await root.locator('.guide-btn').click()
+          for (let i = 0; i < 4; i++) {
+            await expect(tour.locator('header')).toContainText(i + 1 + ' / 4')
+            await expect(tour.locator('.continue')).toBeInViewport()
+            if (i === 1) await shot('dark-' + lang)
+            await tour.locator('.continue').click()
+          }
+          await expect(tour).toHaveCount(0)
+          await expect(root.locator('article')).toHaveCount(4)
+        }
+      }
       if (role !== 'customer') return
       await btn('检查库存').click()
       await expect(dialog.locator('button.primary')).toContainText('3')
