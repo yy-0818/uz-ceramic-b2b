@@ -281,11 +281,86 @@ html.theme-transition::view-transition-new(root) {
   }
 }
 
-/* Only floating controls sample the underlying content. */
+/* A fixed, non-interactive grid behind the workspace. Both layers share the same origin and motion. */
 .studio {
   isolation: isolate;
   background-color: hsl(var(--background));
+  --grid-step: 48px;
+  --grid-line: rgb(20 88 69 / 0.035);
+  --grid-dot: 22 104 83;
+  --grid-shift: 1.5px;
+  --grid-period: 22s;
 }
+.dark .studio {
+  --grid-line: rgb(147 191 176 / 0.05);
+  --grid-dot: 145 200 180;
+}
+@media (max-width: 767px) {
+  .studio {
+    --grid-step: 40px;
+    --grid-shift: 1px;
+    --grid-period: 32s;
+  }
+}
+@media screen and (forced-colors: none) {
+  .studio::before,
+  .studio::after {
+    content: '';
+    position: fixed;
+    inset: -4px;
+    z-index: -1;
+    pointer-events: none;
+    background-position: 4px 4px;
+  }
+  .studio::before {
+    background-size: var(--grid-step) var(--grid-step);
+    background-image:
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  }
+  .studio::after {
+    background-size: calc(2 * var(--grid-step)) calc(2 * var(--grid-step));
+    background-image: radial-gradient(
+      circle at calc(var(--grid-step) + 0.5px) calc(var(--grid-step) + 0.5px),
+      rgb(var(--grid-dot)) 1px,
+      rgb(var(--grid-dot) / 0.38) 2px,
+      transparent 4px
+    );
+    opacity: 0.16;
+  }
+}
+@media screen and (forced-colors: none) and (prefers-reduced-motion: no-preference) {
+  .studio::before,
+  .studio::after {
+    animation: grid-drift var(--grid-period) ease-in-out infinite;
+  }
+  .studio::after {
+    animation-name: grid-drift, grid-breathe;
+    animation-duration: var(--grid-period), 9s;
+  }
+}
+@keyframes grid-breathe {
+  0%,
+  100% {
+    opacity: 0.12;
+  }
+  50% {
+    opacity: 0.21;
+  }
+}
+@keyframes grid-drift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(var(--grid-shift), calc(-1 * var(--grid-shift)));
+  }
+  67% {
+    transform: translate(calc(-1 * var(--grid-shift)), var(--grid-shift));
+  }
+}
+/* Only floating controls sample the underlying content. */
 .glass {
   --frost: 18px;
   --opacity: 0.6;
