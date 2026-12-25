@@ -46,9 +46,11 @@ it('isolates child orders, enforces parent review, and rebinds login without los
       alter table accounts add column uzi_erp_category_key text;
       alter table products add column stock_group text;
       create table customer_group_mappings(account_id uuid,customer_group text,is_active boolean);
+      create table ledger_stock_access(category text, product_id uuid, levels int);
       create view v_products_with_colors as select id product_id from products;
     `)
     await db.exec(await readFile('supabase/migrations/20261218000013_child_inventory.sql', 'utf8'))
+    await db.exec(await readFile('supabase/migrations/20261225000001_customer_inventory_scope.sql', 'utf8'))
     await db.exec('alter table orders add column ledger_progress jsonb')
     await db.exec(await readFile('supabase/migrations/20261218000012_daily_order_numbers.sql', 'utf8'))
     await db.exec(
@@ -92,12 +94,24 @@ it('isolates child orders, enforces parent review, and rebinds login without los
       insert into customer_group_mappings values('${parent}','G',true);
       set app.actor='${buyer}'`)
     expect(await value('(select count(*)::int from child_orderable_inventory)')).toBe(1)
+    const reportCount = () => value('(select count(*)::int from customer_report_inventory)')
+    await db.exec(`update accounts set uzi_erp_category_key='贾汉' where id='${parent}';
+      insert into products(id,stock_group) values(gen_random_uuid(),'private'),(gen_random_uuid(),'manual');
+      insert into customer_group_mappings values('${parent}','manual',true);
+      insert into ledger_stock_access select '贾汉',id,1 from products where stock_group in ('G','W');
+      insert into ledger_stock_access select 'other',id,3 from products where stock_group='private';`)
+    expect(await reportCount()).toBe(3)
     await db.exec(`set app.actor='${owner}'`)
+    expect(await reportCount()).toBe(3)
+    await db.exec(`update customer_group_mappings set is_active=false where account_id='${parent}'`)
+    expect(await reportCount()).toBe(2)
+    await db.exec(`update customer_group_mappings set is_active=true where account_id='${parent}'`)
     await change('inventory', false)
     await change('reservations', true)
     expect(await access()).toMatchObject({ inventory: false, reservations: true })
     await db.exec(`set app.actor='${buyer}'`)
     expect(await value('(select count(*)::int from child_orderable_inventory)')).toBe(0)
+    expect(await reportCount()).toBe(0)
     await expect(change('inventory', true)).rejects.toThrow()
     await db.exec(`set app.actor='${owner}'`)
     await change('inventory', true)

@@ -56,16 +56,7 @@ const { appUser, account, isAdmin: admin } = useAuth()
 const fullWarehouse = computed(() => admin.value || appUser.value?.role === 'guest')
 const route = useRoute(),
   router = useRouter()
-// The catalog can include shared products outside the account's assigned warehouse groups.
-async function groupProducts(parent: string, child: boolean) {
-  const mapping = await supabase
-    .from('customer_group_mappings')
-    .select('customer_group')
-    .eq('account_id', parent)
-    .eq('is_active', true)
-  if (mapping.error) throw mapping.error
-  const groups = new Set(((mapping.data ?? []) as { customer_group: string }[]).map((m) => m.customer_group))
-  const result: ProductWithColors[] = []
+async function groupProducts() {
   // The reservation sheet may include models outside the ordinary warehouse groups.
   const extra = new Map<string, ProductWithColors>()
   if (includeReservations.value) {
@@ -95,36 +86,23 @@ async function groupProducts(parent: string, child: boolean) {
       after = page[page.length - 1].product_id
     }
   }
-  if (!groups.size) return [...extra.values()]
+  // Server-side sheet and manual grants are combined before pagination.
   let cursor = '00000000-0000-0000-0000-000000000000'
   while (true) {
-    const page = await supabase
-      .from('products')
-      .select('id,stock_group')
-      .in('stock_group', [...groups])
-      .gt('id', cursor)
-      .order('id')
+    const { data, error } = await supabase
+      .from('customer_report_inventory')
+      .select('*')
+      .or('total_boxes_level1.gt.0,total_boxes_level2.gt.0')
+      .gt('product_id', cursor)
+      .order('product_id')
       .limit(500)
-    if (page.error) throw page.error
-    const items = (page.data ?? []) as { id: string; stock_group: string | null }[]
-    const ids = items.filter((p) => p.stock_group && groups.has(p.stock_group)).map((p) => p.id)
-    for (let i = 0; i < ids.length; i += 100) {
-      const batch = ids.slice(i, i + 100)
-      const stock = await supabase
-        .from(child ? 'child_orderable_inventory' : 'v_products_with_colors')
-        .select('*')
-        .in('product_id', batch)
-        .or('total_boxes_level1.gt.0,total_boxes_level2.gt.0')
-      if (stock.error) throw stock.error
-      for (const row of (stock.data ?? []) as unknown as ProductWithColors[]) {
-        if (batch.includes(row.product_id) && row.total_boxes_level1 + row.total_boxes_level2 > 0) {
-          extra.delete(row.product_id)
-          result.push(row)
-        }
-      }
+    if (error) throw error
+    const page = (data ?? []) as unknown as ProductWithColors[]
+    for (const p of page) {
+      if (p.total_boxes_level1 + p.total_boxes_level2 > 0) extra.set(p.product_id, p)
     }
-    if (items.length < 500) return result.concat([...extra.values()])
-    cursor = items[items.length - 1].id
+    if (page.length < 500) return [...extra.values()]
+    cursor = page[page.length - 1].product_id
   }
 }
 const access = useInventoryAccess()
@@ -226,7 +204,7 @@ async function load() {
       result = data.rows
     } else {
       const parent = account.value?.parent_id || account.value?.id
-      const products = parent ? await groupProducts(parent, !!account.value?.parent_id) : []
+      const products = parent ? await groupProducts() : []
       result = products.map((p) => ({
         model: p.model,
         rates: [p.conversion_rate, p.conversion_rate_level2 ?? p.conversion_rate],

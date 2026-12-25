@@ -14,7 +14,7 @@ for (const role of ['admin', 'customer', 'fin_customer', 'child']) {
  records.customer_group_mappings=[{account_id:parent.id,is_active:true,customer_group:'G'}]
  records.products=[{id:'1',stock_group:'G'},{id:'2',stock_group:'G'},{id:'3',stock_group:'I'}]
  records.v_products_with_colors=[{product_id:'3',model:'I36E406',total_boxes_level1:71,total_boxes_level2:0},{product_id:'1',model:'A12F',category:'12F',total_boxes_level1:25791,total_boxes_level2:2683,colors:[{color_code:'D1',stock_level:1,boxes:25791,reserved_boxes:${role === 'child' ? 0 : 21115}}]},{product_id:'2',model:'B60F',category:'60F',total_boxes_level1:0,total_boxes_level2:0,colors:null}]
- records.child_orderable_inventory=records.v_products_with_colors
+ records.customer_report_inventory=records.v_products_with_colors.filter(p=>p.product_id!=='3')
  function from(table)`,
       )
       .replace(
@@ -189,3 +189,36 @@ for (const reservations of [false, true]) {
     }
   })
 }
+
+test('sheet-only inventory remains searchable after the first 500 models', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mock = uiSupabaseModule
+    .replace(
+      'function from(table) {',
+      `
+      admin.role='customer'
+      admin.account_id=parent.id
+      records.customer_group_mappings=[]
+      records.customer_report_inventory=Array.from({length:563},(_,i)=>({
+        product_id:String(1001+i),model:'MODEL'+(1001+i),total_boxes_level1:1,total_boxes_level2:0,colors:[]
+      }))
+      function from(table) {
+        let cursor='', size=1000
+    `,
+    )
+    .replace(
+      'if(ids)rows=',
+      "if(table==='customer_report_inventory') rows=rows.filter(r=>r.product_id>cursor).slice(0,size); if(ids)rows=",
+    )
+    .replace('gt: () => chain', 'gt: (key,id) => { cursor=id; return chain }')
+    .replace('limit: () => chain', 'limit: n => {size=n; return chain}')
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/inventory')
+  const main = page.locator('main')
+  await expect(main.locator('.stock-summary strong').first()).toHaveText('563')
+  await main.getByRole('searchbox').fill('MODEL1563')
+  await expect(main.locator('.stock-list > li')).toHaveCount(1)
+  await expect(main.locator('.stock-list')).toContainText('MODEL1563')
+})
