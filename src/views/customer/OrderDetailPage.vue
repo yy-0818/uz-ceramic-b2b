@@ -297,7 +297,7 @@ const displayed = computed<OrderRow | null>(() => {
     ...o,
     ledger_progress: {
       ...o.ledger_progress,
-      doc: f?.doc ?? o.ledger_progress.doc,
+      doc: f?.doc ?? '',
       invoice: phase === 'signed' || phase === 'signing' || phase === 'invoicing' ? phase : undefined,
     },
   }
@@ -427,13 +427,14 @@ const progress = computed(() => (displayed.value ? orderProgress(displayed.value
           class="m-3 sm:m-5"
           :key="order.id"
           :order="order.id"
+          :ordered="order.items"
           @snapshot="updateFulfillment"
         />
         <OrderJourney :key="order.id" :order="displayed ?? order" />
         <LedgerOrderStatus
           @phase="updateDispatch"
           @prices="refreshPrices"
-          v-if="order.status !== 'cancelled' || order.ledger_progress"
+          v-if="!unverified && (order.status !== 'cancelled' || order.ledger_progress)"
           :order="order"
           @reload="refresh"
           :key="order.id + order.parent_review"

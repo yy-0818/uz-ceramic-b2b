@@ -1,3 +1,5 @@
+import guide from '../tests/fixtures/ledger-fulfillment.json' with { type: 'json' }
+import { projectFulfillment } from '../supabase/functions/uzi-erp-customers/fulfillment'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 for (const [role, lang, phase] of [
@@ -6,6 +8,7 @@ for (const [role, lang, phase] of [
   ['child', 'ru', 'signed'],
   ['clerk', 'uz', 'void'],
   ['legacy', 'en', 'legacy'],
+  ['guide', 'zh', 'guide'],
 ] as const) {
   test('fulfillment ' + role, async ({ page, baseURL, isMobile }) => {
     test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
@@ -17,6 +20,8 @@ for (const [role, lang, phase] of [
       },
       { role, lang },
     )
+    const sample = guide[3]!
+    const snapshot = projectFulfillment(sample, [sample.customer], { doc: sample.doc, customer: sample.customer }, true)
     const body = uiSupabaseModule
       .replace(
         'function from(table) {',
@@ -41,16 +46,36 @@ if (name === 'catalog_compact')`,
         `
 if(body.fulfillment){
  if('${phase}'==='legacy')return {data:{availability:'legacy'}}
+ if('${phase}'==='guide')return {data:{availability:'current',snapshot:${JSON.stringify(snapshot)}}}
+ if(window.__revoked)return {data:{availability:'pending'}}
  const refreshed=window.__fresh
- return {data:{availability:'current',snapshot:{name:'Atlas · Samarkand',customer:71,doc:'XSCK-012',revision:refreshed?4:3,updated:'2026-12-25T10:15:00Z',lines:[{id:'a',model:'A60F101',grade:'L1',color:'D8',boxes:80,${role === 'child' ? '' : "price:9.25,currency:'USD'"}},{id:'b',model:'A60F103',grade:'L1',color:'D7',boxes:20}],returns:[{id:'r',doc:'XSTH-016',model:'A60F101',boxes:3}],invoices:[{id:'old',number:'DX-0161',state:'signed',current:false},{id:'new',number:'DX-0182',state:refreshed?'signed':'${phase}',current:true,replacement:true}]}}}
+ return {data:{availability:'current',snapshot:{name:'Atlas · Samarkand',customer:71,doc:'XSCK-012',revision:refreshed?4:3,updated:'2026-12-25T10:15:00Z',lines:[{id:refreshed?'new':'a',model:'A60F101',grade:'L1',color:'D8',boxes:refreshed?65:80,${role === 'child' ? '' : "price:9.25,currency:'USD'"}},{id:'b',model:'A60F103',grade:'L1',color:'D7',boxes:20}],returns:[{id:'r',doc:'XSTH-016',model:'A60F101',boxes:3}],invoices:[{id:'old',number:'DX-0161',state:'signed',current:'${role}'==='parent'},{id:'new',number:'DX-0182',state:refreshed?'signed':'${phase}',current:true,replacement:true}]}}}
 }
+if(body.action==='history' && '${phase}'==='guide')return {data:{accounts:[],more:false,rows:[{customer:9001,doc:'XSCK-示例-003',name:'示例客户',kind:'sale',day:'2026-12-07',boxes:611,lines:[]}]}}
 if(body.action==='history')return {data:{accounts:[],more:false,rows:[{customer:71,name:'Atlas',currency:'USD',doc:'XSCK-012',kind:'sale',day:'2026-12-25',boxes:100,sqm:144,lines:[{model:'A60F101',grade:'L1',color:'D8',boxes:100,sqm:144,spec:'600x600'}]}]}}
 window.__directoryCalls =`,
       )
     await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
     if (role === 'admin') await page.clock.install()
-    await page.goto('/orders/NEW-ORDER')
+    if (phase === 'guide') {
+      await page.goto('/orders?archive=1')
+      await page.getByRole('dialog').first().getByText(sample.doc, { exact: true }).click()
+    } else await page.goto('/orders/NEW-ORDER')
     const panel = page.locator('.fulfillment')
+    if (phase === 'guide') {
+      await expect(panel).toContainText('XSTH-示例-001 · 型号-003 · L1 · D18')
+      await expect(panel).toContainText('9.99 USD')
+      await expect(panel).toContainText('已重开')
+      await expect(panel).toContainText('已拒签')
+      await expect(panel.getByText('Didox', { exact: true }).locator('..')).toContainText('已签署')
+      expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+      if (process.env.FUL_DIR)
+        await panel.screenshot({
+          path: process.env.FUL_DIR + '/guide' + (isMobile ? '-mobile' : '') + '.png',
+          scale: 'css',
+        })
+      return
+    }
     if (phase === 'legacy') {
       await expect(panel).toContainText('revision unverified')
       return
@@ -58,6 +83,12 @@ window.__directoryCalls =`,
     await expect(panel).toContainText('DX-0182')
     await expect(page.locator('main')).not.toContainText('NaN')
     await expect(panel).toContainText('XSTH-016')
+    await expect(panel).toContainText('100 → 80')
+    if (process.env.FUL_DIR)
+      await panel.screenshot({
+        path: process.env.FUL_DIR + '/' + role + '-initial' + (isMobile ? '-mobile' : '') + '.png',
+        scale: 'css',
+      })
     await expect(panel).toContainText(
       { rejected: '已拒签', signing: '等待签署', signed: 'Подписан', void: 'Bekor qilindi' }[phase],
     )
@@ -72,11 +103,35 @@ window.__directoryCalls =`,
     if (role === 'admin') await page.clock.fastForward(121000)
     else await panel.getByRole('button').click()
     await expect(panel).toContainText('v4')
+    await expect(panel).toContainText('80 → 65')
+    const capture = async (label: string) => {
+      if (process.env.FUL_DIR)
+        await panel.screenshot({
+          path: process.env.FUL_DIR + '/' + role + '-' + label + (isMobile ? '-mobile' : '') + '.png',
+          scale: 'css',
+        })
+    }
+    await capture('edited')
+    await page.evaluate(() => Object.assign(window, { __revoked: true }))
+    await panel.getByRole('button').click()
+    await expect(panel).not.toContainText('DX-0182')
+    await expect(panel).not.toContainText('A60F101')
+    if (lang === 'zh') await expect(panel).toContainText('履约待核')
+    await expect(page.locator('main')).not.toContainText('XSCK-012')
+    await expect(page.locator('main')).toContainText('TP-20261220-001')
+    await capture('revoked')
     if (role === 'parent') {
       await page.goto('/orders?archive=1')
       const d = page.getByRole('dialog').first()
       await d.getByText('XSCK-012', { exact: true }).click()
       await expect(d.locator('.fulfillment')).toContainText('DX-0182')
+      await page.evaluate(() => Object.assign(window, { __revoked: true }))
+      await d.getByRole('button', { name: '刷新履约' }).click()
+      await expect(d).toContainText('履约待核')
+      await expect(d.getByText('XSCK-012', { exact: true })).toHaveCount(0)
+      await expect(d.getByRole('button', { name: '再购到新草稿' })).toHaveCount(0)
+      await page.reload()
+      await d.getByText('XSCK-012', { exact: true }).click()
       await d.getByRole('button', { name: '再购到新草稿' }).click()
       await expect(page).toHaveURL(/purchase/)
       await expect

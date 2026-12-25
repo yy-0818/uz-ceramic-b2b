@@ -36,6 +36,9 @@ async function endpoint(name: string) {
     profile: { ...profile },
     familyFilters: [] as string[],
     fulfillment: false,
+    nullFulfillment: false,
+    fulfillmentResponse: undefined as unknown,
+    fulfillmentArgs: [] as Record<string, unknown>[],
     pricingUnavailable: false,
     reservations: false,
     cache: [] as { source: string; payload: unknown; observed_at: string }[],
@@ -155,22 +158,29 @@ async function endpoint(name: string) {
         return {
           withLedger: async (_factory: unknown, _env: unknown, work: (source: unknown) => unknown) =>
             work({
-              rpc: async (method: string) => ({
-                data:
-                  method === 'b2b_fulfillment_v2'
-                    ? {
-                        customer: 1,
-                        doc: 'S',
-                        name: 'Buyer',
-                        revision: 1,
-                        updated: '2026-12-20',
-                        lines: [],
-                        returns: [],
-                        invoices: [],
-                        verified: true,
-                      }
-                    : [],
-              }),
+              rpc: async (method: string, args: Record<string, unknown>) => {
+                if (method === 'b2b_fulfillment_v2') {
+                  state.fulfillmentArgs.push(args)
+                  if (state.nullFulfillment) return { data: null }
+                  if (state.fulfillmentResponse) return { data: state.fulfillmentResponse }
+                }
+                return {
+                  data:
+                    method === 'b2b_fulfillment_v2'
+                      ? {
+                          customer: 1,
+                          doc: 'S',
+                          name: 'Buyer',
+                          revision: 1,
+                          updated: '2026-12-20',
+                          lines: [],
+                          returns: [],
+                          invoices: [],
+                          verified: true,
+                        }
+                      : [],
+                }
+              },
             }),
           quoteOrder,
           readAll: async (query: () => any) => (await query().range()).data,
@@ -688,4 +698,58 @@ it('scopes fulfillment before fallback and only returns verified matching sales'
   expect(await (await call({ ...q, fulfillment: { doc: 'other' } })).json()).toEqual({ availability: 'pending' })
   state.profile = { role: 'customer', account_id: sub }
   expect((await call({ ...q, action: 'statement' })).status).toBe(403)
+})
+
+it('never falls back to cached sales on null, and derives scope and USD access from identity', async () => {
+  const { call, state } = await endpoint('uzi-erp-customers')
+  state.profile = { role: 'customer', account_id: sub }
+  const request = { action: 'history', customer: 1, fulfillment: { doc: 'S' }, p_prices: true, p_ids: [1, 2] }
+  expect(await (await call(request)).json()).toEqual({ availability: 'legacy' })
+  expect(state.fulfillmentArgs).toHaveLength(0)
+  state.fulfillment = true
+  state.nullFulfillment = true
+  expect(await (await call(request)).json()).toEqual({ availability: 'pending' })
+  expect(state.fulfillmentArgs).toEqual([{ p_ids: [1], p_prices: false, p_order: null, p_doc: 'S' }])
+  expect((await call({ ...request, customer: 2 })).status).toBe(403)
+  expect(state.fulfillmentArgs).toHaveLength(1)
+})
+it('checks the original order without pushing, rejects foreign lines and clears a revoked sale', async () => {
+  const { state, call, maintenance, request } = await endpoint('uzi-erp-customers')
+  state.profile = { role: 'customer', account_id: root }
+  state.fulfillment = true
+  const order = '00000000-0000-0000-0000-000000000001'
+  const query = { action: 'history', fulfillment: { order } }
+  maintenance.rpc.mockResolvedValue({ data: { tracking: { doc: 'OLD' }, visible: false } })
+  const line = { customer: 1, id: 'sale-3', boxes: 4, price: 10, model: 'A' }
+  const sale = {
+    order,
+    customer: 1,
+    doc: 'NEW',
+    verified: true,
+    updated: '2026-12-20T10:00:00Z',
+    revision: 1700000000123,
+    name: 'Buyer',
+    lines: [line],
+    returns: [],
+    invoices: [],
+    currency: 'USD',
+  }
+  state.fulfillmentResponse = sale
+  const result = await (await call(query)).json()
+  expect(result).toMatchObject({ availability: 'current', snapshot: { doc: 'NEW' } })
+  expect(JSON.stringify(result)).not.toMatch(/price|currency|USD/)
+  expect(maintenance.rpc).toHaveBeenCalledWith('ledger_order_status', { p_id: order, p_push: false })
+  expect(state.fulfillmentArgs).toEqual([{ p_ids: [1], p_prices: false, p_order: order, p_doc: null }])
+  for (const patch of [{ order: 'wrong' }, { customer: 2 }, { lines: [{ ...line, customer: 2 }] }]) {
+    state.fulfillmentResponse = { ...sale, ...patch }
+    expect(await (await call(query)).json()).toEqual({ availability: 'pending' })
+  }
+  state.nullFulfillment = true
+  expect(await (await call(query)).json()).toEqual({ availability: 'pending' })
+  const count = state.fulfillmentArgs.length
+  for (const fulfillment of [{ order, doc: 'S' }, { order: '-'.repeat(36) }, { doc: 'A'.repeat(81) }])
+    expect((await call({ action: 'history', customer: 1, fulfillment })).status).toBe(403)
+  request.mockImplementation(async () => new Response(JSON.stringify([{ ...source, is_active: false }])))
+  expect((await call(query)).status).toBe(403)
+  expect(state.fulfillmentArgs).toHaveLength(count)
 })

@@ -9,6 +9,7 @@ import { useArchiveWords } from '@/lib/archiveWords'
 import { archiveStats, exactHistory } from '@/lib/purchaseArchive'
 import type { Entry, Result } from '@/lib/financeHistory'
 import { gradeLabel, shadeLabel } from '@/lib/shadeLabel'
+import { useFulfillmentWords } from '@/lib/fulfillment'
 import FulfillmentPanel from './FulfillmentPanel.vue'
 import { useLedgerRefresh } from '@/lib/useLedgerRefresh'
 const props = defineProps<{ compact?: boolean; model?: string; start?: string; end?: string }>()
@@ -63,6 +64,7 @@ async function load(refresh = false) {
   const batch: Entry[] = []
   let next = false
   busy.value = true
+  hiddenHistory.value = false
   failed.value = false
   try {
     for (let n = 0; n < limit; n++) {
@@ -123,6 +125,17 @@ const months = computed(() => {
   }
   return Array.from(groups, ([month, records]) => ({ month, records, summary: archiveStats(records) }))
 })
+const hiddenHistory = ref(false)
+const fulfillmentWord = useFulfillmentWords()
+function withdrawHistory() {
+  hiddenHistory.value = true
+  token++
+  shown.value.clear()
+  rows.value = []
+  page = 1
+  more.value = busy.value = false
+  failed.value = true
+}
 </script>
 <template>
   <section
@@ -177,6 +190,7 @@ const months = computed(() => {
             <small class="block text-muted-foreground">{{ r.day }} · {{ r.name }}</small>
           </summary>
           <FulfillmentPanel
+            @unavailable="withdrawHistory"
             :source="r"
             v-if="shown.has(JSON.stringify([r.customer, r.kind, r.doc, r.day]))"
             :customer="r.customer"
@@ -193,7 +207,7 @@ const months = computed(() => {
         </details>
       </div>
       <div v-if="busy" class="rounded-lg h-16 bg-muted motion-safe:animate-pulse" />
-      <p v-else-if="failed" role="alert">{{ t('ledgerHistory.failed') }}</p>
+      <p v-else-if="failed" role="alert">{{ hiddenHistory ? fulfillmentWord('hidden') : t('ledgerHistory.failed') }}</p>
       <p v-else-if="!rows.length && !more">{{ t('externalCustomers.noResults') }}</p>
       <button v-if="!busy && (failed || more)" type="button" class="min-h-11 text-primary" @click="load()">
         {{ failed ? t('common.refresh') : w('more') }}

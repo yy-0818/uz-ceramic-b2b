@@ -699,10 +699,19 @@ Deno.serve(async (req) => {
         if (
           !authUserId ||
           (order != null
-            ? finance || doc != null || typeof order !== 'string' || !/^[a-f0-9-]{36}$/i.test(order)
-            : !request.customer || typeof doc !== 'string' || !doc.trim() || doc.length > 100)
+            ? finance ||
+              doc != null ||
+              typeof order !== 'string' ||
+              !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(order)
+            : !request.customer || typeof doc !== 'string' || !doc.trim() || Array.from(doc).length > 80)
         )
           return json({ error: 'Forbidden' }, 403)
+        if (
+          scope.args.p_ids.length > 2000 ||
+          scope.args.p_ids.some((id) => id <= 0) ||
+          (doc != null && scope.args.p_ids.length !== 1)
+        )
+          return json({ availability: 'pending' })
         if (Deno.env.get('LEDGER_FULFILLMENT') !== 'true') return json({ availability: 'legacy' })
         if (order) {
           const client = createClient(b2bUrl, Deno.env.get('SUPABASE_ANON_KEY')!, {
@@ -723,7 +732,6 @@ Deno.serve(async (req) => {
                 p_prices: scope.args.p_prices,
               }),
           )
-          if (error?.code === 'PGRST202' || error?.code === '42883') return json({ availability: 'legacy' })
           if (error || !data) return json({ availability: 'pending' })
           return json({
             availability: 'current',

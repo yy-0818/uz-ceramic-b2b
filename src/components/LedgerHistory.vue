@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useFulfillmentWords } from '@/lib/fulfillment'
 import FulfillmentPanel from './FulfillmentPanel.vue'
 import { useLedgerRefresh } from '@/lib/useLedgerRefresh'
 import { useArchiveWords } from '@/lib/archiveWords'
@@ -127,6 +128,7 @@ async function load(n = 1) {
   top.value?.closest('.dialog-body')?.scrollTo(0, 0)
   const ready = props.reader?.peek(request)
   busy.value = !ready
+  hiddenHistory.value = false
   failed.value = exportFailed.value = false
   result.value = ready
   expanded.value.clear()
@@ -190,6 +192,7 @@ watch(
   [
     () => appUser.value?.id,
     () => appUser.value?.account_id,
+    () => identity.value?.status,
     () => identity.value?.can_view_balance,
     () => identity.value?.can_view_prices,
   ],
@@ -241,6 +244,18 @@ onMounted(() => load())
 onBeforeUnmount(() => {
   ticket++
 })
+const hiddenHistory = ref(false)
+const fulfillmentWord = useFulfillmentWords()
+function withdrawHistory() {
+  hiddenHistory.value = true
+  ticket++
+  props.reader?.clear()
+  result.value = undefined
+  accounts.value = []
+  expanded.value.clear()
+  busy.value = false
+  failed.value = true
+}
 </script>
 <template>
   <Dialog
@@ -410,7 +425,9 @@ onBeforeUnmount(() => {
           <div class="ml-auto h-3 w-1/2 rounded bg-muted" />
         </div>
       </div>
-      <p v-else-if="failed" role="alert" class="text-destructive">{{ h('failed') }}</p>
+      <p v-else-if="failed" role="alert" class="text-destructive">
+        {{ hiddenHistory ? fulfillmentWord('hidden') : h('failed') }}
+      </p>
       <template v-else-if="result">
         <p v-if="mismatch" role="alert" class="text-destructive">{{ h('check') }}</p>
         <p v-if="!result.rows.length" class="p-4 text-center text-muted-foreground">
@@ -483,6 +500,7 @@ onBeforeUnmount(() => {
             </button>
             <p v-else-if="r.origin">{{ h('linked') }} · {{ r.origin }}</p>
             <FulfillmentPanel
+              @unavailable="withdrawHistory"
               :source="r"
               v-if="r.kind === 'sale' || r.kind === 'return'"
               :finance="!!account"

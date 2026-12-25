@@ -1,0 +1,327 @@
+[
+  {
+    "doc": "XSCK-示例-001",
+    "name": "示例客户",
+    "lines": [
+      {
+        "id": "sale-001",
+        "boxes": 813,
+        "color": "D2",
+        "grade": "L1",
+        "model": "型号-001",
+        "price": 9.99,
+        "customer": 9001
+      },
+      {
+        "id": "sale-002",
+        "boxes": 27,
+        "color": "D1",
+        "grade": "L1",
+        "model": "型号-001",
+        "price": 9.99,
+        "customer": 9001
+      }
+    ],
+    "returns": [],
+    "updated": "2026-12-21T16:59:24.000Z",
+    "currency": "USD",
+    "customer": 9001,
+    "invoices": [
+      {
+        "id": "didox-001",
+        "state": "signed",
+        "number": "XSCK-示例-001",
+        "current": true,
+        "customer": 9001
+      }
+    ],
+    "revision": 1700000000123,
+    "verified": true
+  },
+  {
+    "doc": "XSCK-示例-001",
+    "name": "示例客户",
+    "lines": [
+      {
+        "id": "sale-001",
+        "boxes": 813,
+        "color": "D2",
+        "grade": "L1",
+        "model": "型号-001",
+        "customer": 9001
+      },
+      {
+        "id": "sale-002",
+        "boxes": 27,
+        "color": "D1",
+        "grade": "L1",
+        "model": "型号-001",
+        "customer": 9001
+      }
+    ],
+    "returns": [],
+    "updated": "2026-12-21T16:59:24.000Z",
+    "customer": 9001,
+    "invoices": [
+      {
+        "id": "didox-001",
+        "state": "signed",
+        "number": "XSCK-示例-001",
+        "current": true,
+        "customer": 9001
+      }
+    ],
+    "revision": 1700000000123,
+    "verified": true
+  },
+  {
+    "doc": "XSCK-示例-002",
+    "name": "示例客户",
+    "lines": [
+      {
+        "id": "sale-003",
+        "boxes": 840,
+        "color": "D67",
+        "grade": "L1",
+        "model": "型号-002",
+        "price": 9.99,
+        "customer": 9001
+      }
+    ],
+    "returns": [],
+    "updated": "2026-12-25T04:53:12.000Z",
+    "currency": "USD",
+    "customer": 9001,
+    "invoices": [
+      {
+        "id": "didox-002",
+        "state": "signing",
+        "number": "XSCK-示例-002",
+        "current": true,
+        "customer": 9001
+      }
+    ],
+    "revision": 1700000000123,
+    "verified": true
+  },
+  {
+    "doc": "XSCK-示例-003",
+    "name": "示例客户",
+    "lines": [
+      {
+        "id": "sale-004",
+        "boxes": 198,
+        "color": "D18",
+        "grade": "L1",
+        "model": "型号-003",
+        "price": 9.99,
+        "customer": 9001
+      },
+      {
+        "id": "sale-005",
+        "boxes": 141,
+        "color": "D18",
+        "grade": "L1",
+        "model": "型号-003",
+        "price": 9.99,
+        "customer": 9001
+      },
+      {
+        "id": "sale-006",
+        "boxes": 70,
+        "color": "D5",
+        "grade": "L1",
+        "model": "型号-004",
+        "price": 9.99,
+        "customer": 9001
+      },
+      {
+        "id": "sale-007",
+        "boxes": 202,
+        "color": "D16",
+        "grade": "L1",
+        "model": "型号-005",
+        "price": 9.99,
+        "customer": 9001
+      }
+    ],
+    "returns": [
+      {
+        "id": "return-001",
+        "doc": "XSTH-示例-001",
+        "boxes": 339,
+        "color": "D18",
+        "grade": "L1",
+        "model": "型号-003",
+        "customer": 9001
+      },
+      {
+        "id": "return-002",
+        "doc": "XSTH-示例-001",
+        "boxes": 70,
+        "color": "D5",
+        "grade": "L1",
+        "model": "型号-004",
+        "customer": 9001
+      }
+    ],
+    "updated": "2026-12-07T10:16:01.000Z",
+    "currency": "USD",
+    "customer": 9001,
+    "invoices": [
+      {
+        "id": "didox-002",
+        "state": "reissued",
+        "number": "XSCK-示例-003",
+        "current": false,
+        "customer": 9001
+      },
+      {
+        "id": "didox-003",
+        "state": "signed",
+        "number": "XSCK-示例-003",
+        "current": true,
+        "customer": 9001,
+        "replacement": true
+      },
+      {
+        "id": "didox-004",
+        "state": "rejected",
+        "number": "XSCK-示例-003",
+        "current": false,
+        "customer": 9001
+      }
+    ],
+    "revision": 1700000000123,
+    "verified": true
+  },
+  {
+    "doc": "XSCK-示例-003",
+    "name": "示例客户",
+    "lines": [
+      {
+        "id": "sale-004",
+        "boxes": 17,
+        "color": "D10",
+        "grade": "L1",
+        "model": "型号-004",
+        "price": 9.99,
+        "customer": 9001
+      }
+    ],
+    "returns": [],
+    "updated": "2026-12-04T15:28:31.324Z",
+    "currency": "USD",
+    "customer": 9001,
+    "invoices": [
+      {
+        "id": "didox-003",
+        "state": "rejected",
+        "number": "XSCK-示例-003",
+        "current": false,
+        "customer": 9001
+      }
+    ],
+    "revision": 1700000000123,
+    "verified": true
+  },
+  {
+    "doc": "XSCK-示例-004",
+    "name": "示例客户",
+    "lines": [
+      {
+        "id": "sale-008",
+        "boxes": 770,
+        "color": "D2",
+        "grade": "L1",
+        "model": "型号-006",
+        "price": 9.99,
+        "customer": 9001
+      }
+    ],
+    "returns": [],
+    "updated": "2026-12-04T15:28:22.502Z",
+    "currency": "USD",
+    "customer": 9001,
+    "invoices": [
+      {
+        "id": "didox-005",
+        "state": "rejected",
+        "number": "XSCK-示例-004",
+        "current": false,
+        "customer": 9001
+      },
+      {
+        "id": "didox-006",
+        "state": "rejected",
+        "number": "XSCK-示例-004",
+        "current": false,
+        "customer": 9001
+      },
+      {
+        "id": "didox-007",
+        "state": "reissued",
+        "number": "XSCK-示例-004",
+        "current": false,
+        "customer": 9001
+      },
+      {
+        "id": "didox-008",
+        "state": "signed",
+        "number": "XSCK-示例-004",
+        "current": true,
+        "customer": 9001,
+        "replacement": true
+      }
+    ],
+    "revision": 1700000000123,
+    "verified": true
+  },
+  {
+    "doc": "XSCK-示例-005",
+    "name": "示例客户",
+    "lines": [
+      {
+        "id": "sale-006",
+        "boxes": 140,
+        "color": "A4",
+        "grade": "L1",
+        "model": "型号-005",
+        "price": 9.99,
+        "customer": 9001
+      },
+      {
+        "id": "sale-007",
+        "boxes": 280,
+        "color": "A5",
+        "grade": "L1",
+        "model": "型号-006",
+        "price": 9.99,
+        "customer": 9001
+      }
+    ],
+    "returns": [],
+    "updated": "2026-12-04T15:26:05.456Z",
+    "currency": "USD",
+    "customer": 9001,
+    "invoices": [
+      {
+        "id": "didox-006",
+        "state": "signed",
+        "number": "XSCK-示例-005",
+        "current": true,
+        "customer": 9001
+      },
+      {
+        "id": "didox-007",
+        "state": "signed",
+        "number": "XSCK-示例-005",
+        "current": true,
+        "customer": 9001
+      }
+    ],
+    "revision": 1700000000123,
+    "verified": true
+  },
+  null
+]

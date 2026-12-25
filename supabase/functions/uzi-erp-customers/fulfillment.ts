@@ -8,6 +8,12 @@ function label(v: unknown) {
   if (typeof v !== 'string' || !v.trim() || v.length > 160) throw Error('invalid label')
   return v.trim()
 }
+function optional(v: unknown) {
+  return v == null || (typeof v === 'string' && !v.trim()) ? '' : label(v)
+}
+function product(l: Obj) {
+  return { model: optional(l.model), grade: optional(l.grade), color: optional(l.color), boxes: qty(l.boxes) }
+}
 function id(v: unknown) {
   if (typeof v !== 'number' || !Number.isSafeInteger(v) || v <= 0) throw Error('invalid id')
   return v
@@ -27,7 +33,15 @@ export function projectFulfillment(
     customer = id(s.customer)
   if (
     !allowed.includes(customer) ||
+    allowed.length > 2000 ||
+    (!key.order && (s.order != null || allowed.length !== 1)) ||
     s.verified !== true ||
+    s.active === false ||
+    s.disabled === true ||
+    s.customer_active === false ||
+    s.cross_dealer === true ||
+    s.revoked === true ||
+    (key.customer != null && customer !== key.customer) ||
     (key.order ? s.order !== key.order : !key.doc || customer !== key.customer || s.doc !== key.doc)
   )
     throw Error('unverified')
@@ -45,19 +59,13 @@ export function projectFulfillment(
   }
   const lines = list('lines').map((l) => ({
     id: label(l.id),
-    model: label(l.model),
-    grade: label(l.grade),
-    color: label(l.color),
-    boxes: qty(l.boxes),
-    ...(prices && l.price != null && ['USD', 'UZS'].includes(String(s.currency))
-      ? { price: qty(l.price), currency: label(s.currency) }
-      : {}),
+    ...product(l),
+    ...(prices && l.price != null && s.currency === 'USD' ? { price: qty(l.price), currency: 'USD' } : {}),
   }))
   const returns = list('returns').map((r) => ({
     id: label(r.id),
     doc: label(r.doc),
-    model: label(r.model),
-    boxes: qty(r.boxes),
+    ...product(r),
   }))
   const invoices = list('invoices').map((r) => {
     const state: (typeof statuses)[number] | 'unknown' = statuses.find((x) => x === r.state) ?? 'unknown'
@@ -67,7 +75,7 @@ export function projectFulfillment(
       number: label(r.number),
       state: state as (typeof statuses)[number] | 'unknown',
       current: r.current,
-      replacement: r.replacement === true,
+      replacement: r.current && r.replacement === true,
     }
   })
   const updated = label(s.updated)

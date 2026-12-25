@@ -6,24 +6,51 @@ import { RefreshCw, PackageCheck } from 'lucide-vue-next'
 import { useAuth } from '@/composables/useAuth'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 import { useI18n } from '@/lib/i18n'
-import { useFulfillmentWords, type Fulfillment } from '@/lib/fulfillment'
+import { compareSnapshots, currentInvoice, useFulfillmentWords, type Fulfillment } from '@/lib/fulfillment'
 const props = defineProps<{
   source?: Entry
+  ordered?: import('@/composables/useOrders').OrderItemRow[]
   order?: string
   doc?: string
   customer?: number
   finance?: boolean
   model?: string
 }>()
-const emit = defineEmits<{ snapshot: [value: Fulfillment | undefined, pending: boolean] }>()
+const emit = defineEmits<{ unavailable: []; snapshot: [value: Fulfillment | undefined, pending: boolean] }>()
 const { appUser, account } = useAuth(),
   { t, locale } = useI18n(),
   w = useFulfillmentWords()
 const state = ref<'legacy' | 'unknown' | 'current'>('legacy'),
   busy = ref(false),
   f = ref<Fulfillment>()
+const changes = ref<ReturnType<typeof compareSnapshots>>()
+function withdraw() {
+  state.value = 'unknown'
+  changes.value = undefined
+  set()
+  emit('unavailable')
+}
 const matches = (name: string) => !props.model || props.model.trim().toUpperCase() === name.trim().toUpperCase()
 const items = computed(() => f.value?.lines.filter((i) => matches(i.model)))
+const originalDelta = computed(() => {
+  if (
+    !items.value ||
+    items.value.some((l) => !l.model) ||
+    !props.ordered?.length ||
+    props.ordered.some((i) => !i.product?.model)
+  )
+    return []
+  const totals = new Map<string, { model: string; before: number; after: number }>()
+  function add(model: string, boxes: number, side: 'before' | 'after') {
+    const k = model.trim().toUpperCase()
+    const row = totals.get(k) ?? { model, before: 0, after: 0 }
+    row[side] += Number(boxes)
+    totals.set(k, row)
+  }
+  props.ordered.forEach((i) => add(i.product!.model, i.boxes, 'before'))
+  items.value.forEach((i) => add(i.model, i.boxes, 'after'))
+  return [...totals.values()].filter((i) => i.before !== i.after)
+})
 const repeat = computed<Entry | undefined>(() => {
   const r = props.source
   if (!r || props.finance || r.kind !== 'sale' || state.value === 'unknown' || busy.value) return
@@ -45,7 +72,8 @@ function set(value?: Fulfillment) {
   emit('snapshot', value, state.value === 'unknown')
 }
 async function read() {
-  if (busy.value || !appUser.value) return
+  if (busy.value) return
+  if (!appUser.value || (account.value?.status && account.value.status !== 'active')) return withdraw()
   const ticket = ++generation
   busy.value = true
   last = Date.now()
@@ -57,8 +85,9 @@ async function read() {
       fulfillment: { order: props.order, doc: props.doc },
     })
     if (ticket !== generation) return
-    if (!r.availability || r.availability === 'legacy') {
-      state.value = rev ? 'unknown' : 'legacy'
+    if (r.availability === 'legacy' || (!r.availability && !rev && !r.snapshot && ('rows' in r || 'accounts' in r))) {
+      if (rev) return withdraw()
+      state.value = 'legacy'
       set()
       return
     }
@@ -70,13 +99,17 @@ async function read() {
       (!props.order && (props.doc !== v.doc || props.customer !== v.customer))
     )
       throw Error()
+    if (f.value && f.value.customer !== v.customer) changes.value = { changed: ['owner'], deltas: [] }
+    else if (f.value) {
+      const diff = compareSnapshots(f.value, v)
+      if (diff.changed.length) changes.value = diff
+    }
     rev = v.revision
     state.value = 'current'
     set(v)
   } catch {
     if (ticket === generation) {
-      state.value = 'unknown'
-      set()
+      withdraw()
     }
   } finally {
     if (ticket === generation) busy.value = false
@@ -88,6 +121,7 @@ watch(
     props.doc,
     props.customer,
     props.finance,
+    props.model,
     appUser.value?.id,
     appUser.value?.account_id,
     appUser.value?.role,
@@ -100,7 +134,8 @@ watch(
     generation++
     rev = 0
     busy.value = false
-    state.value = 'legacy'
+    changes.value = undefined
+    state.value = 'unknown'
     set()
     void read()
   },
@@ -130,10 +165,13 @@ onBeforeUnmount(() => {
       <PackageCheck class="size-4 text-primary shrink-0" />
       <b>{{ w('title') }}</b>
       <span v-if="f" class="text-xs text-muted-foreground">
-        v{{ f.revision }} · {{ new Date(f.updated).toLocaleDateString(locale) }}
+        <span class="sr-only sm:not-sr-only">v{{ f.revision }} ·</span>
+        <time :datetime="f.updated" :title="'v' + f.revision">
+          {{ new Date(f.updated).toLocaleDateString(locale) }}
+        </time>
       </span>
       <span v-else class="text-xs text-muted-foreground">
-        {{ busy ? t('common.loading') : w(state === 'legacy' ? 'legacy' : 'unknown') }}
+        {{ busy ? t('common.loading') : w(state === 'legacy' ? 'legacy' : 'hidden') }}
       </span>
       <button
         type="button"
@@ -152,13 +190,36 @@ onBeforeUnmount(() => {
         <span class="text-xs text-muted-foreground">{{ f.doc }}</span>
       </div>
       <p v-if="order" class="text-xs text-muted-foreground">{{ w('original') }}</p>
+      <div
+        v-if="changes"
+        role="status"
+        class="rounded-lg border border-primary/25 bg-primary/5 px-3 py-2 text-xs space-y-1"
+      >
+        <b class="text-primary">{{ w('changed') }}</b>
+        <span v-for="kind in changes.changed" :key="kind">· {{ w(kind) }}</span>
+        <div v-for="d in changes.deltas" :key="d.name" class="flex justify-between flex-wrap gap-1">
+          <span>{{ d.name }}</span>
+          <strong>{{ d.before }} → {{ d.after }} {{ t('customer.catalog.box') }}</strong>
+        </div>
+      </div>
+      <details v-if="originalDelta.length" :open="!changes" class="text-xs">
+        <summary class="cursor-pointer py-1 text-primary font-medium">
+          {{ w('compared') }} · {{ originalDelta.length }}
+        </summary>
+        <div v-for="d in originalDelta" :key="d.model" class="flex flex-wrap justify-between gap-1 py-0.5">
+          <span>{{ d.model }}</span>
+          <b>{{ d.before }} → {{ d.after }} {{ t('customer.catalog.box') }}</b>
+        </div>
+      </details>
       <div class="rounded-lg bg-primary/5 px-3 py-2 space-y-1">
         <b class="text-xs text-primary">{{ w('actual') }}</b>
         <div v-for="l in items" :key="l.id" class="flex flex-wrap justify-between gap-1">
-          <span>{{ l.model }} · {{ l.grade }} · {{ l.color }}</span>
+          <span>{{ [l.model || '—', l.grade, l.color].filter(Boolean).join(' · ') }}</span>
           <b>
             {{ l.boxes }} {{ t('customer.catalog.box') }}
-            <small v-if="l.price != null">· {{ l.price }} {{ l.currency }}</small>
+            <small v-if="l.price != null && l.currency === 'USD' && account?.can_view_prices !== false">
+              · {{ l.price }} {{ l.currency }}
+            </small>
           </b>
         </div>
         <p v-if="!items?.length">—</p>
@@ -166,13 +227,17 @@ onBeforeUnmount(() => {
       <div v-if="returned?.length">
         <b class="text-xs text-muted-foreground">{{ w('returns') }}</b>
         <div v-for="r in returned" :key="r.id" class="flex flex-wrap justify-between gap-1">
-          <span>{{ r.doc }} · {{ r.model }}</span>
+          <span>{{ [r.doc, r.model || '—', r.grade, r.color].filter(Boolean).join(' · ') }}</span>
           <b>−{{ r.boxes }} {{ t('customer.catalog.box') }}</b>
         </div>
       </div>
       <div class="border-t pt-2 space-y-1">
-        <b>Didox</b>
-        <span v-if="!f.invoices.some((i) => i.current)" class="ml-2 text-muted-foreground">{{ w('unknown') }}</span>
+        <div class="flex justify-between items-center">
+          <b>Didox</b>
+          <strong class="text-xs" :class="currentInvoice(f) === 'rejected' ? 'text-destructive' : 'text-primary'">
+            {{ w(currentInvoice(f)) }}
+          </strong>
+        </div>
         <div
           v-for="i in sorted"
           :key="i.id"
@@ -180,7 +245,7 @@ onBeforeUnmount(() => {
           :class="{ 'text-muted-foreground': !i.current }"
         >
           <span>{{ w(i.current ? 'current' : 'old') }} · {{ i.number }}</span>
-          <span v-if="i.replacement">{{ w('reissued') }}</span>
+          <span v-if="i.replacement && i.state !== 'reissued'">{{ w('reissued') }}</span>
           <b
             class="ml-auto px-2 py-1 rounded-md bg-muted"
             :class="i.current ? (['rejected', 'void'].includes(i.state) ? 'text-destructive' : 'text-primary') : ''"
