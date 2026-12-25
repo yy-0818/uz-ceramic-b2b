@@ -35,7 +35,7 @@ async function endpoint(name: string) {
   const state = {
     profile: { ...profile },
     familyFilters: [] as string[],
-    fulfillment: false,
+    fulfillment: false as boolean | 'sales',
     nullFulfillment: false,
     fulfillmentResponse: undefined as unknown,
     fulfillmentArgs: [] as Record<string, unknown>[],
@@ -693,6 +693,10 @@ it('scopes fulfillment before fallback and only returns verified matching sales'
   const q = { action: 'history', customer: 1, fulfillment: { doc: 'S' } }
   expect((await call({ ...q, customer: 2 })).status).toBe(403)
   expect(await (await call(q)).json()).toEqual({ availability: 'legacy' })
+  state.fulfillment = 'sales'
+  expect(await (await call(q)).json()).toEqual({ availability: 'legacy' })
+  expect(await (await call({ ...q, mode: 'sales' })).json()).toMatchObject({ availability: 'current' })
+  expect((await call({ ...q, mode: 'sales', customer: 2 })).status).toBe(403)
   state.fulfillment = true
   expect(await (await call(q)).json()).toMatchObject({ availability: 'current', snapshot: { customer: 1, doc: 'S' } })
   expect(await (await call({ ...q, fulfillment: { doc: 'other' } })).json()).toEqual({ availability: 'pending' })

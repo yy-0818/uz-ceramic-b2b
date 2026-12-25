@@ -95,7 +95,7 @@ async function go(i = index.value) {
   if (path === '/orders' || path === '/admin/accounts') {
     const field = path === '/orders' ? orders : accounts
     field.value = q
-    return router.push(path)
+    return router.push(path === '/orders' ? { path, query: { tab: 'platform' } } : path)
   }
   return router.push({
     path,

@@ -80,7 +80,7 @@ async function read() {
   try {
     const r = await invokeCustomerService<{ availability?: string; snapshot?: Fulfillment }>({
       action: props.finance ? 'statement' : 'history',
-      mode: props.finance ? 'ledger' : 'orders',
+      mode: props.finance ? 'ledger' : props.source?.kind === 'sale' ? 'sales' : 'orders',
       customer: props.customer,
       fulfillment: { order: props.order, doc: props.doc },
     })

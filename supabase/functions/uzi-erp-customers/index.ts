@@ -712,7 +712,9 @@ Deno.serve(async (req) => {
           (doc != null && scope.args.p_ids.length !== 1)
         )
           return json({ availability: 'pending' })
-        if (Deno.env.get('LEDGER_FULFILLMENT') !== 'true') return json({ availability: 'legacy' })
+        const fulfillmentMode = Deno.env.get('LEDGER_FULFILLMENT')
+        const saleRead = fulfillmentMode === 'sales' && doc != null && !finance && request.mode === 'sales'
+        if (fulfillmentMode !== 'true' && !saleRead) return json({ availability: 'legacy' })
         if (order) {
           const client = createClient(b2bUrl, Deno.env.get('SUPABASE_ANON_KEY')!, {
             global: { headers: { Authorization: 'Bearer ' + jwt } },

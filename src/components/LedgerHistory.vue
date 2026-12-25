@@ -7,6 +7,7 @@ import { archiveStats } from '@/lib/purchaseArchive'
 const aw = useArchiveWords()
 import { gradeLabel, shadeLabel } from '@/lib/shadeLabel'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import SalesFilters from './SalesFilters.vue'
 import InlineHistory from './InlineHistory.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
@@ -326,10 +327,18 @@ function withdrawHistory() {
           <p class="text-xs text-muted-foreground">{{ h('scope') }}</p>
         </div>
       </details>
-      <form
-        :class="inline ? 'grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,3fr)]' : 'space-y-2'"
-        @submit.prevent="searchHistory"
-      >
+      <SalesFilters
+        v-if="inline"
+        v-model:customer="customer"
+        v-model:term="term"
+        v-model:start="start"
+        v-model:end="end"
+        :busy="busy"
+        :accounts="accounts ?? []"
+        @search="searchHistory"
+        @period="period"
+      />
+      <form v-else class="space-y-2" @submit.prevent="searchHistory">
         <select
           v-if="!account"
           v-model="customer"
