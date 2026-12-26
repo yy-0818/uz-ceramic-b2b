@@ -104,6 +104,7 @@ export const supabase = {
     return { data: { accounts, pricing, exchangeRate, exchangeRates, retrieved_at: new Date().toISOString() }, error: null }
   } },
   rpc: async (name, args) => {
+    if (name === 'platform_order_page') return {data:null,error:{code:'PGRST202',message:'Missing platform_order_page'}}
     if(name==='save_workspace'){
       const old=records.workspace_layouts?.[0]||{layout_version:0}
       if(old.layout_version!==args.p_version||window.__layoutConflict)return {data:0,error:null}

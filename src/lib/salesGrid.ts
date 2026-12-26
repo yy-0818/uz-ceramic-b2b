@@ -38,7 +38,7 @@ export function needsDidox(r: Entry) {
 }
 // Absence means legacy Ledger. A withheld or invalid summary must never trigger another lookup.
 export function historyInvoice(r: Entry): InvoiceSummary | undefined {
-  if (!needsDidox(r) || r.didox === undefined) return
+  if (!needsDidox(r) || (r.didox === undefined && r.didoxApplicable !== true)) return
   const unknown: InvoiceSummary = { status: 'unknown', active: 0, signed: 0 }
   if (!r.didox || typeof r.didox !== 'object') return unknown
   const { status, active, signed } = r.didox as Partial<InvoiceSummary>

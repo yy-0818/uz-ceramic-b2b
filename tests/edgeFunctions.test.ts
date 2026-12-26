@@ -8,6 +8,7 @@ import { validDay } from '../supabase/functions/_shared/stock-share'
 import * as ledgerDirectory from '../supabase/functions/_shared/ledger-directory'
 import * as liveCustomers from '../supabase/functions/_shared/live-customers'
 import * as fulfillmentApi from '../supabase/functions/uzi-erp-customers/fulfillment'
+import * as gridApi from '../supabase/functions/uzi-erp-customers/salesGrid'
 import * as historyApi from '../supabase/functions/uzi-erp-customers/history'
 import * as directoryPricing from '../supabase/functions/uzi-erp-customers/directory-pricing'
 import { staffOriginAllowed } from '../supabase/functions/_shared/staff-origin'
@@ -152,6 +153,7 @@ async function endpoint(name: string) {
       if (specifier.endsWith('stock-share.ts')) return { validDay, readShareReport }
       if (specifier.endsWith('/review.ts')) return reviewApi
       if (specifier.endsWith('/fulfillment.ts')) return fulfillmentApi
+      if (specifier.endsWith('/salesGrid.ts')) return gridApi
       if (specifier.endsWith('/history.ts')) return historyApi
       if (specifier.endsWith('directory-pricing.ts')) return directoryPricing
       if (specifier.endsWith('ledger-price-service.ts'))
@@ -159,6 +161,10 @@ async function endpoint(name: string) {
           withLedger: async (_factory: unknown, _env: unknown, work: (source: unknown) => unknown) =>
             work({
               rpc: async (method: string, args: Record<string, unknown>) => {
+                if (method === 'b2b_sales_grid_v1') {
+                  state.fulfillmentArgs.push(args)
+                  return { data: { rows: [{ customer: 1, kind: 'sale', doc: 'S' }], more: true } }
+                }
                 if (method === 'b2b_history_v1') return { data: { rows: [{ customer: 1, kind: 'sale', doc: 'S' }] } }
                 if (method === 'b2b_fulfillment_v2') {
                   state.fulfillmentArgs.push(args)
@@ -805,4 +811,24 @@ it.each([1, 2, 3])('uses the authorized account level %i for Didox availability'
     ],
   })
   expect(state.fulfillmentArgs.map((x) => x.p_doc)).toEqual(level === 1 ? ['S'] : [])
+})
+
+it('requests only the authorized Ledger grid page and ignores client supplied scope', async () => {
+  const { state, call, request } = await endpoint('uzi-erp-customers')
+  state.profile = { role: 'customer', account_id: root }
+  request.mockImplementation(async () => new Response(JSON.stringify([{ ...source, account_level: 1 }])))
+  const salesGrid = { filters: { invoice: '—' }, sort: 'boxes', desc: true, p_ids: [2], p_prices: false }
+  const body = { action: 'history', mode: 'sales', page: 2, salesGrid }
+  expect(await (await call(body)).json()).toMatchObject({ grid: true, more: true })
+  expect(state.fulfillmentArgs).toHaveLength(1)
+  expect(state.fulfillmentArgs[0]).toMatchObject({
+    p_ids: [1],
+    p_prices: true,
+    p_mode: 'both',
+    p_page: 2,
+    p_filters: { invoice: 'not_applicable' },
+    p_sort: 'boxes',
+    p_desc: true,
+  })
+  expect((await call({ ...body, customer: 2 })).status).toBe(403)
 })

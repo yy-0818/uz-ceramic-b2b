@@ -56,3 +56,23 @@ it('only falls back for missing summaries and never treats partial signatures as
   expect(historyInvoice({ ...row, didox })).toEqual(didox)
   expect(historyInvoice({ ...row, doc: 'S-差价', didox })).toBeUndefined()
 })
+
+import { gridArgs } from '../supabase/functions/uzi-erp-customers/salesGrid'
+it('maps Ledger P1 without accepting scope or hidden prices from clients', () => {
+  const q = {
+    filters: { invoice: '—', grade: 'L1', boxes: '>=10' },
+    sort: 'model',
+    desc: true,
+    p_ids: [42],
+    p_prices: true,
+  }
+  expect(gridArgs(q, false)).toEqual({
+    p_filters: { invoice: 'not_applicable', grade: 'L1', boxes: '>=10' },
+    p_mode: 'both',
+    p_sort: 'model',
+    p_desc: true,
+  })
+  expect(gridArgs({ ...q, sort: 'price' }, false)).toBeNull()
+  expect(gridArgs({ ...q, filters: { usd: '10' } }, false)).toBeNull()
+  expect(historyInvoice({ kind: 'sale', didoxApplicable: true } as Entry)?.status).toBe('unknown')
+})

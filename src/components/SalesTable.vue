@@ -105,17 +105,38 @@ function snapshot(r: Entry, f?: Fulfillment) {
   details.set(r, summary)
   statuses.value = new Map(statuses.value).set(id(r), summary)
 }
-async function change(next: GridRule) {
+const remote = shallowRef<Result>()
+let legacyGrid = false
+async function change(next: GridRule, page = 1) {
   const token = ++generation
   scroll.value?.scrollTo({ top: 0 })
   opened.value = -1
-  localPage.value = 1
+  localPage.value = page
+  remote.value = undefined
   rule.value = next
   failed.value = false
   emit('filtering', active.value)
   busy.value = true
   progress.value = 0
   try {
+    if (active.value && !legacyGrid) {
+      const result = await invokeCustomerService<Result & { grid?: boolean }>({
+        action: 'history',
+        ...props.request,
+        mode: 'sales',
+        page,
+        salesGrid: next,
+      })
+      if (token !== generation) return
+      if (result.grid === true) {
+        if (!Array.isArray(result.rows) || result.rows.length > 25 || (!result.rows.length && result.more))
+          throw Error()
+        remote.value = result
+        return
+      }
+      // Old Edge ignores salesGrid. Never use its sales-only page as a combined result.
+      legacyGrid = true
+    }
     if (!active.value) all.value = undefined
     else if (props.multiple && !all.value) {
       const rows: Entry[] = []
@@ -143,7 +164,11 @@ async function change(next: GridRule) {
 const docs = computed(() =>
   busy.value || failed.value ? [] : groupSales(all.value ?? props.rows, rule.value, status, locale.value),
 )
-const visible = computed(() => docs.value.slice((localPage.value - 1) * 25, localPage.value * 25))
+const visible = computed(() =>
+  remote.value
+    ? groupSales(remote.value.rows, { filters: {}, desc: false }, status, locale.value)
+    : docs.value.slice((localPage.value - 1) * 25, localPage.value * 25),
+)
 watch(
   visible,
   (rows) => {
@@ -169,7 +194,7 @@ watch(localPage, () => {
   scroll.value?.scrollTo(0, 0)
 })
 const prices = computed(() =>
-  (all.value ?? props.rows).some(
+  (remote.value?.rows.length ? remote.value.rows : (all.value ?? props.rows)).some(
     (r) =>
       r.usd != null ||
       (Array.isArray(r.lines) && r.lines.some((l) => l.price != null || l.usd != null || l.rate != null)),
@@ -335,12 +360,24 @@ const headers = computed(() => columns.filter((k) => prices.value || !['price', 
   </div>
   <p v-if="failed" role="alert">{{ t('ledgerHistory.failed') }}</p>
   <p v-else-if="!busy && !visible.length" class="p-4 text-center">{{ t('externalCustomers.noResults') }}</p>
-  <div v-if="docs.length > 25" class="flex shrink-0 items-center justify-center gap-3">
-    <button class="min-h-11 px-2 disabled:opacity-40" :disabled="localPage === 1" @click="localPage--">
+  <div
+    v-if="remote ? remote.more || localPage > 1 : docs.length > 25"
+    class="flex shrink-0 items-center justify-center gap-3"
+  >
+    <button
+      class="min-h-11 px-2 disabled:opacity-40"
+      :disabled="localPage === 1"
+      @click="remote ? change(rule, localPage - 1) : localPage--"
+    >
       {{ t('externalCustomers.previous') }}
     </button>
-    {{ localPage }} / {{ Math.ceil(docs.length / 25) }}
-    <button class="min-h-11 px-2 disabled:opacity-40" :disabled="localPage * 25 >= docs.length" @click="localPage++">
+    {{ localPage }}
+    <span v-if="!remote">/ {{ Math.ceil(docs.length / 25) }}</span>
+    <button
+      class="min-h-11 px-2 disabled:opacity-40"
+      :disabled="remote ? !remote.more : localPage * 25 >= docs.length"
+      @click="remote ? change(rule, localPage + 1) : localPage++"
+    >
       {{ t('externalCustomers.next') }}
     </button>
   </div>

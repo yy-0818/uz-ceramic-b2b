@@ -1,6 +1,7 @@
 import { projectDifferences } from './review.ts'
 import { review } from './review.ts'
 import { projectFulfillment } from './fulfillment.ts'
+import { gridArgs } from './salesGrid.ts'
 import { historyParams, type HistoryQuery } from './history.ts'
 import { warehouseInventory, inventoryReservations } from '../_shared/inventory-report.ts'
 import { MissingShareRules, readShareReport, validDay } from '../_shared/stock-share.ts'
@@ -44,6 +45,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
   let request: HistoryQuery & {
+    salesGrid?: unknown
     invoiceDocs?: { customer: number; doc: string }[]
     fulfillment?: { order?: string; doc?: string }
     review?: Record<string, unknown>
@@ -847,13 +849,17 @@ Deno.serve(async (req) => {
           return json({ availability: 'pending' })
         }
       }
-      const { data, error } = (await fromLedger((source) => source.rpc('b2b_history_v1', scope.args))) as {
-        data: any
-        error: any
-      }
+      const grid = request.salesGrid === undefined ? null : gridArgs(request.salesGrid, scope.args.p_prices)
+      if (request.salesGrid !== undefined && (!grid || !authUserId || finance || request.mode !== 'sales'))
+        return json({ error: 'Forbidden' }, 403)
+      const { data, error } = (await fromLedger((source) =>
+        grid ? source.rpc('b2b_sales_grid_v1', { ...scope.args, ...grid }) : source.rpc('b2b_history_v1', scope.args),
+      )) as { data: any; error: any }
+      if (grid && error?.code === 'PGRST202') return json({ grid: false })
       if (error || !Array.isArray(data?.rows) || data.rows.some((r: any) => !scope.args.p_ids.includes(r.customer)))
         return json({ error: '历史单据服务暂不可用，请联系管理员核对接口与授权' }, 503)
       return json({
+        ...(grid ? { grid: true } : {}),
         rows: data.rows.map((row: { kind: string; customer: number }) =>
           row.kind === 'sale' && noDidox.has(row.customer) ? { ...row, didoxApplicable: false } : row,
         ),

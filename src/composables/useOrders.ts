@@ -30,7 +30,7 @@ export interface OrderRow {
   id: string
   parent_review?: 'pending' | 'approved' | 'rejected' | 'cancelled' | 'not_required'
   truck_no?: string | null
-  customer_snapshot?: { truck_no?: string }
+  customer_snapshot?: { truck_no?: string; ledger_customer_id?: number }
   order_no: string
   account_id: string
   sub_account_id: string | null
@@ -217,15 +217,28 @@ export function useOrders(childSession: () => boolean = () => false) {
     ...(o.ledger_progress
       ? {
           parent_review: o.ledger_progress.cancelled_by ? 'cancelled' : (o.ledger_progress.review ?? o.parent_review),
-          status: o.ledger_progress.status,
-          accounted_at: o.ledger_progress.accounted_at,
-          shipped_at: o.ledger_progress.shipped_at,
+          status: o.status === 'cancelled' ? 'cancelled' : (o.ledger_progress.status ?? o.status),
+          accounted_at: o.ledger_progress.accounted_at ?? null,
+          shipped_at: o.ledger_progress.shipped_at ?? o.shipped_at,
         }
       : {}),
     account: o.customer_snapshot?.account ? { ...o.account, ...o.customer_snapshot.account } : o.account,
     sub_account: o.customer_snapshot?.sub_account ?? o.sub_account,
     total_amount: quotedTotal(o.items),
   })
+
+  async function fetchSelection(ids: string[]): Promise<OrderRow[]> {
+    if (!ids.length) return []
+    const session = epoch.value
+    const { data, error } = await readOrders().in('id', ids)
+    if (session !== epoch.value || error || !data) throw Error('Order selection unavailable')
+    const rows = new Map(data.map(decorateOrder).map((row) => [row.id, row] as const))
+    return ids.map((id) => {
+      const order = rows.get(id)
+      if (!order) throw Error('Order selection changed')
+      return order
+    })
+  }
 
   /** 外部客户服务重新校验客户状态，并在数据库事务内创建订单、明细与客户快照。 */
   const submit = async (
@@ -302,6 +315,7 @@ export function useOrders(childSession: () => boolean = () => false) {
     hasMore,
     fetched,
     fetchMine,
+    fetchSelection,
     fetchByStatus,
     fetchById,
     detailLoading,

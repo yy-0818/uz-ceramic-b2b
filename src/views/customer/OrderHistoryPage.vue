@@ -9,14 +9,14 @@ import { supabase } from '@/lib/supabase'
 import { confirmAction, notify } from '@/composables/useFeedback'
 import { invalidatePages } from '@/lib/pageCache'
 import { allows } from '@/lib/staffPermissions'
-import { oc, lane, orderDay, csvCell } from '@/lib/orderCenter'
+import { oc, lane, csvCell } from '@/lib/orderCenter'
 import { useField } from '@/views/layout/quick'
 import { historyStatus, historyLabel, salesDocument } from '@/lib/orderProgress'
 import { catalogUnit } from '@/lib/catalogUnit'
 
 import LedgerHistory from '@/components/LedgerHistory.vue'
 import { orderCustomer } from '@/lib/orderCustomer'
-import { nextTick, ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { nextTick, ref, computed, onMounted } from 'vue'
 import { useInventoryAccess } from '@/composables/useInventoryAccess'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
@@ -50,7 +50,8 @@ import Skeleton from '@/components/ui/Skeleton.vue'
 
 import { useAuth } from '@/composables/useAuth'
 import { displayTotal, orderMoney } from '@/lib/orderPricing'
-import { type OrderRow, useOrders } from '@/composables/useOrders'
+import type { OrderRow } from '@/composables/useOrders'
+import { usePlatformOrders } from '@/composables/usePlatformOrders'
 
 const { t, locale } = useI18n()
 const inventoryAccess = useInventoryAccess()
@@ -63,7 +64,6 @@ const tabs = ['platform', 'posted'] as const
 const platformTitle = computed(
   () => ({ zh: '平台订单', en: 'Platform orders', ru: 'Заказы платформы', uz: 'Platforma buyurtmalari' })[locale.value],
 )
-const ordersApi = useOrders(() => login.role.value === 'customer' && !!login.account.value?.parent_id)
 const savedStatus = useField('/orders/status')
 const statusFilter = computed({
   get: () => STATUSES.find((x) => x === savedStatus.value) ?? 'all',
@@ -86,15 +86,13 @@ function estimate(o: OrderRow) {
   const total = displayTotal(o.items, rate)
   return total == null || !o.currency ? t('pricing.pending') : orderMoney(total, rate ? 'UZS' : o.currency)
 }
-function nextStep(o: OrderRow) {
-  if (lane(o) === 'closed') return ''
-  if (lane(o) === 'review') return t('child.pending')
-  if (o.ledger_progress?.invoice === 'signed') return oc('signed')
-  if (lane(o) === 'ship') return oc('ship')
-  if (!['pending', 'audited'].includes(historyStatus(o))) return ''
-  if (o.parent_review === 'pending' || o.ledger_progress?.review === 'pending') return t('child.pending')
-  if (o.parent_review === 'rejected' || o.parent_review === 'cancelled') return ''
-  return salesDocument(o) ? '' : t('workspace.factory')
+function statusText(order: OrderRow) {
+  const queue = lane(order)
+  return queue === 'review' || queue === 'closed' ? oc(queue) : t(historyLabel(order))
+}
+function nextStep(order: OrderRow) {
+  const queue = lane(order)
+  return queue === 'ship' ? oc('ship') : queue === 'follow' ? t('workspace.factory') : ''
 }
 function chatTarget(o: OrderRow) {
   if (!allows(login.appUser.value, 'chat')) return
@@ -156,41 +154,28 @@ async function reviewQueue() {
     notify.error(oc('retry'))
   } finally {
     reviewing.value = false
-    if (login.appUser.value?.id === user) await refresh(false, true)
+    if (login.appUser.value?.id === user) await refresh()
   }
 }
-const delayed = ref(false)
-let timer: ReturnType<typeof setTimeout>
-let sequence = 0
-const refresh = async (more = false, force = false) => {
-  const token = ++sequence
-  clearTimeout(timer)
-  delayed.value = false
-  timer = setTimeout(() => {
-    delayed.value = true
-  }, 8000)
-  try {
-    const target =
-      statusFilter.value === 'all'
-        ? undefined
-        : statusFilter.value === 'pending'
-          ? (['pending', 'audited'] as const)
-          : statusFilter.value
-    await ordersApi.fetchByStatus(target, more ? 'more' : 'first', false, force)
-  } finally {
-    if (sequence === token) {
-      clearTimeout(timer)
-      delayed.value = false
-    }
-  }
-}
+const tab = computed(() => (['sales', 'returns', 'posted'].includes(String(route.query.tab)) ? 'posted' : 'platform'))
+const ordersApi = usePlatformOrders(() =>
+  tab.value === 'platform'
+    ? {
+        p_query: keyword.value.trim(),
+        p_start: start.value || null,
+        p_end: end.value || null,
+        p_status: statusFilter.value,
+        p_lane: focus.value,
+      }
+    : null,
+)
+const { items: filteredOrders, total: totalCount, counts, delayed, refresh, exporting, exported } = ordersApi
 import { useOrderUpdates } from '@/composables/useOrderUpdates'
 useOrderUpdates(
   () => undefined,
-  () => refresh(false, true),
+  () => refresh(),
 )
 const anchor = useField('/orders/anchor')
-const tab = computed(() => (['sales', 'returns', 'posted'].includes(String(route.query.tab)) ? 'posted' : 'platform'))
 function selectTab(value: (typeof tabs)[number]) {
   void router.replace({ query: { ...route.query, archive: undefined, tab: value } })
 }
@@ -225,76 +210,60 @@ onMounted(async () => {
   )
   row?.scrollIntoView({ block: 'nearest' })
 })
-onBeforeUnmount(() => clearTimeout(timer))
 
 const selectStatus = (status: (typeof STATUSES)[number]) => {
   focus.value = ''
   if (statusFilter.value === status) return
   statusFilter.value = status
-  void refresh()
 }
 
 const fmtDate = (s: string | null) =>
-  s ? new Date(s).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
+  s
+    ? new Date(s).toLocaleString(locale.value, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tashkent' })
+    : '—'
 
-// 各状态计数 — 仅展示"全部"总数；其他 chip 不再计数
-// 因为 items 是按 statusFilter 过滤后的，过滤后统计"待审核有几条"等于 items.length，
-// 没有信息量。要展示各状态真实数量需要再发一次全量查询，权衡后只保留「全部」总数。
-const totalCount = computed(() => {
-  return ordersApi.items.value.length
-})
-
-const matches = computed(() => {
-  const q = keyword.value.trim().toLowerCase()
-  const rows = ordersApi.items.value.filter(
-    (o) =>
-      (!start.value || orderDay(o.created_at) >= start.value) && (!end.value || orderDay(o.created_at) <= end.value),
-  )
-  if (!q) return rows
-  return rows.filter(
-    (o) =>
+function csvRows(rows: OrderRow[]) {
+  return rows
+    .map((order) =>
       [
-        o.truck_no,
-        o.customer_snapshot?.truck_no,
-        o.ledger_progress?.number,
-        salesDocument(o),
-        ...(o.items ?? []).map((i) => i.product?.model),
-      ].some((v) => v?.toLowerCase().includes(q)) ||
-      (o.order_no ?? '').toLowerCase().includes(q) ||
-      (q.replaceAll('-', '') !== '' && o.order_no.replaceAll('-', '').toLowerCase().includes(q.replaceAll('-', ''))) ||
-      orderCustomer(o).company.toLowerCase().includes(q) ||
-      orderCustomer(o).inn.includes(q) ||
-      (o.account?.account_name ?? '').toLowerCase().includes(q) ||
-      (o.account?.company_name ?? '').toLowerCase().includes(q) ||
-      (o.sub_account?.account_name ?? '').toLowerCase().includes(q) ||
-      (o.status ?? '').toLowerCase().includes(q),
-  )
-})
-const filteredOrders = computed(() => matches.value.filter((o) => !focus.value || lane(o) === focus.value))
-function download() {
-  const rows = [
-    [t('orders.colNo'), t('orders.colDate'), t('orders.colStatus'), t('orders.colBoxes'), t('orders.colM2')],
-    ...filteredOrders.value.map((o) => [
-      o.order_no,
-      fmtDate(o.created_at),
-      lane(o) === 'review' ? oc('review') : t(historyLabel(o)),
-      o.items?.reduce((n, i) => n + i.boxes, 0),
-      o.items?.reduce((n, i) => n + Number(i.m2_total), 0),
-    ]),
-  ]
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(
-    new Blob(['\ufeff', rows.map((r) => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }),
-  )
-  a.download = 'orders.csv'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+        order.order_no,
+        fmtDate(order.created_at),
+        statusText(order),
+        salesDocument(order),
+        order.items?.reduce((sum, item) => sum + item.boxes, 0),
+        order.items?.reduce((sum, item) => sum + Number(item.m2_total), 0).toFixed(2),
+      ]
+        .map(csvCell)
+        .join(','),
+    )
+    .join('\r\n')
 }
-const counts = computed(() => {
-  const result = { review: 0, follow: 0, ship: 0, closed: 0, done: 0 }
-  for (const o of matches.value) result[lane(o)]++
-  return result
-})
+async function download(loadedOnly = false) {
+  try {
+    const language = locale.value
+    const header = [
+      'orders.colNo',
+      'orders.colDate',
+      'orders.colStatus',
+      'ledgerHistory.sales',
+      'orders.colBoxes',
+      'orders.colM2',
+    ]
+      .map((key) => csvCell(t(key)))
+      .join(',')
+    const chunks = loadedOnly ? [csvRows(filteredOrders.value)] : await ordersApi.collectCsv(csvRows)
+    if (!chunks || !list.value || language !== locale.value) return
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(
+      new Blob(['\ufeff', header, '\r\n', chunks.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
+    )
+    link.download = loadedOnly ? 'orders-loaded.csv' : 'orders.csv'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  } catch {
+    if (list.value) notify.error(oc('changed'))
+  }
+}
 function revealChoice(e: MouseEvent) {
   const bar = e.currentTarget as HTMLElement
   const item = (e.target as HTMLElement).closest('button')
@@ -363,7 +332,7 @@ function clearFilters() {
             class="size-11 shrink-0 p-0 sm:size-10"
             :disabled="ordersApi.loading.value && !delayed"
             :aria-label="t('common.refresh')"
-            @click="refresh(false, true)"
+            @click="refresh()"
           >
             <Loader2 v-if="ordersApi.loading.value" class="h-4 w-4 animate-spin" />
             <RefreshCw v-else class="h-4 w-4" />
@@ -434,10 +403,24 @@ function clearFilters() {
               {{ t('workspace.estimate') }}
             </label>
             <Button variant="outline" @click="clearFilters">{{ oc('reset') }}</Button>
-            <Button variant="outline" :disabled="!filteredOrders.length" @click="download">
-              <Download class="size-4" />
-              {{ oc('export') }}
+            <Button
+              v-if="ordersApi.hasMore.value"
+              variant="outline"
+              :disabled="exporting || ordersApi.loading.value || !!ordersApi.error.value"
+              @click="download(true)"
+            >
+              {{ oc('loaded') }} · {{ filteredOrders.length }}
             </Button>
+            <Button
+              variant="outline"
+              :disabled="exporting || !filteredOrders.length || ordersApi.loading.value || !!ordersApi.error.value"
+              @click="download()"
+            >
+              <Loader2 v-if="exporting" class="size-4 animate-spin" />
+              <Download v-else class="size-4" />
+              {{ oc('export') }} · {{ exporting ? exported + ' / ' : '' }}{{ totalCount }}
+            </Button>
+            <small class="basis-full text-xs text-muted-foreground">{{ oc('scope') }}</small>
           </div>
         </details>
         <div
@@ -453,7 +436,6 @@ function clearFilters() {
             <X class="size-3" />
           </button>
           <span aria-live="polite">{{ filteredOrders.length }} / {{ totalCount }}</span>
-          <span v-if="ordersApi.hasMore.value">{{ oc('scope') }}</span>
         </div>
         <div class="rails states" @click="revealChoice">
           <Button
@@ -547,9 +529,7 @@ function clearFilters() {
                   {{ o.order_no }}
                 </strong>
                 <Badge :data-order-status="historyStatus(o)">
-                  {{
-                    lane(o) === 'review' ? oc('review') : (!login.isAdmin.value && nextStep(o)) || t(historyLabel(o))
-                  }}
+                  {{ statusText(o) }}
                 </Badge>
               </div>
               <p class="text-xs text-muted-foreground">
@@ -583,10 +563,7 @@ function clearFilters() {
               <p v-if="o.status !== 'cancelled' && o.ledger_progress?.invoice" class="text-xs text-muted-foreground">
                 {{ t('workspace.' + o.ledger_progress.invoice) }}
               </p>
-              <p
-                v-if="login.isAdmin.value && lane(o) !== 'review' && nextStep(o)"
-                class="text-xs font-semibold text-amber-800 dark:text-amber-300"
-              >
+              <p v-if="nextStep(o)" class="text-xs font-semibold text-amber-800 dark:text-amber-300">
                 {{ nextStep(o) }}
               </p>
               <div
@@ -664,7 +641,7 @@ function clearFilters() {
                 </TableCell>
                 <TableCell>
                   <Badge :data-order-status="historyStatus(o)">
-                    {{ lane(o) === 'review' ? oc('review') : t(historyLabel(o)) }}
+                    {{ statusText(o) }}
                   </Badge>
                   <p
                     v-if="salesDocument(o)"
@@ -673,10 +650,7 @@ function clearFilters() {
                     {{ t('ledgerHistory.sales') }}
                     <span class="inline-block max-w-full font-mono text-foreground">{{ salesDocument(o) }}</span>
                   </p>
-                  <p
-                    v-if="lane(o) !== 'review' && nextStep(o)"
-                    class="text-xs whitespace-normal text-amber-800 dark:text-amber-300"
-                  >
+                  <p v-if="nextStep(o)" class="text-xs whitespace-normal text-amber-800 dark:text-amber-300">
                     {{ nextStep(o) }}
                   </p>
                 </TableCell>
@@ -702,12 +676,12 @@ function clearFilters() {
       <Button
         v-if="ordersApi.hasMore.value"
         class="m-2 shrink-0 self-center"
-        :disabled="ordersApi.loading.value"
+        :disabled="ordersApi.loading.value || exporting"
         variant="outline"
         @click="refresh(true)"
       >
         <Loader2 v-if="ordersApi.loading.value" class="mr-2 size-4 animate-spin" />
-        {{ t('orders.moreRows') }}
+        {{ oc('more') }}
       </Button>
     </Card>
   </div>
