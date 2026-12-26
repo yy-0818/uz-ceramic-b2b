@@ -36,6 +36,8 @@ async function endpoint(name: string) {
   const state = {
     profile: { ...profile },
     familyFilters: [] as string[],
+    gridCustomer: 1,
+    ledgerSessions: 0,
     fulfillment: false as boolean | 'sales',
     nullFulfillment: false,
     fulfillmentResponse: undefined as unknown,
@@ -158,12 +160,13 @@ async function endpoint(name: string) {
       if (specifier.endsWith('directory-pricing.ts')) return directoryPricing
       if (specifier.endsWith('ledger-price-service.ts'))
         return {
-          withLedger: async (_factory: unknown, _env: unknown, work: (source: unknown) => unknown) =>
-            work({
+          withLedger: async (_factory: unknown, _env: unknown, work: (source: unknown) => unknown) => {
+            state.ledgerSessions++
+            return work({
               rpc: async (method: string, args: Record<string, unknown>) => {
                 if (method === 'b2b_sales_grid_v1') {
                   state.fulfillmentArgs.push(args)
-                  return { data: { rows: [{ customer: 1, kind: 'sale', doc: 'S' }], more: true } }
+                  return { data: { rows: [{ customer: state.gridCustomer, kind: 'sale', doc: 'S' }], more: true } }
                 }
                 if (method === 'b2b_history_v1') return { data: { rows: [{ customer: 1, kind: 'sale', doc: 'S' }] } }
                 if (method === 'b2b_fulfillment_v2') {
@@ -188,7 +191,8 @@ async function endpoint(name: string) {
                       : [],
                 }
               },
-            }),
+            })
+          },
           quoteOrder,
           readAll: async (query: () => any) => (await query().range()).data,
           readLedgerCatalog: async () => {
@@ -831,4 +835,23 @@ it('requests only the authorized Ledger grid page and ignores client supplied sc
     p_desc: true,
   })
   expect((await call({ ...body, customer: 2 })).status).toBe(403)
+})
+
+it('uses one live Ledger session per page and rejects revoked or out-of-scope grid results', async () => {
+  const { state, call, admin, request } = await endpoint('uzi-erp-customers')
+  state.profile = { role: 'customer', account_id: sub }
+  const body = { action: 'history', mode: 'sales', salesGrid: { filters: {}, desc: false } }
+  const first = await call(body)
+  expect(first.status).toBe(200)
+  expect(first.headers.get('server-timing')).toContain('ledger_grid;dur=')
+  expect(state.ledgerSessions).toBe(1)
+  expect(admin.from).not.toHaveBeenCalledWith('account_directory_cache')
+  expect(state.fulfillmentArgs[0]).toMatchObject({ p_prices: false, p_ids: [1] })
+  state.gridCustomer = 2
+  expect((await call(body)).status).toBe(503)
+  for (const change of [{ is_active: false }, { category: 'Other' }]) {
+    request.mockImplementationOnce(async () => new Response(JSON.stringify([{ ...source, ...change }])))
+    expect((await call(body)).status).toBe(403)
+  }
+  expect(state.fulfillmentArgs).toHaveLength(2)
 })

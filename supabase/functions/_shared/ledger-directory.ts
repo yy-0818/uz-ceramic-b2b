@@ -54,15 +54,19 @@ export function ledgerDirectory(mapping: string) {
       }),
     )
   }
-  async function read(source: any, uuid?: string) {
+  async function read(source: any, uuid?: string, scopeOnly = false) {
     const id = uuid
       ? (reverse.get(uuid) ?? (uuid.startsWith(prefix) ? parseInt(uuid.slice(prefix.length), 16) : 0))
       : undefined
     if (uuid && !id) throw Error('客户尚未关联流水账编号')
-    const rows = await readAll(() => {
-      const query = source.from('customers').select(fields, { count: 'exact' }).is('deleted_at', null).order('id')
-      return id ? query.eq('id', id) : query
-    })
+    const rows = await readAll(
+      () => {
+        const columns = scopeOnly ? 'id,name,account,category,tax_no,use_status' : fields
+        const query = source.from('customers').select(columns, { count: 'exact' }).is('deleted_at', null).order('id')
+        return id ? query.eq('id', id) : query
+      },
+      scopeOnly ? 1000 : 500,
+    )
     const result = convert(rows)
     if (uuid && (result.length !== 1 || result[0]?.id !== uuid)) throw Error('流水账客户身份已变化')
     return result

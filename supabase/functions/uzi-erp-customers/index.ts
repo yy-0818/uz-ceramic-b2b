@@ -239,6 +239,7 @@ Deno.serve(async (req) => {
     const { data: auth, error: authError } = await admin.auth.getUser(jwt)
     if (authError || !auth?.user) return json({ error: 'invalid authorization token' }, 401)
     authUserId = auth.user.id
+    if (request.salesGrid !== undefined) elapsed('verify_user')
     const { data, error: profileError } = await admin
       .from('users')
       .select('role,account_id,staff_disabled,staff_permissions')
@@ -571,7 +572,18 @@ Deno.serve(async (req) => {
   try {
     const liveLogin = loginRequest && !!familyId
     const cache = new Map<string, { payload: unknown; changed_at: string; observed_at: string }>()
-    if (!liveLogin) {
+    const gridRequest = request.salesGrid !== undefined
+    if (
+      gridRequest &&
+      (request.action !== 'history' ||
+        !authUserId ||
+        request.mode !== 'sales' ||
+        request.fulfillment !== undefined ||
+        request.invoiceDocs !== undefined)
+    )
+      return json({ error: 'Forbidden' }, 403)
+    // Sales access is always checked against the live directory, never a cached identity.
+    if (!liveLogin && !gridRequest) {
       const { data, error } = await admin
         .from('account_directory_cache')
         .select('source,payload,changed_at,observed_at')
@@ -595,6 +607,20 @@ Deno.serve(async (req) => {
     const syncing = request.action === 'sync'
     const loadIdentities = async () => {
       if (liveLogin && Array.isArray(profile.family)) return profile.family
+      if (gridRequest) {
+        return readAll(() => {
+          const links = admin
+            .from('accounts')
+            .select(
+              'id,parent_id,status,legacy_retired_at,uzi_erp_archived,uzi_erp_category_key,uzi_erp_customer_id,can_view_prices',
+              { count: 'exact' },
+            )
+            .is('legacy_retired_at', null)
+            .neq('id', '00000000-0000-0000-0000-000000000000')
+          if (familyId) links.or(`id.eq.${familyId},parent_id.eq.${familyId}`)
+          return links.order('id')
+        }, 1000)
+      }
       const rows: LocalAccount[] = []
       for (let offset = 0; ; offset += PAGE_SIZE) {
         const identitiesQuery = admin
@@ -610,6 +636,53 @@ Deno.serve(async (req) => {
         if ((data ?? []).length < PAGE_SIZE) break
       }
       return rows
+    }
+    if (gridRequest) {
+      // One request-local Ledger session. Fetch links in parallel but never query sales until both checks pass.
+      const at = Date.now()
+      let finished = at
+      const response = await fromLedger(async (source) => {
+        elapsed('ledger_auth', at)
+        const directoryAt = Date.now()
+        const [customers, links] = await Promise.all([
+          directorySource.read(source, undefined, true).finally(() => elapsed('ledger_directory', directoryAt)),
+          loadIdentities().finally(() => elapsed('account_links', directoryAt)),
+        ])
+        const scope = historyParams(request, customers, links, profile, false)
+        const grid = scope && gridArgs(request.salesGrid, scope.args.p_prices)
+        if (!scope || !grid) return json({ error: 'Forbidden' }, 403)
+        const queryAt = Date.now()
+        const { data, error } = await source.rpc('b2b_sales_grid_v1', { ...scope.args, ...grid })
+        elapsed('ledger_grid', queryAt)
+        finished = Date.now()
+        if (error?.code === 'PGRST202') return json({ grid: false })
+        const allowedIds = new Set(scope.args.p_ids)
+        if (
+          error ||
+          !Array.isArray(data?.rows) ||
+          data.rows.length > 25 ||
+          typeof data.more !== 'boolean' ||
+          (!data.rows.length && data.more) ||
+          data.rows.some((row: { customer: number }) => !row || !allowedIds.has(row.customer))
+        )
+          return json({ error: '历史单据服务暂不可用，请联系管理员核对接口与授权' }, 503)
+        const noDidox = new Set(
+          customers.filter((c) => [2, 3].includes(c.account_level)).map((c) => c.ledger_customer_id),
+        )
+        for (const row of data.rows) {
+          if (row.kind === 'return' || noDidox.has(row.customer) || row.didoxApplicable === false) {
+            row.didoxApplicable = false
+            delete row.didox
+          }
+        }
+        // Inline table has no account picker. Do not transmit the whole directory on every page.
+        return json({ grid: true, rows: data.rows, more: data.more, accounts: [] })
+      })
+      elapsed('finish', finished)
+      elapsed('handler')
+      response.headers.set('Access-Control-Expose-Headers', 'Server-Timing, sb-request-id')
+      response.headers.set('Server-Timing', timing.join(', ') + ', first;dur=' + Number(first))
+      return response
     }
     const loadCustomers = async () => {
       if (liveLogin) {
@@ -849,17 +922,13 @@ Deno.serve(async (req) => {
           return json({ availability: 'pending' })
         }
       }
-      const grid = request.salesGrid === undefined ? null : gridArgs(request.salesGrid, scope.args.p_prices)
-      if (request.salesGrid !== undefined && (!grid || !authUserId || finance || request.mode !== 'sales'))
-        return json({ error: 'Forbidden' }, 403)
-      const { data, error } = (await fromLedger((source) =>
-        grid ? source.rpc('b2b_sales_grid_v1', { ...scope.args, ...grid }) : source.rpc('b2b_history_v1', scope.args),
-      )) as { data: any; error: any }
-      if (grid && error?.code === 'PGRST202') return json({ grid: false })
+      const { data, error } = (await fromLedger((source) => source.rpc('b2b_history_v1', scope.args))) as {
+        data: any
+        error: any
+      }
       if (error || !Array.isArray(data?.rows) || data.rows.some((r: any) => !scope.args.p_ids.includes(r.customer)))
         return json({ error: '历史单据服务暂不可用，请联系管理员核对接口与授权' }, 503)
       return json({
-        ...(grid ? { grid: true } : {}),
         rows: data.rows.map((row: { kind: string; customer: number }) =>
           row.kind === 'sale' && noDidox.has(row.customer) ? { ...row, didoxApplicable: false } : row,
         ),

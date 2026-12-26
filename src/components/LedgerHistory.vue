@@ -8,7 +8,8 @@ const aw = useArchiveWords()
 import { gradeLabel, shadeLabel } from '@/lib/shadeLabel'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SalesTable from './SalesTable.vue'
-import { salesPages } from '@/lib/salesPages'
+import { readSalesGrid } from '@/lib/readSalesGrid'
+import { postedPages, salesPages } from '@/lib/salesPages'
 import SalesFilters from './SalesFilters.vue'
 import InlineHistory from './InlineHistory.vue'
 import Dialog from '@/components/ui/Dialog.vue'
@@ -79,7 +80,10 @@ function toggleStatement(event: Event, i: number) {
 }
 const filtering = ref(false)
 let ticket = 0
-const combined = salesPages((q) => invokeCustomerService<Result>({ action: 'history', ...q }))
+const combined = postedPages(
+  readSalesGrid,
+  salesPages((q) => invokeCustomerService<Result>({ action: 'history', ...q })),
+)
 function readHistory(request: Query, id: number) {
   return props.inline
     ? combined(request, () => id === ticket)

@@ -18,6 +18,7 @@ import {
   type GridRule,
   type InvoiceSummary,
 } from '@/lib/salesGrid'
+import { readSalesGrid } from '@/lib/readSalesGrid'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 import { currentInvoice, useFulfillmentWords, type Fulfillment } from '@/lib/fulfillment'
 const props = defineProps<{ rows: Entry[]; request: Query; multiple: boolean }>()
@@ -63,7 +64,11 @@ const status = (r: Entry) => {
 }
 const unavailable: InvoiceSummary = { unavailable: true, status: 'unknown', active: 0, signed: 0 }
 let generation = 0
-onBeforeUnmount(() => generation++)
+let pendingGrid: AbortController | undefined
+onBeforeUnmount(() => {
+  generation++
+  pendingGrid?.abort()
+})
 async function invoices(rows: Entry[], token: number) {
   const queue = [...new Map(rows.filter((r) => needsDidox(r) && !status(r)).map((r) => [id(r), r])).values()]
   for (let i = 0; i < queue.length; i += 25) {
@@ -108,6 +113,7 @@ function snapshot(r: Entry, f?: Fulfillment) {
 const remote = shallowRef<Result>()
 let legacyGrid = false
 async function change(next: GridRule, page = 1) {
+  pendingGrid?.abort()
   const token = ++generation
   scroll.value?.scrollTo({ top: 0 })
   opened.value = -1
@@ -120,17 +126,10 @@ async function change(next: GridRule, page = 1) {
   progress.value = 0
   try {
     if (active.value && !legacyGrid) {
-      const result = await invokeCustomerService<Result & { grid?: boolean }>({
-        action: 'history',
-        ...props.request,
-        mode: 'sales',
-        page,
-        salesGrid: next,
-      })
+      pendingGrid = new AbortController()
+      const result = await readSalesGrid({ ...props.request, page }, next, pendingGrid.signal)
       if (token !== generation) return
-      if (result.grid === true) {
-        if (!Array.isArray(result.rows) || result.rows.length > 25 || (!result.rows.length && result.more))
-          throw Error()
+      if (result) {
         remote.value = result
         return
       }
@@ -158,7 +157,10 @@ async function change(next: GridRule, page = 1) {
   } catch {
     if (token === generation) failed.value = true
   } finally {
-    if (token === generation) busy.value = false
+    if (token === generation) {
+      pendingGrid = undefined
+      busy.value = false
+    }
   }
 }
 const docs = computed(() =>
@@ -251,7 +253,10 @@ const headers = computed(() => columns.filter((k) => prices.value || !['price', 
       {{ k === 'invoice' ? (v === '—' ? w('notApplicable') : w(v as InvoiceSummary['status'])) : v }}
       <X class="size-3.5" />
     </button>
-    <span v-if="busy" role="status">{{ t('common.loading') }} · {{ progress }}</span>
+    <span v-if="busy" role="status">
+      {{ t('common.loading') }}
+      <template v-if="progress">· {{ progress }}</template>
+    </span>
   </div>
   <div ref="scroll" class="min-h-24 flex-1 min-w-0 overflow-auto rounded-lg border bg-card">
     <table class="w-full whitespace-nowrap text-left text-xs tabular-nums sm:text-sm">

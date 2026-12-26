@@ -153,3 +153,20 @@ it('matches funds to directory companies by identity even for same-name accounts
     expect(account).toMatchObject({ contract_company: funds.find((r) => r.id === account.ledger_customer_id)?.company })
   }
 })
+
+it('projects only the authorization fields and keeps reading when the server caps the page size', async () => {
+  const select = vi.fn(() => query)
+  const query: any = {
+    select,
+    is: () => query,
+    order: () => query,
+    range: vi.fn(async (from: number) => ({ data: [{ ...row, id: 8 + from }], count: 2 })),
+  }
+  const customers = await directory.read({ from: () => query }, undefined, true)
+  expect(customers).toHaveLength(2)
+  expect(select).toHaveBeenCalledWith('id,name,account,category,tax_no,use_status', { count: 'exact' })
+  expect(query.range.mock.calls).toEqual([
+    [0, 999],
+    [1, 1000],
+  ])
+})

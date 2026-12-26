@@ -8,11 +8,11 @@ import {
 } from './ledger-pricing.ts'
 
 // Supabase clients are injected so endpoint tests exercise the same service without Deno/network.
-export async function readAll(query: () => any): Promise<any[]> {
+export async function readAll(query: () => any, pageSize: 500 | 1000 = 500): Promise<any[]> {
   const rows: any[] = []
   let expected: number | null = null
   for (;;) {
-    const { data, count, error } = await query().range(rows.length, rows.length + 499)
+    const { data, count, error } = await query().range(rows.length, rows.length + pageSize - 1)
     if (error) throw new Error(error.message)
     if (
       !Array.isArray(data) ||

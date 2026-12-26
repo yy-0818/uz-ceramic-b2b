@@ -27,11 +27,36 @@ export function resetCustomerDirectory() {
   customerDirectory.value = []
   customerDirectoryUpdatedAt.value = null
 }
-export async function invokeCustomerService<T>(body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await supabase.functions.invoke('uzi-erp-customers', {
+export async function invokeCustomerService<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+  const started = body.salesGrid && typeof performance !== 'undefined' ? performance.now() : undefined
+  const {
+    data,
+    error,
+    response: raw,
+  } = await supabase.functions.invoke('uzi-erp-customers', {
     body,
+    ...(signal ? { signal } : {}),
     ...(body.action === 'list' && body.loginOnly === true ? { region: FunctionRegion.EuCentral1 } : {}),
   })
+  if (started !== undefined && raw?.headers && typeof performance.measure === 'function') {
+    // Numeric spans only. No document numbers, customer IDs or query values in the timeline.
+    const stages = Object.fromEntries(
+      Array.from((raw.headers.get('Server-Timing') ?? '').matchAll(/(\w+);dur=(\d+)/g), (m) => [m[1], Number(m[2])]),
+    )
+    const end = performance.now()
+    if (stages.handler != null) {
+      try {
+        performance.clearMeasures('tileport.sales.grid')
+        performance.measure('tileport.sales.grid', {
+          start: started,
+          end,
+          detail: { ...stages, outsideHandlerMs: Math.max(0, end - started - stages.handler) },
+        })
+      } catch {
+        /* Older browsers lack User Timing Level 3. */
+      }
+    }
+  }
   if (error) {
     if (error.name === 'FunctionsFetchError') {
       throw new Error(

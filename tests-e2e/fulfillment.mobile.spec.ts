@@ -51,7 +51,8 @@ if (name === 'catalog_compact')`,
         `
 if('${phase}'==='inline' && body.action==='history'){
  if(body.invoiceDocs || body.fulfillment){window.__extraLookup=true;return {data:{}}}
- return {data:{accounts:[],more:false,rows:body.mode==='sales'?[{status:'signing',active:2,signed:1},{status:'signed',active:1,signed:1},{status:'unknown',active:0,signed:0}].map((didox,i)=>({doc:'D'+i,customer:1,kind:'sale',name:'Demo',day:'2026-12-25',didox,lines:[]})):[]}}
+ window.__gridCalls=(window.__gridCalls||0)+1
+ return {data:{grid:true,accounts:[],more:false,rows:body.mode==='sales'?[{status:'signing',active:2,signed:1},{status:'signed',active:1,signed:1},{status:'unknown',active:0,signed:0}].map((didox,i)=>({doc:'D'+i,customer:1,kind:'sale',name:'Demo',day:'2026-12-25',didox,lines:[]})).filter(r=>!body.salesGrid.filters.invoice||body.salesGrid.filters.invoice===r.didox.status):[]}}
 }
 if('${phase}'==='exceptions' && body.action==='history'){
  if(body.invoiceDocs){window.__invoiceDocs=body.invoiceDocs.map(x=>x.doc);return {data:{statuses:[{status:'signing',active:1,signed:0}]}}}
@@ -82,6 +83,7 @@ window.__directoryCalls =`,
       await page.getByRole('button', { name: '待核', exact: true }).click()
       await expect(table.locator('tbody')).toHaveCount(1)
       await expect(table.getByText('D2')).toBeVisible()
+      expect(await page.evaluate(() => Reflect.get(window, '__gridCalls'))).toBe(2)
       expect(await page.evaluate(() => Reflect.get(window, '__extraLookup'))).toBeUndefined()
       return
     }

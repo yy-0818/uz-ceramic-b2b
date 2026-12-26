@@ -1,4 +1,25 @@
 import type { Query, Result } from './financeHistory'
+import type { GridRule } from './salesGrid'
+
+type ReadGrid = (q: Query, rule: GridRule) => Promise<Result | undefined>
+
+// Prefer a single scoped query. Never mix offsets from the two pagination protocols.
+export function postedPages(grid: ReadGrid, legacy: ReturnType<typeof salesPages>) {
+  let useLegacy = false
+  return async (q: Query, valid: () => boolean) => {
+    if (q.page === 1 || !useLegacy) {
+      const result = await grid(q, { filters: {}, desc: false })
+      if (!valid()) throw Error('Expired request')
+      if (result) {
+        useLegacy = false
+        return result
+      }
+      if (q.page !== 1) throw Error('Grid changed during paging')
+      useLegacy = true
+    }
+    return legacy(q, valid)
+  }
+}
 
 // Each Ledger stream is independently paged. Retain only offsets, never customer data.
 export function salesPages(fetchPage: (q: Query) => Promise<Result>) {
