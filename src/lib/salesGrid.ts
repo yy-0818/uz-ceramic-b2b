@@ -36,6 +36,27 @@ export function isAdjustment(r: Entry) {
 export function needsDidox(r: Entry) {
   return r.kind === 'sale' && r.didoxApplicable !== false && !isAdjustment(r)
 }
+// Absence means legacy Ledger. A withheld or invalid summary must never trigger another lookup.
+export function historyInvoice(r: Entry): InvoiceSummary | undefined {
+  if (!needsDidox(r) || r.didox === undefined) return
+  const unknown: InvoiceSummary = { status: 'unknown', active: 0, signed: 0 }
+  if (!r.didox || typeof r.didox !== 'object') return unknown
+  const { status, active, signed } = r.didox as Partial<InvoiceSummary>
+  if (
+    typeof active !== 'number' ||
+    typeof signed !== 'number' ||
+    !Number.isSafeInteger(active) ||
+    !Number.isSafeInteger(signed) ||
+    signed < 0 ||
+    active < signed ||
+    active > 2000
+  )
+    return unknown
+  if (!status || !['signed', 'signing', 'invoicing', 'rejected', 'void', 'reissued', 'unknown'].includes(status))
+    return unknown
+  if ((status === 'signed') !== (active > 0 && active === signed) || (status === 'signing' && !active)) return unknown
+  return { status, active, signed }
+}
 export function value(r: Entry, l: SaleLine | null, k: Column, invoice?: InvoiceSummary) {
   switch (k) {
     case 'invoice':

@@ -10,6 +10,7 @@ import SalesColumnMenu from './SalesColumnMenu.vue'
 import {
   columns,
   groupSales,
+  historyInvoice,
   needsDidox,
   isAdjustment,
   value,
@@ -54,12 +55,17 @@ const all = shallowRef<Entry[]>(),
   progress = ref(0)
 const statuses = shallowRef(new Map<string, InvoiceSummary>())
 const id = (r: Entry) => JSON.stringify([r.customer, r.doc])
-const status = (r: Entry) => statuses.value.get(id(r))
+// A fresh history row takes precedence over cached legacy lookups. An explicit detail refresh wins for that row.
+const details = new WeakMap<Entry, InvoiceSummary>()
+const status = (r: Entry) => {
+  const cached = statuses.value.get(id(r))
+  return details.get(r) ?? historyInvoice(r) ?? cached
+}
 const unavailable: InvoiceSummary = { unavailable: true, status: 'unknown', active: 0, signed: 0 }
 let generation = 0
 onBeforeUnmount(() => generation++)
 async function invoices(rows: Entry[], token: number) {
-  const queue = rows.filter((r) => needsDidox(r) && !status(r))
+  const queue = [...new Map(rows.filter((r) => needsDidox(r) && !status(r)).map((r) => [id(r), r])).values()]
   for (let i = 0; i < queue.length; i += 25) {
     if (token !== generation) return
     const batch = queue.slice(i, i + 25)
@@ -91,11 +97,13 @@ function retryInvoices() {
 function snapshot(r: Entry, f?: Fulfillment) {
   if (!f || !needsDidox(r)) return
   const current = f.invoices.filter((i) => i.current)
-  statuses.value = new Map(statuses.value).set(id(r), {
+  const summary = {
     status: currentInvoice(f),
     active: current.length,
     signed: current.filter((i) => i.state === 'signed').length,
-  })
+  }
+  details.set(r, summary)
+  statuses.value = new Map(statuses.value).set(id(r), summary)
 }
 async function change(next: GridRule) {
   const token = ++generation

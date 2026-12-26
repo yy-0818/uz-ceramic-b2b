@@ -21,6 +21,7 @@ export type Entry = {
   day: string
   kind: string
   didoxApplicable?: boolean
+  didox?: unknown
   plate?: string
   boxes?: number
   sqm?: number

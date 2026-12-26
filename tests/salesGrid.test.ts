@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Entry } from '../src/lib/financeHistory'
-import { groupSales } from '../src/lib/salesGrid'
+import { groupSales, historyInvoice } from '../src/lib/salesGrid'
 
 it('sorts numeric lines across pages before grouping and matches filters on the same line', () => {
   const rows = Array.from({ length: 35 }, (_, i) => ({
@@ -38,4 +38,21 @@ it('separates adjustments, cash and exports from pending public sales', () => {
     groupSales(rows, { filters: { invoice }, desc: false }, () => undefined, 'zh').map((x) => x.r.doc)
   expect(docs('—')).toEqual(['S-差价', 'C', 'E', 'A'])
   expect(docs('unknown')).toEqual(['P', 'M'])
+})
+
+it('only falls back for missing summaries and never treats partial signatures as complete', () => {
+  const row = { kind: 'sale', doc: 'S' } as Entry
+  expect(historyInvoice(row)).toBeUndefined()
+  for (const didox of [
+    null,
+    {},
+    { status: 'signed', active: 0, signed: 0 },
+    { status: 'signed', active: 2, signed: 1 },
+    { status: 'other', active: 1, signed: 0 },
+  ]) {
+    expect(historyInvoice({ ...row, didox })?.status).toBe('unknown')
+  }
+  const didox = { status: 'signing', active: 2, signed: 1 }
+  expect(historyInvoice({ ...row, didox })).toEqual(didox)
+  expect(historyInvoice({ ...row, doc: 'S-差价', didox })).toBeUndefined()
 })

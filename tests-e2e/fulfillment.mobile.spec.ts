@@ -10,6 +10,7 @@ for (const [role, lang, phase] of [
   ['legacy', 'en', 'legacy'],
   ['guide', 'zh', 'guide'],
   ['exceptions', 'zh', 'exceptions'],
+  ['inline', 'zh', 'inline'],
 ] as const) {
   test('fulfillment ' + role, async ({ page, baseURL, isMobile }) => {
     test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
@@ -48,10 +49,14 @@ if (name === 'catalog_compact')`,
       .replace(
         'window.__directoryCalls =',
         `
+if('${phase}'==='inline' && body.action==='history'){
+ if(body.invoiceDocs || body.fulfillment){window.__extraLookup=true;return {data:{}}}
+ return {data:{accounts:[],more:false,rows:body.mode==='sales'?[{status:'signing',active:2,signed:1},{status:'signed',active:1,signed:1},{status:'unknown',active:0,signed:0}].map((didox,i)=>({doc:'D'+i,customer:1,kind:'sale',name:'Demo',day:'2026-12-25',didox,lines:[]})):[]}}
+}
 if('${phase}'==='exceptions' && body.action==='history'){
  if(body.invoiceDocs){window.__invoiceDocs=body.invoiceDocs.map(x=>x.doc);return {data:{statuses:[{status:'signing',active:1,signed:0}]}}}
  if(body.fulfillment){window.__detailDoc=body.fulfillment.doc;return {data:{availability:'pending'}}}
- return {data:{accounts:[],more:false,rows:body.mode==='sales'?['S-差价','CASH','EXPORT','PUBLIC'].map((doc,i)=>({doc,customer:i+1,kind:'sale',name:'Demo',day:'2026-12-25',didoxApplicable:i===1||i===2?false:undefined,lines:[]})):[]}}
+ return {data:{accounts:[],more:false,rows:body.mode==='sales'?['S-差价','CASH','EXPORT','PUBLIC','INLINE'].map((doc,i)=>({doc,didox:i===4?{status:'signed',active:1,signed:1}:undefined,customer:i+1,kind:'sale',name:'Demo',day:'2026-12-25',didoxApplicable:i===1||i===2?false:undefined,lines:[]})):[]}}
 }
 if(body.invoiceDocs)return {data:{statuses:body.invoiceDocs.map(()=>({status:'signed',active:2,signed:2}))}}
 if(body.fulfillment){
@@ -68,10 +73,23 @@ window.__directoryCalls =`,
       )
     await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
     if (role === 'admin') await page.clock.install()
+    if (phase === 'inline') {
+      await page.goto('/orders?tab=posted')
+      const table = page.getByRole('table')
+      await expect(table.getByText('1/2')).toBeVisible()
+      await expect(table.getByText('已签署')).toBeVisible()
+      await table.getByRole('button', { name: 'Didox' }).click()
+      await page.getByRole('button', { name: '待核', exact: true }).click()
+      await expect(table.locator('tbody')).toHaveCount(1)
+      await expect(table.getByText('D2')).toBeVisible()
+      expect(await page.evaluate(() => Reflect.get(window, '__extraLookup'))).toBeUndefined()
+      return
+    }
     if (phase === 'exceptions') {
       await page.goto('/orders?tab=posted')
       const table = page.getByRole('table')
       await expect(table.getByText('等待签署')).toBeVisible()
+      await expect(table.getByText('已签署')).toBeVisible()
       expect(await page.evaluate(() => Reflect.get(window, '__invoiceDocs'))).toEqual(['PUBLIC'])
       for (const doc of ['S-差价', 'CASH', 'EXPORT']) {
         await expect(table.locator('tbody').filter({ hasText: doc }).locator('td:nth-child(2)')).toHaveText('—')
