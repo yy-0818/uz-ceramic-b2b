@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Differences from './Differences.vue'
+import { useDiffLabels } from '@/lib/diffLabels'
 import { createStatementReader, ledgerQuery } from '@/lib/financeHistory'
 import { useRoute } from 'vue-router'
 import ReviewPage from './ReviewPage.vue'
@@ -37,6 +39,9 @@ const canReconcile = computed(
   () => !identity.value?.parent_id || (identity.value.can_view_prices && identity.value.can_view_balance),
 )
 const route = useRoute()
+const compare = ref(false)
+const labels = useDiffLabels()
+const privileged = computed(() => appUser.value?.role === 'admin' && appUser.value.is_super_admin === true)
 const l = useReviewLabels()
 const rows = ref<Row[]>([])
 const reviewing = ref<Row>()
@@ -275,7 +280,27 @@ async function exportBalances() {
       @back="reviewing = undefined"
       @details="selectedHistory = reviewing"
     />
-    <div v-show="!reviewing" class="contents">
+    <nav v-if="privileged && !reviewing" class="inline-flex self-start rounded-xl border bg-card p-1 text-sm">
+      <button
+        v-for="v in [false, true]"
+        :key="Number(v)"
+        :aria-pressed="compare === v"
+        class="rounded-lg px-4 min-h-10 font-medium transition-colors"
+        :class="compare === v ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'"
+        @click="compare = v"
+      >
+        {{ v ? labels('title') : t('funds.title') }}
+      </button>
+    </nav>
+    <Differences
+      v-if="privileged && compare && !reviewing"
+      :rows="rows"
+      :busy="busy"
+      :failed="failed"
+      @refresh="load(true)"
+      @details="selectedHistory = rows.find((r) => r.id === $event)"
+    />
+    <div v-show="!reviewing && !(privileged && compare)" class="contents">
       <p v-if="failed" role="alert" class="text-destructive text-sm">{{ t('funds.failed') }}</p>
       <p v-if="exportFailed" role="alert" class="text-destructive text-sm">{{ t('funds.exportFailed') }}</p>
       <div ref="list" class="glass scroll-mt-28 funds-panel shrink-0">

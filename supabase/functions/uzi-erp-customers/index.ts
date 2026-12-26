@@ -1,3 +1,4 @@
+import { projectDifferences } from './review.ts'
 import { review } from './review.ts'
 import { projectFulfillment } from './fulfillment.ts'
 import { historyParams, type HistoryQuery } from './history.ts'
@@ -632,6 +633,34 @@ Deno.serve(async (req) => {
 
     if (request.action === 'history' || request.action === 'statement') {
       const finance = request.action === 'statement'
+      if (finance && request.review?.op === 'differences') {
+        if (
+          profile.role !== 'admin' ||
+          !authUserId ||
+          (await admin.from('users').select('is_super_admin').eq('id', authUserId).single()).data?.is_super_admin !==
+            true
+        )
+          return json({ error: 'Forbidden' }, 403)
+        if (Deno.env.get('LEDGER_BOOK_DIFFERENCES') !== 'true') return json({ rows: [], status: 'disabled' })
+        const allowed = historyParams({ mode: 'sales' }, customers, currentIdentities, profile, false)?.args.p_ids ?? []
+        const ids = [
+          ...new Set(
+            customers.flatMap((c) =>
+              c.is_active && c.account_level === 1 && c.ledger_customer_id && allowed.includes(c.ledger_customer_id)
+                ? [c.ledger_customer_id]
+                : [],
+            ),
+          ),
+        ]
+        if (!ids.length) return json({ rows: [] })
+        const res = (await fromLedger(
+          async (source) => await source.rpc('b2b_book_differences_v1', { p_ids: ids }),
+        ).catch(() => null)) as { data: unknown; error: unknown } | null
+        if ((res?.error as { code?: string } | null)?.code === 'PGRST202')
+          return json({ rows: [], status: 'missing_rpc' })
+        if (!res || res.error || !Array.isArray(res.data)) return json({ error: 'Unavailable' }, 503)
+        return json({ rows: projectDifferences(res.data, ids) })
+      }
       if (finance && request.review?.op === 'inbox') {
         const staff = profile.role === 'admin'
         if (!authUserId || (!staff && !familyId)) return json({ error: 'Scope' }, 403)

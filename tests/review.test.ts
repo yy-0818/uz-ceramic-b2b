@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
-import { projectReview, review } from '../supabase/functions/uzi-erp-customers/review'
+import { projectReview, review, projectDifferences } from '../supabase/functions/uzi-erp-customers/review'
 import { readPeriod } from '../src/lib/reviewPeriod'
 const book = {
   customer: 2,
@@ -119,4 +119,15 @@ it('keeps issue history scoped when the upstream interface is missing', async ()
   await expect(review(db, missing, { op: 'confirm' }, scope, 'user', false, true, false, 'USD')).rejects.toThrow(
     'stale',
   )
+})
+it('projects unique UZS book rows only for authorized accounts and keeps pending bank checks', () => {
+  const row = { customer: 71, currency: 'UZS', asOf: '2026-12-24', invoice: 0, bank: 120, privateNote: 'hidden' }
+  const result = projectDifferences(
+    [row, { ...row, customer: 72 }, { ...row, customer: 73, currency: 'USD' }],
+    [71, 73],
+  )
+  expect(result).toHaveLength(1)
+  expect(result[0]).toMatchObject({ customer: 71, verified: false, invoice: 0, actual: null })
+  expect(result[0]).not.toHaveProperty('privateNote')
+  expect(projectDifferences([row, row], [71])).toEqual([])
 })

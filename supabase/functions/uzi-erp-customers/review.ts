@@ -109,3 +109,31 @@ export async function review(
   if (error) throw Error('history')
   return { data, dual, parent, history: history.slice(0, 100), more: history.length > 100 }
 }
+
+export function projectDifferences(rows: Row[], ids: number[]) {
+  const money = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(Math.round(v * 100)) ? v : null)
+  return rows.flatMap((r) => {
+    if (
+      !ids.includes(r?.customer) ||
+      r.currency !== 'UZS' ||
+      !validDay(r.asOf) ||
+      rows.filter((x) => x?.customer === r.customer).length !== 1
+    )
+      return []
+    return [
+      {
+        customer: r.customer,
+        asOf: r.asOf,
+        sales: money(r.sales),
+        invoice: money(r.invoice),
+        system: money(r.system),
+        bank: money(r.bank),
+        official: money(r.official),
+        actual: money(r.actual),
+        verified: r.verified === true,
+        rejected: money(r.rejected),
+        pending: money(r.pending),
+      },
+    ]
+  })
+}
