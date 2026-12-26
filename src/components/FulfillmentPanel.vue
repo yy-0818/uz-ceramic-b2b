@@ -131,13 +131,14 @@ watch(
     account.value?.can_view_balance,
     account.value?.status,
   ],
-  () => {
+  (_, previous) => {
     generation++
     rev = 0
     busy.value = false
     changes.value = undefined
     state.value = 'unknown'
-    set()
+    // Keep the authorized order snapshot on first paint only. Withdraw on scope changes.
+    if (!props.order || previous !== undefined) set()
     void read()
   },
   { immediate: true, flush: 'sync' },

@@ -112,7 +112,7 @@ const mismatch = computed(() => {
     area: number,
     price?: number | null,
   ) {
-    const key = JSON.stringify([model, grade, color || '无色号'])
+    const key = JSON.stringify([model, gradeLabel(grade), color || '无色号'])
     for (const [k, v] of [
       ['boxes', boxes],
       ['sqm', area],
@@ -135,6 +135,12 @@ const mismatch = computed(() => {
 let timer: number
 let disposed = false
 
+function instant(value?: string | null) {
+  if (!value) return null
+  const time = Date.parse(value)
+  return Number.isNaN(time) ? value : time
+}
+
 async function refresh(push = false) {
   if (disposed || busy.value) return
   busy.value = true
@@ -147,20 +153,20 @@ async function refresh(push = false) {
       const local = props.order.ledger_progress
       if (
         remote &&
-        (status.value?.revision !== local?.revision ||
-          remote.review !== local?.review ||
-          remote.number !== local?.number ||
-          remote.doc !== local?.doc ||
-          remote.cancelled_by !== local?.cancelled_by ||
+        ((status.value?.revision ?? 0) !== (local?.revision ?? 0) ||
+          (remote.review ?? null) !== (local?.review ?? null) ||
+          (remote.number ?? null) !== (local?.number ?? null) ||
+          (remote.doc ?? null) !== (local?.doc ?? null) ||
+          (remote.cancelled_by ?? null) !== (local?.cancelled_by ?? null) ||
           (remote.invoice ?? null) !== (local?.invoice ?? null) ||
-          remote.accounted_at !== local?.accounted_at ||
-          remote.shipped_at !== local?.shipped_at)
+          instant(remote.accounted_at) !== instant(local?.accounted_at) ||
+          instant(remote.shipped_at) !== instant(local?.shipped_at))
       ) {
         edit.value = false
         emit('reload')
-      }
-      if (
+      } else if (
         status.value?.phase === 'converted' &&
+        status.value.visible &&
         status.value.manual &&
         status.value.price_pending === false &&
         previous?.price_pending !== false
@@ -197,7 +203,7 @@ onUnmounted(() => {
       {{ t('members.editing') }} · {{ editors.join(', ') }}
     </span>
     <template v-if="status">
-      <span v-if="status.revision != null" class="rounded-md bg-muted px-2 py-1 text-xs">
+      <span v-if="status.revision != null && status.revision > 0" class="rounded-md bg-muted px-2 py-1 text-xs">
         {{ oc('revision') }} {{ status.revision }}
       </span>
       <span
@@ -213,7 +219,15 @@ onUnmounted(() => {
         {{ oc('received') }}
       </span>
       <span v-if="status.phase === 'failed'" role="alert" class="text-destructive">{{ oc('retry') }}</span>
-      <strong>
+      <strong
+        v-if="
+          !status.tracking?.doc ||
+          status.phase !== 'converted' ||
+          status.tracking.cancelled_by ||
+          status.changing ||
+          status.tracking.review === 'pending'
+        "
+      >
         {{ t('bridge.title') }} ·
         {{
           status.tracking?.cancelled_by
@@ -226,7 +240,10 @@ onUnmounted(() => {
         }}
         {{ status.number }}
       </strong>
-      <span v-if="status.manual && !status.tracking?.cancelled_by" class="text-muted-foreground">
+      <span
+        v-if="status.manual && !status.tracking?.cancelled_by && (!status.tracking?.doc || status.price_pending)"
+        class="text-muted-foreground"
+      >
         {{
           t(
             status.tracking?.doc && status.tracking.accounted_at
@@ -237,7 +254,9 @@ onUnmounted(() => {
           )
         }}
       </span>
-      <span v-if="status.tracking?.doc" class="font-mono">{{ status.tracking.doc }}</span>
+      <span v-if="status.tracking?.doc && status.tracking.doc !== order.ledger_progress?.doc" class="font-mono">
+        {{ status.tracking.doc }}
+      </span>
       <span v-if="status.tracking?.cancelled_by">
         {{
           status.tracking.cancelled_by === 'staff'
@@ -302,7 +321,10 @@ onUnmounted(() => {
       </strong>
       <details v-if="status.tracking?.actual?.length" class="w-full" :open="mismatch">
         <summary class="cursor-pointer font-medium">{{ t('dispatch.actual') }}</summary>
-        <p v-if="order.items?.length" class="font-medium tabular-nums">
+        <p
+          v-if="order.items?.length && boxDifferences(order, status.tracking.actual).length"
+          class="font-medium tabular-nums"
+        >
           {{ oc('delta') }} ·
           {{
             fmtQuantity(

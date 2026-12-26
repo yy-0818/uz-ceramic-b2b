@@ -560,7 +560,10 @@ function clearFilters() {
               <p v-if="salesDocument(o)" class="text-xs text-muted-foreground">
                 {{ t('ledgerHistory.sales') }} · {{ salesDocument(o) }}
               </p>
-              <p v-if="o.status !== 'cancelled' && o.ledger_progress?.invoice" class="text-xs text-muted-foreground">
+              <p
+                v-if="historyStatus(o) !== 'cancelled' && o.ledger_progress?.invoice"
+                class="text-xs text-muted-foreground"
+              >
                 {{ t('workspace.' + o.ledger_progress.invoice) }}
               </p>
               <p v-if="nextStep(o)" class="text-xs font-semibold text-amber-800 dark:text-amber-300">
@@ -643,6 +646,12 @@ function clearFilters() {
                   <Badge :data-order-status="historyStatus(o)">
                     {{ statusText(o) }}
                   </Badge>
+                  <p
+                    v-if="historyStatus(o) !== 'cancelled' && o.ledger_progress?.invoice"
+                    class="mt-1 text-xs text-primary whitespace-normal"
+                  >
+                    {{ t('workspace.' + o.ledger_progress.invoice) }}
+                  </p>
                   <p
                     v-if="salesDocument(o)"
                     class="mt-1 text-xs text-muted-foreground whitespace-normal [overflow-wrap:anywhere]"

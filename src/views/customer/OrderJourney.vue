@@ -89,10 +89,6 @@ function print() {
         {{ t(e.key) }}
         <time class="tabular-nums text-xs text-muted-foreground">{{ new Date(e.at!).toLocaleString(locale) }}</time>
       </p>
-      <p v-if="order.ledger_progress" class="text-muted-foreground">
-        {{ oc('revision') }} {{ order.ledger_progress.revision }} · {{ salesDocument(order) || '—' }}
-        {{ order.ledger_progress.invoice ? t('workspace.' + order.ledger_progress.invoice) : '' }}
-      </p>
     </div>
     <div v-if="panel === 'manifest'" class="sheet mx-3 sm:mx-5 mb-3 p-3 bg-muted/40 rounded-xl">
       <div ref="paper">
@@ -129,7 +125,7 @@ function print() {
       </button>
     </div>
     <p
-      v-if="order.ledger_progress?.invoice === 'signed' && lane(order) !== 'closed'"
+      v-if="panel === 'timeline' && order.ledger_progress?.invoice === 'signed' && lane(order) !== 'closed'"
       class="px-4 pb-2 text-xs text-muted-foreground"
     >
       {{ oc('notice') }}

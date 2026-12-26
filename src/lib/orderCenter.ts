@@ -1,5 +1,6 @@
 import type { OrderRow } from '@/composables/useOrders'
 import { historyStatus, salesDocument } from './orderProgress'
+import { gradeLabel } from './shadeLabel'
 import { useI18n } from './i18n'
 const { locale } = useI18n()
 const copy = {
@@ -111,7 +112,7 @@ export function boxDifferences(
   const totals = new Map<string, { model: string; grade: string; color: string; delta: number }>()
   function add(model: string, grade: string, shade: string | null | undefined, boxes: number) {
     const color = shade || '无色号'
-    const key = JSON.stringify([model, grade, color])
+    const key = JSON.stringify([model, gradeLabel(grade), color])
     const row = totals.get(key) ?? { model, grade, color, delta: 0 }
     row.delta += boxes
     totals.set(key, row)

@@ -362,6 +362,13 @@ const progress = computed(() => (displayed.value ? orderProgress(displayed.value
           >
             {{ t(historyLabel(displayed ?? order)) }}
           </Badge>
+          <Badge
+            v-if="displayed?.ledger_progress?.invoice && historyStatus(displayed) !== 'cancelled'"
+            variant="secondary"
+            class="text-primary"
+          >
+            {{ t('workspace.' + displayed.ledger_progress.invoice) }}
+          </Badge>
           <time v-if="order.status === 'cancelled'" :datetime="order.created_at" class="text-xs text-muted-foreground">
             {{ fmtDate(order.created_at) }}
           </time>
@@ -458,12 +465,6 @@ const progress = computed(() => (displayed.value ? orderProgress(displayed.value
             </div>
           </li>
         </ol>
-        <p
-          v-if="!fulfillment && !unverified && order.status !== 'cancelled' && order.ledger_progress?.invoice"
-          class="px-5 py-2 text-sm text-muted-foreground"
-        >
-          {{ t('workspace.' + order.ledger_progress.invoice) }}
-        </p>
         <p v-if="order.truck_no || order.customer_snapshot?.truck_no" class="px-5 pt-3 text-sm">
           {{ t('workspace.plate') }} ·
           <strong>{{ order.truck_no || order.customer_snapshot?.truck_no }}</strong>
@@ -513,12 +514,6 @@ const progress = computed(() => (displayed.value ? orderProgress(displayed.value
                     {{ fixedNumber(Number(i.m2_total)) }}
                   </TableCell>
                   <TableCell v-if="priceVisible" class="md:text-right" :data-label="t('orders.colUnitPrice')">
-                    <p v-if="isAdmin && i.price_snapshot" class="text-xs text-muted-foreground">
-                      {{ i.price_snapshot.table_no || '—' }} · {{ i.price_snapshot.product_code || '—' }} ·
-                      {{ i.price_snapshot.pricing_date }}
-                      <span v-if="i.price_snapshot.reason">· {{ i.price_snapshot.reason }}</span>
-                      <span v-else>· {{ orderMoney(i.price_snapshot.unit_price, 'USD', 4) }}/{{ t('common.m2') }}</span>
-                    </p>
                     <span v-if="i.unit_price != null" class="tabular-nums">
                       {{ fmt(Number(i.unit_price), 4) }}
                       <span class="text-xs ml-1">
