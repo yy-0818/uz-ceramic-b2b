@@ -63,6 +63,9 @@ export function ledgerDirectory(mapping: string) {
       () => {
         const columns = scopeOnly ? 'id,name,account,category,tax_no,use_status' : fields
         const query = source.from('customers').select(columns, { count: 'exact' }).is('deleted_at', null).order('id')
+        // The grid intersects these rows with live TilePort links before reading any sales.
+        // Preserve the existing 未启用 rule and leave full directory reads unchanged.
+        if (scopeOnly) query.neq('use_status', '停用')
         return id ? query.eq('id', id) : query
       },
       scopeOnly ? 1000 : 500,

@@ -91,7 +91,7 @@ async function endpoint(name: string) {
         single: async () => ({
           data:
             table === 'users'
-              ? state.profile
+              ? { ...state.profile, own: identities.find((row) => row.id === state.profile.account_id) }
               : table === 'customer_invites'
                 ? state.invite
                 : identities.find((row) => row.id === id),
@@ -843,7 +843,18 @@ it('uses one live Ledger session per page and rejects revoked or out-of-scope gr
   const body = { action: 'history', mode: 'sales', salesGrid: { filters: {}, desc: false } }
   const first = await call(body)
   expect(first.status).toBe(200)
-  expect(first.headers.get('server-timing')).toContain('ledger_grid;dur=')
+  for (const stage of [
+    'verify_user',
+    'profile',
+    'ledger_auth',
+    'account_links',
+    'ledger_directory',
+    'ledger_grid',
+    'handler',
+  ]) {
+    expect(first.headers.get('server-timing')).toContain(stage + ';dur=')
+  }
+  expect(admin.from.mock.calls.filter(([table]) => table === 'accounts')).toHaveLength(1)
   expect(state.ledgerSessions).toBe(1)
   expect(admin.from).not.toHaveBeenCalledWith('account_directory_cache')
   expect(state.fulfillmentArgs[0]).toMatchObject({ p_prices: false, p_ids: [1] })
@@ -854,4 +865,17 @@ it('uses one live Ledger session per page and rejects revoked or out-of-scope gr
     expect((await call(body)).status).toBe(403)
   }
   expect(state.fulfillmentArgs).toHaveLength(2)
+})
+
+it('never starts a sales session for disabled staff, denied permissions or an unlinked customer', async () => {
+  const { state, call } = await endpoint('uzi-erp-customers')
+  for (const user of [
+    { ...profile, staff_disabled: true },
+    { ...profile, staff_permissions: ['finance'] },
+    { ...profile, role: 'customer', account_id: 'missing' },
+  ]) {
+    state.profile = user
+    expect((await call({ action: 'history', mode: 'sales', salesGrid: { filters: {}, desc: false } })).status).toBe(403)
+  }
+  expect(state.ledgerSessions).toBe(0)
 })

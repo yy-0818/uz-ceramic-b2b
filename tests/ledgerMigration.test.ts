@@ -159,6 +159,7 @@ it('projects only the authorization fields and keeps reading when the server cap
   const query: any = {
     select,
     is: () => query,
+    neq: () => query,
     order: () => query,
     range: vi.fn(async (from: number) => ({ data: [{ ...row, id: 8 + from }], count: 2 })),
   }
@@ -169,4 +170,20 @@ it('projects only the authorization fields and keeps reading when the server cap
     [0, 999],
     [1, 1000],
   ])
+})
+
+it('restricts only grid directory reads and keeps the existing inactive-state rules', async () => {
+  const chain = {
+    select: () => chain,
+    is: () => chain,
+    order: () => chain,
+    neq: vi.fn().mockReturnThis(),
+    range: async () => ({ data: [{ ...row, use_status: '未启用' }], count: 1 }),
+  }
+  const db = { from: () => chain }
+  await directory.read(db)
+  expect(chain.neq).not.toHaveBeenCalled()
+  const scoped = await directory.read(db, undefined, true)
+  expect(chain.neq).toHaveBeenCalledWith('use_status', '停用')
+  expect(scoped[0]?.is_active).toBe(true)
 })

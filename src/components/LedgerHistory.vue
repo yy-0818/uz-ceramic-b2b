@@ -6,7 +6,7 @@ import { useArchiveWords } from '@/lib/archiveWords'
 import { archiveStats } from '@/lib/purchaseArchive'
 const aw = useArchiveWords()
 import { gradeLabel, shadeLabel } from '@/lib/shadeLabel'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import SalesTable from './SalesTable.vue'
 import { readSalesGrid } from '@/lib/readSalesGrid'
 import { postedPages, salesPages } from '@/lib/salesPages'
@@ -41,7 +41,8 @@ const term = ref(''),
 const page = ref(1),
   busy = ref(false),
   failed = ref(false)
-const result = ref<Result>()
+// Grid pages are replaced atomically; avoid deep proxies for every item and invoice.
+const result = props.inline ? shallowRef<Result>() : ref<Result>()
 const accounts = ref<Result['accounts']>([])
 const sources = computed(() => {
   const groups = new Map<string, typeof all>()
@@ -80,8 +81,9 @@ function toggleStatement(event: Event, i: number) {
 }
 const filtering = ref(false)
 let ticket = 0
+let gridRead: AbortController | undefined
 const combined = postedPages(
-  readSalesGrid,
+  (q, rule) => readSalesGrid(q, rule, gridRead?.signal),
   salesPages((q) => invokeCustomerService<Result>({ action: 'history', ...q })),
 )
 function readHistory(request: Query, id: number) {
@@ -140,6 +142,11 @@ async function load(n = 1) {
   if (closing) return
   filtering.value = false
   const id = ++ticket
+  if (props.inline) {
+    gridRead?.abort()
+    gridRead = new AbortController()
+  }
+  const started = props.inline && n === 1 ? performance.now() : undefined
   page.value = n
   const request = query(n)
   top.value?.closest('.dialog-body, .history-scroll')?.scrollTo(0, 0)
@@ -156,6 +163,25 @@ async function load(n = 1) {
     if (!Array.isArray(response.rows)) throw Error()
     applied.value = request
     result.value = response
+    if (started !== undefined && !document.hidden) {
+      const received = performance.now()
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (ticket !== id || document.hidden) return
+          try {
+            const end = performance.now()
+            performance.clearMeasures('tileport.sales.firstPage')
+            performance.measure('tileport.sales.firstPage', {
+              start: started,
+              end,
+              detail: { loadMs: received - started, renderMs: end - received, rows: response.rows.length },
+            })
+          } catch {
+            /* Unsupported User Timing API */
+          }
+        }),
+      )
+    }
     accounts.value = response.accounts ?? []
     if (n === 1 && request.mode === 'ledger' && props.reader)
       void props.reader.read({ ...request, mode: 'statements' }).catch(() => {})
@@ -263,11 +289,13 @@ useLedgerRefresh(async () => {
 })
 onMounted(() => load())
 onBeforeUnmount(() => {
+  gridRead?.abort()
   ticket++
 })
 const hiddenHistory = ref(false)
 const fulfillmentWord = useFulfillmentWords()
 function withdrawHistory() {
+  gridRead?.abort()
   applied.value = undefined
   filtering.value = false
   hiddenHistory.value = true

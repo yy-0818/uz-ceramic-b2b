@@ -201,6 +201,31 @@ describe('价格服务的外部读取边界', () => {
     }))
     expect(result).toEqual(rows)
   })
+  it('grid releases its own session in the background without blocking page delivery', async () => {
+    const e = sourceClient()
+    let release!: () => void
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    e.source.auth.signOut.mockImplementationOnce(async () => {
+      await waiting
+      return { error: null }
+    })
+    const defer = vi.fn()
+    const env = (key: string) => (key.endsWith('URL') ? 'https://' + key + '.example' : 'secret')
+    expect(
+      await withLedger(
+        () => e.source,
+        env,
+        async () => 'page',
+        defer,
+      ),
+    ).toBe('page')
+    expect(defer).toHaveBeenCalledTimes(1)
+    expect(e.source.auth.signOut).toHaveBeenCalledWith({ scope: 'local' })
+    release()
+    await defer.mock.calls[0][0]
+  })
   it('发生读取错误仍清理来源会话；登录失败不开始读价', async () => {
     const e = sourceClient()
     const env = (key: string) =>

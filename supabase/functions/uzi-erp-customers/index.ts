@@ -188,6 +188,15 @@ Deno.serve(async (req) => {
   let permissions: string[] | null = null
   const allowed = (key: string) => permissions === null || permissions.includes(key)
   let authUserId: string | null = null
+  const gridRequest = request.salesGrid !== undefined
+  if (
+    gridRequest &&
+    (request.action !== 'history' ||
+      request.mode !== 'sales' ||
+      request.fulfillment !== undefined ||
+      request.invoiceDocs !== undefined)
+  )
+    return json({ error: 'Forbidden' }, 403)
   const loginRequest = request.action === 'list' && request.loginOnly === true
   const ownFields = 'id,parent_id,status,uzi_erp_archived,legacy_retired_at,can_view_balance,can_view_prices'
   type Own = {
@@ -240,11 +249,14 @@ Deno.serve(async (req) => {
     if (authError || !auth?.user) return json({ error: 'invalid authorization token' }, 401)
     authUserId = auth.user.id
     if (request.salesGrid !== undefined) elapsed('verify_user')
+    const profileAt = Date.now()
+    const fields = 'role,account_id,staff_disabled,staff_permissions'
     const { data, error: profileError } = await admin
       .from('users')
-      .select('role,account_id,staff_disabled,staff_permissions')
+      .select(gridRequest ? fields + ',own:accounts!users_account_id_fkey(' + ownFields + ')' : fields)
       .eq('id', auth.user.id)
       .single<typeof profile & { staff_disabled: boolean; staff_permissions: string[] | null }>()
+    if (gridRequest) elapsed('profile', profileAt)
     if (
       !profileError &&
       data &&
@@ -286,9 +298,10 @@ Deno.serve(async (req) => {
   let familyId: string | undefined
   let child: { id: string; can_view_balance: boolean; can_view_prices: boolean } | null = null
   if (profile.role !== 'admin') {
-    const own = loginRequest
-      ? profile.own
-      : (await admin.from('accounts').select(ownFields).eq('id', profile.account_id).single<Own>()).data
+    const own =
+      loginRequest || gridRequest
+        ? profile.own
+        : (await admin.from('accounts').select(ownFields).eq('id', profile.account_id).single<Own>()).data
     if (
       !own ||
       own.id !== profile.account_id ||
@@ -572,16 +585,7 @@ Deno.serve(async (req) => {
   try {
     const liveLogin = loginRequest && !!familyId
     const cache = new Map<string, { payload: unknown; changed_at: string; observed_at: string }>()
-    const gridRequest = request.salesGrid !== undefined
-    if (
-      gridRequest &&
-      (request.action !== 'history' ||
-        !authUserId ||
-        request.mode !== 'sales' ||
-        request.fulfillment !== undefined ||
-        request.invoiceDocs !== undefined)
-    )
-      return json({ error: 'Forbidden' }, 403)
+    if (gridRequest && !authUserId) return json({ error: 'Forbidden' }, 403)
     // Sales access is always checked against the live directory, never a cached identity.
     if (!liveLogin && !gridRequest) {
       const { data, error } = await admin
@@ -616,6 +620,8 @@ Deno.serve(async (req) => {
               { count: 'exact' },
             )
             .is('legacy_retired_at', null)
+            .eq('status', 'active')
+            .not('uzi_erp_archived', 'is', true)
             .neq('id', '00000000-0000-0000-0000-000000000000')
           if (familyId) links.or(`id.eq.${familyId},parent_id.eq.${familyId}`)
           return links.order('id')
@@ -640,46 +646,64 @@ Deno.serve(async (req) => {
     if (gridRequest) {
       // One request-local Ledger session. Fetch links in parallel but never query sales until both checks pass.
       const at = Date.now()
+      const runtime = (globalThis as typeof globalThis & { EdgeRuntime?: { waitUntil(task: Promise<void>): void } })
+        .EdgeRuntime
+      // Start local authorization links alongside Ledger sign-in, after user/role/own checks.
+      // Observe failures even when sign-in fails before entering the callback.
+      const linksReady = loadIdentities()
+        .catch(() => null)
+        .finally(() => elapsed('account_links', at))
       let finished = at
-      const response = await fromLedger(async (source) => {
-        elapsed('ledger_auth', at)
-        const directoryAt = Date.now()
-        const [customers, links] = await Promise.all([
-          directorySource.read(source, undefined, true).finally(() => elapsed('ledger_directory', directoryAt)),
-          loadIdentities().finally(() => elapsed('account_links', directoryAt)),
-        ])
-        const scope = historyParams(request, customers, links, profile, false)
-        const grid = scope && gridArgs(request.salesGrid, scope.args.p_prices)
-        if (!scope || !grid) return json({ error: 'Forbidden' }, 403)
-        const queryAt = Date.now()
-        const { data, error } = await source.rpc('b2b_sales_grid_v1', { ...scope.args, ...grid })
-        elapsed('ledger_grid', queryAt)
-        finished = Date.now()
-        if (error?.code === 'PGRST202') return json({ grid: false })
-        const allowedIds = new Set(scope.args.p_ids)
-        if (
-          error ||
-          !Array.isArray(data?.rows) ||
-          data.rows.length > 25 ||
-          typeof data.more !== 'boolean' ||
-          (!data.rows.length && data.more) ||
-          data.rows.some((row: { customer: number }) => !row || !allowedIds.has(row.customer))
-        )
-          return json({ error: '历史单据服务暂不可用，请联系管理员核对接口与授权' }, 503)
-        const noDidox = new Set(
-          customers.filter((c) => [2, 3].includes(c.account_level)).map((c) => c.ledger_customer_id),
-        )
-        for (const row of data.rows) {
-          if (row.kind === 'return' || noDidox.has(row.customer) || row.didoxApplicable === false) {
-            row.didoxApplicable = false
-            delete row.didox
+      const response = await withLedger(
+        createClient,
+        ledgerEnv,
+        async (source) => {
+          elapsed('ledger_auth', at)
+          const directoryAt = Date.now()
+          const [customers, links] = await Promise.all([
+            directorySource.read(source, undefined, true).finally(() => elapsed('ledger_directory', directoryAt)),
+            linksReady,
+          ])
+          if (!links) throw Error('Account links unavailable')
+          const scope = historyParams(request, customers, links, profile, false)
+          const grid = scope && gridArgs(request.salesGrid, scope.args.p_prices)
+          if (!scope || !grid) return json({ error: 'Forbidden' }, 403)
+          const queryAt = Date.now()
+          const { data, error } = await source.rpc('b2b_sales_grid_v1', { ...scope.args, ...grid })
+          elapsed('ledger_grid', queryAt)
+          // Optional Ledger-side elapsed time; never infer SQL time from the RPC round trip.
+          if (Number.isFinite(data?.query_ms) && data.query_ms >= 0 && data.query_ms <= 60000)
+            timing.push('ledger_sql;dur=' + Math.round(data.query_ms))
+          finished = Date.now()
+          if (error?.code === 'PGRST202') return json({ grid: false })
+          const allowedIds = new Set(scope.args.p_ids)
+          if (
+            error ||
+            !Array.isArray(data?.rows) ||
+            data.rows.length > 25 ||
+            typeof data.more !== 'boolean' ||
+            (!data.rows.length && data.more) ||
+            data.rows.some((row: { customer: number }) => !row || !allowedIds.has(row.customer))
+          )
+            return json({ error: '历史单据服务暂不可用，请联系管理员核对接口与授权' }, 503)
+          const noDidox = new Set(
+            customers.filter((c) => [2, 3].includes(c.account_level)).map((c) => c.ledger_customer_id),
+          )
+          for (const row of data.rows) {
+            if (row.kind === 'return' || noDidox.has(row.customer) || row.didoxApplicable === false) {
+              row.didoxApplicable = false
+              delete row.didox
+            }
           }
-        }
-        // Inline table has no account picker. Do not transmit the whole directory on every page.
-        return json({ grid: true, rows: data.rows, more: data.more, accounts: [] })
-      })
+          // Inline table has no account picker. Do not transmit the whole directory on every page.
+          return json({ grid: true, rows: data.rows, more: data.more, accounts: [] })
+        },
+        runtime?.waitUntil ? (task) => runtime.waitUntil(task) : undefined,
+      )
       elapsed('finish', finished)
       elapsed('handler')
+      if (response.ok && (request.page ?? 1) === 1 && !request.search && !request.customer)
+        console.log('[sales-grid] page1', first ? 'first' : 'reused', timing.join(', '))
       response.headers.set('Access-Control-Expose-Headers', 'Server-Timing, sb-request-id')
       response.headers.set('Server-Timing', timing.join(', ') + ', first;dur=' + Number(first))
       return response

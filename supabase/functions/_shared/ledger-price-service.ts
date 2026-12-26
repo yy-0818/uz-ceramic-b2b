@@ -33,6 +33,7 @@ export async function withLedger<T>(
   createClient: any,
   env: (key: string) => string | undefined,
   work: (source: any) => Promise<T>,
+  deferCleanup?: (task: Promise<void>) => void,
 ): Promise<T> {
   const required = (key: string) => {
     const value = env(key)
@@ -80,7 +81,21 @@ export async function withLedger<T>(
   try {
     return await work(source)
   } finally {
-    await source.auth.signOut({ scope: 'local' })
+    // Only the grid opts in. The request owns this client and logout starts immediately.
+    if (!deferCleanup) await source.auth.signOut({ scope: 'local' })
+    else {
+      const cleanup = Promise.resolve()
+        .then(() => source.auth.signOut({ scope: 'local' }))
+        .then((result) => {
+          if (result?.error) console.warn('[sales-grid] logout failed')
+        })
+        .catch(() => console.warn('[sales-grid] logout failed'))
+      try {
+        deferCleanup(cleanup)
+      } catch {
+        await cleanup
+      }
+    }
   }
 }
 
