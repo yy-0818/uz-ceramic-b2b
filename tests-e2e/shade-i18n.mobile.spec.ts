@@ -4,7 +4,7 @@ for (const [lang, label, repeat] of [
   ['ru', 'Без тона', 'Повторить заказ'],
   ['en', 'No shade', 'Buy again'],
   ['uz', 'Rang kodisiz', 'Qayta buyurtma'],
-  ['zh', '无色号', '再次购买'],
+  ['zh', '无色号', '再次下单'],
 ] as const) {
   test('ERP no-shade display and cart key ' + lang, async ({ page, baseURL, isMobile }) => {
     test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'local mock only')

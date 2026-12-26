@@ -52,8 +52,11 @@ if (name === 'catalog_compact')`,
     await page.goto(role === 'admin' || role === 'child' ? '/orders?tab=platform' : '/orders/ord' + id)
     const main = page.locator('main')
     await expect(main).toContainText('2026-12-24-00')
-    if (role === 'warehouse') await main.locator('button[aria-expanded]').last().click()
-    if (role === 'finance') await main.locator('button[aria-expanded]').first().click()
+    if (role === 'warehouse' || role === 'finance') {
+      await expect(main.locator('header').first()).toContainText('2026-12-24-00' + (9 - id))
+      await expect(main.locator('.journey')).toHaveCount(0)
+      await expect(main.getByRole('button', { name: /时间线|备货单|再次下单/ })).toHaveCount(0)
+    }
     if (role === 'warehouse') await expect(main).not.toContainText('38.87999')
     if (role === 'child') await expect(main).not.toContainText('USD')
     if (role === 'clerk') await expect(main.getByRole('button', { name: '记账', exact: true })).toHaveCount(0)
@@ -65,12 +68,6 @@ if (name === 'catalog_compact')`,
         scale: 'css',
         animations: 'disabled',
       })
-    if (role === 'warehouse' || role === 'finance') {
-      const toggle = main.locator('button[aria-expanded=true]').first()
-      await expect(toggle).toBeVisible()
-      await toggle.press('Escape')
-      await expect(main.locator('button[aria-expanded=true]')).toHaveCount(0)
-    }
     if (role === 'customer' && lang === 'zh') {
       await page.goto('/orders?tab=platform')
       await main.getByRole('button', { name: /待主账号审批/ }).click()

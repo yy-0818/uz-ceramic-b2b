@@ -160,13 +160,13 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section
-    v-if="!source || f"
+    v-if="f || (!source && (!order || (state === 'unknown' && !busy)))"
     class="fulfillment min-w-0 rounded-xl border bg-card text-card-foreground text-sm tabular-nums [overflow-wrap:anywhere]"
     :aria-busy="busy"
   >
     <header v-if="!source" class="flex items-center gap-2 px-3 min-h-11">
-      <PackageCheck class="size-4 text-primary shrink-0" />
-      <b>{{ w('title') }}</b>
+      <PackageCheck v-if="!order" class="size-4 text-primary shrink-0" />
+      <b v-if="!order">{{ w('title') }}</b>
       <span v-if="f" class="text-xs text-muted-foreground">
         <span class="sr-only sm:not-sr-only">v{{ f.revision }} ·</span>
         <time :datetime="f.updated" :title="'v' + f.revision">

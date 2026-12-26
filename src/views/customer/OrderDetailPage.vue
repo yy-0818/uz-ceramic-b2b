@@ -348,7 +348,7 @@ const progress = computed(() => (displayed.value ? orderProgress(displayed.value
 
     <!-- ===================== 主区 ===================== -->
     <Card v-else class="overflow-hidden shadow-none rounded-xl">
-      <header class="px-3 py-3 sm:px-5 border-b flex items-start justify-between gap-2 sm:items-center">
+      <header class="px-3 py-3 sm:px-5 border-b flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
           <h2 class="flex min-w-0 items-center gap-2 text-base font-semibold">
             <Box class="size-4 shrink-0 text-primary" />
@@ -362,13 +362,6 @@ const progress = computed(() => (displayed.value ? orderProgress(displayed.value
           >
             {{ t(historyLabel(displayed ?? order)) }}
           </Badge>
-          <Badge
-            v-if="displayed?.ledger_progress?.invoice && historyStatus(displayed) !== 'cancelled'"
-            variant="secondary"
-            class="text-primary"
-          >
-            {{ t('workspace.' + displayed.ledger_progress.invoice) }}
-          </Badge>
           <time v-if="order.status === 'cancelled'" :datetime="order.created_at" class="text-xs text-muted-foreground">
             {{ fmtDate(order.created_at) }}
           </time>
@@ -376,15 +369,32 @@ const progress = computed(() => (displayed.value ? orderProgress(displayed.value
             {{ order.items?.length ?? 0 }} {{ t('orders.colItems') }}
           </span>
         </div>
-        <Button
-          variant="outline"
-          class="shrink-0 gap-1 text-xs max-sm:px-2"
-          :aria-label="t('modify.history')"
-          @click="showHistory = true"
-        >
-          <History class="size-4" />
-          <span class="max-sm:hidden">{{ t('modify.history') }}</span>
-        </Button>
+        <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <OrderJourney :key="order.id" :order="displayed ?? order" />
+          <Button
+            variant="outline"
+            class="shrink-0 gap-1 text-xs max-sm:px-2"
+            :aria-label="t('modify.history')"
+            @click="showHistory = true"
+          >
+            <History class="size-4" />
+            <span class="max-sm:hidden">{{ t('modify.history') }}</span>
+          </Button>
+          <RepeatOrder
+            v-if="
+              !unverified &&
+              order.items?.length &&
+              appUser &&
+              ['customer', 'fin_customer'].includes(appUser.role) &&
+              login.account.value &&
+              (login.account.value.parent_id
+                ? order.sub_account_id === login.account.value.id
+                : order.account_id === login.account.value.id)
+            "
+            :key="order.id + appUser.id"
+            :items="order.items"
+          />
+        </div>
       </header>
       <div
         v-if="order.parent_review && ['pending', 'approved', 'rejected'].includes(order.parent_review)"
@@ -437,7 +447,6 @@ const progress = computed(() => (displayed.value ? orderProgress(displayed.value
           :ordered="order.items"
           @snapshot="updateFulfillment"
         />
-        <OrderJourney :key="order.id" :order="displayed ?? order" />
         <LedgerOrderStatus
           @phase="updateDispatch"
           @prices="refreshPrices"
@@ -461,6 +470,12 @@ const progress = computed(() => (displayed.value ? orderProgress(displayed.value
             <div>
               <strong>{{ t(step.key) }}</strong>
               <p v-if="step.doc" class="text-xs break-all font-mono">{{ step.doc }}</p>
+              <p
+                v-if="step.key === 'orders.status.accounted' && displayed?.ledger_progress?.invoice"
+                class="text-xs font-medium"
+              >
+                {{ t('workspace.' + displayed.ledger_progress.invoice) }}
+              </p>
               <p v-if="step.date" class="text-xs text-muted-foreground">{{ fmtDate(step.date) }}</p>
             </div>
           </li>
@@ -472,20 +487,6 @@ const progress = computed(() => (displayed.value ? orderProgress(displayed.value
         <!-- 上：商品明细 -->
         <section class="px-3 sm:px-5 py-3 border-b">
           <h3 v-if="fulfillment" class="font-semibold mb-2">{{ fw('ordered') }} · {{ orderCustomer(order).name }}</h3>
-          <RepeatOrder
-            v-if="
-              !unverified &&
-              order.items?.length &&
-              appUser &&
-              ['customer', 'fin_customer'].includes(appUser.role) &&
-              login.account.value &&
-              (login.account.value.parent_id
-                ? order.sub_account_id === login.account.value.id
-                : order.account_id === login.account.value.id)
-            "
-            :key="order.id + appUser.id"
-            :items="order.items"
-          />
           <div class="overflow-x-auto">
             <Table class="order-lines">
               <TableHeader>

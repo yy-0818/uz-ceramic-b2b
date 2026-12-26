@@ -171,10 +171,12 @@ window.__directoryCalls =`,
       return
     }
     if (phase === 'legacy') {
-      await expect(panel).toContainText('revision unverified')
+      await expect(page.locator('main')).toContainText('TP-20261220-001')
+      await expect(panel).toHaveCount(0)
       return
     }
     await expect(panel).toContainText('DX-0182')
+    await expect(panel).not.toContainText('最新履约')
     await expect(page.locator('main')).not.toContainText('NaN')
     await expect(panel).toContainText('XSTH-016')
     await expect(panel).toContainText('100 → 80')
@@ -186,6 +188,10 @@ window.__directoryCalls =`,
     await expect(panel).toContainText(
       { rejected: '已拒签', signing: '等待签署', signed: 'Подписан', void: 'Bekor qilindi' }[phase],
     )
+    if (phase === 'signed') {
+      await expect(page.locator('main header').first()).not.toContainText('Didox')
+      await expect(page.locator('main ol > li').nth(3)).toContainText('Didox подписан')
+    }
     if (role === 'child') await expect(panel).not.toContainText('USD')
     expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
     if (process.env.FUL_DIR)

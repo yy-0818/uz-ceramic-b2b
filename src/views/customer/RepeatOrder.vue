@@ -67,7 +67,7 @@ async function preview(confirm = false) {
 }
 </script>
 <template>
-  <Button class="mb-4 w-full sm:w-auto" variant="outline" @click="preview()">
+  <Button class="min-h-10 h-auto whitespace-normal gap-1.5 px-4 font-semibold shadow-sm" @click="preview()">
     <Repeat2 class="size-4" />
     {{ t('purchase.repeat') }}
   </Button>

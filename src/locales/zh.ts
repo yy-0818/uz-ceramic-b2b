@@ -301,7 +301,7 @@ export default {
     editing: '正在编辑此订单',
   },
   purchase: {
-    repeat: '再次购买',
+    repeat: '再次下单',
     review: '按原等级和色号核对库存。仅足量的明细会加入现有购物车，结算时重新核价并确认下单账户。',
     changed: '库存或购物车已变动，请重新核对。',
     previous: '原订',

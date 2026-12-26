@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { oc, boxDifferences } from '@/lib/orderCenter'
+import { oc } from '@/lib/orderCenter'
 import { shadeLabel, gradeLabel } from '@/lib/shadeLabel'
 
 import type { OrderRow } from '@/composables/useOrders'
@@ -8,7 +8,6 @@ import { useAuth } from '@/composables/useAuth'
 import { watch, computed, onMounted, onUnmounted, ref } from 'vue'
 import { accountRpc } from '@/lib/accountRpc'
 import { orderMoney } from '@/lib/orderPricing'
-import { fmtQuantity } from '@/lib/formatters'
 import { useI18n } from '@/lib/i18n'
 import { confirmAction } from '@/composables/useFeedback'
 import { defineAsyncComponent } from 'vue'
@@ -319,40 +318,6 @@ onUnmounted(() => {
       <strong v-if="actualTotal !== null" class="w-full text-right tabular-nums">
         {{ t('workspace.final') }} · {{ orderMoney(actualTotal, 'USD') }}
       </strong>
-      <details v-if="status.tracking?.actual?.length" class="w-full" :open="mismatch">
-        <summary class="cursor-pointer font-medium">{{ t('dispatch.actual') }}</summary>
-        <p
-          v-if="order.items?.length && boxDifferences(order, status.tracking.actual).length"
-          class="font-medium tabular-nums"
-        >
-          {{ oc('delta') }} ·
-          {{
-            fmtQuantity(
-              status.tracking.actual.reduce((n, i) => n + Number(i.boxes), 0) -
-                order.items.reduce((n, i) => n + Number(i.boxes), 0),
-            )
-          }}
-        </p>
-        <template v-if="order.items?.length">
-          <p
-            v-for="(r, idx) in boxDifferences(order, status.tracking.actual)"
-            :key="idx"
-            class="text-amber-800 dark:text-amber-300"
-          >
-            {{ r.model }} · {{ gradeLabel(r.grade) }} · {{ shadeLabel(r.color, t) }} · {{ r.delta > 0 ? '+' : ''
-            }}{{ r.delta }}
-          </p>
-        </template>
-        <div
-          v-for="(l, index) in status.tracking.actual"
-          :key="index"
-          class="flex flex-wrap justify-between gap-2 border-t py-2 tabular-nums"
-        >
-          <span>{{ l.model }} · {{ gradeLabel(l.grade) }} · {{ shadeLabel(l.color, t) }} · {{ l.bin }}</span>
-          <span>{{ t('orders.colBoxes') }} {{ fmtQuantity(l.boxes) }} · {{ fmtQuantity(l.sqm) }} ㎡</span>
-          <span v-if="status.visible">{{ l.price }} USD/㎡ · {{ l.usd }} USD</span>
-        </div>
-      </details>
       <span v-if="status.error">{{ status.error }}</span>
       <Button v-if="status.allowed" variant="outline" :disabled="busy" @click="send">{{ t('dispatch.send') }}</Button>
     </template>

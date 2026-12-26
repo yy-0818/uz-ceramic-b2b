@@ -337,7 +337,8 @@ test('final total requires a converted sale, visible prices and complete sales l
   )
   for (const id of ['NEW-ORDER', 'NO-PRICE', 'OLD-REVIEW']) {
     await page.goto('/orders/' + id)
-    await expect(page.getByText('实际开单明细')).toBeVisible()
+    await expect(page.getByText('S1', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('实际开单明细')).toHaveCount(0)
     if (id === 'NEW-ORDER') await expect(page.getByText('实际成交金额 · 89.65 USD')).toBeVisible()
     else await expect(page.getByText(/实际成交金额/)).toHaveCount(0)
   }

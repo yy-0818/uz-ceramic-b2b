@@ -21,7 +21,8 @@ test.beforeEach(async ({ page, baseURL, isMobile }) => {
 })
 test('repeat preview skips unavailable shades and uses current conversion rate', async ({ page }) => {
   await page.goto('/orders/tp3')
-  await page.getByRole('button', { name: '再次购买' }).click()
+  await expect(page.getByText('时间线', { exact: true })).toHaveCount(0)
+  await page.locator('main header').getByRole('button', { name: '再次下单' }).click()
   const d = page.getByRole('dialog')
   await expect(d).toContainText('跳过此项')
   await expect(d).toContainText('3.60 ㎡')
@@ -42,7 +43,8 @@ test('repeat preview skips unavailable shades and uses current conversion rate',
 })
 test('repeat with stock change requires review without cart edits', async ({ page }) => {
   await page.goto('/orders/tp3')
-  await page.getByRole('button', { name: '再次购买' }).click()
+  await expect(page.getByText('时间线', { exact: true })).toHaveCount(0)
+  await page.locator('main header').getByRole('button', { name: '再次下单' }).click()
   await expect(page.getByText('跳过此项', { exact: false })).toBeVisible()
   await page.evaluate(() => Reflect.set(window, 'reduceStock', true))
   await page.getByRole('button', { name: /加入 1\/2/ }).click()
