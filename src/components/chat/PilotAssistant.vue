@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref } from 'vue'
+import { events } from '../../../supabase/functions/tileport-ai-chat/events'
 import { useIntervalFn } from '@vueuse/core'
 import { useI18n, type Locale } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
@@ -17,6 +18,10 @@ const question = ref(''),
 const pane = ref<HTMLElement>()
 const messages = ref<
   Array<{
+    id: string
+    pending: boolean
+    failed: boolean
+    intro: string
     q: string
     choices: string[]
     answer: string
@@ -27,8 +32,56 @@ const messages = ref<
 >([])
 const state = ref<Awaited<ReturnType<typeof pilotAccess>>>({})
 let alive = true
+let active: AbortController | undefined
+type Turn = (typeof messages.value)[number]
+const queue: Turn[] = []
+const blocked = ref(false)
+const full = ref(false)
+const follow = ref(true)
+function scroll() {
+  void nextTick(() => {
+    if (pane.value && follow.value) pane.value.scrollTop = pane.value.scrollHeight
+  })
+}
+function trackScroll() {
+  const el = pane.value
+  if (el) follow.value = el.scrollHeight - el.scrollTop - el.clientHeight < 70
+}
+async function parse(turn: Turn) {
+  const controller = new AbortController()
+  active = controller
+  const timer = setTimeout(() => controller.abort(), 15000)
+  try {
+    const { data, error: err } = await supabase.functions.invoke('tileport-ai-chat', {
+      body: { question: turn.q, requestId: turn.id, stream: true },
+      signal: controller.signal,
+    })
+    if (err) {
+      if (err.context?.status === 403 || err.context?.status === 401) throw err
+      return
+    }
+    if (!(data instanceof Response)) return data
+    if (!data.body) return
+    for await (const frame of events(data.body)) {
+      if (!alive) return
+      if (frame.type === 'delta' && typeof frame.delta === 'string') {
+        turn.intro += frame.delta
+        scroll()
+      }
+      if (frame.type === 'done') return frame
+    }
+  } catch (e) {
+    if (e instanceof Error && 'context' in e) throw e
+  } finally {
+    clearTimeout(timer)
+    active = undefined
+  }
+}
+
 onUnmounted(() => {
   alive = false
+  active?.abort()
+  queue.length = 0
 })
 async function sync(action = 'status', message = '') {
   state.value = await pilotAccess(action, message)
@@ -43,108 +96,149 @@ useIntervalFn(async () => {
     }
 }, 7000)
 function quick(text: string) {
-  question.value = text
-  void send('quick')
+  enqueue(text, true)
 }
-async function send(action = 'ask') {
-  if (busy.value) return
-  const q = question.value.trim()
-  if (!q && action === 'ask') return
+function enqueue(text = question.value, quickAction = false) {
+  const q = text.trim()
+  if (!q || blocked.value || full.value || state.value.waiting || state.value.reply) return
+  if (!quickAction) question.value = ''
   error.value = ''
+  const id = crypto.randomUUID()
+  messages.value.push({
+    id,
+    q,
+    pending: true,
+    failed: false,
+    answer: '',
+    intro: '',
+    mode: '',
+    cards: [],
+    choices: [],
+    lang: locale.value,
+  })
+  if (messages.value.length > 20) messages.value.shift()
+  const turn = messages.value[messages.value.length - 1]
+  if (quickAction) turn.mode = 'quick'
+  queue.push(turn)
+  full.value = queue.length >= 4
+  follow.value = true
+  scroll()
+  void drain()
+}
+async function drain() {
+  if (busy.value || !alive) return
   busy.value = true
   try {
-    if (action === 'resume') {
-      await sync('resume')
-      return
-    }
-    if (action === 'handoff') {
-      if (!q && !last.value) {
-        error.value = l.value.request
-        return
-      }
-      await sync('handoff', q || last.value)
-      question.value = ''
-      return
-    }
-    await sync()
-    if (state.value.waiting || state.value.reply || !alive) return
-    if (action === 'status') return
-    const local = classify(q, locale.value)
-    let filter = local,
-      mode = l.value.offline
-    if (action === 'ask' && ['unknown', 'stock'].includes(local.intent)) {
-      const { data, error: err } = await supabase.functions.invoke('tileport-ai-chat', {
-        body: { question: q, requestId: crypto.randomUUID() },
-      })
-      if (!err && data?.mode === 'ai') {
-        filter = classify(q, locale.value, data.filter)
-        mode = 'GPT-6 Luna'
+    while (queue.length && alive) {
+      const turn = queue.shift()!
+      full.value = false
+      try {
+        await respond(turn)
+      } catch {
+        turn.failed = true
+        turn.intro = ''
+        turn.answer = labels[turn.lang].failed
+      } finally {
+        turn.pending = false
+        scroll()
       }
     }
-    if (!alive) return
-    const lang = filter.language
-    const copy = labels[lang]
-    let cards: ReturnType<typeof matchStock> = []
-    let choices: string[] = []
-    let answer = copy.unknown
-    if (filter.intent === 'stock') {
-      const products = await loadTestProducts()
-      const result = stockReply(products, filter, context.value)
-      cards = result.cards
-      choices = result.choices
-      context.value = result.context
-      if (products === testProducts) mode += ' · ' + copy.demo
-      answer = result.answer || (cards.length ? copy.result : copy.empty)
-    } else if (filter.intent === 'price') answer = copy.noPrice
-    else if (filter.intent === 'order') answer = copy.noOrder
-    else if (filter.intent === 'help') {
-      answer = copy.help
-      if (lang === 'zh') {
-        choices = (await loadTestProducts()).slice(0, 3).map((p) => p.model)
-        if (choices.length)
-          answer =
-            '我能查你看得到的砖，帮你挑够用的色号、算整箱数量。比如问「' +
-            choices[0] +
-            ' 有多少？」再接着问「二十平够吗？」也可以直接点下面的型号。'
-      }
-    } else if (filter.intent === 'human') answer = copy.request
-    await sync()
-    if (!alive || state.value.waiting || state.value.reply) return
-    last.value = q
-    messages.value = [...messages.value.slice(-19), { q, answer, lang, mode, cards, choices }]
-    question.value = ''
-  } catch {
-    error.value = l.value.failed
   } finally {
     busy.value = false
-    await nextTick()
-    if (pane.value) {
-      const node = pane.value.querySelector<HTMLElement>('[data-turn]:last-of-type')
-      if (node && !state.value.waiting && !error.value)
-        pane.value.scrollTop += node.getBoundingClientRect().top - pane.value.getBoundingClientRect().top - 12
-      else pane.value.scrollTop = pane.value.scrollHeight
-    }
   }
 }
-void send('status')
+async function control(action: string) {
+  if (busy.value || blocked.value) return
+  const q = question.value.trim()
+  if (action === 'handoff' && !q && !last.value) {
+    error.value = l.value.request
+    return
+  }
+  blocked.value = true
+  error.value = ''
+  if (action === 'handoff') question.value = ''
+  try {
+    await sync(action, action === 'handoff' ? q || last.value : '')
+  } catch {
+    error.value = l.value.failed
+    if (action === 'handoff' && !question.value) question.value = q
+  } finally {
+    blocked.value = false
+    scroll()
+  }
+}
+async function respond(turn: Turn) {
+  const q = turn.q
+  const local = classify(q, turn.lang)
+  const useAI = turn.mode !== 'quick' && ['unknown', 'stock'].includes(local.intent)
+  turn.mode = ''
+  // Start the scoped catalog request alongside classification. Never reuse results between accounts.
+  const catalog = local.intent === 'stock' || local.intent === 'help' ? loadTestProducts().catch(() => null) : undefined
+  const result = useAI ? await parse(turn) : undefined
+  if (!alive) return
+  const filter = result?.mode === 'ai' ? classify(q, turn.lang, result.filter) : local
+  let mode = result?.mode === 'ai' ? 'GPT-6 Luna' : labels[turn.lang].offline
+  if (result?.mode !== 'ai') turn.intro = ''
+  const productsTask =
+    catalog ??
+    (filter.intent === 'stock' || filter.intent === 'help' ? loadTestProducts().catch(() => null) : undefined)
+  const products = await productsTask
+  if (products === null) throw Error('catalog')
+  await sync()
+  if (!alive || state.value.waiting || state.value.reply) throw Error('paused')
+  const lang = filter.language
+  const copy = labels[lang]
+  let cards: ReturnType<typeof matchStock> = []
+  let choices: string[] = []
+  let answer = copy.unknown
+  if (filter.intent === 'stock') {
+    if (!products) throw Error('catalog')
+    const result = stockReply(products, filter, context.value)
+    cards = result.cards
+    choices = result.choices
+    context.value = result.context
+    if (products === testProducts) mode += ' · ' + copy.demo
+    answer = result.answer || (cards.length ? copy.result : copy.empty)
+  } else if (filter.intent === 'price') answer = copy.noPrice
+  else if (filter.intent === 'order') answer = copy.noOrder
+  else if (filter.intent === 'help') {
+    answer = copy.help
+    if (lang === 'zh') {
+      choices = (products ?? []).slice(0, 3).map((p) => p.model)
+      if (choices.length)
+        answer =
+          '我能查你看得到的砖，帮你挑够用的色号、算整箱数量。比如问「' +
+          choices[0] +
+          ' 有多少？」再接着问「二十平够吗？」也可以直接点下面的型号。'
+    }
+  } else if (filter.intent === 'human') answer = copy.request
+  last.value = q
+  Object.assign(turn, { answer, lang, mode, cards, choices })
+}
+void control('status')
 </script>
 <template>
   <div class="flex flex-col min-h-0 flex-1">
-    <div ref="pane" class="flex-1 overflow-y-auto p-4 space-y-4" aria-live="polite">
+    <div ref="pane" @scroll.passive="trackScroll" class="flex-1 overflow-y-auto p-4 space-y-4" aria-live="polite">
       <div class="rounded-2xl bg-primary/5 p-4 space-y-2">
         <strong class="text-primary">TilePort · {{ l.title }}</strong>
         <p class="text-xs text-muted-foreground">{{ l.notice }}</p>
         <p>{{ l.help }}</p>
       </div>
-      <div v-for="(m, i) in messages" data-turn :key="i" class="space-y-2 break-words">
+      <div v-for="m in messages" data-turn :key="m.id" class="space-y-2 break-words">
         <p class="ml-auto w-fit max-w-[90%] rounded-2xl bg-primary text-primary-foreground px-4 py-2">{{ m.q }}</p>
-        <small class="text-muted-foreground">{{ m.mode }}</small>
+        <small v-if="!m.pending" class="text-muted-foreground">{{ m.mode }}</small>
+        <p v-if="m.pending || m.intro" role="status" class="text-muted-foreground">
+          {{ m.intro }}
+          <span v-if="m.pending" class="animate-pulse">•••</span>
+        </p>
+        <button v-if="m.failed" class="text-primary" @click="quick(m.q)">{{ l.send }} ↻</button>
         <p>{{ m.answer }}</p>
         <div v-if="m.choices.length" class="flex flex-wrap gap-2">
           <button
             v-for="name in m.choices"
             :key="name"
-            :disabled="busy"
+            :disabled="busy || blocked"
             class="bg-primary/10 text-primary px-3 py-2 rounded-full"
             @click="quick(name)"
           >
@@ -166,7 +260,12 @@ void send('status')
       <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
     </div>
     <div class="p-3 border-t space-y-2 pb-[max(12px,env(safe-area-inset-bottom))]">
-      <button v-if="state.waiting || state.reply" class="text-primary p-2" :disabled="busy" @click="send('resume')">
+      <button
+        v-if="state.waiting || state.reply"
+        class="text-primary p-2"
+        :disabled="busy || blocked"
+        @click="control('resume')"
+      >
         {{ l.resume }}
       </button>
       <template v-else>
@@ -175,23 +274,29 @@ void send('status')
             v-for="k in ['stock', 'price', 'order'] as const"
             :key="k"
             class="rounded-full bg-muted px-3 py-2"
-            :disabled="busy"
+            :disabled="busy || blocked"
             @click="quick(l[k])"
           >
             {{ l[k] }}
           </button>
-          <button class="px-2 text-primary" :disabled="busy" @click="send('handoff')">{{ l.human }}</button>
+          <button class="px-2 text-primary" :disabled="busy || blocked" @click="control('handoff')">
+            {{ l.human }}
+          </button>
         </div>
-        <form class="flex gap-2" @submit.prevent="send()">
+        <form class="flex gap-2" @submit.prevent="enqueue()">
           <input
             v-model="question"
             class="min-w-0 flex-1 rounded-xl bg-muted p-3 text-base"
             :placeholder="l.hint"
             maxlength="1000"
-            :disabled="busy"
+            :disabled="blocked"
           />
-          <button class="rounded-xl bg-primary text-primary-foreground px-3" :disabled="busy || !question.trim()">
-            {{ busy ? '…' : l.send }}
+          <button
+            class="rounded-xl bg-primary text-primary-foreground px-3"
+            :disabled="blocked || full || !question.trim()"
+            @mousedown.prevent
+          >
+            {{ l.send }}
           </button>
         </form>
       </template>

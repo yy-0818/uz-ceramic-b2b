@@ -15,7 +15,17 @@ for (const allowed of [true, false]) {
       )
       .replace(
         'invoke: async (name, { body }) => {',
-        "invoke: async (name, { body }) => { if(name==='tileport-ai-chat')return {data:{mode:'ai', filter:{intent:'stock'}},error:null};",
+        `invoke: async (name, { body }) => {
+          if(name==='tileport-ai-chat'){
+            if(!body.stream) throw Error('missing stream')
+            return {data:new Response(new ReadableStream({start(c){
+             function emit(event){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify(event)+'\\n\\n'))}
+             emit({type:'delta',delta:'我帮你查一下'})
+             const finish=()=>{emit({type:'delta',delta:'这款砖的库存。'});emit({type:'done',mode:'ai',filter:{intent:'stock'}});c.close()}
+             if(body.question.includes('600×1200'))window.addEventListener('finish-answer',finish,{once:true})
+             else finish()
+            }}),{headers:{'Content-Type':'text/event-stream'}}),error:null}
+          }`,
       )
     await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
       r.fulfill({ contentType: 'application/javascript', body: mock }),
@@ -31,10 +41,21 @@ for (const allowed of [true, false]) {
     const panel = page.locator('#global-chat-panel')
     await panel.locator('input').fill('600×1200 一等品 20㎡')
     await panel.getByText('发送', { exact: true }).click()
+    const input = panel.locator('input')
+    await expect(input).toHaveValue('')
+    await expect(input).toBeEnabled()
+    await expect(panel.locator('[data-turn]').first()).toContainText('我帮你查一下')
+    await input.fill('demo 0601呢')
+    await input.press('Enter')
+    await expect(panel.locator('[data-turn]')).toHaveCount(2)
+    await expect(input).toHaveValue('')
+    await input.fill('下一条草稿')
+    await page.evaluate(() => window.dispatchEvent(new Event('finish-answer')))
     await expect(panel.getByText(/需要 14 箱/).first()).toBeVisible()
-    await expect(panel.getByText(/GPT-6 Luna/)).toBeVisible()
+    await expect(panel.locator('[data-turn]').last()).toContainText('还剩 32 箱')
+    await expect(input).toHaveValue('下一条草稿')
+    await expect(panel.getByText(/GPT-6 Luna/).first()).toBeVisible()
     for (const [q, text] of [
-      ['demo 0601呢', '还剩 32 箱'],
       ['20平够吗', '铺 20㎡ 要拿 14 箱'],
       ['你知道什么', '我能查你看得到的砖'],
     ]) {
