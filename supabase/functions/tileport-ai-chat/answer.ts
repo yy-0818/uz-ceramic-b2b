@@ -103,6 +103,7 @@ export async function lookup(
     prepare,
     design,
     requestedBoxes: requestedBoxes || undefined,
+    priorArea: selectedPosition && requestedBoxes ? prior?.area : undefined,
     checkout: (pilot && !dataset?.demo && cards.length > 0) || undefined,
     selectedPosition: cards.length ? selectedPosition : undefined,
     topModel,
@@ -113,6 +114,7 @@ export async function lookup(
     choices,
     rows: cards.map((row) => ({
       ...row,
+      requestedCoverage: requestedBoxes ? +((requestedBoxes * row.area) / row.boxes).toFixed(4) : undefined,
       visual: pilot && byModel.get(row.model)?.visual?.color ? byModel.get(row.model)?.visual : undefined,
       shortBoxes: Math.max(0, row.needed - row.boxes),
     })),
@@ -125,7 +127,7 @@ export async function lookup(
   const display = cards.map((row) => {
     if (!pilot || dataset?.demo) return row
     const p = byModel.get(row.model)
-    const image = p?.image_url
+    const image = p?.visual?.review ? undefined : p?.image_url
     return {
       ...row,
       orderable: true,
@@ -144,7 +146,7 @@ export function instructions(demo: boolean, ranking: boolean) {
     demo
       ? 'Explicitly label these as demonstration stocks.'
       : 'These are current real warehouse records. 这是真实库存，直接回答。不要称为示例、演示、测试或模拟库存。',
-    'Only rows and topModel establish inventory. No rows means no verified matches; ask to clarify if needed. No prices or financial access. Never create orders or claim success. When checkout=true the app ALWAYS displays interactive order cards right below your reply. If asked to order, instruct the user: 加入清单 → 生成清单 → 确认生成测试订单. When prepare=true the app will prepare the draft for review, tell them to review it then click 确认生成测试订单. Never claim that cards are missing. No holds, shipping or charges. Chat text cannot confirm. If requestedBoxes exceeds boxes warn the customer. Never invent facts or promise reservations.',
+    'Only rows and topModel establish inventory. No rows means no verified matches; ask to clarify if needed. No prices or financial access. Never create orders or claim success. When checkout=true the app ALWAYS displays interactive order cards right below your reply. If asked to order, instruct the user: 加入清单 → 生成清单 → 确认生成测试订单. When prepare=true the app will prepare the draft for review, tell them to review it then click 确认生成测试订单. Never claim that cards are missing. No holds, shipping or charges. Chat text cannot confirm. If requestedBoxes exceeds boxes warn the customer. When priorArea exceeds requestedCoverage explicitly warn that the chosen boxes do not cover the prior area. Keep their selected quantity. Never invent facts or promise reservations.',
     'When design is present give a short personalized recommendation using the visual tags. Compare the actual colors and patterns, explain tradeoffs and note any mismatch. Never infer finish, technical ratings, slip resistance, suitability for wet areas or safety. Room/style are visual suggestions only. If no matches ask which constraint can change. Do not use inferred color as lot code.',
     'If selectedPosition is present the customer has already picked that exact position from the previous list. The rows are the fresh match. Answer directly about that selection, do not ask which tile again.',
     'Rows are individual lots by grade and shade in display order. List options in order. Distinguish grades and shades. boxes and area are available boxes and m². For a requested area use needed (boxes), total (covered m²), enough and shortBoxes exactly. Do not mix lots.',

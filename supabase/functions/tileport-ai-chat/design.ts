@@ -1,6 +1,14 @@
 import { classify, matchStock, type Filter, type Locale, type ProductWithColors } from './catalog.ts'
 
-export type Visual = { color: string; texture: string; style: string; room: string; detail: string; hex: string }
+export type Visual = {
+  review?: boolean
+  color: string
+  texture: string
+  style: string
+  room: string
+  detail: string
+  hex: string
+}
 const vocab = {
   color: ['白', '米白', '浅灰', '灰', '深灰', '黑', '棕', '蓝', '绿', '米黄', '暖色', '冷色', '浅色', '深色'],
   texture: ['大理石', '木', '水泥', '颗粒', '纯色', '砂岩', '石材', '花纹', '柔和', '明显'],
