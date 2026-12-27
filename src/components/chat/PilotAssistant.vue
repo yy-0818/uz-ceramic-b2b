@@ -4,7 +4,7 @@ import { useIntervalFn } from '@vueuse/core'
 import { useI18n, type Locale } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import { loadTestProducts, testProducts } from '@/lib/testCatalog'
-import { classify, matchStock } from '@/lib/aiPilot'
+import { classify, matchStock, stockReply, type Filter } from '@/lib/aiPilot'
 import { pilotAccess } from '@/lib/pilotAccess'
 import { labels } from '@/lib/pilotLabels'
 const { locale } = useI18n()
@@ -13,10 +13,17 @@ const question = ref(''),
   busy = ref(false),
   error = ref(''),
   last = ref(''),
-  context = ref('')
+  context = ref<Filter>()
 const pane = ref<HTMLElement>()
 const messages = ref<
-  Array<{ q: string; answer: string; lang: Locale; mode: string; cards: ReturnType<typeof matchStock> }>
+  Array<{
+    q: string
+    choices: string[]
+    answer: string
+    lang: Locale
+    mode: string
+    cards: ReturnType<typeof matchStock>
+  }>
 >([])
 const state = ref<Awaited<ReturnType<typeof pilotAccess>>>({})
 let alive = true
@@ -78,29 +85,45 @@ async function send(action = 'ask') {
     const lang = filter.language
     const copy = labels[lang]
     let cards: ReturnType<typeof matchStock> = []
+    let choices: string[] = []
     let answer = copy.unknown
     if (filter.intent === 'stock') {
-      if (!filter.model && !filter.size && context.value && (filter.area || filter.grade || filter.shade))
-        filter.model = context.value
       const products = await loadTestProducts()
-      cards = matchStock(products, filter)
-      context.value = cards.length && cards.every((c) => c.model === cards[0].model) ? cards[0].model : ''
-      answer = (products === testProducts ? copy.demo + ' · ' : '') + (cards.length ? copy.result : copy.empty)
+      const result = stockReply(products, filter, context.value)
+      cards = result.cards
+      choices = result.choices
+      context.value = result.context
+      if (products === testProducts) mode += ' · ' + copy.demo
+      answer = result.answer || (cards.length ? copy.result : copy.empty)
     } else if (filter.intent === 'price') answer = copy.noPrice
     else if (filter.intent === 'order') answer = copy.noOrder
-    else if (filter.intent === 'help') answer = copy.help
-    else if (filter.intent === 'human') answer = copy.request
+    else if (filter.intent === 'help') {
+      answer = copy.help
+      if (lang === 'zh') {
+        choices = (await loadTestProducts()).slice(0, 3).map((p) => p.model)
+        if (choices.length)
+          answer =
+            '我能查你看得到的砖，帮你挑够用的色号、算整箱数量。比如问「' +
+            choices[0] +
+            ' 有多少？」再接着问「二十平够吗？」也可以直接点下面的型号。'
+      }
+    } else if (filter.intent === 'human') answer = copy.request
     await sync()
     if (!alive || state.value.waiting || state.value.reply) return
     last.value = q
-    messages.value = [...messages.value.slice(-19), { q, answer, lang, mode, cards }]
+    messages.value = [...messages.value.slice(-19), { q, answer, lang, mode, cards, choices }]
     question.value = ''
   } catch {
     error.value = l.value.failed
   } finally {
     busy.value = false
     await nextTick()
-    if (pane.value) pane.value.scrollTop = pane.value.scrollHeight
+    if (pane.value) {
+      const node = pane.value.querySelector<HTMLElement>('[data-turn]:last-of-type')
+      if (node && !state.value.waiting && !error.value)
+        pane.value.scrollTop += node.getBoundingClientRect().top - pane.value.getBoundingClientRect().top - 12
+      else pane.value.scrollTop = pane.value.scrollHeight
+    }
   }
 }
 void send('status')
@@ -113,14 +136,23 @@ void send('status')
         <p class="text-xs text-muted-foreground">{{ l.notice }}</p>
         <p>{{ l.help }}</p>
       </div>
-      <div v-for="(m, i) in messages" :key="i" class="space-y-2 break-words">
+      <div v-for="(m, i) in messages" data-turn :key="i" class="space-y-2 break-words">
         <p class="ml-auto w-fit max-w-[90%] rounded-2xl bg-primary text-primary-foreground px-4 py-2">{{ m.q }}</p>
         <small class="text-muted-foreground">{{ m.mode }}</small>
         <p>{{ m.answer }}</p>
-        <article v-for="(c, j) in m.cards" :key="j" class="border rounded-xl p-3 space-y-1">
-          <button class="font-semibold text-primary" @click="question = c.model + ' '">
-            {{ c.model }} · {{ c.size }}
+        <div v-if="m.choices.length" class="flex flex-wrap gap-2">
+          <button
+            v-for="name in m.choices"
+            :key="name"
+            :disabled="busy"
+            class="bg-primary/10 text-primary px-3 py-2 rounded-full"
+            @click="quick(name)"
+          >
+            {{ name }}
           </button>
+        </div>
+        <article v-for="(c, j) in m.cards" :key="j" class="border rounded-xl p-3 space-y-1">
+          <button class="font-semibold text-primary" @click="quick(c.model)">{{ c.model }} · {{ c.size }}</button>
           <p>{{ labels[m.lang].grade }} {{ c.grade }} · {{ c.shade }}</p>
           <p>{{ c.boxes }} {{ labels[m.lang].boxes }} · {{ c.area }} m²</p>
           <p v-if="c.needed" :class="{ 'text-destructive': !c.enough }">

@@ -32,7 +32,16 @@ for (const allowed of [true, false]) {
     await panel.locator('input').fill('600×1200 一等品 20㎡')
     await panel.getByText('发送', { exact: true }).click()
     await expect(panel.getByText(/需要 14 箱/).first()).toBeVisible()
-    await expect(panel.getByText('GPT-6 Luna')).toBeVisible()
+    await expect(panel.getByText(/GPT-6 Luna/)).toBeVisible()
+    for (const [q, text] of [
+      ['demo 0601呢', '还剩 32 箱'],
+      ['20平够吗', '铺 20㎡ 要拿 14 箱'],
+      ['你知道什么', '我能查你看得到的砖'],
+    ]) {
+      await panel.locator('input').fill(q)
+      await panel.getByText('发送', { exact: true }).click()
+      await expect(panel.locator('[data-turn]').last()).toContainText(text)
+    }
     await panel.getByText('价格', { exact: true }).click()
     await expect(panel.getByText('测试账号未开放真实报价。')).toBeVisible()
     await panel.getByText('转人工').click()

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { classify, matchStock } from '../src/lib/aiPilot'
+import { classify, matchStock, stockReply } from '../src/lib/aiPilot'
 import type { ProductWithColors } from '../src/types/product'
 const demo = [
   {
@@ -35,4 +35,26 @@ describe('pilot', () => {
     ])
       expect(classify(q, 'zh', { intent: 'stock' }).intent).toBe(intent)
   })
+})
+it.each(['demo 1201呢', 'demo1201', '1201呢', 'ｄｅｍｏ－１２０１', 'demo_1201', '1201 20平'])(
+  'resolves shorthand %s',
+  (q) => {
+    const f = classify(q, 'zh', { intent: 'unknown' })
+    expect(f.intent).toBe('stock')
+    expect(stockReply(demo, f).cards[0]?.model).toBe('DEMO-1201')
+  },
+)
+it('carries requirements over follow ups and asks on ambiguous codes', () => {
+  const first = stockReply(demo, classify('demo 1201 一等品', 'zh'))
+  const second = stockReply(demo, classify('那20平够吗', 'zh'), first.context)
+  expect(second.answer).toContain('还差 4 箱')
+  expect(stockReply(demo, classify('二等的呢', 'zh'), second.context).cards[0]).toMatchObject({ grade: 2, needed: 17 })
+  expect(stockReply([...demo, { ...demo[0], model: 'XYZ1201' }], classify('1201', 'zh')).choices).toHaveLength(2)
+  expect(classify('你知道什么', 'zh').intent).toBe('help')
+})
+it('understands spoken area and keeps a model for a short question', () => {
+  const initial = classify('你好，demo 1201呢', 'zh')
+  expect(initial.intent).toBe('stock')
+  expect(classify('二十个平方够吗', 'zh').area).toBe(20)
+  expect(stockReply(demo, classify('还有多少', 'zh'), initial).context.model).toBe(initial.model)
 })
