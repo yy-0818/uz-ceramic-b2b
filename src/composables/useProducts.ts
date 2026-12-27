@@ -138,7 +138,7 @@ export function useProducts() {
       force,
     )
 
-  const fetchCatalogSummary = (force = false) =>
+  const fetchCatalogSummary = (force = false, preview?: (rows: ProductWithColors[]) => void) =>
     pageRead(
       'inventory:summary',
       60000,
@@ -153,7 +153,7 @@ export function useProducts() {
         if (revision !== requestRevision) throw new Error('Inventory session changed')
         if (error && error.code !== 'PGRST202') throw error
         // Support a rolling release against installations without the new RPC.
-        if (!Array.isArray(data?.models)) return fetchAllWithColors(force)
+        if (!Array.isArray(data?.models)) return fetchAllWithColors(force, preview)
         return (data.models as (Omit<ProductWithColors, 'colors'> & { color_codes: string[] | null })[]).map(
           (row) =>
             ({ ...row, color_codes: row.color_codes ?? [], colors: [] }) as ProductWithColors & {

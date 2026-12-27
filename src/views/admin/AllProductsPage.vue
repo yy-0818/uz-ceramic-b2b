@@ -39,6 +39,7 @@ import Input from '@/components/ui/Input.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import ProductThumbnail from '@/components/product/ProductThumbnail.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
+import DataLoading from '@/components/ui/DataLoading.vue'
 import ProductCardSkeleton from '@/components/ui/ProductCardSkeleton.vue'
 
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
@@ -52,7 +53,8 @@ import BulkImportDialog from './all-products/BulkImportDialog.vue'
 const { t, numberLocale } = useI18n()
 const productsApi = useProducts()
 
-const items = ref<ProductWithColors[]>([])
+type DirectoryRow = ProductWithColors & { color_codes?: string[] }
+const items = ref<DirectoryRow[]>([])
 const loading = ref(true)
 // Only a complete snapshot can drive totals, filters or image changes.
 const preview = shallowRef<ProductWithColors[]>([])
@@ -103,10 +105,12 @@ const load = async (force = false) => {
     if (pending) preview.value = rows
   }
   try {
-    items.value = await productsApi.fetchAllWithColors(
+    const rows = await productsApi.fetchCatalogSummary(
       force,
       awaitingCatalog.value && unfiltered.value ? showFirstPage : undefined,
     )
+    // Keep page details and image edits out of the shared search snapshot.
+    items.value = rows.map((row) => ({ ...row }))
   } catch (e: any) {
     if (preview.value.length) detailId.value = null
     error.value = e.message ?? String(e)
@@ -163,6 +167,51 @@ watch(
     page.value = Math.min(page.value, Math.max(1, Math.ceil(total / pageSize)))
   },
 )
+
+// The compact catalog has counts and cover images for every model. Only the
+// displayed page needs the gallery slides, shade quantities and pallet details.
+const detailAttempt = ref(0)
+const detailFailed = ref(false)
+const needsDetails = (row: DirectoryRow) => 'color_codes' in row
+const visibleRows = computed<DirectoryRow[]>(() => {
+  const rows: DirectoryRow[] = pagedProducts.value
+  const open = detail.value
+  return open && !rows.includes(open) ? [...rows, open] : rows
+})
+watch([visibleRows, detailAttempt], ([rows], _, cleanup) => {
+  const pending = rows.filter(needsDetails)
+  detailFailed.value = false
+  if (!pending.length) return
+  let current = true
+  const fetchPage = async () => {
+    try {
+      const result = await productsApi.fetchCatalogDetails(pending.map((row) => row.product_id))
+      if (!current) return
+      const byId = new Map(result.map((row) => [row.product_id, row]))
+      for (const row of pending) {
+        const full = byId.get(row.product_id)
+        if (!full) {
+          detailFailed.value = true
+          continue
+        }
+        // Do not undo an image upload or removal completed during this read.
+        if (row.image_url === full.image_url && !row.image_urls) row.image_urls = full.image_urls
+        row.colors = full.colors
+        row.total_boxes_level1 = full.total_boxes_level1
+        row.total_boxes_level2 = full.total_boxes_level2
+        row.reserved_boxes = full.reserved_boxes
+        delete row.color_codes
+      }
+    } catch {
+      if (current) detailFailed.value = true
+    }
+  }
+  const timer = setTimeout(fetchPage, search.value.trim() ? 200 : 0)
+  cleanup(() => {
+    current = false
+    clearTimeout(timer)
+  })
+})
 
 const performUpload = async (productId: string, file: File) => {
   uploadErr.value = null
@@ -587,8 +636,15 @@ const pullEnabled = onPageRefresh(
       >
         {{ t('nav.catalog') }} · {{ detail.model }} ›
       </RouterLink>
+      <template v-if="detail && needsDetails(detail)">
+        <div v-if="detailFailed" role="alert" class="flex items-center justify-between gap-2 text-sm">
+          {{ t('catalogUi.loadFailed') }}
+          <Button variant="outline" @click="detailAttempt++">{{ t('productMedia.retry') }}</Button>
+        </div>
+        <DataLoading v-else />
+      </template>
       <ProductCard
-        v-if="detail"
+        v-else-if="detail"
         :editable="editable && !awaitingCatalog"
         :product="detail"
         :upload-state="statusFor(detail.product_id)"

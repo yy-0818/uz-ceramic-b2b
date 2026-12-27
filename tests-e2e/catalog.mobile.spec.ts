@@ -1303,6 +1303,78 @@ const pagedCatalog = catalogMock
     if(ids)rows=`,
   )
 
+const compactDirectory = pagedCatalog
+  .replace(
+    /if \(name === 'catalog_compact'\).*/,
+    `if (name === 'catalog_compact') return {
+      data: records.v_products_with_colors.map(p => [p.product_id, p.model, p.category, p.image_url,
+        p.remark, p.conversion_rate, null, 0, p.total_boxes_level1, p.total_boxes_level2, ['D1']])
+    }`,
+  )
+  .replace(
+    'function from(table) {',
+    `function from(table) {
+       if (table === 'v_products_with_colors') {
+         const query = {
+           select: () => query,
+           in: async (key, ids) => {
+             const attempts = window.detailBatches ??= []
+             attempts.push(ids)
+             if (attempts.length === 1) {
+               const ok = await new Promise(resolve => window.releaseDetails = resolve)
+               if(!ok) return {error:{message:'offline'}}
+             }
+             return {data:records[table].filter(row => ids.includes(row[key]))}
+           }
+         }
+         return query
+       }`,
+  )
+
+for (const guest of [false, true]) {
+  test(
+    'compact directory is searchable before page details arrive for ' + (guest ? 'guest' : 'admin'),
+    async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 680 })
+      if (guest) await page.addInitScript(() => Reflect.set(window, '__catalogGuest', true))
+      await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+        route.fulfill({ contentType: 'application/javascript', body: compactDirectory }),
+      )
+      await page.goto(guest ? '/guest/products' : '/admin/products')
+      const count = page.locator('.catalog-tools [aria-live=polite]')
+      await expect(count).toHaveText('96 / 96')
+      const batches = () =>
+        page.evaluate(() => Reflect.get(window, 'detailBatches')?.map((batch: string[]) => batch.length))
+      await expect.poll(batches).toEqual([48])
+      const search = page.locator('.catalog-tools input[type=search]')
+      const inspect = (model: string) =>
+        page.locator('button.catalog-list-cells').filter({ hasText: model }).first().click()
+      if (guest) {
+        await search.fill('ZP95')
+        await expect(count).toHaveText('1 / 96')
+        await inspect('ZP95')
+        const dialog = page.getByRole('dialog', { name: 'ZP95' })
+        await expect(dialog).toContainText('D1')
+        await page.evaluate(() => Reflect.get(window, 'releaseDetails')(false))
+        await expect(dialog).not.toContainText('商品加载失败')
+        await expect(dialog).toContainText('D1')
+        await expect(dialog.getByRole('button', { name: /替换|删除/ })).toHaveCount(0)
+        expect(await batches()).toEqual([48, 1])
+      } else {
+        await inspect('ZP0')
+        const dialog = page.getByRole('dialog', { name: 'ZP0' })
+        await expect(dialog.getByRole('status')).toBeVisible()
+        await page.evaluate(() => Reflect.get(window, 'releaseDetails')(false))
+        await expect(dialog.getByRole('alert')).toContainText('商品加载失败')
+        await dialog.getByRole('button', { name: '重试', exact: true }).click()
+        await expect(dialog).toContainText('D1')
+        await expect(dialog.getByRole('button', { name: '替换', exact: true })).toBeEnabled()
+        expect(await batches()).toEqual([48, 48])
+      }
+    },
+  )
+}
+
 for (const fail of [false, true]) {
   test(
     'product directory previews the first page before ' +
