@@ -1,3 +1,4 @@
+import { finderMark } from '@/lib/finderTiming'
 import { pageRead, invalidatePages } from '@/lib/pageCache'
 /**
  * useProducts —— products + stock_colors 联动管理
@@ -138,6 +139,22 @@ export function useProducts() {
       force,
     )
 
+  // A short, independently cancellable read for the first screen only. Use
+  // the same caller-scoped view as product details, never the shared cache.
+  const fetchFinderPage = async (signal: AbortSignal) => {
+    const revision = requestRevision
+    const { data, error } = await supabase
+      .from('v_products_with_colors')
+      .select('*')
+      .order('model')
+      .order('product_id')
+      .limit(24)
+      .abortSignal(signal)
+    if (signal.aborted || revision !== requestRevision || error || !data) return []
+    finderMark('page.decoded')
+    return data as unknown as ProductWithColors[]
+  }
+
   const fetchCatalogSummary = (force = false, preview?: (rows: ProductWithColors[]) => void) =>
     pageRead(
       'inventory:summary',
@@ -146,7 +163,10 @@ export function useProducts() {
         const revision = requestRevision
         const compact = await (supabase as any).rpc('catalog_compact')
         if (revision !== requestRevision) throw new Error('Inventory session changed')
-        if (Array.isArray(compact.data)) return decodeCatalog(compact.data)
+        if (Array.isArray(compact.data)) {
+          finderMark('catalog_compact.decoded')
+          return decodeCatalog(compact.data)
+        }
         if (compact.error && compact.error.code !== 'PGRST202') throw compact.error
         const { data: result, error } = await supabase.rpc('catalog_summary')
         const data = result as { models: unknown[] } | null
@@ -201,6 +221,7 @@ export function useProducts() {
     fetchAll,
     fetchAllWithColors,
     fetchCatalogSummary,
+    fetchFinderPage,
     fetchCatalogDetails,
     fetchCheckoutProducts,
     $reset: resetProducts,

@@ -94,6 +94,8 @@ const {
   isAdmin,
   role,
   loadProducts,
+  finderPage,
+  fetchFinderPage,
   loadDetails,
   needsDetail,
   detailError,
@@ -140,6 +142,38 @@ watch(
   },
   { immediate: true },
 )
+// For an unfiltered mobile landing, unblock the first 24 models while the
+// complete search index is in flight. Cached visits skip the extra request.
+const previewUser = computed(() => {
+  const user = appUser.value
+  if (!user || !['admin', 'guest', 'customer', 'fin_customer'].includes(user.role)) return
+  if (fetched.value || route.path !== '/catalog' || route.query.hub !== 'find') return
+  if (route.query.q || route.query.code || route.query.model) return
+  return user.id
+})
+watch(
+  previewUser,
+  (uid, _, cleanup) => {
+    finderPage.value = []
+    if (!uid || route.query.product || !window.matchMedia('(max-width: 767px)').matches) return
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const rows = await fetchFinderPage(controller.signal)
+        if (!controller.signal.aborted && previewUser.value === uid && !route.query.product && !refreshError.value)
+          finderPage.value = rows
+      } catch {
+        // This optional first page must never fail or retry the full catalog read.
+      }
+    }, 120)
+    cleanup(() => {
+      clearTimeout(timer)
+      controller.abort()
+    })
+  },
+  { immediate: true },
+)
+const showingFinderPage = computed(() => !fetched.value && finderPage.value.length > 0)
 const initialCategories = takePreview()
 const previewVisible = computed(
   () =>
@@ -182,6 +216,8 @@ const refresh = () => {
       const inventory = loadProducts()
       void refreshGroups().catch(() => undefined)
       await inventory
+      // Swap pages in the same render as fetched so search and open drafts stay mounted.
+      finderPage.value = []
       if (selectedCategory.value !== undefined && !products.value.some((p) => p.category === selectedCategory.value)) {
         selectedCategory.value = undefined
       }
@@ -345,7 +381,12 @@ function syncModel(source: 'return' | 'refresh' | 'route') {
 watch(
   () => [route.path, route.query.product, route.query.model] as const,
   ([path, id, model], [oldPath, oldId, oldModel]) => {
-    if (path === '/catalog' && oldPath === path && (id !== oldId || model !== oldModel) && fetched.value)
+    if (
+      path === '/catalog' &&
+      oldPath === path &&
+      (id !== oldId || model !== oldModel) &&
+      (fetched.value || showingFinderPage.value)
+    )
       syncModel('route')
   },
 )
@@ -497,12 +538,22 @@ const pullEnabled = onPageRefresh(refreshInventory, {
         </button>
       </div>
     </DefineModes>
+    <div v-if="refreshError" role="alert" class="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
+      {{ refreshError }}
+      <span v-if="pullEnabled" class="block mt-1 text-muted-foreground">{{ t('catalogUi.pullRefresh.pull') }}</span>
+      <Button v-else size="sm" variant="outline" class="ml-2" @click="refresh">
+        {{ t('common.refresh') }}
+      </Button>
+    </div>
+
     <Finder
-      v-if="hub && appUser && fetched"
+      v-if="hub && appUser && (fetched || showingFinderPage)"
       v-show="!fullDetail || finderSplit"
       :key="appUser.id"
       :uid="appUser.id"
-      :products="products"
+      :products="showingFinderPage ? finderPage : products"
+      :preview="showingFinderPage"
+      :load-failed="!!refreshError"
       :groups="groups"
       @refresh="refreshInventory"
     />
@@ -566,7 +617,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
           :aria-label="t('common.cart')"
           :aria-expanded="cartDetailOpen"
           :class="cartHasItems ? 'cart-filled' : ''"
-          :disabled="openingCart"
+          :disabled="openingCart || showingFinderPage"
           @click="openCart"
         >
           <span class="relative shrink-0" aria-hidden="true">
@@ -668,16 +719,13 @@ const pullEnabled = onPageRefresh(refreshInventory, {
     <p v-if="role === 'test_customer'" class="mb-3 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
       {{ t('testCustomer.notice') }}
     </p>
-    <div v-if="refreshError" role="alert" class="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
-      {{ refreshError }}
-      <span v-if="pullEnabled" class="block mt-1 text-muted-foreground">{{ t('catalogUi.pullRefresh.pull') }}</span>
-      <Button v-else size="sm" variant="outline" class="ml-2" @click="refresh">
-        {{ t('common.refresh') }}
-      </Button>
-    </div>
-
     <!-- First visit loads a skeleton; later visits retain UI state while refreshing. -->
-    <div v-loading-surface v-if="!fetched && !previewVisible" class="space-y-4" :aria-busy="!refreshError">
+    <div
+      v-loading-surface
+      v-if="!fetched && !previewVisible && !showingFinderPage"
+      class="space-y-4"
+      :aria-busy="!refreshError"
+    >
       <div v-if="!refreshError && hub" role="status" class="space-y-2">
         <span class="sr-only">{{ t('common.loading') }}</span>
         <Skeleton class="h-24 rounded-xl" />
@@ -1155,7 +1203,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
       <button
         type="button"
         class="flex min-w-0 flex-wrap items-center gap-x-3 px-2 text-sm font-semibold min-h-11 [overflow-wrap:anywhere]"
-        :disabled="openingCart"
+        :disabled="openingCart || showingFinderPage"
         @click="openCart"
       >
         <ShoppingCart class="hidden sm:block w-5 h-5" />

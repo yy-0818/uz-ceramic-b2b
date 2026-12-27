@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { finderMark, finderTiming } from '@/lib/finderTiming'
 import { productImageUrl } from '@/lib/productImages'
 import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
 import Select from '@/components/ui/Select.vue'
@@ -28,6 +29,7 @@ import {
   Search,
   Star,
   Monitor,
+  Loader2,
   Grid2X2,
   List,
   Table2,
@@ -41,7 +43,27 @@ import { fits, demand, useWords, sizeOf, codeOf } from './tools'
 import { surface } from '@/lib/tileFinish'
 import { shadeLabel } from '@/lib/shadeLabel'
 import Alerts from './Alerts.vue'
-const props = defineProps<{ products: Product[]; uid: string; groups: Map<string, string> }>()
+const props = defineProps<{
+  products: Product[]
+  uid: string
+  groups: Map<string, string>
+  preview?: boolean
+  loadFailed?: boolean
+}>()
+if (finderTiming) {
+  watch(
+    () => props.preview,
+    (partial) => {
+      const stage = partial ? 'page' : 'full'
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (props.preview === partial && !document.hidden) finderMark(stage + '.paint')
+        }),
+      )
+    },
+    { immediate: true, flush: 'post' },
+  )
+}
 const emit = defineEmits<{ refresh: []; term: [string] }>()
 const route = useRoute(),
   router = useRouter(),
@@ -444,8 +466,18 @@ const pullEnabled = onPageRefresh(
           </RouterLink>
           <h2>{{ fav ? w('fav') : w('hub') }}</h2>
           <small class="count" aria-live="polite">
-            {{ formatCount(results.length) }}
-            <span>{{ w('items') }}</span>
+            <template v-if="preview && loadFailed">—</template>
+            <Loader2
+              v-else-if="preview"
+              :size="14"
+              class="my-0.5 animate-spin motion-reduce:animate-none"
+              role="status"
+              :aria-label="t('common.loading')"
+            />
+            <template v-else>
+              {{ formatCount(results.length) }}
+              <span>{{ w('items') }}</span>
+            </template>
           </small>
           <RouterLink
             v-if="customer"
@@ -494,8 +526,11 @@ const pullEnabled = onPageRefresh(
           <h2 class="text-lg font-semibold">
             <span class="sr-only">{{ fav ? w('fav') : w('hub') }}</span>
             <small aria-live="polite" class="!text-xs !font-semibold tabular-nums">
-              {{ results.length }}
-              <span class="caption">{{ w('items') }}</span>
+              <template v-if="preview">…</template>
+              <template v-else>
+                {{ results.length }}
+                <span class="caption">{{ w('items') }}</span>
+              </template>
             </small>
           </h2>
         </div>
@@ -528,6 +563,7 @@ const pullEnabled = onPageRefresh(
             <Select
               class="finder-select category-picker"
               v-model="category"
+              :disabled="preview"
               :aria-label="t('customer.catalog.classification')"
               :options="[{ value: '', label: w('all') }, ...cats.map((value) => ({ value, label: value }))]"
             >
@@ -538,6 +574,7 @@ const pullEnabled = onPageRefresh(
             <Select
               class="finder-select"
               v-model="size"
+              :disabled="preview"
               :aria-label="t('funds.spec')"
               :options="[
                 { value: '', label: phone ? t('funds.spec') : 'mm' },
@@ -605,13 +642,13 @@ const pullEnabled = onPageRefresh(
         <input type="checkbox" v-model="same" />
         {{ w('same') }}
       </label>
-      <button class="on" :disabled="busy || invalid" @click="apply">{{ busy ? '…' : w('go') }}</button>
+      <button class="on" :disabled="preview || busy || invalid" @click="apply">{{ busy ? '…' : w('go') }}</button>
       <button @click="reset">{{ w('reset') }}</button>
       <button :title="w('local')" @click="saved = JSON.stringify(draft())">
         <Bookmark :size="16" />
         {{ saved === JSON.stringify(draft()) ? w('saved') : w('save') }}
       </button>
-      <button v-if="saved" @click="restore">{{ w('savedFilter') }}</button>
+      <button v-if="saved" :disabled="preview" @click="restore">{{ w('savedFilter') }}</button>
       <p class="w-full text-xs" role="status">
         {{ invalid ? w('invalid') : w('notice') }}
         <span v-if="active && area && base.some((p) => !demand(p, level, num(area), num(loss)))">
@@ -640,7 +677,7 @@ const pullEnabled = onPageRefresh(
     </div>
     <p v-if="failed || markError" role="alert" class="text-destructive">{{ w('fail') }}</p>
     <p
-      v-if="!results.length && !busy && !failed && !markError"
+      v-if="!preview && !results.length && !busy && !failed && !markError"
       class="rounded-2xl border border-dashed p-6 text-center text-muted-foreground"
     >
       {{ w('empty') }}
@@ -736,6 +773,9 @@ const pullEnabled = onPageRefresh(
         </div>
       </article>
     </div>
+    <p v-if="preview && !loadFailed" role="status" class="py-3 text-center text-sm text-muted-foreground">
+      {{ t('common.loading') }}
+    </p>
     <button v-if="results.length > limit" @click="limit += 24">{{ w('more') }}</button>
     <dialog ref="display" class="showcase" @close="showing = false">
       <button class="sticky top-0 bg-card" @click="display?.close()">{{ w('exit') }} ×</button>

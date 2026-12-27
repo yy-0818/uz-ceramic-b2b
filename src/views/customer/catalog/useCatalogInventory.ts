@@ -57,11 +57,18 @@ function summarizeCategories(products: CatalogRow[]) {
 
 export function useCatalogInventory() {
   const { isAdmin, role } = useAuth()
-  const { fetchAllWithColors, fetchCatalogSummary, fetchCatalogDetails } = useProducts()
+  const { fetchAllWithColors, fetchCatalogSummary, fetchCatalogDetails, fetchFinderPage } = useProducts()
   const products = shallowRef<CatalogRow[]>([])
+  const finderPage = shallowRef<ProductWithColors[]>([])
   const details = shallowRef(new Map<string, ProductWithColors>())
   const productsById = computed(
-    () => new Map<string, CatalogRow>(products.value.map((p) => [p.product_id, details.value.get(p.product_id) ?? p])),
+    () =>
+      new Map<string, CatalogRow>(
+        (finderPage.value.length ? finderPage.value : products.value).map((p) => [
+          p.product_id,
+          details.value.get(p.product_id) ?? p,
+        ]),
+      ),
   )
   const selectedCategory = ref<string>()
   const selectedProductId = ref<string>()
@@ -113,10 +120,20 @@ export function useCatalogInventory() {
     // between the two reads would unmount the quantity and pallet drafts.
     const next = new Map<string, ProductWithColors>()
     const id = selectedProductId.value
-    if (id && details.value.has(id) && rows.some((p) => p.product_id === id && 'color_codes' in p)) {
-      const [model] = await fetchCatalogDetails([id])
-      if (!model) throw new Error('Product no longer available')
-      next.set(id, model)
+    const selected = id && rows.find((p) => p.product_id === id)
+    if (id && selected && 'color_codes' in selected) {
+      const opened = finderPage.value.find((row) => row.product_id === id)
+      if (
+        opened &&
+        opened.total_boxes_level1 === selected.total_boxes_level1 &&
+        opened.total_boxes_level2 === selected.total_boxes_level2
+      )
+        next.set(id, opened)
+      else if (opened || details.value.has(id)) {
+        const [model] = await fetchCatalogDetails([id])
+        if (!model) throw new Error('Product no longer available')
+        next.set(id, model)
+      }
     }
     generation++
     details.value = next
@@ -186,6 +203,8 @@ export function useCatalogInventory() {
     isAdmin,
     role,
     loadProducts,
+    finderPage,
+    fetchFinderPage,
     loadDetails,
     needsDetail,
     detailError,

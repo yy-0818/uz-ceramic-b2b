@@ -1,3 +1,4 @@
+import { finderMark, finderTiming } from './finderTiming'
 import { observeLoginRead } from './loginMetrics'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -142,12 +143,19 @@ export function createSessionFetch(
     }
     const attempt = async (opts?: RequestInit, retry = false) => {
       const observe = retryRead ? observeLoginRead(opts?.body, retry) : undefined
+      const stage =
+        finderTiming &&
+        url.match(
+          /\/rest\/v1\/(?:rpc\/)?(catalog_compact|catalog_startup_preview|accounts|v_products_with_colors)$/,
+        )?.[1]
+      if (stage) finderMark(stage + '.start')
       const result = await send(input, opts).catch((error) => {
         // The REST SDK would treat a TimeoutError as a new retryable network error.
         if (opts?.signal?.aborted && error?.name === 'TimeoutError')
           throw new DOMException('Read timed out', 'AbortError')
         throw error
       })
+      if (stage) finderMark(stage + '.headers')
       observe?.(result)
       return result
     }
