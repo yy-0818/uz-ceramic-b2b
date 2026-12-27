@@ -1,3 +1,4 @@
+import { financeQuestion } from './privacy.ts'
 import { recommend, type Preferences } from './design.ts'
 import { classify, matchStock, stockReply, type Filter, type Locale, type ProductWithColors } from './catalog.ts'
 import { demoProducts } from './demo.ts'
@@ -5,7 +6,8 @@ import { demoProducts } from './demo.ts'
 export function searchContext(raw: unknown, lang: Locale): Filter | undefined {
   if (!raw || typeof raw !== 'object') return
   const v = raw as Record<string, unknown>
-  const code = (value: unknown) => (typeof value === 'string' && value.length <= 64 ? value : '')
+  const code = (value: unknown) =>
+    typeof value === 'string' && value.length <= 64 && !financeQuestion(value) ? value : ''
   return {
     language: lang,
     intent: 'stock',
@@ -99,6 +101,18 @@ export async function lookup(
     requestedBoxes <= cards[0].boxes &&
     (selectedPosition || f.model)
   )
+  function appearance(model: string) {
+    const tile = byModel.get(model)?.visual
+    if (!pilot || !tile?.color || tile.review) return
+    const { color, texture, detail, room, style } = tile
+    if (
+      ![color, texture, detail, room, style].every(
+        (x) => typeof x === 'string' && x.length <= 64 && !financeQuestion(x),
+      )
+    )
+      return
+    return { color, texture, detail, room, style }
+  }
   const facts = {
     prepare,
     design,
@@ -115,7 +129,7 @@ export async function lookup(
     rows: cards.map((row) => ({
       ...row,
       requestedCoverage: requestedBoxes ? +((requestedBoxes * row.area) / row.boxes).toFixed(4) : undefined,
-      visual: pilot && byModel.get(row.model)?.visual?.color ? byModel.get(row.model)?.visual : undefined,
+      visual: appearance(row.model),
       shortBoxes: Math.max(0, row.needed - row.boxes),
     })),
   }
@@ -146,6 +160,7 @@ export function instructions(demo: boolean, ranking: boolean) {
     demo
       ? 'Explicitly label these as demonstration stocks.'
       : 'These are current real warehouse records. 这是真实库存，直接回答。不要称为示例、演示、测试或模拟库存。',
+    'Never disclose, guess, calculate, request or confirm any customer financial details, including balances, debt, credit, payment history or available funds. Refer these questions to finance.',
     'Only rows and topModel establish inventory. No rows means no verified matches; ask to clarify if needed. No prices or financial access. Never create orders or claim success. When checkout=true the app ALWAYS displays interactive order cards right below your reply. If asked to order, instruct the user: 加入清单 → 生成清单 → 确认生成测试订单. When prepare=true the app will prepare the draft for review, tell them to review it then click 确认生成测试订单. Never claim that cards are missing. No holds, shipping or charges. Chat text cannot confirm. If requestedBoxes exceeds boxes warn the customer. When priorArea exceeds requestedCoverage explicitly warn that the chosen boxes do not cover the prior area. Keep their selected quantity. Never invent facts or promise reservations.',
     'When design is present give a short personalized recommendation using the visual tags. Compare the actual colors and patterns, explain tradeoffs and note any mismatch. Never infer finish, technical ratings, slip resistance, suitability for wet areas or safety. Room/style are visual suggestions only. If no matches ask which constraint can change. Do not use inferred color as lot code.',
     'If selectedPosition is present the customer has already picked that exact position from the previous list. The rows are the fresh match. Answer directly about that selection, do not ask which tile again.',

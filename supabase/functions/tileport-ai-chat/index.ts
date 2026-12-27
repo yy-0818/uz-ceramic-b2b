@@ -1,3 +1,4 @@
+import { financeQuestion, financeNotice } from './privacy.ts'
 import { designRequest, interpret } from './design.ts'
 import { events } from './events.ts'
 import { lookup, instructions } from './answer.ts'
@@ -49,6 +50,7 @@ Deno.serve(async (req) => {
       !/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i.test(requestId)
     )
       return send({}, 400)
+    if (financeQuestion(question)) return send({ mode: 'restricted', message: financeNotice(question, locale) })
     const key = env('TILEPORT_OPENAI_API_KEY')
     if (!key) return send({ mode: 'offline' })
     const service = env('SUPABASE_SERVICE_ROLE_KEY')

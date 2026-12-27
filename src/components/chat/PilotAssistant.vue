@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useAuth } from '@/composables/useAuth'
+import { financeQuestion, financeNotice } from '../../../supabase/functions/tileport-ai-chat/privacy'
 import PilotCheckout from './PilotCheckout.vue'
 import { computed, nextTick, onUnmounted, ref } from 'vue'
 import { events } from '../../../supabase/functions/tileport-ai-chat/events'
@@ -181,10 +182,20 @@ async function control(action: string) {
 }
 async function respond(turn: Turn) {
   const q = turn.q
+  if (financeQuestion(q)) {
+    turn.answer = financeNotice(q, turn.lang)
+    turn.mode = 'TilePort'
+    return
+  }
   const local = classify(q, turn.lang)
   turn.mode = ''
   const result = await parse(turn)
   if (!alive) return
+  if (result?.mode === 'restricted') {
+    turn.answer = financeNotice(q, turn.lang)
+    turn.mode = 'TilePort'
+    return
+  }
   if (result?.complete === true && result.mode === 'ai' && turn.answer.trim()) {
     if (result.accessVerified !== true) await sync()
     if (!alive || state.value.waiting || state.value.reply) throw Error('paused')
