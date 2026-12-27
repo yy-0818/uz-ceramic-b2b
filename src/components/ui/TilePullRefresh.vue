@@ -115,7 +115,7 @@ useEventListener(target, 'touchcancel', cancel)
     :class="{ dragging: distance > 0 }"
     :style="{ height: height + 'px' }"
     :data-state="height ? state : 'idle'"
-    role="status"
+    aria-live="polite"
     aria-atomic="true"
   >
     <Transition name="retract">

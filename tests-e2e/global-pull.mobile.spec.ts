@@ -103,6 +103,8 @@ test('global pull respects nested scrolling, touch cancellation, retries and the
   expect(await drag(first, 'multi')).toBe(false)
   expect(await drag(first, 'cancel')).toBe(true)
   await expect(tray).toHaveAttribute('data-state', 'idle')
+  await expect(tray).not.toHaveAttribute('role', 'status')
+  await expect(tray).toHaveAttribute('aria-live', 'polite')
   expect(await reads(page, 'listReads')).toBe(before)
   await page.evaluate(() => Reflect.set(window, 'failList', true))
   expect(await drag(first)).toBe(true)
