@@ -25,6 +25,7 @@ import { shadeLabel } from '@/lib/shadeLabel'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
 import Select from '@/components/ui/Select.vue'
 type Kind = 'review' | 'follow' | 'ship' | 'processing' | 'waiting' | 'dispatch'
 type Row = { id: string; order_no: string; customer: string; created_at: string; kind: Kind; age_hours: number }
@@ -271,6 +272,9 @@ function remember() {
           >
             {{ full ? data.total : total }}
           </strong>
+          <span v-else-if="mobile && !full && busy" role="status" :aria-label="t('common.loading')">
+            <Skeleton class="h-4 w-7 rounded-full" />
+          </span>
           <ChevronDown
             v-if="canToggle"
             class="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform"
@@ -368,7 +372,8 @@ function remember() {
         </div>
         <div
           v-loading-surface
-          v-if="!data && busy"
+          v-if="!data && busy && (full || !mobile)"
+          role="status"
           class="m-3 h-12 bg-muted loading-placeholder rounded-xl"
           :aria-label="t('common.loading')"
         />

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onDeskRefresh } from '@/composables/useDeskRefresh'
-import WorkspacePurchases from './WorkspacePurchases.vue'
-import { ref, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
+import { pageSection } from '@/components/ui/pageSection'
+import WorkspaceSkeleton from './workspace/WorkspaceSkeleton.vue'
+import { h, ref, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
 import Card from '@/components/ui/Card.vue'
 import { ChevronRight, RefreshCw } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
@@ -17,6 +18,11 @@ const props = defineProps<{
   tick: number
 }>()
 const { t, locale } = useI18n()
+// Start recent orders with the workspace. Only the expanded analysis needs purchase history.
+const WorkspacePurchases = pageSection(
+  () => import('./WorkspacePurchases.vue'),
+  () => h(WorkspaceSkeleton, { panel: 'orders', compact: props.compact }),
+)
 const { items, hasMore, loading, error, fetchByStatus } = useOrders(() => props.child)
 const purchases = ref<InstanceType<typeof WorkspacePurchases>>()
 const mobile = onDeskRefresh(async () => {
@@ -89,6 +95,7 @@ function label(row: OrderRow) {
       </Button>
     </div>
     <p v-if="error" role="alert" class="p-4 text-sm text-destructive">{{ t('orders.slow') }}</p>
+    <WorkspaceSkeleton v-else-if="loading && !items.length && !analysis" panel="orders" :compact="compact" />
     <p
       v-else-if="!items.length && (!analysis || admin)"
       class="p-6 text-center text-muted-foreground text-sm max-md:p-3 max-md:pt-0"

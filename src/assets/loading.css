@@ -17,10 +17,17 @@
   }
 }
 
+[data-loading-anchor] {
+  position: relative;
+}
+
 .loading-fade {
-  position: fixed;
+  position: absolute;
   inset: 0;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: inherit;
   pointer-events: none;
   overflow: hidden;
-  z-index: 60;
+  z-index: 1;
 }

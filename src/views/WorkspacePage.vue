@@ -2,7 +2,7 @@
 import { pageSection } from '@/components/ui/pageSection'
 import ReviewInbox from './finance/ReviewInbox.vue'
 import TradeSummary from './trade/TradeSummary.vue'
-import { computed, inject, ref, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
+import { computed, h, inject, ref, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
 import { useRoute, onBeforeRouteLeave } from 'vue-router'
 import { useMediaQuery, useElementSize } from '@vueuse/core'
 import {
@@ -39,12 +39,22 @@ import { useI18n } from '@/lib/i18n'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import QueuePanel from './workspace/QueuePanel.vue'
+import WorkspaceSkeleton from './workspace/WorkspaceSkeleton.vue'
+import WorkspaceOrders from './WorkspaceOrders.vue'
 import { labels, layoutFor, usePreferences, type Layout, type Module } from './workspace/preferences'
 const LayoutEditor = defineAsyncComponent(() => import('./workspace/LayoutEditor.vue'))
-const CustomerBookmarks = pageSection(() => import('./CustomerBookmarks.vue'))
-const WorkspaceOrders = pageSection(() => import('./WorkspaceOrders.vue'))
-const MessageLinks = pageSection(() => import('./workspace/MessageLinks.vue'))
-const OrderExceptions = pageSection(() => import('./workspace/OrderExceptions.vue'))
+const CustomerBookmarks = pageSection(
+  () => import('./CustomerBookmarks.vue'),
+  () => h(WorkspaceSkeleton, { panel: 'bookmarks' }),
+)
+const MessageLinks = pageSection(
+  () => import('./workspace/MessageLinks.vue'),
+  () => h(WorkspaceSkeleton, { panel: 'messages', links: has('/chat') && has('/notifications') ? 2 : 1 }),
+)
+const OrderExceptions = pageSection(
+  () => import('./workspace/OrderExceptions.vue'),
+  () => h(WorkspaceSkeleton, { panel: 'header' }),
+)
 const icons = {
   recent: FileText,
   pins: Pin,

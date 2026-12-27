@@ -97,18 +97,26 @@ for (const reduced of [false, true]) {
         const { left, top } = shape.getBoundingClientRect()
         return Math.abs(left - rect.left) < 1 && Math.abs(top - rect.top) < 1
       })
-      return { delays, fade: shapes.length > 0, opacity: photo && getComputedStyle(photo).opacity }
+      const layer = photo?.closest('.loading-fade')
+      return {
+        delays,
+        fade: shapes.length > 0,
+        opacity: photo && getComputedStyle(photo).opacity,
+        local: layer?.parentElement?.matches('.tile-card') && getComputedStyle(layer).position === 'absolute',
+      }
     })
     expect(transition.fade).toBe(!reduced)
     if (!reduced) {
       expect(transition.delays).toEqual(expect.arrayContaining([0, 60]))
       expect(transition.opacity).toBe('0.25')
+      expect(transition.local).toBe(true)
     } else expect(transition.delays).toHaveLength(0)
     const frame = page.locator('.tile-grid .sample-face').first()
     const mist = frame.locator('.photo-mist')
     await expect(mist).toHaveCSS('background-color', 'rgb(223, 212, 201)')
     expect(await mist.evaluate((el) => getComputedStyle(el, '::before').filter)).toBe('blur(20px)')
     await expect(page.locator('.loading-fade')).toHaveCount(0)
+    await expect(page.locator('[data-loading-anchor]')).toHaveCount(0)
     await page.locator('.tile-grid').evaluate(async (grid) => {
       const reveals = grid.getAnimations({ subtree: true }).filter((a) => a.effect?.getTiming().duration === 320)
       await Promise.all(reveals.map((a) => a.finished))
@@ -128,3 +136,80 @@ for (const reduced of [false, true]) {
     expect(await cardLayout()).toEqual(initialLayout)
   })
 }
+
+test('workspace keeps mobile panels in place while modules and data arrive separately', async ({ page, baseURL }) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
+  await page.setViewportSize({ width: 378, height: 824 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  const body = uiSupabaseModule
+    .replace(
+      'function from(table) {',
+      `records.orders=[{id:'sample',order_no:'ORD-01',status:'shipped',account_id:parent.id,account:parent,created_at:now,items:[]}]
+       function from(table) {`,
+    )
+    .replace("if(name==='workspace_queue'){", '$& await new Promise(resolve => window.releaseQueue=resolve)')
+    .replace(
+      'if (operation !==',
+      "if (table==='orders') await new Promise(resolve => window.releaseOrders=resolve); $&",
+    )
+  await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
+  let release!: () => void
+  const modules = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route(/\/(MessageLinks|OrderExceptions)\.vue(?:\?t=\d+)?$/, async (r) => {
+    await modules
+    await r.continue()
+  })
+  await page.goto('/workspace')
+  const desk = page.locator('.desk')
+  const layout = () =>
+    desk.locator('section:is(.tasks,.pins,.recent,.messages,.tools)').evaluateAll((sections) =>
+      sections.map((section) => {
+        const { top, height } = section.getBoundingClientRect()
+        return [top, height]
+      }),
+    )
+  await expect(desk.locator('.messages .loading-placeholder').first()).toBeVisible()
+  await page.waitForFunction(() => Reflect.get(window, 'releaseOrders') && Reflect.get(window, 'releaseQueue'))
+  const initial = await layout()
+  expect(initial).toHaveLength(5)
+  release()
+  await expect(desk.locator('.message-list')).toBeVisible()
+  await expect(desk.locator('.exceptions strong')).toHaveText('0')
+  await expect(desk.locator('.recent .loading-placeholder').first()).toBeVisible()
+  expect(await layout()).toEqual(initial)
+  await page.evaluate(() => {
+    Reflect.get(window, 'releaseQueue')()
+    Reflect.get(window, 'releaseOrders')()
+  })
+  await expect(desk.locator('.queue strong')).toHaveText('0')
+  await expect(desk.locator('.recent')).toContainText('ORD-01')
+  expect(await layout()).toEqual(initial)
+  await expect(desk.locator('.loading-placeholder')).toHaveCount(0)
+  await expect(page.locator('.loading-fade')).toHaveCount(0)
+})
+
+test('a shorter empty queue does not leave a fading block in the old row', async ({ page, baseURL }) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const body = uiSupabaseModule.replace(
+    "if(name==='workspace_queue'){",
+    '$& await new Promise(resolve => window.releaseQueue=resolve)',
+  )
+  await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
+  await page.goto('/workspace?view=tasks')
+  await expect(page.locator('.queue .loading-placeholder')).toBeVisible()
+  await page.waitForFunction(() => !!Reflect.get(window, 'releaseQueue'))
+  const state = await page.evaluate(async () => {
+    Reflect.get(window, 'releaseQueue')()
+    await new Promise(requestAnimationFrame)
+    return {
+      count: document.querySelector('.queue strong')?.textContent?.trim(),
+      leftover: document.querySelectorAll('.loading-fade, .queue .loading-placeholder').length,
+    }
+  })
+  expect(state).toEqual({ count: '0', leftover: 0 })
+})

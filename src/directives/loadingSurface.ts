@@ -68,35 +68,42 @@ function reveal(nodes: HTMLElement[]) {
   }
 }
 
-// Snapshot only the visible placeholder shapes. No live content, IDs, event handlers or
-// duplicate status regions survive the swap, and the new layout takes effect immediately.
-function snapshot(roots: Element[]) {
+// Capture shapes relative to each surface, never relative to the viewport.
+function snapshot(root: Element) {
+  const bounds = root.getBoundingClientRect()
+  if (!bounds.width || !bounds.height || bounds.top >= innerHeight || bounds.bottom <= 0) return
   const layer = document.createElement('div')
   layer.ariaHidden = 'true'
   layer.className = 'loading-fade'
   layer.inert = true
-  for (const root of roots) {
-    const bars = root.matches(selector) ? [root] : root.querySelectorAll(selector)
-    for (const bar of bars) {
-      const { left, top, width, height, bottom } = bar.getBoundingClientRect()
-      if (!width || !height || top >= innerHeight || bottom < 0) continue
-      const { backgroundColor, borderRadius, opacity } = getComputedStyle(bar)
-      const shape = document.createElement('i')
-      Object.assign(shape.style, {
-        position: 'absolute',
-        left: left + 'px',
-        top: top + 'px',
-        width: width + 'px',
-        height: height + 'px',
-        backgroundColor,
-        borderRadius,
-        // Continue fading from the current breathing phase without a brightness jump.
-        opacity,
-      })
-      layer.append(shape)
-    }
+  const bars = root.matches(selector) ? [root] : root.querySelectorAll(selector)
+  for (const bar of bars) {
+    const { left, top, width, height, bottom } = bar.getBoundingClientRect()
+    if (!width || !height || top >= innerHeight || bottom <= 0) continue
+    const { backgroundColor, borderRadius, opacity } = getComputedStyle(bar)
+    const shape = document.createElement('i')
+    Object.assign(shape.style, {
+      position: 'absolute',
+      left: left - bounds.left + 'px',
+      top: top - bounds.top + 'px',
+      width: width + 'px',
+      height: height + 'px',
+      backgroundColor,
+      borderRadius,
+      opacity,
+    })
+    layer.append(shape)
   }
-  return layer
+  if (layer.childElementCount) return { root, bounds, layer }
+}
+
+function matchesFrame(a: DOMRect, b: DOMRect) {
+  return (
+    Math.abs(a.left - b.left) < 1 &&
+    Math.abs(a.top - b.top) < 1 &&
+    Math.abs(a.width - b.width) < 1 &&
+    Math.abs(a.height - b.height) < 1
+  )
 }
 
 export const vLoadingSurface: ObjectDirective<HTMLElement> = {
@@ -116,19 +123,50 @@ export const vLoadingSurface: ObjectDirective<HTMLElement> = {
       return
     leaving.add(host)
     const siblings = Array.from(host.children)
-    const layer = snapshot(siblings.filter((node) => node.hasAttribute('data-loading-surface')))
+    const frames = siblings
+      .filter((node) => node.hasAttribute('data-loading-surface'))
+      .map(snapshot)
+      .filter((frame) => frame !== undefined)
     void nextTick(() => {
       leaving.delete(host)
-      if (!host.isConnected || !layer.childElementCount) return
+      if (!host.isConnected || !frames.length) return
       const existing = new Set(siblings)
       const added = Array.from(host.children)
-        .filter((node) => !existing.has(node))
+        .filter((node) => !existing.has(node) && !node.hasAttribute('data-loading-surface'))
         .slice(0, 32)
         .filter(visible)
-      if (added.length) reveal(added)
-      document.body.append(layer)
-      const fade = layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 290, easing: 'ease-out' })
-      fade.onfinish = fade.oncancel = () => layer.remove()
+      if (!added.length) return
+
+      // Match before reveal translates the content. Shorter, moved or missing
+      // replacements must not leave bars over the next panel or fixed controls.
+      const targets = added
+        .filter(
+          (node) => node.matches('div, article, section') && !node.matches(selector) && !node.querySelector(selector),
+        )
+        .map((node) => ({
+          node,
+          bounds: node.getBoundingClientRect(),
+          anchor: getComputedStyle(node).position === 'static',
+          left: node.clientLeft,
+          top: node.clientTop,
+        }))
+      reveal(added)
+      for (const frame of frames) {
+        if (frame.root.parentElement === host) continue
+        const target = targets.find(({ bounds }) => matchesFrame(bounds, frame.bounds))
+        if (!target) continue
+        const { node, anchor, left, top } = target
+        const { layer } = frame
+        if (anchor) node.dataset.loadingAnchor = ''
+        // An absolute layer starts at the padding edge, DOMRects at the border edge.
+        layer.style.translate = `${-left}px ${-top}px`
+        node.append(layer)
+        const fade = layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 290, easing: 'ease-out' })
+        fade.onfinish = fade.oncancel = () => {
+          layer.remove()
+          if (anchor) delete node.dataset.loadingAnchor
+        }
+      }
     })
   },
 }
