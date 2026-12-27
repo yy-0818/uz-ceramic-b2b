@@ -1,6 +1,7 @@
 import { tileSpecification } from './spec.ts'
 export type Locale = 'zh' | 'ru' | 'uz' | 'en'
 export type ProductWithColors = {
+  product_id?: string
   image_url?: string | null
   visual?: import('./design.ts').Visual | null
   model: string

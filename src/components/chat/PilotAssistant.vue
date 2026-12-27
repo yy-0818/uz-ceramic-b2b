@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useAuth } from '@/composables/useAuth'
 import { financeQuestion, financeNotice } from '../../../supabase/functions/tileport-ai-chat/privacy'
+import { useCart } from '@/composables/useCart'
+import { allows } from '@/lib/staffPermissions'
 import PilotCheckout from './PilotCheckout.vue'
 import { computed, nextTick, onUnmounted, ref } from 'vue'
 import { events } from '../../../supabase/functions/tileport-ai-chat/events'
@@ -21,8 +23,48 @@ const question = ref(''),
   context = ref<Filter>()
 const checkout = ref<InstanceType<typeof PilotCheckout>>()
 const { appUser } = useAuth()
+const props = defineProps<{ customer?: boolean }>()
+const emit = defineEmits<{ human: [] }>()
+const cart = props.customer ? useCart() : undefined
+const cartAllowed = computed(() => props.customer && allows(appUser.value, 'checkout'))
 const canOrder = computed(() => appUser.value?.id === '13674a05-5c1a-4f58-be17-727ee6afcd1d')
-type Tile = ReturnType<typeof matchStock>[number] & { orderable?: boolean; image?: string; quantity?: number }
+type Tile = ReturnType<typeof matchStock>[number] & {
+  productId?: string
+  rate?: number
+  orderable?: boolean
+  image?: string
+  quantity?: number
+}
+function inCart(c: Tile) {
+  return cart?.qtyOfColor(c.productId || '', c.shade, c.grade) || 0
+}
+function add(c: Tile) {
+  if (!props.customer) {
+    checkout.value?.add({ model: c.model, grade: c.grade, shade: c.shade, qty: Number(c.quantity) })
+    return
+  }
+  if (
+    !cartAllowed.value ||
+    !cart ||
+    !c.productId ||
+    !c.rate ||
+    !c.quantity ||
+    !Number.isInteger(c.quantity) ||
+    c.quantity < 1 ||
+    inCart(c) + c.quantity > c.boxes
+  )
+    return
+  cart.addLines([
+    {
+      product_id: c.productId,
+      color_code: c.shade,
+      stock_level: c.grade === 2 ? 2 : 1,
+      boxes: c.quantity,
+      model: c.model,
+      conversion_rate: Number(c.rate),
+    },
+  ])
+}
 const pane = ref<HTMLElement>()
 const messages = ref<
   Array<{
@@ -223,6 +265,11 @@ async function respond(turn: Turn) {
   }
   // Discard any partial answer on disconnect. Never concatenate the offline response.
   turn.answer = ''
+  if (props.customer) {
+    turn.mode = 'TilePort'
+    turn.answer = labels[turn.lang].failed + ' · ' + labels[turn.lang].human
+    return
+  }
   const filter = local
   let mode = labels[turn.lang].offline
   const products = filter.intent === 'stock' || filter.intent === 'help' ? await loadTestProducts() : undefined
@@ -257,13 +304,20 @@ async function respond(turn: Turn) {
   last.value = q
   Object.assign(turn, { answer, lang, mode, cards, choices })
 }
-void control('status')
+if (!props.customer) void control('status')
 </script>
 <template>
   <div class="flex flex-col min-h-0 flex-1">
     <div ref="pane" @scroll.passive="trackScroll" class="flex-1 overflow-y-auto p-4 space-y-4" aria-live="polite">
       <div v-if="!messages.length && !state.waiting && !state.reply" class="rounded-2xl bg-primary/5 p-4 space-y-3">
-        <strong class="text-primary">TilePort · {{ l.title }}</strong>
+        <strong class="text-primary">
+          TilePort ·
+          {{
+            customer
+              ? { zh: '智能选砖', en: 'Tile assistant', ru: 'Подбор плитки', uz: 'Plitka tanlash' }[locale]
+              : l.title
+          }}
+        </strong>
         <p class="text-xs text-muted-foreground">{{ l.notice }}</p>
         <div class="grid grid-cols-2 gap-2">
           <button
@@ -315,7 +369,7 @@ void control('status')
             {{ labels[m.lang].need }} {{ c.needed }} {{ labels[m.lang].boxes }} · {{ c.total }} m²
             {{ c.enough ? '' : labels[m.lang].short }}
           </p>
-          <div v-if="c.orderable && canOrder" class="flex items-center gap-2 text-sm">
+          <div v-if="c.orderable && (canOrder || cartAllowed)" class="flex items-center gap-2 text-sm">
             <input
               v-model.number="c.quantity"
               :aria-label="labels[m.lang].boxes"
@@ -328,19 +382,29 @@ void control('status')
             {{ labels[m.lang].boxes }}
             <button
               class="ml-auto bg-primary/10 rounded-lg p-2 text-primary disabled:opacity-40"
-              :disabled="!Number.isInteger(c.quantity) || !c.quantity || c.quantity < 1 || c.quantity > c.boxes"
-              @click="checkout?.add({ model: c.model, grade: c.grade, shade: c.shade, qty: Number(c.quantity) })"
+              :disabled="
+                !Number.isInteger(c.quantity) || !c.quantity || c.quantity < 1 || c.quantity + inCart(c) > c.boxes
+              "
+              @click="add(c)"
             >
-              {{ { zh: '加入清单', ru: 'Добавить', en: 'Add to list', uz: 'Qo‘shish' }[locale] }}
+              {{
+                customer
+                  ? { zh: '加入购物车', en: 'Add to cart', ru: 'В корзину', uz: 'Savatga' }[locale]
+                  : { zh: '加入清单', ru: 'Добавить', en: 'Add to list', uz: 'Qo‘shish' }[locale]
+              }}
             </button>
           </div>
+          <RouterLink v-if="cartAllowed && inCart(c)" class="block text-primary font-semibold" to="/checkout">
+            {{ { zh: '购物车内', en: 'In cart', ru: 'В корзине', uz: 'Savatda' }[locale] }} {{ inCart(c) }}
+            {{ l.boxes }} · {{ { zh: '核对并下单', en: 'Review cart', ru: 'Проверить', uz: 'Tekshirish' }[locale] }} →
+          </RouterLink>
         </article>
       </div>
       <p v-if="state.waiting">{{ l.waiting }}</p>
       <p v-if="state.reply">{{ l.reply }} · {{ state.reply }}</p>
       <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
     </div>
-    <PilotCheckout v-if="canOrder && !state.waiting && !state.reply" ref="checkout" />
+    <PilotCheckout v-if="!customer && canOrder && !state.waiting && !state.reply" ref="checkout" />
     <div class="p-3 border-t space-y-2 pb-[max(12px,env(safe-area-inset-bottom))]">
       <button
         v-if="state.waiting || state.reply"
@@ -361,7 +425,11 @@ void control('status')
           >
             {{ l[k] }}
           </button>
-          <button class="px-2 text-primary" :disabled="busy || blocked" @click="control('handoff')">
+          <button
+            class="px-2 text-primary"
+            :disabled="busy || blocked"
+            @click="customer ? emit('human') : control('handoff')"
+          >
             {{ l.human }}
           </button>
         </div>

@@ -48,3 +48,17 @@ it('separates design questions from explicit stock, price and support requests',
     expect(designRequest(q, 'zh', null)).toBe(true)
   for (const q of ['A12P001是什么颜色', '灰色砖价格', '客厅转人工']) expect(designRequest(q, 'zh', null)).toBe(false)
 })
+it('keeps customer checkout in the regular cart and product IDs outside model input', async () => {
+  const r = await lookup(
+    'I12J958 D1 要10箱下单',
+    'zh',
+    null,
+    async () => ({ demo: false, models: [{ ...models[0], product_id: 'private-id' }] }),
+    undefined,
+    true,
+    true,
+  )
+  expect(r.cards[0]).toMatchObject({ productId: 'private-id', rate: 1.44, quantity: 10 })
+  expect(r.prepare).toBe(false)
+  expect(JSON.stringify(r.facts)).not.toContain('private-id')
+})

@@ -37,6 +37,10 @@ Deno.serve(async (req) => {
       if (!response.ok) return false
       const state = await response.json()
       return state.allowed === true && !state.waiting && !state.reply
+        ? state.customer === true
+          ? 'customer'
+          : 'test'
+        : false
     }
     const [auth, access] = await Promise.all([fetch(base + '/auth/v1/user', { headers: userHeaders }), currentAccess()])
     if (!auth.ok) return send({}, 401)
@@ -64,16 +68,22 @@ Deno.serve(async (req) => {
       return response.json()
     }
     const streaming = stream === true && answer === true
-    const pilot = id === '13674a05-5c1a-4f58-be17-727ee6afcd1d'
+    const customer = access === 'customer'
+    const pilot = customer || id === '13674a05-5c1a-4f58-be17-727ee6afcd1d'
     const lang = ['zh', 'ru', 'uz', 'en'].includes(locale) ? locale : 'zh'
     const styling = pilot && streaming && designRequest(question, lang, previous)
     async function readCatalog() {
-      const response = await fetch(base + '/rest/v1/rpc/' + (pilot ? 'tp_tile_catalog' : 'test_stock_catalog'), {
-        method: 'POST',
-        headers: userHeaders,
-        body: '{}',
-        signal: AbortSignal.timeout(8000),
-      })
+      const response = await fetch(
+        base +
+          '/rest/v1/rpc/' +
+          (customer ? 'tp_customer_ai_catalog' : pilot ? 'tp_tile_catalog' : 'test_stock_catalog'),
+        {
+          method: 'POST',
+          headers: userHeaders,
+          body: '{}',
+          signal: AbortSignal.timeout(8000),
+        },
+      )
       if (!response.ok) throw Error('catalog')
       return response.json()
     }
@@ -83,19 +93,27 @@ Deno.serve(async (req) => {
       ? reservation.then((result) => (result === 'reserved' ? interpret(question, previous, key) : undefined))
       : undefined
     const straightforward =
-      streaming && !styling ? lookup(question, lang, previous, readCatalog, undefined, pilot) : undefined
+      streaming && !styling ? lookup(question, lang, previous, readCatalog, undefined, pilot, customer) : undefined
     const catalog = styling ? readCatalog() : undefined
     const [result, parsed, records, ready] = await Promise.all([reservation, design, catalog, straightforward])
     if (result !== 'reserved') return send({ mode: result })
     const found =
       ready ??
       (streaming
-        ? await lookup(question, lang, previous, records ? async () => records : readCatalog, parsed?.prefs, pilot)
+        ? await lookup(
+            question,
+            lang,
+            previous,
+            records ? async () => records : readCatalog,
+            parsed?.prefs,
+            pilot,
+            customer,
+          )
         : null)
     async function generate(push: (delta: string) => void) {
       const payload = found
         ? {
-            instructions: instructions(found.demo, !!found.facts.topModel),
+            instructions: instructions(found.demo, !!found.facts.topModel, customer),
             input: JSON.stringify({ question, ...found.facts }),
             max_output_tokens: 650,
           }
@@ -149,7 +167,7 @@ Deno.serve(async (req) => {
         }),
         streaming ? currentAccess() : true,
       ])
-      if (!allowed) return { mode: 'denied' }
+      if (!allowed || (streaming && allowed !== access)) return { mode: 'denied' }
       if (data.status !== 'completed') throw Error('incomplete')
       const item = data.output.find((o: { type: string }) => o.type === 'message')?.content?.[0]
       if (item?.type !== 'output_text') throw Error('refused')
