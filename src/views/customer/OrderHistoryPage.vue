@@ -124,10 +124,6 @@ function statusText(order: OrderRow) {
   const queue = lane(order)
   return queue === 'review' || queue === 'closed' ? oc(queue) : t(historyLabel(order))
 }
-function nextStep(order: OrderRow) {
-  const queue = lane(order)
-  return queue === 'ship' ? oc('ship') : queue === 'follow' ? t('workspace.factory') : ''
-}
 function chatTarget(o: OrderRow) {
   if (!allows(login.appUser.value, 'chat')) return
   const id = login.isAdmin.value ? (o.sub_account_id ?? o.account_id) : login.account.value?.id
@@ -570,8 +566,6 @@ const pullEnabled = onPageRefresh(
               <Skeleton class="h-3 w-1/3" />
               <Skeleton class="h-4 w-1/4" />
             </div>
-            <Skeleton class="h-4 w-1/2" />
-            <Skeleton v-if="login.isAdmin.value" class="h-4 w-1/3" />
             <div class="flex items-center justify-between border-t pt-2">
               <Skeleton class="h-4 w-20" />
               <Skeleton class="size-11 rounded-lg" />
@@ -640,25 +634,6 @@ const pullEnabled = onPageRefresh(
                 </span>
                 <strong>{{ fmtM2((o.items ?? []).reduce((sum, i) => sum + Number(i.m2_total ?? 0), 0)) }}</strong>
               </div>
-              <div
-                v-if="o.parent_review === 'approved' || o.parent_review === 'rejected'"
-                class="text-xs"
-                :class="o.parent_review === 'rejected' ? 'text-destructive' : 'text-primary'"
-              >
-                {{ t('child.' + o.parent_review) }}
-              </div>
-              <p v-if="salesDocument(o)" class="text-xs text-muted-foreground">
-                {{ t('ledgerHistory.sales') }} · {{ salesDocument(o) }}
-              </p>
-              <p
-                v-if="historyStatus(o) !== 'cancelled' && o.ledger_progress?.invoice"
-                class="text-xs text-muted-foreground"
-              >
-                {{ t('workspace.' + o.ledger_progress.invoice) }}
-              </p>
-              <p v-if="nextStep(o)" class="text-xs font-semibold text-amber-800 dark:text-amber-300">
-                {{ nextStep(o) }}
-              </p>
               <div
                 class="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm"
                 :class="{ 'pr-12': chatTarget(o) && !canDraft(o) }"
@@ -744,22 +719,6 @@ const pullEnabled = onPageRefresh(
                   <Badge v-change="historyStatus(o)" :data-order-status="historyStatus(o)">
                     {{ statusText(o) }}
                   </Badge>
-                  <p
-                    v-if="historyStatus(o) !== 'cancelled' && o.ledger_progress?.invoice"
-                    class="mt-1 text-xs text-primary whitespace-normal"
-                  >
-                    {{ t('workspace.' + o.ledger_progress.invoice) }}
-                  </p>
-                  <p
-                    v-if="salesDocument(o)"
-                    class="mt-1 text-xs text-muted-foreground whitespace-normal [overflow-wrap:anywhere]"
-                  >
-                    {{ t('ledgerHistory.sales') }}
-                    <span class="inline-block max-w-full font-mono text-foreground">{{ salesDocument(o) }}</span>
-                  </p>
-                  <p v-if="nextStep(o)" class="text-xs whitespace-normal text-amber-800 dark:text-amber-300">
-                    {{ nextStep(o) }}
-                  </p>
                 </TableCell>
                 <TableCell v-if="showPrice" class="text-right font-semibold tabular-nums whitespace-normal">
                   {{ estimate(o) }}
