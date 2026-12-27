@@ -1,8 +1,8 @@
-# ZP · B2B
+# TilePort · ZP B2B
 
 [简体中文](README.md) | **English**
 
-ZP · B2B is a wholesale ceramic tile ordering platform for the ZP factory in Uzbekistan. Customers browse tiles and order by the box. Staff record orders in the accounts and ship them from the warehouse. The factory’s Ledger system supplies customer records, inventory and account prices.
+TilePort is a wholesale ceramic tile ordering platform for the ZP factory in Uzbekistan. Customers browse tiles and order by the box. Staff record orders in the accounts and ship them from the warehouse. The factory’s Ledger system supplies customer records, inventory and account prices.
 
 ## Features
 
@@ -14,8 +14,10 @@ ZP · B2B is a wholesale ceramic tile ordering platform for the ZP factory in Uz
 - **Support** — Exchange messages and order cards, track unread messages and manage conversations from the staff workspace.
 - **Test accounts** — Super admins can create staff and test users. Test customers use simulated products and checkout without creating live orders.
 - **Interface** — Russian, Uzbek, Chinese and English, theme switching, mobile layouts, a PWA service worker and optional Sentry monitoring.
+- **Workspace** — Find models with an optional photo filter, start a purchase draft from an existing platform order and share offers or showroom views.
+- **Notifications** — Subscribe to Web Push on supported devices and send a test notification.
 
-Shipping in B2B and recording stock movements in Ledger are separate operations. B2B does not push orders to ERP, create Ledger sales documents or lock stock across systems.
+Ledger delivery is configurable. A delivery receipt confirms that Ledger received the order. Staff still need to check prices and warehouse allocations before conversion.
 
 ## Technology
 
@@ -87,47 +89,22 @@ GitHub Actions also checks types, Vitest, lint, changed file formatting, image p
 
 ## Roles and routes
 
-| Role | Home and access |
+| User | Main routes |
 | --- | --- |
-| `admin` | `/admin/products` — products, allocations, accounts, assisted orders, finance, warehouse, support and notifications |
-| Super admin | An `admin` with `is_super_admin=true` can also access `/settings/staff` and `/settings/test-customers`. |
-| `customer` / `fin_customer` | `/catalog` — checkout, own orders, chat, notifications and settings |
-| `guest` | `/guest/products` — limited catalog access |
-| `test_customer` | `/catalog` — simulated products, pricing and checkout |
+| Customers (`customer`, `fin_customer`) | Workspace `/workspace`, purchasing `/purchase`, sales `/sales`, catalog `/catalog`, prices `/prices`, orders `/orders` and balances `/finance/balances` |
+| Staff (`admin`) | Products `/admin/products`, assignments `/admin/assign`, accounts `/admin/accounts`, ordering on behalf of customers, orders, finance `/finance` and chat `/chat`, subject to grants |
+| Super admins | Additional access to `/settings/permissions`, `/settings/staff` and `/settings/test-customers` |
+| Guests (`guest`) | Product and inventory browsing within granted permissions |
+| Test customers (`test_customer`) | Catalog and simulated checkout only |
 
-Admins and live customers can view daily stock receipts at `/receipts` and account funds at `/finance/balances`. The legacy roles `checker`, `finance` and `warehouse` have no dedicated home pages. Old bookmarks redirect from `/audit` to `/orders`, `/admin/staff` to `/settings/staff`, and both `/admin/prices` and `/admin/accounts/import` to `/admin/accounts`.
-
-Public routes include `/login`, `/forgot-password`, `/reset-password` and `/customer-invite`. Sign-in preserves valid internal destinations.
+Staff and customers can choose an accessible workspace or catalog as their login page on this device. Shared offers and showroom views open at `/offer` and `/showroom/view`. Both `/audit` and `/warehouse` redirect to `/orders`. See [routes](src/router/index.ts) and [staff permissions](src/lib/staffPermissions.ts).
 
 ## Business rules
 
-### Customer identity
-
-Ledger supplies customer names, tax IDs, categories, account types and status. B2B maps numeric Ledger IDs to stable UUIDs and stores login links, inventory permissions and order history. Admins explicitly sync identities. Refreshing the cached directory leaves login permissions unchanged. Regrouping accounts with existing logins requires additional validation.
-
-Orders record the parent account and selected subaccount. Account types are `1_public`, `2_cash` and `3_export`. Source events and scheduled refreshes update the directory cache. Quotes and live orders validate source data again.
-
-### Inventory and visibility
-
-- `ledger.stock_summary()` supplies inventory by full model code. Sync preserves product IDs, images and existing customer groups.
-- Grade 1 includes premium tiles. Grade 2 is counted separately. Available whole boxes exclude reservations and boxes awaiting loading.
-- Ledger StockShare grants access by customer category, model and grade. Manual assignments can cover unmatched models while preserving grade restrictions. Daily receipts respect the same scope.
-- The scheduled sync runs every five minutes. A failed sync preserves the last successful snapshot. If Ledger returns no sharing rules, inventory can refresh without updating grants.
-
-### Pricing and orders
-
-The catalog has no universal unit price. The selected account, product category, grade and region determine the quote. The server checks prices again at submission and stores the original customer and quote snapshots. Later edits leave those snapshots intact.
-
-New orders use **USD per square meter**. Multiply whole boxes by the grade-specific area per box and the unit price. Round each line to two decimal places before summing. Historical UZS-per-box orders keep their original units.
-
-Customers can submit items with missing prices. The total stays hidden until staff supply all prices before accounting. A source read failure blocks submission. Available category credit deducts outstanding unshipped orders. An unknown outstanding amount leaves remaining credit unknown. Exceeding the limit alone does not block submission.
-
-```text
-pending ──► accounted ──► shipped
-   └──────► cancelled
-```
-
-New orders go directly to accounting. Both `pending` and historical `audited` orders can be recorded or cancelled. Once recorded, an order can only move to shipment. Shipping deducts allocated inventory. Status changes appear in `order_status_log`. See the [order status migration](supabase/migrations/20261211000000_remove_order_review.sql).
+1. **Identity and inventory.** Ledger supplies customer records. Directory refresh preserves login bindings. Inventory sync reads `b2b_stock_snapshot` and applies StockShare rules and reservations. Check the customer's model and grade permissions when investigating missing stock.
+2. **Pricing.** Select a specific account. The server rechecks the quote and stores a snapshot. For USD per square meter, multiply boxes by area per box for that grade and by unit price. Round each line to two decimals before summing. Missing prices require follow-up. A failed source request blocks submission.
+3. **Approval and delivery.** Child orders requiring approval wait for the parent. Super admins can disable delivery, select parent accounts or include all regular customers. Exclusions take precedence. Enabling delivery does not backfill orders placed while disabled.
+4. **Tracking.** The list shows platform status. Open `/orders/:id` for sales documents and Didox details. A signature alone does not establish payment. For delivery failures check `order_sync_outbox` and the [recovery guide](docs/order-bridge.md) before retrying.
 
 ## Deployment
 
@@ -157,20 +134,16 @@ Inventory, directory and price lookups share four server-side settings — `B2B_
 | `reset-staff-password` | Reset staff or test passwords | `true` |
 | `change-own-password` | Change the current user's password | `true` |
 | `uzi-erp-customers` | Directory, identity sync, cache refresh, funds, receipts, quotes and orders | `true` |
-| `sync-ledger-inventory` | Scheduled inventory and StockShare sync | `false` |
+| `sync-ledger-inventory` | Inventory, reservations and StockShare sync | `true` |
+| `dispatch-ledger-orders` | Deliver queued orders to Ledger | `false` |
+| `tileport-ai-chat` | AI chat pilot for allowlisted test customers | `true` |
+| `web-push` | Device notifications | `false` |
 
 ```sh
 supabase functions deploy
 ```
 
-For individual deployments, the two functions with gateway JWT verification disabled use these commands.
-
-```sh
-supabase functions deploy complete-invite --no-verify-jwt
-supabase functions deploy sync-ledger-inventory --no-verify-jwt
-```
-
-The invitation function validates the origin and a single-use invitation. Inventory sync checks `x-ledger-inventory-token`. Review `supabase/config.toml`, `supabase/functions/_shared/staff-origin.ts`, Secrets, Cron and Vault for the target environment.
+Use [the project configuration](supabase/config.toml) for gateway JWT settings. Inventory sync requires both a gateway JWT and `x-ledger-inventory-token` matching `LEDGER_INVENTORY_CRON_TOKEN`. Order delivery checks `x-order-token` against `LEDGER_ORDER_TOKEN`. Configure a separate Ledger sender, Vault and Cron following the [order bridge guide](docs/order-bridge.md).
 
 ### Frontend and authentication
 

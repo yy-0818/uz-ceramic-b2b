@@ -1,4 +1,4 @@
-# ZP · B2B
+# TilePort · ZP B2B
 
 **简体中文** | [English](README.en.md)
 
@@ -15,8 +15,10 @@
 - **聊天与通知**：客户会话、后台客服工作区、订单卡片、消息未读数及通知中心。
 - **账号管理**：超级管理员可维护员工与测试客户账号；测试客户使用模拟商品和结算流程，不创建真实订单。
 - **界面与运维**：俄语 / 乌兹别克语 / 中文 / 英语、主题切换、移动端适配、PWA Service Worker 和可选 Sentry 错误监控。
+- **工作台与复购**：找砖时可筛选有实拍图的型号，从已有平台订单创建采购草稿，也可分享报价和展厅效果。
+- **离线通知**：支持 Web Push 的设备可订阅通知并发送测试消息。
 
-当前尚未实现向 ERP 推送订单、自动生成流水账销售单或跨系统锁库存。B2B 发货与流水账出库仍是独立流程。
+平台可按客户范围向流水账推送订单。收到接收回执后，仍需流水账员工核价、分仓并确认转单。
 
 ## 技术栈
 
@@ -88,52 +90,31 @@ GitHub Actions 包含类型检查、Vitest、Lint、变更文件格式、图片�
 
 ## 角色与入口
 
-当前业务入口以路由守卫和数据库权限为准：
-
-| 角色 | 首页与主要权限 |
+| 角色 | 常用入口 |
 | --- | --- |
-| 管理员 `admin` | `/admin/products`；商品、库存分配、账号管理、代下单、财务、仓库、客服与通知 |
-| 超级管理员 | `admin` 且 `is_super_admin=true`；额外访问 `/settings/staff` 和 `/settings/test-customers` |
-| 客户 `customer` / `fin_customer` | `/catalog`；每日入库、账户资金、结算、自己的订单、聊天、通知与设置 |
-| 访客 `guest` | `/guest/products`；受限商品浏览 |
-| 测试客户 `test_customer` | `/catalog`；模拟商品与结算，不接真实价格、不写真实订单 |
+| 正式客户 `customer` / `fin_customer` | 工作台 `/workspace`、采购 `/purchase`、销售 `/sales`、目录 `/catalog`、价格表 `/prices`、订单 `/orders`、账户资金 `/finance/balances` |
+| 管理员 `admin` | 按授权使用商品管理 `/admin/products`、库存分配 `/admin/assign`、账户管理 `/admin/accounts`、代下单、订单、财务 `/finance` 和客服 `/chat` |
+| 超级管理员 | 另可进入权限设置 `/settings/permissions`、员工管理 `/settings/staff` 和测试客户管理 `/settings/test-customers` |
+| 访客 `guest` | 按授权浏览商品与库存 |
+| 测试客户 `test_customer` | 商品目录与模拟结算，不创建真实订单 |
 
-`checker`、`finance`、`warehouse` 是历史角色，不再作为当前独立业务入口。旧地址 `/admin/staff` 跳转至 `/settings/staff`，`/admin/prices` 与 `/admin/accounts/import` 跳转至 `/admin/accounts`。
-
-管理员和正式客户可访问每日入库 `/receipts` 和账户资金 `/finance/balances`。旧审核入口 `/audit` 跳转至 `/orders`。
-
-公共页面包括 `/login`、`/forgot-password`、`/reset-password` 和 `/customer-invite`。未登录访问业务页面会跳转登录并保留合法的站内目标地址。
+管理员和正式客户可在本机选择有权访问的工作台或商品目录作为登录首页。分享报价 `/offer` 和展厅 `/showroom/view` 可公开访问。旧入口 `/audit` 和 `/warehouse` 均跳转至 `/orders`。具体限制见[路由守卫](src/router/index.ts)和[员工权限](src/lib/staffPermissions.ts)。
 
 ## 关键业务约定
 
-### 客户身份与目录
+### 客户身份与库存
 
-- 流水账是客户名称、税号、类别、账户类型和启停状态的来源；B2B 保存由流水账数字 ID 编码的稳定 UUID、登录绑定、库存权限和历史关联。
-- 管理员“同步客户关联”才会整理本地身份；普通刷新不改变登录授权。有登录绑定的客户组重组会经过额外校验。
-- 账号管理读取目录缓存，通过来源事件、后台补偿刷新和 Realtime 更新。正式报价及下单仍实时校验来源资料。
-- 账户类型为 `1_public` / `2_cash` / `3_export`，订单明确记录父账户及所选子账户。
+- 流水账维护客户名称、税号、类别、账户类型和启停状态。平台保存登录绑定、库存权限及历史关联。目录刷新不会自动创建登录凭据。
+- 库存同步读取流水账 `b2b_stock_snapshot`，按完整型号匹配商品，结合 StockShare 共享规则和预留信息更新库存。排查客户看不到商品时，先核对客户组、型号和等级授权。
+- 管理员和正式客户可按权限查看库存 `/inventory`、每日入库 `/receipts` 和展厅 `/showroom`。
 
-### 库存与可见范围
+### 从报价到履约
 
-- 流水账 `ledger.stock_summary()` 提供库存（与客户目录和价格表共用服务端配置 `B2B_LEDGER_SUPABASE_URL`、`B2B_LEDGER_SUPABASE_ANON_KEY`、`B2B_LEDGER_INVENTORY_EMAIL` 和 `B2B_LEDGER_INVENTORY_PASSWORD`），按完整型号匹配；同步保留商品 ID、图片及已有客户组配置。
-- 一级与优等品汇总为一级，二级独立计算；扣除预留和待装货后按整箱销售。
-- 流水账 StockShare 按客户类别、型号和等级分配可见库存。手动分配可补充未匹配的型号，不能扩大已有等级权限。每日入库也按授权范围显示。
-- 定时同步每五分钟执行，失败保留上次成功快照。若流水账未返回共享规则，库存仍可更新，分配权限保持不变。B2B 发货仍使用既有账户分配库存扣减逻辑。
-
-### 价格与订单
-
-- 目录不展示统一单价；选择具体账户后，按流水账价格表和商品类别核价。
-- 新订单按 **USD/平方米** 计价：箱数 × 对应等级每箱面积 × 单价，逐行金额四舍五入两位后合计。旧 UZS/箱订单保留原口径。
-- 缺价可提交为待报价；存在空价行时不展示完整订单金额，记账前必须补齐。来源读取故障会阻止提交。
-- 服务端重新核价并保存原始报价快照，后续来源改名、调价或后台补价不覆盖历史快照。
-- 分类可用授信扣除平台尚未发货的有效订单金额。金额无法确定时，剩余额度未知。超额本身不阻止提交。
-
-```text
-pending ──► accounted ──► shipped
-   └──────► cancelled
-```
-
-新订单提交后直接待记账。历史 `audited` 订单和 `pending` 订单均可记账或取消。已记账订单只能发货。发货时扣减账户分配库存，状态变更写入 `order_status_log`。详见[订单状态迁移](supabase/migrations/20261211000000_remove_order_review.sql)。
+1. **选账户并核价**。选择具体账户（`1_public`、`2_cash` 或 `3_export`），提交时服务端重新核价并保存快照。美元每平方米计价的订单按箱数 × 对应等级每箱面积 × 单价计算，逐行四舍五入到两位小数再求和。历史苏姆每箱订单保留原口径。
+2. **处理缺价与审批**。缺价行需后续补价，来源读取故障会阻止提交。需审核的子账号订单由主账号批准后才可投递，免审订单跳过该步骤。
+3. **按范围推送**。超级管理员可在「账户 → 订单推送」中关闭推送、指定主账户或选择全部正式客户。排除名单优先，开启后不会补推关闭期间未登记的订单。
+4. **跟踪履约**。列表展示平台订单状态，销售单和 Didox 明细在 `/orders/:id` 查看。队列中的 `received` 仅代表流水账已接收，Didox 已签也不能作为结清依据。
+5. **排查异常**。按订单 ID 查询 `order_sync_outbox` 的状态、重试次数和最近错误。按[订单接入与恢复指南](docs/order-bridge.md)处理，保留原订单 ID、队列记录和库存占用。
 
 ## 部署
 
@@ -152,7 +133,7 @@ supabase db push
 
 仓库配置包含现有项目 ID；使用其他环境时先核对目标项目。历史迁移包含演示数据和指定员工迁移，`20261208000001_staff_access.sql` 还会校验指定超级管理员；全新项目应先审阅这些前提并制定初始化方案。开发数据重置是独立维护操作，不属于常规启动步骤。
 
-接入步骤分别见 [流水账库存同步](docs/LEDGER_INVENTORY_SYNC.md) 和 [账户价格与目录缓存](supabase/LEDGER_ORDER_PRICING.md)。
+库存、目录与价格查询共用服务端配置 `B2B_LEDGER_SUPABASE_URL`、`B2B_LEDGER_SUPABASE_ANON_KEY`、`B2B_LEDGER_INVENTORY_EMAIL` 和 `B2B_LEDGER_INVENTORY_PASSWORD`。
 
 ### Edge Functions
 
@@ -167,17 +148,20 @@ supabase db push
 | `reset-staff-password` | 重置员工及测试客户密码 | `true` |
 | `change-own-password` | 登录用户修改自己的密码 | `true` |
 | `uzi-erp-customers` | 客户目录、身份同步、缓存刷新、资金、每日入库、报价与下单 | `true` |
-| `sync-ledger-inventory` | 定时同步流水账库存和 StockShare 权限 | `false` |
+| `sync-ledger-inventory` | 同步库存、预留和 StockShare 权限 | `true` |
+| `dispatch-ledger-orders` | 向流水账投递队列中的订单 | `false` |
+| `tileport-ai-chat` | 面向白名单测试客户的 AI 聊天试点 | `true` |
+| `web-push` | 设备离线通知 | `false` |
 
 ```sh
 supabase functions deploy
-# 单独部署匿名邀请入口时显式关闭网关 JWT 校验
-supabase functions deploy complete-invite --no-verify-jwt
-# 库存入口通过专用请求头令牌校验
-supabase functions deploy sync-ledger-inventory --no-verify-jwt
 ```
 
-`complete-invite` 在函数内校验来源与一次性邀请凭证；`sync-ledger-inventory` 校验 `x-ledger-inventory-token`。其余函数除网关验证外还执行自身身份与权限检查。部署时同时核对 `supabase/functions/_shared/staff-origin.ts` 中的站点来源规则、外部来源 Secrets、Cron 和 Vault 配置。
+部署时沿用[项目配置](supabase/config.toml)中的网关校验设置。
+
+- 库存同步需要网关 JWT，且请求头 `x-ledger-inventory-token` 必须匹配 `LEDGER_INVENTORY_CRON_TOKEN`。请勿给该函数添加 `--no-verify-jwt`。
+- 订单投递校验请求头 `x-order-token` 与 `LEDGER_ORDER_TOKEN`。按[订单接入指南](docs/order-bridge.md)配置独立发送账号、Vault 和 Cron，再启用推送。
+- 邀请入口校验来源与一次性凭证。离线推送需配置推送密钥和 `PUSH_WORKER_TOKEN`。
 
 ### 前端与登录回调
 
