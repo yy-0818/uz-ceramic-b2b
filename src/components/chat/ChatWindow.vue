@@ -9,7 +9,7 @@ import { useMessaging } from '@/composables/chat/messaging'
 import ChatDesk from './ChatDesk.vue'
 const PilotAssistant = defineAsyncComponent(() => import('./PilotAssistant.vue'))
 excludePageRefresh()
-defineProps<{
+const props = defineProps<{
   pilot?: boolean
   position?: { bottom?: string; right?: string }
   hideMobileTrigger?: boolean
@@ -21,7 +21,7 @@ const open = ref(false),
   selected = ref('')
 const route = useRoute()
 watch(
-  () => route.fullPath,
+  () => (props.pilot ? route.path : route.fullPath),
   () => {
     open.value = false
     selected.value = ''

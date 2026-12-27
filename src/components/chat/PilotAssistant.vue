@@ -7,7 +7,7 @@ import { supabase } from '@/lib/supabase'
 import { loadTestProducts, testProducts } from '@/lib/testCatalog'
 import { classify, matchStock, stockReply, type Filter } from '@/lib/aiPilot'
 import { pilotAccess } from '@/lib/pilotAccess'
-import { labels } from '@/lib/pilotLabels'
+import { labels, starters } from '@/lib/pilotLabels'
 const { locale } = useI18n()
 const l = computed(() => labels[locale.value])
 const question = ref(''),
@@ -21,7 +21,6 @@ const messages = ref<
     id: string
     pending: boolean
     failed: boolean
-    intro: string
     q: string
     choices: string[]
     answer: string
@@ -50,10 +49,17 @@ function trackScroll() {
 async function parse(turn: Turn) {
   const controller = new AbortController()
   active = controller
-  const timer = setTimeout(() => controller.abort(), 15000)
+  const timer = setTimeout(() => controller.abort(), 40000)
   try {
     const { data, error: err } = await supabase.functions.invoke('tileport-ai-chat', {
-      body: { question: turn.q, requestId: turn.id, stream: true },
+      body: {
+        question: turn.q,
+        requestId: turn.id,
+        stream: true,
+        answer: true,
+        locale: turn.lang,
+        previous: context.value,
+      },
       signal: controller.signal,
     })
     if (err) {
@@ -65,7 +71,7 @@ async function parse(turn: Turn) {
     for await (const frame of events(data.body)) {
       if (!alive) return
       if (frame.type === 'delta' && typeof frame.delta === 'string') {
-        turn.intro += frame.delta
+        turn.answer += frame.delta
         scroll()
       }
       if (frame.type === 'done') return frame
@@ -110,7 +116,6 @@ function enqueue(text = question.value, quickAction = false) {
     pending: true,
     failed: false,
     answer: '',
-    intro: '',
     mode: '',
     cards: [],
     choices: [],
@@ -118,7 +123,6 @@ function enqueue(text = question.value, quickAction = false) {
   })
   if (messages.value.length > 20) messages.value.shift()
   const turn = messages.value[messages.value.length - 1]
-  if (quickAction) turn.mode = 'quick'
   queue.push(turn)
   full.value = queue.length >= 4
   follow.value = true
@@ -136,7 +140,6 @@ async function drain() {
         await respond(turn)
       } catch {
         turn.failed = true
-        turn.intro = ''
         turn.answer = labels[turn.lang].failed
       } finally {
         turn.pending = false
@@ -170,20 +173,25 @@ async function control(action: string) {
 async function respond(turn: Turn) {
   const q = turn.q
   const local = classify(q, turn.lang)
-  const useAI = turn.mode !== 'quick' && ['unknown', 'stock'].includes(local.intent)
   turn.mode = ''
-  // Start the scoped catalog request alongside classification. Never reuse results between accounts.
-  const catalog = local.intent === 'stock' || local.intent === 'help' ? loadTestProducts().catch(() => null) : undefined
-  const result = useAI ? await parse(turn) : undefined
+  const result = await parse(turn)
   if (!alive) return
-  const filter = result?.mode === 'ai' ? classify(q, turn.lang, result.filter) : local
-  let mode = result?.mode === 'ai' ? 'GPT-6 Luna' : labels[turn.lang].offline
-  if (result?.mode !== 'ai') turn.intro = ''
-  const productsTask =
-    catalog ??
-    (filter.intent === 'stock' || filter.intent === 'help' ? loadTestProducts().catch(() => null) : undefined)
-  const products = await productsTask
-  if (products === null) throw Error('catalog')
+  if (result?.complete === true && result.mode === 'ai' && turn.answer.trim()) {
+    await sync()
+    if (!alive || state.value.waiting || state.value.reply) throw Error('paused')
+    turn.cards = result.cards
+    turn.choices = result.choices
+    turn.lang = result.language
+    turn.mode = 'GPT-6 Luna' + (result.demo ? ' · ' + labels[turn.lang].demo : '')
+    context.value = result.context
+    last.value = q
+    return
+  }
+  // Discard any partial answer on disconnect. Never concatenate the offline response.
+  turn.answer = ''
+  const filter = local
+  let mode = labels[turn.lang].offline
+  const products = filter.intent === 'stock' || filter.intent === 'help' ? await loadTestProducts() : undefined
   await sync()
   if (!alive || state.value.waiting || state.value.reply) throw Error('paused')
   const lang = filter.language
@@ -220,20 +228,33 @@ void control('status')
 <template>
   <div class="flex flex-col min-h-0 flex-1">
     <div ref="pane" @scroll.passive="trackScroll" class="flex-1 overflow-y-auto p-4 space-y-4" aria-live="polite">
-      <div class="rounded-2xl bg-primary/5 p-4 space-y-2">
+      <div v-if="!messages.length && !state.waiting && !state.reply" class="rounded-2xl bg-primary/5 p-4 space-y-3">
         <strong class="text-primary">TilePort · {{ l.title }}</strong>
         <p class="text-xs text-muted-foreground">{{ l.notice }}</p>
-        <p>{{ l.help }}</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button
+            v-for="[title, prompt] in starters[locale]"
+            :key="title"
+            type="button"
+            class="rounded-xl bg-background border px-3 py-3 text-left hover:border-primary active:bg-primary/10"
+            :disabled="blocked"
+            @click="quick(prompt)"
+          >
+            <span class="block text-primary font-semibold">{{ title }}</span>
+            <span class="block mt-1 text-xs text-muted-foreground">{{ prompt }}</span>
+          </button>
+        </div>
       </div>
       <div v-for="m in messages" data-turn :key="m.id" class="space-y-2 break-words">
         <p class="ml-auto w-fit max-w-[90%] rounded-2xl bg-primary text-primary-foreground px-4 py-2">{{ m.q }}</p>
         <small v-if="!m.pending" class="text-muted-foreground">{{ m.mode }}</small>
-        <p v-if="m.pending || m.intro" role="status" class="text-muted-foreground">
-          {{ m.intro }}
-          <span v-if="m.pending" class="animate-pulse">•••</span>
+        <p class="whitespace-pre-wrap leading-relaxed" data-answer>
+          {{ m.answer }}
+          <span v-if="m.pending" class="animate-pulse text-primary" aria-hidden="true">
+            {{ m.answer ? '▍' : '•••' }}
+          </span>
         </p>
         <button v-if="m.failed" class="text-primary" @click="quick(m.q)">{{ l.send }} ↻</button>
-        <p>{{ m.answer }}</p>
         <div v-if="m.choices.length" class="flex flex-wrap gap-2">
           <button
             v-for="name in m.choices"

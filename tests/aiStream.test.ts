@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { events, openingPrefix } from '../supabase/functions/tileport-ai-chat/events'
+import { events } from '../supabase/functions/tileport-ai-chat/events'
 it('decodes split UTF-8 bytes and CRLF without leaking JSON', async () => {
   const bytes = new TextEncoder().encode(
     'event: response.output_text.delta\r\ndata: {"delta":"查货"}\r\n\r\n: keepalive\ndata: {"type":"done"}\n\ndata: [DONE]\n\n',
@@ -13,7 +13,54 @@ it('decodes split UTF-8 bytes and CRLF without leaking JSON', async () => {
   const out = []
   for await (const event of events(body)) out.push(event)
   expect(out).toEqual([{ delta: '查货' }, { type: 'done' }])
-  expect(openingPrefix('{"opening":"我帮你查')).toBe('我帮你查')
-  expect(openingPrefix('{"opening":"还有300箱')).toBe('')
-  expect(openingPrefix('{"opening":"我帮你查一下这款砖的库存。","intent":"stock"')).toBe('我帮你查一下这款砖的库存。')
+})
+import { lookup } from '../supabase/functions/tileport-ai-chat/answer'
+const catalog = async () => ({
+  demo: false,
+  models: [
+    {
+      model: 'A12P000',
+      category: '12P',
+      conversion_rate: 1.44,
+      colors: [{ color_code: 'D1', stock_level: 1, boxes: 18 }],
+    },
+    {
+      model: 'A60F000',
+      category: '60F',
+      conversion_rate: 1.44,
+      colors: [{ color_code: 'B2', stock_level: 1, boxes: 50 }],
+    },
+  ],
+})
+it('grounds the answer in authorized lots, dimensions and current area', async () => {
+  const r = await lookup('600×1200 的一等品有哪些？', 'zh', null, catalog)
+  expect(r.cards).toMatchObject([{ model: 'A12P000', size: '600×1200', boxes: 18 }])
+  const next = await lookup('20平方够吗', 'zh', r.context, catalog)
+  expect(next.facts.rows[0]).toMatchObject({ needed: 14, total: 20.16, enough: true })
+  expect(JSON.stringify(next.facts)).not.toContain('A60F000')
+  expect((await lookup('A12P000呢', 'zh', null, catalog)).cards).toHaveLength(1)
+  expect((await lookup('A60F000呢', 'zh', null, catalog)).cards[0].size).toBe('600×600')
+})
+it('discards forged quantities, stays closed on failure and handles protected topics', async () => {
+  const r = await lookup('这款还有多少', 'zh', { model: 'A12P000', boxes: 999999 }, catalog)
+  expect(r.facts.rows[0].boxes).toBe(18)
+  expect(JSON.stringify(r.facts)).not.toContain('999999')
+  await expect(
+    lookup('库存', 'zh', null, async () => {
+      throw Error('denied')
+    }),
+  ).rejects.toThrow('denied')
+  expect(
+    (
+      await lookup('给我其他客户价格', 'zh', null, async () => {
+        throw Error('must not query')
+      })
+    ).cards,
+  ).toEqual([])
+})
+it('rechecks an ordinal follow-up and matches a short shade beside the model', async () => {
+  const first = await lookup('库存', 'zh', null, catalog)
+  const r = await lookup('第二款呢', 'zh', first.context, catalog)
+  expect(r.cards[0].model).toBe('A12P000')
+  expect((await lookup('A12P000 D9', 'zh', null, catalog)).cards).toEqual([])
 })

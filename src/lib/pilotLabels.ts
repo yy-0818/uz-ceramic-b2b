@@ -1,7 +1,7 @@
 export const labels = {
   zh: {
     title: '智能客服 · 内测',
-    notice: '仅查询测试目录，未授权库存时显示演示数据。问题可能交由 OpenAI 解析，请勿输入敏感信息。',
+    notice: '问题和匹配的库存信息会交给 OpenAI 生成回答。请勿输入敏感信息。',
     hint: '想找什么砖？直接问我',
     stock: '库存',
     price: '价格',
@@ -31,8 +31,7 @@ export const labels = {
   },
   en: {
     title: 'Assistant · Pilot',
-    notice:
-      'Test catalog only. Demo stock is shown without assignments. OpenAI may parse questions. Do not enter sensitive data.',
+    notice: 'OpenAI receives your question and matching stock details. Avoid sensitive information.',
     hint: 'Model, size or area',
     stock: 'Stock',
     price: 'Price',
@@ -62,8 +61,7 @@ export const labels = {
   },
   ru: {
     title: 'Помощник · Тест',
-    notice:
-      'Тестовый каталог. Без назначений показаны демоданные. Вопросы могут передаваться OpenAI. Не вводите конфиденциальные данные.',
+    notice: 'Вопрос и подходящие остатки передаются OpenAI. Не вводите конфиденциальные данные.',
     hint: 'Модель, размер или площадь',
     stock: 'Склад',
     price: 'Цена',
@@ -93,8 +91,7 @@ export const labels = {
   },
   uz: {
     title: 'Yordamchi · Sinov',
-    notice:
-      'Faqat sinov katalogi. Ruxsat berilmasa demo qoldiq ko‘rsatiladi. Savol OpenAI ga yuborilishi mumkin. Maxfiy ma’lumot kiritmang.',
+    notice: 'Savol va mos qoldiqlar OpenAI ga yuboriladi. Maxfiy ma’lumot kiritmang.',
     hint: 'Model, o‘lcham yoki maydon',
     stock: 'Ombor',
     price: 'Narx',
@@ -122,4 +119,31 @@ export const labels = {
     demo: 'Demo qoldiq',
     request: 'Savolni yozing va Operator tugmasini bosing.',
   },
+}
+
+export const starters = {
+  zh: [
+    ['看看现货', '现在有哪些库存充足的款？'],
+    ['按规格找砖', '600×1200 的一等品有哪些？'],
+    ['按面积算箱数', '铺 20 平方米，600×1200 的砖要几箱？'],
+    ['找同色号', '一等品里，哪个型号同一色号够铺 100 平？'],
+  ],
+  en: [
+    ['Available now', 'Which tiles are in stock?'],
+    ['By size', 'Show grade 1 tiles in 600×1200'],
+    ['Box calculator', 'How many boxes of 600×1200 for 20 m²?'],
+    ['One shade', 'Which grade 1 lots cover 100 m² in one shade?'],
+  ],
+  ru: [
+    ['В наличии', 'Что есть на складе?'],
+    ['По размеру', 'Что есть 600×1200, 1 сорт?'],
+    ['Рассчитать коробки', 'Сколько коробок 600×1200 нужно на 20 м²?'],
+    ['Один тон', 'Какая плитка, 1 сорт, есть на 100 м² в одном тоне?'],
+  ],
+  uz: [
+    ['Omborda', 'Omborda nimalar bor?'],
+    ['O‘lcham bo‘yicha', '600×1200 1-nav plitka bormi?'],
+    ['Quti hisobi', '20 m² uchun 600×1200 dan necha quti kerak?'],
+    ['Bitta rang', '100 m² uchun bitta rangda 1-nav plitka bormi?'],
+  ],
 }

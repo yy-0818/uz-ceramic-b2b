@@ -17,11 +17,18 @@ for (const allowed of [true, false]) {
         'invoke: async (name, { body }) => {',
         `invoke: async (name, { body }) => {
           if(name==='tileport-ai-chat'){
-            if(!body.stream) throw Error('missing stream')
+            if(!body.stream||!body.answer) throw Error('missing stream')
             return {data:new Response(new ReadableStream({start(c){
              function emit(event){c.enqueue(new TextEncoder().encode('data: '+JSON.stringify(event)+'\\n\\n'))}
-             emit({type:'delta',delta:'我帮你查一下'})
-             const finish=()=>{emit({type:'delta',delta:'这款砖的库存。'});emit({type:'done',mode:'ai',filter:{intent:'stock'}});c.close()}
+             const first=body.question.includes('600×1200')
+             const text=first?'同一色号够用，':'这款还剩 32 箱。'
+             emit({type:'delta',delta:text})
+             const finish=()=>{
+               emit({type:'delta',delta:first?'20 平需要 14 箱。':'你打算铺多大面积？'})
+               emit({type:'done',complete:true,mode:'ai',language:'zh',cards:[],choices:[],context:{model:'A12P000'}})
+               c.close()
+             }
+             if(body.question==='断流测试'){c.close();return}
              if(body.question.includes('600×1200'))window.addEventListener('finish-answer',finish,{once:true})
              else finish()
             }}),{headers:{'Content-Type':'text/event-stream'}}),error:null}
@@ -39,12 +46,12 @@ for (const allowed of [true, false]) {
     }
     await button.click()
     const panel = page.locator('#global-chat-panel')
-    await panel.locator('input').fill('600×1200 一等品 20㎡')
-    await panel.getByText('发送', { exact: true }).click()
+    await expect(panel.getByText('找同色号', { exact: true })).toBeVisible()
+    await panel.getByText('按面积算箱数', { exact: true }).click()
     const input = panel.locator('input')
     await expect(input).toHaveValue('')
     await expect(input).toBeEnabled()
-    await expect(panel.locator('[data-turn]').first()).toContainText('我帮你查一下')
+    await expect(panel.locator('[data-turn]').first()).toContainText('同一色号够用，')
     await input.fill('demo 0601呢')
     await input.press('Enter')
     await expect(panel.locator('[data-turn]')).toHaveCount(2)
@@ -55,16 +62,11 @@ for (const allowed of [true, false]) {
     await expect(panel.locator('[data-turn]').last()).toContainText('还剩 32 箱')
     await expect(input).toHaveValue('下一条草稿')
     await expect(panel.getByText(/GPT-6 Luna/).first()).toBeVisible()
-    for (const [q, text] of [
-      ['20平够吗', '铺 20㎡ 要拿 14 箱'],
-      ['你知道什么', '我能查你看得到的砖'],
-    ]) {
-      await panel.locator('input').fill(q)
-      await panel.getByText('发送', { exact: true }).click()
-      await expect(panel.locator('[data-turn]').last()).toContainText(text)
-    }
-    await panel.getByText('价格', { exact: true }).click()
-    await expect(panel.getByText('测试账号未开放真实报价。')).toBeVisible()
+    await expect(panel.locator('[data-answer]').first()).toHaveText('同一色号够用，20 平需要 14 箱。')
+    await input.fill('断流测试')
+    await input.press('Enter')
+    await expect(panel.locator('[data-turn]').last()).toContainText('本地匹配')
+    await expect(panel.locator('[data-turn]').last()).not.toContainText('这款还剩 32 箱')
     await panel.getByText('转人工').click()
     await expect(panel.getByText(/自动回复已暂停/)).toBeVisible()
   })
