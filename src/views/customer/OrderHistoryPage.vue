@@ -693,7 +693,7 @@ const pullEnabled = onPageRefresh(
               <col style="width: 90px" />
               <col style="width: 115px" />
               <col v-if="showPrice" style="width: 115px" />
-              <col style="width: 60px" />
+              <col style="width: 154px" />
             </colgroup>
             <TableHeader class="sticky top-0 z-10 bg-muted">
               <TableRow>
@@ -718,15 +718,6 @@ const pullEnabled = onPageRefresh(
               >
                 <TableCell class="text-sm font-semibold tabular-nums">
                   <span>{{ o.order_no }}</span>
-                  <button
-                    v-if="canDraft(o)"
-                    type="button"
-                    class="block text-left whitespace-normal text-xs text-primary hover:underline py-2"
-                    :disabled="drafting"
-                    @click.stop="draft(o)"
-                  >
-                    {{ archiveWord('again') }}
-                  </button>
                 </TableCell>
                 <TableCell class="text-xs text-muted-foreground">{{ fmtDate(o.created_at) }}</TableCell>
                 <TableCell>
@@ -769,15 +760,26 @@ const pullEnabled = onPageRefresh(
                   {{ estimate(o) }}
                 </TableCell>
                 <TableCell class="text-right">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    :aria-label="t('chat.viewOrder') + ' ' + o.order_no"
-                    :data-row-order="o.id"
-                    @click="viewOrder(o.id)"
-                  >
-                    <ChevronRight class="size-4" />
-                  </Button>
+                  <div class="flex items-center justify-end gap-1">
+                    <button
+                      v-if="canDraft(o)"
+                      type="button"
+                      class="whitespace-normal rounded-lg bg-primary/5 text-xs text-primary hover:bg-primary/10 px-2 py-2"
+                      :disabled="drafting"
+                      @click.stop="draft(o)"
+                    >
+                      {{ archiveWord('again') }}
+                    </button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      :aria-label="t('chat.viewOrder') + ' ' + o.order_no"
+                      :data-row-order="o.id"
+                      @click="viewOrder(o.id)"
+                    >
+                      <ChevronRight class="size-4" />
+                    </Button>
+                  </div>
                 </TableCell>
               </TableRow>
             </TableBody>

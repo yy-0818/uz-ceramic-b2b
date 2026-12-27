@@ -37,9 +37,12 @@ test('pending orders include historical orders and block accounting without pric
   await page.goto('/orders?tab=platform')
   await page.getByRole('button', { name: '待记账', exact: true }).click()
   const link = (id: string) =>
-    page
-      .getByRole('link', { name: new RegExp(id) })
-      .or(page.getByRole('row').filter({ hasText: id }).getByRole('button'))
+    page.getByRole('link', { name: new RegExp(id) }).or(
+      page
+        .getByRole('row')
+        .filter({ hasText: id })
+        .getByRole('button', { name: new RegExp(id) }),
+    )
   await expect(link('NEW-ORDER')).toBeVisible()
   await expect(link('OLD-REVIEW')).toBeVisible()
   await expect(link('BOOKED')).toHaveCount(0)
