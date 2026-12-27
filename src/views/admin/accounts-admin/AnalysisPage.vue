@@ -63,6 +63,7 @@ const today = new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10)
 const shift = (d: string, n: number) => new Date(Date.parse(d) + dayMs * n).toISOString().slice(0, 10)
 const date = (v: string, options: Intl.DateTimeFormatOptions = { dateStyle: 'short', timeStyle: 'short' }) =>
   new Date(v).toLocaleString(locale.value, { timeZone: 'Asia/Tashkent', ...options })
+const periods = ['todayOnly', 'yesterday', 'last7', 'last30', 'custom']
 const period = ref('last7'),
   from = ref(shift(today, -6)),
   to = ref(today),
@@ -401,25 +402,30 @@ const pullEnabled = onPageRefresh(
         </nav>
       </div>
       <div class="my-3 flex flex-wrap items-center gap-2">
-        <div class="flex min-w-0 max-w-full overflow-auto rounded-xl border bg-card p-1">
-          <button
-            v-for="k in ['todayOnly', 'yesterday', 'last7', 'last30', 'custom']"
-            :key="k"
-            :aria-pressed="period === k"
-            class="shrink-0"
-            @click="preset(k)"
-          >
+        <Select
+          v-if="mobile"
+          :model-value="period"
+          :aria-label="l('period')"
+          class="h-11 min-w-0 flex-1"
+          :options="periods.map((value) => ({ value, label: l(value) }))"
+          @update:model-value="(value) => value && preset(value)"
+        />
+        <div v-else class="flex min-w-0 max-w-full overflow-auto rounded-xl border bg-card p-1">
+          <button v-for="k in periods" :key="k" :aria-pressed="period === k" class="shrink-0" @click="preset(k)">
             {{ l(k) }}
           </button>
         </div>
-        <template v-if="period === 'custom'">
-          <input v-model="from" type="date" :aria-label="l('period')" />
-          <input v-model="to" type="date" :aria-label="l('period')" />
-        </template>
+        <div
+          v-if="period === 'custom'"
+          class="max-md:order-last max-md:grid max-md:basis-full max-md:grid-cols-2 max-md:gap-2 md:contents"
+        >
+          <input v-model="from" class="min-w-0 max-md:min-h-11" type="date" :aria-label="l('period')" />
+          <input v-model="to" class="min-w-0 max-md:min-h-11" type="date" :aria-label="l('period')" />
+        </div>
         <template v-if="section !== 'overview'">
           <button
             :aria-label="l('filterBy')"
-            class="inline-flex gap-1 items-center border bg-card md:ml-auto"
+            class="inline-flex gap-1 items-center border bg-card max-md:size-11 max-md:justify-center md:ml-auto"
             :aria-pressed="filters"
             @click="filters = !filters"
           >
@@ -428,7 +434,7 @@ const pullEnabled = onPageRefresh(
             <i v-if="kind || search || device" class="size-2 rounded-full bg-current" />
           </button>
           <button
-            class="inline-flex gap-1 items-center border bg-card"
+            class="inline-flex gap-1 items-center border bg-card max-md:size-11 max-md:justify-center"
             :disabled="busy || !records.length || exporting || error"
             :aria-label="l('exportRows')"
             :title="l('exportRows')"

@@ -157,6 +157,21 @@
 }
 
 @layer components {
+  .header-action {
+    @apply inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-foreground md:size-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .header-action:is(:focus-visible, :active, [aria-expanded='true']) {
+    @apply bg-primary/10 text-primary;
+  }
+  @media (hover: hover) {
+    .header-action:hover {
+      @apply bg-muted text-primary;
+    }
+  }
+  .header-action > svg {
+    @apply size-5 shrink-0;
+    stroke-width: 2;
+  }
   .surface-card {
     box-shadow: var(--shadow-card);
   }
@@ -1013,16 +1028,6 @@ html.theme-transition::view-transition-new(root) {
   .studio .workspace main input:is([type='search'], [type='text'], [type='number']):focus {
     font-size: 16px;
   }
-  .studio .workspace .app-header .quick-launch {
-    width: 36px;
-  }
-  .studio .workspace .app-header > div:last-child {
-    gap: 0;
-  }
-  .studio .workspace .app-header > div:last-child button {
-    max-width: 44px;
-    padding-inline: 4px;
-  }
 }
 
 @media (min-width: 768px) {
@@ -1038,8 +1043,7 @@ html.theme-transition::view-transition-new(root) {
     border-radius: 10px;
   }
   .studio .bounded-page ~ .chat-fab svg {
-    width: 19px;
-    height: 19px;
+    @apply size-5;
   }
   .studio .bounded-page ~ .chat-fab:is(:hover, :focus-visible) {
     color: hsl(var(--primary));

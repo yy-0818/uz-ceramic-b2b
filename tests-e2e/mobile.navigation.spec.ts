@@ -16,6 +16,40 @@ test.beforeEach(async ({ page, baseURL }) => {
   )
 })
 
+test('header actions keep consistent icons and tap targets across themes', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/admin/products')
+  const actions = page.locator('.app-header .header-action')
+  await expect(actions).toHaveCount(4)
+  for (const theme of ['light', 'dark']) {
+    if (theme === 'dark') {
+      await page.getByRole('button', { name: '切换到深色' }).tap()
+      await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+    }
+    await expect
+      .poll(() =>
+        actions.evaluateAll((buttons) => {
+          const colors = new Set<string>()
+          for (const button of buttons) {
+            const icon = button.querySelector('svg')!
+            const style = getComputedStyle(icon)
+            colors.add(style.stroke)
+            if (
+              button.clientWidth !== 44 ||
+              button.clientHeight !== 44 ||
+              style.width !== '20px' ||
+              style.height !== '20px' ||
+              parseFloat(style.strokeWidth) !== 2
+            )
+              return false
+          }
+          return colors.size === 1
+        }),
+      )
+      .toBe(true)
+  }
+})
+
 test('language switching is directly available in the mobile header and accepts touch', async ({ page }) => {
   await page.goto('/admin/staff')
   const trigger = page.locator('header [data-locale-menu]')

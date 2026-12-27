@@ -3,6 +3,7 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import MobileActions from '@/components/ui/MobileActions.vue'
 import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useRoute } from 'vue-router'
@@ -111,6 +112,14 @@ const start = useField('/orders/start'),
   focus = useField('/orders/focus'),
   compact = useField('/orders/compact')
 const showPrice = computed(() => priceVisible.value && compact.value !== 'hide')
+const canViewReservations = computed(() =>
+  Boolean(
+    (login.role.value === 'admin' && allows(login.appUser.value, 'inventory')) ||
+    (['customer', 'fin_customer'].includes(login.role.value ?? '') &&
+      login.account.value &&
+      inventoryAccess.value?.reservations),
+  ),
+)
 const narrow = useMediaQuery('(max-width: 639px)')
 const queues = ['review', 'follow', 'ship'] as const
 const reviewing = ref(false)
@@ -353,28 +362,30 @@ const pullEnabled = onPageRefresh(
           </Button>
         </div>
         <div class="flex items-center gap-1">
-          <Button variant="outline" class="tool" :title="t('ledgerHistory.archive')" @click="archiveOpen = true">
-            <Archive class="size-4" />
-            <span class="max-xl:sr-only">{{ t('ledgerHistory.archive') }}</span>
-          </Button>
-          <Button
-            v-if="
-              (login.role.value === 'admin' && allows(login.appUser.value, 'inventory')) ||
-              (['customer', 'fin_customer'].includes(login.role.value ?? '') &&
-                login.account.value &&
-                inventoryAccess?.reservations)
-            "
-            :title="t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own')"
-            class="tool"
-            variant="outline"
-            size="sm"
-            @click="router.push({ name: 'inventory', query: { tab: 'reserved', q: keyword.trim() || undefined } })"
-          >
-            <Warehouse class="size-4" />
-            <span class="max-xl:sr-only">
-              {{ t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own') }}
-            </span>
-          </Button>
+          <MobileActions v-slot="{ mobile }" :inline="!canViewReservations">
+            <Button
+              variant="outline"
+              :class="mobile ? '' : 'tool'"
+              :title="t('ledgerHistory.archive')"
+              @click="archiveOpen = true"
+            >
+              <Archive class="size-4" />
+              <span :class="{ 'max-xl:sr-only': !mobile }">{{ t('ledgerHistory.archive') }}</span>
+            </Button>
+            <Button
+              v-if="canViewReservations"
+              :title="t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own')"
+              :class="mobile ? '' : 'tool'"
+              variant="outline"
+              size="sm"
+              @click="router.push({ name: 'inventory', query: { tab: 'reserved', q: keyword.trim() || undefined } })"
+            >
+              <Warehouse class="size-4" />
+              <span :class="{ 'max-xl:sr-only': !mobile }">
+                {{ t(login.role.value === 'admin' ? 'inventory.reserved' : 'inventory.own') }}
+              </span>
+            </Button>
+          </MobileActions>
         </div>
         <details
           class="filters text-xs min-w-0 open:basis-full"
@@ -814,7 +825,13 @@ const pullEnabled = onPageRefresh(
     height: 2.75rem;
   }
   .order-tools {
-    gap: 4px;
+    gap: 6px;
+  }
+}
+@media (max-width: 767px) {
+  .rails button {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

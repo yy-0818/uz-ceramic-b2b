@@ -7,7 +7,7 @@ import { signal } from '@/lib/usageSignal'
 import { ref, computed, watch, shallowRef, onActivated, onDeactivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { createReusableTemplate, useLocalStorage, useWindowSize } from '@vueuse/core'
-import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from 'radix-vue'
+import MobileActions from '@/components/ui/MobileActions.vue'
 import { useSales } from '@/views/trade/access'
 import { useTradeWords } from '@/views/trade/words'
 import { accessible } from '@/lib/staffPermissions'
@@ -24,7 +24,6 @@ import { useProducts } from '@/composables/useProducts'
 import { useCart } from '@/composables/useCart'
 import {
   ChevronLeft,
-  Ellipsis,
   X,
   Search,
   Star,
@@ -61,10 +60,6 @@ const phone = computed(() => width.value < 768)
 const searchHint = computed(() =>
   phone.value ? t(width.value < 410 ? 'workspace.modelSearch' : 'modify.search') : t('common.search') + ' · 600×600',
 )
-const moreOpen = ref(false)
-watch(phone, () => {
-  moreOpen.value = false
-})
 const [DefineActions, FinderActions] = createReusableTemplate()
 const [DefineModes, FinderModes] = createReusableTemplate()
 const viewNames = computed(() => ({ grid: t('catalogUi.gallery'), list: t('catalogUi.list'), table: w('table') }))
@@ -164,18 +159,12 @@ function toggleFilters() {
   if (phone.value && showFilters.value) advanced.value = false
 }
 function toggleDemand() {
-  moreOpen.value = false
   advanced.value = !advanced.value
   if (phone.value && advanced.value) showFilters.value = false
 }
 function toggleBatch() {
-  moreOpen.value = false
   batch.value = !batch.value
   picks.value = []
-}
-function switchView(view: string) {
-  mode.value = view
-  moreOpen.value = false
 }
 const detail = shallowRef(new Map<string, Product>())
 let generation = 0
@@ -361,7 +350,6 @@ onActivated(() => {
   if (customer.value) void loadMarks()
 })
 onDeactivated(() => {
-  moreOpen.value = false
   display.value?.close()
   generation++
   busy.value = false
@@ -395,7 +383,7 @@ const pullEnabled = onPageRefresh(
           :class="{ on: mode === k }"
           :aria-label="viewNames[k]"
           :title="viewNames[k]"
-          @click="switchView(k)"
+          @click="mode = k"
         >
           <component :is="icon" :size="17" />
           <span v-if="phone">{{ viewNames[k] }}</span>
@@ -424,7 +412,6 @@ const pullEnabled = onPageRefresh(
           :aria-label="w('display')"
           @click="
             () => {
-              moreOpen = false
               shown = undefined
               showing = true
               display?.showModal()
@@ -439,7 +426,6 @@ const pullEnabled = onPageRefresh(
           :aria-label="w('refresh')"
           @click="
             () => {
-              moreOpen = false
               emit('refresh')
               loadMarks()
             }
@@ -473,24 +459,10 @@ const pullEnabled = onPageRefresh(
         <button v-if="batch && canBatch" class="batch-cancel" @click="toggleBatch">
           {{ t('common.cancel') }} · {{ picks.length }}
         </button>
-        <PopoverRoot v-else v-model:open="moreOpen">
-          <PopoverTrigger as-child>
-            <button class="more" :aria-label="t('common.more')"><Ellipsis :size="21" /></button>
-          </PopoverTrigger>
-          <PopoverPortal>
-            <PopoverContent
-              align="end"
-              :side-offset="5"
-              :collision-padding="12"
-              :aria-label="t('common.more')"
-              class="menu-surface finder-menu max-h-[var(--radix-popover-content-available-height)] w-64 overflow-y-auto overscroll-contain p-2"
-              @close-auto-focus="showing && $event.preventDefault()"
-            >
-              <FinderModes />
-              <FinderActions />
-            </PopoverContent>
-          </PopoverPortal>
-        </PopoverRoot>
+        <MobileActions v-else>
+          <FinderModes />
+          <FinderActions />
+        </MobileActions>
       </div>
       <div v-else class="head">
         <nav class="finder-nav" :aria-label="w('hub')">
@@ -1069,13 +1041,13 @@ button:disabled {
   gap: 10px;
   border-bottom: 1px solid hsl(var(--border));
 }
-.finder-actions {
+.head .finder-actions {
   display: flex;
   align-items: center;
   gap: 4px;
   margin-left: auto;
 }
-.finder-actions button {
+.head .finder-actions button {
   font-size: 13px;
 }
 .finder-actions button:not(.on):hover {
@@ -1121,7 +1093,8 @@ button:disabled {
 .filter-pickers {
   display: contents;
 }
-.view-modes {
+.head .view-modes,
+.filters .view-modes {
   @apply flex ml-auto rounded-xl bg-muted;
 }
 @container (max-width: 980px) {
@@ -1218,32 +1191,8 @@ button:disabled {
 .phone-head .count {
   @apply mx-2 mr-auto rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary whitespace-nowrap;
 }
-.phone-head .more {
-  @apply p-0 data-[state=open]:bg-muted;
-}
 .phone-head .batch-cancel {
   @apply text-sm font-semibold;
-}
-.finder-menu .view-modes {
-  @apply grid grid-cols-3 gap-1 p-1;
-}
-.finder-menu .view-modes button {
-  @apply flex-col min-h-14 gap-1 px-1 text-xs text-muted-foreground;
-}
-.finder-menu .view-modes .on {
-  @apply bg-card font-semibold text-primary shadow-sm;
-}
-.finder-menu .finder-actions {
-  @apply flex-col items-stretch gap-0 mt-2;
-}
-.finder-menu .finder-actions button {
-  @apply justify-start gap-3 min-h-11 text-sm;
-}
-.finder-menu .finder-actions svg {
-  @apply text-primary;
-}
-.finder-menu .finder-actions button.on {
-  @apply bg-primary/10 text-primary;
 }
 @media (max-width: 767px) {
   .finder-panel {

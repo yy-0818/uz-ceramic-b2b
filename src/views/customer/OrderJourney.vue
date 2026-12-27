@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MobileActions from '@/components/ui/MobileActions.vue'
 import { computed } from 'vue'
 import { accessible } from '@/lib/staffPermissions'
 import { useAuth } from '@/composables/useAuth'
@@ -36,12 +37,15 @@ const financeTarget = computed(() => {
 })
 </script>
 <template>
-  <RouterLink
-    v-if="financeTarget"
-    :to="financeTarget"
-    class="inline-flex items-center gap-1 text-xs font-medium text-primary px-2 min-h-10 hover:bg-muted rounded-lg"
-  >
-    {{ oc('finance') }}
-    <ArrowUpRight class="size-4 shrink-0" />
-  </RouterLink>
+  <MobileActions :inline="!financeTarget">
+    <RouterLink
+      v-if="financeTarget"
+      :to="financeTarget"
+      class="inline-flex items-center gap-1 text-xs font-medium text-primary px-2 min-h-10 hover:bg-muted rounded-lg"
+    >
+      {{ oc('finance') }}
+      <ArrowUpRight class="size-4 shrink-0" />
+    </RouterLink>
+    <slot />
+  </MobileActions>
 </template>

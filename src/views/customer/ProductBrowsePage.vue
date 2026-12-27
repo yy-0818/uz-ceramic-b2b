@@ -473,7 +473,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
           :title="t('workspace.' + mode)"
           :aria-pressed="quick === (mode === 'quick')"
           @click="quick = mode === 'quick'"
-          class="group flex size-11 max-sm:h-10 items-center justify-center text-muted-foreground hover:text-primary aria-pressed:text-accent-foreground xl:w-auto"
+          class="group flex size-11 items-center justify-center text-muted-foreground hover:text-primary aria-pressed:text-accent-foreground xl:w-auto"
         >
           <span
             class="flex h-9 w-10 items-center justify-center gap-1.5 rounded-full group-aria-pressed:bg-accent xl:h-8 xl:w-auto xl:px-3"
@@ -601,7 +601,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
         <RouterLink
           v-if="role !== 'test_customer'"
           :class="{ 'max-sm:hidden': showModels }"
-          class="inline-flex h-11 min-w-10 items-center justify-center gap-1 rounded-xl bg-primary/10 px-2 text-sm text-primary shrink-0"
+          class="inline-flex h-11 min-w-10 max-md:min-w-11 items-center justify-center gap-1 rounded-xl bg-primary/10 px-2 text-sm text-primary shrink-0"
           :to="{ path: '/catalog', query: { hub: 'find', q: search || undefined } }"
           :aria-label="fw('hub')"
         >
@@ -1341,7 +1341,20 @@ const pullEnabled = onPageRefresh(refreshInventory, {
   .catalog-home .catalog-cart {
     grid-area: 2 / 2;
     max-width: 100%;
-    min-height: 2.5rem;
+    min-height: 2.75rem;
+  }
+  .catalog-home .catalog-stock > button {
+    min-height: 2.75rem;
+  }
+  .catalog-home .catalog-stock > button:first-of-type {
+    container-type: inline-size;
+    flex: 1 1 4rem;
+    overflow-wrap: anywhere;
+  }
+  @container (max-width: 85px) {
+    .catalog-home .catalog-stock > button > svg {
+      display: none;
+    }
   }
   .catalog-home .catalog-stock {
     grid-area: 2 / 1;

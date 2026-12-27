@@ -1,3 +1,4 @@
+import { toolbarAction } from './support/toolbar'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 
@@ -44,8 +45,8 @@ test('staff dialogs are styled, trap focus, and restore focus on Escape', async 
 test('shows the four official exchange rates in a mobile dialog', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/admin/accounts')
-  const trigger = page.getByRole('button', { name: '实时汇率' })
-  await trigger.click()
+  const trigger = page.locator('.account-toolbar .mobile-more')
+  await (await toolbarAction(page, '实时汇率', '.account-toolbar')).click()
   const dialog = page.getByRole('dialog', { name: '实时汇率' })
   await expect(dialog.getByRole('row')).toHaveCount(5)
   await expect(dialog.getByRole('rowheader', { name: '人民币 CNY' })).toBeVisible()
@@ -173,6 +174,7 @@ test('mobile staff forms scroll within the viewport and reset dialog renders', a
   await expect(dialog).toHaveCSS('opacity', '1')
   await page.screenshot({ path: '/tmp/uz-ceramic-staff-dialog-mobile.png' })
   await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /更多.*Dilshod/ }).click()
   await page.getByRole('button', { name: /重置员工密码.*Dilshod/ }).click()
   await expect(page.getByRole('dialog', { name: '重置员工密码' })).toBeVisible()
   await expect(page.getByRole('dialog', { name: '重置员工密码' })).toHaveCSS('opacity', '1')

@@ -26,10 +26,10 @@ const pick = (value: string) => {
       data-locale-menu
       type="button"
       :aria-label="`${t('interfaceText.language')}: ${current.native}`"
-      class="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-xl px-2 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      class="header-action gap-1 md:w-auto md:px-2"
     >
-      <Globe class="h-4 w-4" />
-      <span class="text-xs font-medium">{{ current.label }}</span>
+      <Globe />
+      <span class="hidden text-xs font-medium md:inline">{{ current.label }}</span>
     </DropdownMenuTrigger>
     <DropdownMenuPortal>
       <DropdownMenuContent

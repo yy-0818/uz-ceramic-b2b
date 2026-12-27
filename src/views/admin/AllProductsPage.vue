@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MobileActions from '@/components/ui/MobileActions.vue'
 import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useWords } from '@/components/finder/tools'
@@ -72,7 +73,11 @@ const layout = ref<'list' | 'gallery'>('list')
 const detailId = ref<string | null>(null)
 const detail = computed(() => items.value.find((product) => product.product_id === detailId.value))
 const filterCount = computed(
-  () => Number(categoryFilter.value !== 'all') + Number(onlyWithStock.value) + Number(missingImage.value),
+  () =>
+    Number(categoryFilter.value !== 'all') +
+    Number(onlyWithStock.value) +
+    Number(missingImage.value) +
+    Number(incomplete.value),
 )
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploadTargetId = ref<string | null>(null)
@@ -252,16 +257,6 @@ const pullEnabled = onPageRefresh(
 
 <template>
   <div class="collection space-y-3">
-    <button
-      v-if="editable"
-      class="rounded-xl hover:bg-muted min-h-10 px-3 text-sm text-muted-foreground aria-pressed:bg-primary/10"
-      :class="{ 'text-primary ring-1 ring-primary': incomplete }"
-      :aria-pressed="incomplete"
-      @click="incomplete = !incomplete"
-    >
-      {{ fw('quality') }}
-      <span class="bg-muted rounded-full px-2 tabular-nums">{{ items.filter(missing).length }}</span>
-    </button>
     <CollectionCover :title="t('nav.allProducts')" />
     <header
       class="catalog-tools glass sticky top-[calc(3.25rem+env(safe-area-inset-top))] md:top-14 z-20 grid items-center gap-x-2 gap-y-1 rounded-[16px] border border-border/60 bg-card px-3 py-2 shadow-sm"
@@ -281,42 +276,46 @@ const pullEnabled = onPageRefresh(
             </template>
           </p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          class="h-10 w-10 shrink-0 px-0 xl:w-auto xl:px-3"
-          :aria-label="t('catalogUi.bulkImport')"
-          :title="t('catalogUi.bulkImport')"
-          v-if="editable"
-          @click="openBulkImport"
-        >
-          <Upload class="h-4 w-4" aria-hidden="true" />
-          <span class="hidden xl:inline">{{ t('catalogUi.bulkImport') }}</span>
-        </Button>
-        <div class="flex rounded-lg border bg-muted/40 p-0.5">
+        <MobileActions>
           <Button
             size="sm"
-            variant="ghost"
-            :class="layout === 'list' ? 'h-9 px-2 sm:gap-1.5 bg-card shadow-sm' : 'h-9 px-2 sm:gap-1.5'"
-            :aria-pressed="layout === 'list'"
-            :aria-label="t('catalogUi.list')"
-            @click="layout = 'list'"
+            variant="outline"
+            class="h-10 w-10 shrink-0 px-0 2xl:w-auto 2xl:px-3"
+            :aria-label="t('catalogUi.bulkImport')"
+            :title="t('catalogUi.bulkImport')"
+            v-if="editable"
+            @click="openBulkImport"
           >
-            <List class="h-4 w-4" />
-            <span class="hidden xl:inline">{{ t('catalogUi.list') }}</span>
+            <Upload class="h-4 w-4" aria-hidden="true" />
+            <span class="action-label hidden 2xl:inline">{{ t('catalogUi.bulkImport') }}</span>
           </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            :class="layout === 'gallery' ? 'h-9 px-2 sm:gap-1.5 bg-card shadow-sm' : 'h-9 px-2 sm:gap-1.5'"
-            :aria-pressed="layout === 'gallery'"
-            :aria-label="t('catalogUi.gallery')"
-            @click="layout = 'gallery'"
-          >
-            <LayoutGrid class="h-4 w-4" />
-            <span class="hidden xl:inline">{{ t('catalogUi.gallery') }}</span>
-          </Button>
-        </div>
+          <div class="view-modes flex rounded-lg border bg-muted/40 p-0.5">
+            <Button
+              size="sm"
+              variant="ghost"
+              :class="layout === 'list' ? 'h-9 px-2 sm:gap-1.5 bg-card shadow-sm' : 'h-9 px-2 sm:gap-1.5'"
+              :aria-pressed="layout === 'list'"
+              :title="t('catalogUi.list')"
+              :aria-label="t('catalogUi.list')"
+              @click="layout = 'list'"
+            >
+              <List class="h-4 w-4" />
+              <span class="action-label hidden 2xl:inline">{{ t('catalogUi.list') }}</span>
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              :class="layout === 'gallery' ? 'h-9 px-2 sm:gap-1.5 bg-card shadow-sm' : 'h-9 px-2 sm:gap-1.5'"
+              :aria-pressed="layout === 'gallery'"
+              :title="t('catalogUi.gallery')"
+              :aria-label="t('catalogUi.gallery')"
+              @click="layout = 'gallery'"
+            >
+              <LayoutGrid class="h-4 w-4" />
+              <span class="action-label hidden 2xl:inline">{{ t('catalogUi.gallery') }}</span>
+            </Button>
+          </div>
+        </MobileActions>
         <Button
           v-if="!pullEnabled"
           size="icon"
@@ -341,12 +340,14 @@ const pullEnabled = onPageRefresh(
         </div>
         <Button
           variant="outline"
-          class="h-11 gap-1.5 xl:hidden"
+          class="h-11 shrink-0 gap-1.5 max-md:bg-primary/10 max-md:text-primary max-md:border-transparent max-md:px-3 xl:px-3"
+          :class="editable ? '' : 'xl:hidden'"
+          :title="t('catalogUi.filters')"
           :aria-expanded="filtersOpen"
           @click="filtersOpen = true"
         >
           <SlidersHorizontal class="h-4 w-4" />
-          {{ t('catalogUi.filters') }}
+          <span class="xl:sr-only">{{ t('catalogUi.filters') }}</span>
           <span v-if="filterCount">{{ filterCount }}</span>
         </Button>
         <div class="hidden items-center gap-2 xl:flex">
@@ -394,6 +395,10 @@ const pullEnabled = onPageRefresh(
         <label class="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
           <input v-model="missingImage" type="checkbox" class="h-5 w-5 accent-primary" />
           {{ t('catalogUi.missingImage') }}
+        </label>
+        <label v-if="editable" class="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+          <input v-model="incomplete" type="checkbox" class="size-5 accent-primary" />
+          {{ fw('quality') }} · {{ items.filter(missing).length }}
         </label>
       </div>
       <template #footer>

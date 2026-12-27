@@ -1,3 +1,4 @@
+import { toolbarAction } from './support/toolbar'
 import { pullPage } from './support/pagePull'
 import { existsSync, readFileSync } from 'node:fs'
 import { test, expect } from './fixtures'
@@ -61,14 +62,15 @@ test('admin switches layouts and combines stock, missing image and category filt
   const loading = page.locator('main [aria-busy="true"]')
   await expect(loading.locator('li')).toHaveCount(8)
   await expect(page.getByText('0 / 0', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: '图册', exact: true }).click()
+  await (await toolbarAction(page, '图册', '.catalog-tools')).click()
   await expect(loading.locator(':scope > [aria-hidden="true"]')).toHaveCount(8)
-  await page.getByRole('button', { name: '列表', exact: true }).click()
+  await (await toolbarAction(page, '列表', '.catalog-tools')).click()
   await expect(loading.locator('li')).toHaveCount(8)
   await page.waitForFunction(() => typeof Reflect.get(window, '__releaseCatalog') === 'function')
   await page.evaluate(() => Reflect.get(window, '__releaseCatalog')())
   await expect(loading).toHaveCount(0)
-  await expect(page.getByRole('button', { name: '列表', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(await toolbarAction(page, '列表', '.catalog-tools')).toHaveAttribute('aria-pressed', 'true')
+  if (isMobile) await page.keyboard.press('Escape')
   await expect(page.getByText('B60F002清仓', { exact: true })).toBeVisible()
 
   if (isMobile) {
@@ -89,10 +91,11 @@ test('admin switches layouts and combines stock, missing image and category filt
   await expect(page.getByText('B60F002', { exact: true })).toBeVisible()
   await expect(page.getByText('B60F002清仓', { exact: true })).toHaveCount(0)
   await expect(page.getByText('A12F004', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: '图册', exact: true }).click()
-  await expect(page.getByRole('button', { name: '图册', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await (await toolbarAction(page, '图册', '.catalog-tools')).click()
+  await expect(await toolbarAction(page, '图册', '.catalog-tools')).toHaveAttribute('aria-pressed', 'true')
+  if (isMobile) await page.keyboard.press('Escape')
   await expect(page.getByText('B60F002', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '列表', exact: true }).click()
+  await (await toolbarAction(page, '列表', '.catalog-tools')).click()
   await page.getByRole('button', { name: /B60F002/ }).click()
   await expect(page.getByRole('dialog')).toContainText('D1')
   await page.getByRole('dialog').getByRole('button', { name: '关闭' }).click()
@@ -773,6 +776,21 @@ for (const [series, width, height] of [
   })
 }
 
+// Wait for the page entrance transform to finish before comparing exact canvas coordinates in WebKit.
+async function waitForLayout(target: Locator) {
+  await target.evaluate(async (el) => {
+    const transitions: Promise<Animation>[] = []
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      for (const anim of node.getAnimations()) {
+        if (anim.playState === 'running' && anim.effect?.getTiming().iterations !== Infinity)
+          transitions.push(anim.finished)
+      }
+    }
+    await Promise.allSettled(transitions)
+    await new Promise(requestAnimationFrame)
+  })
+}
+
 test('showroom applies paving and window light to one canvas across all four scenes', async ({ page }) => {
   // Software WebGL renders four scenes and rebuilds the texture atlas in this test.
   test.setTimeout(90000)
@@ -785,6 +803,7 @@ test('showroom applies paving and window light to one canvas across all four sce
   await expect(stage).toBeVisible({ timeout: 18000 })
   const node = await stage.elementHandle()
   const specs = page.locator('#catalog-specification')
+  await waitForLayout(stage)
   const specBounds = await specs.boundingBox()
   const bounds = await stage.boundingBox()
   await page.getByRole('button', { name: '铺贴设置', exact: true }).click()
@@ -1278,7 +1297,7 @@ test('admin gallery scrolls over clipped images and keeps a stable page height',
     }),
   )
   await page.goto('/admin/products')
-  await page.getByRole('button', { name: '图册', exact: true }).click()
+  await (await toolbarAction(page, '图册', '.catalog-tools')).click()
   const photo = page.locator('.sample-face img').first()
   await expect(photo).toHaveCSS('object-fit', 'cover')
   const header = page.locator('.app-header')
@@ -1367,6 +1386,7 @@ test('showroom keeps the order draft across room, immersive and photo views', as
     await expect(page.getByRole('tooltip')).toBeHidden()
     await page.mouse.move(0, 0)
   }
+  await waitForLayout(stage)
   const bounds = await stage.boundingBox()
   const checkStage = async () => expect(await stage.boundingBox()).toEqual(bounds)
   await capture('tile')

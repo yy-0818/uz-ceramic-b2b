@@ -2,7 +2,7 @@
 import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { computed, onScopeDispose, ref, watch } from 'vue'
-import { Eye, ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-vue-next'
+import { Eye, ChevronDown, ChevronRight, RefreshCw, Search, SlidersHorizontal } from 'lucide-vue-next'
 import Select from '@/components/ui/Select.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import { useI18n } from '@/lib/i18n'
@@ -34,6 +34,10 @@ const query = ref(''),
   role = ref('all'),
   sort = ref('seen'),
   flat = ref(false)
+const showFilters = ref(false)
+const filterCount = computed(
+  () => Number(filter.value !== 'all') + Number(role.value !== 'all') + Number(sort.value !== 'seen'),
+)
 const expanded = ref(new Set<string>())
 const now = computed(() => {
   void props.rows
@@ -258,12 +262,28 @@ const pullEnabled = onPageRefresh(readHistory, { section: true, when: () => prop
           <RefreshCw class="size-4" />
         </button>
         <template v-if="!history">
+          <button
+            type="button"
+            class="usage-filter relative inline-flex size-11 items-center justify-center rounded-xl border text-primary md:hidden"
+            :aria-expanded="showFilters"
+            :aria-label="l('filterBy')"
+            :title="l('filterBy')"
+            @click="showFilters = !showFilters"
+          >
+            <SlidersHorizontal class="size-4" />
+            <span
+              v-if="filterCount"
+              class="absolute top-0 right-0 rounded-full bg-primary px-1 text-[10px] text-primary-foreground"
+            >
+              {{ filterCount }}
+            </span>
+          </button>
           <div class="modes">
             <button v-for="v in [false, true]" :key="String(v)" :aria-pressed="flat === v" @click="flat = v">
               {{ l(v ? 'people' : 'groups') }}
             </button>
           </div>
-          <div class="filters">
+          <div class="filters" :class="{ 'max-md:!hidden': !showFilters }">
             <Select
               v-model="filter"
               :aria-label="l('state')"
@@ -366,7 +386,11 @@ const pullEnabled = onPageRefresh(readHistory, { section: true, when: () => prop
                   <small class="block">{{ u.device }}</small>
                 </span>
               </button>
-              <button class="preview text-primary" :aria-label="l('quick')" @click="selected = u.id">
+              <button
+                class="preview grid shrink-0 place-items-center text-primary max-md:size-11"
+                :aria-label="l('quick')"
+                @click="selected = u.id"
+              >
                 <Eye class="size-4" />
               </button>
             </div>
@@ -668,6 +692,21 @@ button.summaryRow {
 }
 .log-line[aria-expanded='true'] {
   @apply bg-primary/10;
+}
+@media (max-width: 767px) {
+  .toolbar .modes button,
+  .toolbar input,
+  .filters :deep(button) {
+    min-height: 44px;
+  }
+  .usage-filter[aria-expanded='true'] {
+    @apply bg-primary/10 border-transparent;
+  }
+}
+@media (max-width: 480px) {
+  button.groupRow:not(.summaryRow) > :first-child {
+    grid-column: 1 / -1;
+  }
 }
 @media (min-width: 768px) {
   .usage:has(.history-tools),

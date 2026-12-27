@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MobileActions from '@/components/ui/MobileActions.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useSales } from '@/views/trade/access'
 const sales = useSales()
@@ -439,27 +440,30 @@ const pullEnabled = onPageRefresh(
               {{ t('plans.' + item) }}
             </button>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            :title="t('plans.save')"
-            class="px-2 gap-1"
-            :disabled="!storageKey || !areas(measure, space)"
-            @click="save"
-          >
-            <Bookmark class="size-4" />
-            <span class="max-lg:sr-only">{{ t('plans.save') }}</span>
-          </Button>
-          <Button
-            size="sm"
-            :title="t('plans.share')"
-            class="px-2 gap-1"
-            :disabled="!areas(measure, space)"
-            @click="share()"
-          >
-            <Share2 class="size-4" />
-            <span class="max-lg:sr-only">{{ t('plans.share') }}</span>
-          </Button>
+          <MobileActions>
+            <Button
+              variant="ghost"
+              size="sm"
+              :title="t('plans.save')"
+              class="px-2 gap-1"
+              :disabled="!storageKey || !areas(measure, space)"
+              @click="save"
+            >
+              <Bookmark class="size-4" />
+              <span class="md:max-lg:sr-only">{{ t('plans.save') }}</span>
+            </Button>
+            <Button
+              size="sm"
+              :variant="mobile ? 'ghost' : 'default'"
+              :title="t('plans.share')"
+              class="px-2 gap-1"
+              :disabled="!areas(measure, space)"
+              @click="share()"
+            >
+              <Share2 class="size-4" />
+              <span class="md:max-lg:sr-only">{{ t('plans.share') }}</span>
+            </Button>
+          </MobileActions>
           <details
             ref="library"
             v-if="saved.length"

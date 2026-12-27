@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MobileActions from '@/components/ui/MobileActions.vue'
 import Select from '@/components/ui/Select.vue'
 import { computed, ref } from 'vue'
 import { Settings2 } from 'lucide-vue-next'
@@ -46,18 +47,21 @@ async function request(save = false) {
 }
 </script>
 <template>
-  <Button
-    variant="outline"
-    size="icon"
-    class="sm:w-auto sm:gap-2 sm:px-3"
-    :disabled="busy"
-    :aria-label="t('bridge.title')"
-    :title="t('bridge.title')"
-    @click="request()"
-  >
-    <Settings2 class="h-4 w-4" />
-    <span class="hidden sm:inline">{{ t('bridge.title') }}</span>
-  </Button>
+  <MobileActions>
+    <Button
+      variant="outline"
+      size="icon"
+      class="sm:w-auto sm:gap-2 sm:px-3"
+      :disabled="busy"
+      :aria-label="t('bridge.title')"
+      :title="t('bridge.title')"
+      @click="request()"
+    >
+      <Settings2 class="h-4 w-4" />
+      <span class="action-label hidden sm:inline">{{ t('bridge.title') }}</span>
+    </Button>
+    <slot />
+  </MobileActions>
   <Dialog v-model:open="open" :title="t('bridge.title')" :description="t('bridge.hint')">
     <p v-if="error" role="alert" class="break-words text-sm text-destructive">{{ error }}</p>
     <p v-if="busy" role="status">{{ t('common.loading') }}</p>

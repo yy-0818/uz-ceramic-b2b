@@ -136,14 +136,14 @@ useEventListener('keydown', (e) => {
   <button
     aria-haspopup="dialog"
     :aria-expanded="active"
-    class="quick-launch"
+    class="header-action quick-launch"
     :aria-label="t('quickSearch')"
     aria-keyshortcuts="Control+k Meta+k"
     @click="open"
   >
-    <Search class="size-4 shrink-0" />
-    <span class="hidden lg:block truncate">{{ t('quickSearch') }}</span>
-    <kbd class="ml-auto hidden lg:block text-xs">⌘ / Ctrl K</kbd>
+    <Search />
+    <span class="hidden truncate text-muted-foreground lg:block">{{ t('quickSearch') }}</span>
+    <kbd class="ml-auto hidden text-xs text-muted-foreground lg:block">⌘ / Ctrl K</kbd>
   </button>
   <dialog
     ref="dialog"
@@ -222,7 +222,7 @@ useEventListener('keydown', (e) => {
 </template>
 <style scoped>
 .quick-launch {
-  @apply flex items-center justify-center text-muted-foreground rounded-lg gap-2 shrink-0 size-11 hover:bg-muted lg:justify-start lg:w-[min(30vw,24rem)] lg:h-9 lg:bg-muted/70 lg:px-3 lg:text-sm;
+  @apply gap-2 lg:justify-start lg:w-[min(30vw,24rem)] lg:bg-muted/70 lg:px-3 lg:text-sm;
 }
 .quick-dialog {
   @apply bg-card text-foreground rounded-2xl shadow-xl border;
@@ -237,19 +237,7 @@ useEventListener('keydown', (e) => {
 .quick-launch kbd {
   @apply border bg-card rounded-md px-1.5 py-0.5 whitespace-nowrap;
 }
-.quick-launch:is(:hover, :focus-visible, [aria-expanded='true']) {
-  color: hsl(var(--primary));
-  box-shadow:
-    0 0 0 1px hsl(var(--primary) / 0.38),
-    0 0 0 4px hsl(var(--primary) / 0.07);
-}
 @media (prefers-reduced-motion: no-preference) {
-  .quick-launch svg {
-    transition: transform 0.2s ease;
-  }
-  .quick-launch:is(:hover, :focus-visible, [aria-expanded='true']) svg {
-    transform: rotate(-12deg) scale(1.15);
-  }
   .quick-dialog[open] {
     animation: search-in 0.19s ease-out;
   }

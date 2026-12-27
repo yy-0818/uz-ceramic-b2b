@@ -37,7 +37,12 @@ for (const [lang, width] of [
     await tabs.nth(1).click()
     const group = page.locator('.groupRow').first()
     await expect(group).toContainText('50%')
+    const toggle = page.locator('.usage-filter')
     const filters = page.locator('.filters [role=combobox]')
+    if (width < 768) {
+      await expect(filters.first()).toBeHidden()
+      await toggle.click()
+    }
     await expect(filters).toHaveCount(3)
     for (const trigger of await filters.all()) {
       await trigger.click()
@@ -46,6 +51,10 @@ for (const [lang, width] of [
       await expect(menu).toBeInViewport({ ratio: 0.98 })
       await page.keyboard.press('Escape')
       await expect(menu).toBeHidden()
+    }
+    if (width < 768) {
+      await toggle.click()
+      await expect(filters.first()).toBeHidden()
     }
     await group.click()
     await expect(page.getByText('child@example.org')).toBeVisible()

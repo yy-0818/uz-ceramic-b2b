@@ -464,11 +464,11 @@ const onBack = usePageBack()
           <button
             v-if="showBack && !isGuest"
             type="button"
-            class="-ml-1 sm:mr-1 h-10 w-10 max-sm:-mr-2 rounded-xl flex items-center justify-center hover:bg-muted transition shrink-0"
+            class="header-action -ml-1 sm:mr-1 max-sm:-mr-2"
             :aria-label="t('common.back')"
             @click="onBack"
           >
-            <ArrowLeft class="h-4 w-4" />
+            <ArrowLeft />
           </button>
           <nav
             v-if="parentNavTo"
@@ -508,7 +508,7 @@ const onBack = usePageBack()
           </Badge>
         </div>
         <QuickSearch :items="navItems" :density="density" :test-user="isTestCustomer" @density="density = $event" />
-        <div class="flex shrink-0 items-center gap-1">
+        <div class="flex shrink-0 items-center md:gap-1">
           <NotificationBell v-if="appUser && allows(appUser, 'notifications') && !isGuest && !isTestCustomer" />
           <LocaleMenu v-if="!isGuest" />
           <ThemeToggle v-if="!isGuest" />
@@ -662,7 +662,7 @@ const onBack = usePageBack()
   min-height: calc(52px + env(safe-area-inset-top));
   border-radius: 0;
   padding-inline: 10px;
-  gap: 2px;
+  gap: 0;
 }
 @media (min-width: 768px) {
   .app-header {

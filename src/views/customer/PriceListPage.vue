@@ -403,7 +403,7 @@ const pullEnabled = onPageRefresh(
               type="button"
               :aria-pressed="currency === unit"
               :disabled="unit === 'UZS' && !availableRate"
-              class="rounded-md px-3 py-2 font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-40"
+              class="rounded-md max-md:min-h-11 px-3 py-2 font-semibold aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-40"
               @click="currency = unit"
             >
               {{ unit }}
@@ -456,7 +456,7 @@ const pullEnabled = onPageRefresh(
               </component>
               <RouterLink
                 v-if="allows(appUser, 'catalog')"
-                class="text-primary p-2"
+                class="text-primary p-2 max-md:grid max-md:place-items-center max-md:size-11 max-md:shrink-0"
                 :aria-label="fw('match') + ' ' + r.code"
                 :to="{ path: '/catalog', query: { hub: 'find', code: r.code } }"
               >

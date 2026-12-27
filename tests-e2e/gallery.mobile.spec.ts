@@ -1,3 +1,4 @@
+import { toolbarAction } from './support/toolbar'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 const capturePreviews = !process.env.CI
@@ -118,8 +119,8 @@ test('restore a plan, project a local photo and add floor tiles', async ({ page,
   await g.getByLabel('墙高 m', { exact: true }).fill('3')
   await expect(canvas).toHaveAttribute('data-room-size', '6x5x3', { timeout: 25000 })
   if (isMobile) await g.getByRole('button', { name: '关闭' }).click()
-  await g.getByRole('button', { name: '收藏方案' }).click()
-  await g.getByRole('button', { name: '分享链接' }).click()
+  await (await toolbarAction(page, '收藏方案', '.scene-bar')).click()
+  await (await toolbarAction(page, '分享链接', '.scene-bar')).click()
   const url = await g.locator('input[readonly]').inputValue()
   expect(JSON.parse(new URL(url).searchParams.get('plan')!).measure.length).toBe(6)
   await page.goto(url)
@@ -269,8 +270,8 @@ test('compact showroom actions stay accessible after save and share', async ({ p
   const g = page.locator('.gallery')
   await g.getByRole('combobox', { name: '瓷砖展厅' }).click()
   await page.getByRole('option', { name: '商业空间' }).click()
-  await g.getByRole('button', { name: '收藏方案' }).click()
-  await g.getByRole('button', { name: '分享链接' }).click()
+  await (await toolbarAction(page, '收藏方案', '.scene-bar')).click()
+  await (await toolbarAction(page, '分享链接', '.scene-bar')).click()
   await expect(g.getByRole('status').filter({ hasText: '已复制' })).toBeVisible()
   await expect(g.locator('input[readonly]')).toBeHidden()
   await expect(g.locator('.stage[aria-busy=false] canvas').first()).toBeVisible({ timeout: 25000 })
@@ -347,7 +348,7 @@ test('shared models open without a session or catalog access', async ({ page, br
       await g.getByRole('button', { name: 'B12G002', exact: true }).first().click()
       await g.locator('.toolbar button').first().click()
     }
-    await g.getByRole('button', { name: '分享链接' }).click()
+    await (await toolbarAction(page, '分享链接', '.scene-bar')).click()
     const url = await g.locator('input[readonly]').inputValue()
     await visitor.goto(url)
     const view = visitor.locator('.shared-showroom')
@@ -409,7 +410,7 @@ test('terrace renders three perspectives and shares the tiled stairs', async ({ 
     await page.waitForFunction(() => !document.querySelector('.stage canvas')?.getAnimations().length)
     await page.screenshot({ path: '/tmp/stair-ui-' + isMobile + '.png', scale: 'css', timeout: 30000 })
   }
-  await g.getByRole('button', { name: '分享链接' }).click()
+  await (await toolbarAction(page, '分享链接', '.scene-bar')).click()
   const url = await g.locator('input[readonly]').inputValue()
   expect(JSON.parse(new URL(url).searchParams.get('plan')!)).toMatchObject({
     space: 'terrace',

@@ -1,3 +1,4 @@
+import { toolbarAction } from './support/toolbar'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 for (const role of ['admin', 'clerk', 'customer', 'child', 'fin_customer', 'guest', 'test_customer']) {
@@ -201,7 +202,7 @@ window.__directoryCalls =`,
       await expect(page.locator(isMobile ? '.stock-list li' : '.stock-table tbody tr').first()).toBeVisible()
       await expect(page.locator('.finder-nav')).toHaveCount(0)
       await shot('inventory')
-      await page.getByRole('button', { name: '显示列' }).click()
+      await (await toolbarAction(page, '显示列', 'main')).click()
       await expect(page.locator('dialog[open] input').first()).toBeVisible()
       await shot('columns')
       await page.keyboard.press('Escape')
@@ -277,8 +278,8 @@ test('finder wraps small phone filters and permits only authorized links in four
     await panel.locator('.filter-options > button').first().click()
     await expect(panel.locator('.filter-count')).toHaveText('1')
     expect(await panel.getByRole('searchbox').evaluate((el) => el.clientWidth)).toBeGreaterThan(95)
-    await panel.locator('.more').click()
-    const menu = page.locator('.finder-menu')
+    await panel.locator('.mobile-more').click()
+    const menu = page.locator('.mobile-actions')
     await expect(menu).toBeInViewport({ ratio: 0.99 })
     await page.keyboard.press('Escape')
     await expect(menu).toBeHidden()

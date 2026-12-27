@@ -207,17 +207,19 @@ const pullEnabled = onPageRefresh(
               <p class="mt-1 break-all text-sm text-muted-foreground">{{ account.email || '—' }}</p>
             </div>
             <div class="flex w-full items-center justify-end gap-2 sm:w-auto">
-              <AccountActions :account="account" :categories="categories" @changed="fetchAccounts()" />
-              <Button
-                variant="ghost"
-                size="icon"
-                class="h-9 w-9 shrink-0"
-                :title="t('testCustomer.resetTitle')"
-                :aria-label="`${t('testCustomer.resetTitle')} ${account.full_name || account.id}`"
-                @click="openReset(account)"
-              >
-                <KeyRound class="h-4 w-4" />
-              </Button>
+              <AccountActions :account="account" :categories="categories" @changed="fetchAccounts()">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  class="h-9 w-9 shrink-0"
+                  :title="t('testCustomer.resetTitle')"
+                  :aria-label="`${t('testCustomer.resetTitle')} ${account.full_name || account.id}`"
+                  @click="openReset(account)"
+                >
+                  <KeyRound class="h-4 w-4" />
+                  <span class="action-label hidden">{{ t('testCustomer.resetTitle') }}</span>
+                </Button>
+              </AccountActions>
             </div>
           </li>
         </ul>

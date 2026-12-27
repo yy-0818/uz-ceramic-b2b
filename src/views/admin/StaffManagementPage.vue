@@ -337,44 +337,54 @@ const pullEnabled = onPageRefresh(
                   />
                   {{ member.is_active ? t('staff.active') : t('staff.inactive') }}
                 </span>
-                <Button v-if="member.role !== 'super_admin'" size="sm" variant="outline" @click="openProfile(member)">
+                <Button
+                  v-if="member.role !== 'super_admin'"
+                  size="sm"
+                  variant="outline"
+                  class="max-md:min-h-11"
+                  @click="openProfile(member)"
+                >
                   {{ t('common.edit') }}
                 </Button>
-                <RouterLink
-                  v-if="canManageStaff && ['admin', 'clerk', 'guest'].includes(member.role)"
-                  :to="{ path: '/settings/permissions', query: { user: member.id } }"
-                  class="text-sm font-medium text-primary hover:underline"
-                >
-                  {{ t('staff.permissions') }}
-                </RouterLink>
-                <Button
-                  v-if="canManageStaff && member.role !== 'super_admin'"
-                  variant="ghost"
-                  size="sm"
-                  class="shrink-0"
-                  :aria-label="`${t('staff.changeRole')} ${member.full_name ?? member.id}`"
-                  :title="t('staff.changeRole')"
-                  @click="openRoleDialog(member)"
-                >
-                  <UserCog class="h-4 w-4" />
-                  {{ t('staff.changeRole') }}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  class="h-9 w-9"
-                  v-if="canManageStaff && member.role !== 'pending'"
-                  :title="t('staff.resetTitle')"
-                  :aria-label="`${t('staff.resetTitle')} ${member.full_name || member.email}`"
-                  @click="openResetDialog(member)"
-                >
-                  <KeyRound class="h-4 w-4" />
-                </Button>
                 <AccountActions
-                  v-if="canManageStaff && member.role !== 'super_admin'"
+                  v-if="canManageStaff"
                   :account="member"
+                  :protected-account="member.role === 'super_admin'"
                   @changed="fetchMembers()"
-                />
+                >
+                  <RouterLink
+                    v-if="['admin', 'clerk', 'guest'].includes(member.role)"
+                    :to="{ path: '/settings/permissions', query: { user: member.id } }"
+                    class="text-sm font-medium text-primary hover:underline"
+                  >
+                    <ShieldCheck class="hidden action-label size-4" />
+                    {{ t('staff.permissions') }}
+                  </RouterLink>
+                  <Button
+                    v-if="member.role !== 'super_admin'"
+                    variant="ghost"
+                    size="sm"
+                    class="shrink-0"
+                    :aria-label="`${t('staff.changeRole')} ${member.full_name ?? member.id}`"
+                    :title="t('staff.changeRole')"
+                    @click="openRoleDialog(member)"
+                  >
+                    <UserCog class="h-4 w-4" />
+                    {{ t('staff.changeRole') }}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    class="size-9 max-md:size-11"
+                    v-if="member.role !== 'pending'"
+                    :title="t('staff.resetTitle')"
+                    :aria-label="`${t('staff.resetTitle')} ${member.full_name || member.email}`"
+                    @click="openResetDialog(member)"
+                  >
+                    <KeyRound class="h-4 w-4" />
+                    <span class="hidden action-label">{{ t('staff.resetTitle') }}</span>
+                  </Button>
+                </AccountActions>
               </div>
             </li>
           </ul>

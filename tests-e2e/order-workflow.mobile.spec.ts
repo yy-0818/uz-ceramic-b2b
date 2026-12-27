@@ -1,3 +1,4 @@
+import { toolbarAction } from './support/toolbar'
 import { startPull } from './support/pagePull'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
@@ -373,7 +374,8 @@ test('read-only ledger history and reconciliation', async ({ page }) => {
     ['/finance/balances', '明细'],
   ] as const) {
     await page.goto(path)
-    await page.getByRole('button', { name: title }).first().click()
+    if (title === '历史单据') await (await toolbarAction(page, title, '.order-tools')).click()
+    else await page.getByRole('button', { name: title }).first().click()
     await page.getByText('XSCK-TEST', { exact: true }).first().click()
     await expect(page.getByText('TILE-199')).toBeVisible()
   }

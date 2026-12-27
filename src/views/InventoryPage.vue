@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import MobileActions from '@/components/ui/MobileActions.vue'
 import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useField } from './layout/quick'
 import { onBeforeUnmount } from 'vue'
 import { useWords } from '@/components/finder/tools'
-import { Columns3, X } from 'lucide-vue-next'
+import { Calculator, Columns3, X, ArrowLeftRight } from 'lucide-vue-next'
 const columnDialog = ref<HTMLDialogElement>()
 const fw = useWords()
 import { useLocalStorage } from '@vueuse/core'
@@ -485,15 +486,15 @@ const pullEnabled = onPageRefresh(
 <template>
   <section v-if="modes.length" class="min-w-0 space-y-2 sm:space-y-3 md:flex md:min-h-[22rem] md:flex-1 md:flex-col">
     <div class="flex flex-wrap items-center gap-2">
-      <div class="ui-tabs flex-1 basis-max text-sm max-md:basis-full">
+      <div class="ui-tabs flex-1 basis-max text-sm max-md:!flex-nowrap max-md:basis-0 max-md:min-w-0">
         <button
           v-for="mode in modes"
           :key="String(mode)"
-          class="flex min-h-10 items-center gap-2 rounded-xl px-3 text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+          class="flex min-h-10 items-center gap-2 rounded-xl px-3 max-md:!px-1 max-md:text-xs max-md:!flex-1 max-md:min-w-0 [overflow-wrap:anywhere] text-muted-foreground aria-pressed:bg-primary aria-pressed:text-primary-foreground"
           :aria-pressed="mode === reserved"
           @click="tab(mode)"
         >
-          <component :is="mode ? Bookmark : Warehouse" class="size-4" />
+          <component :is="mode ? Bookmark : Warehouse" class="size-4 shrink-0 max-[380px]:hidden" />
           {{
             t(
               mode
@@ -508,29 +509,35 @@ const pullEnabled = onPageRefresh(
         </button>
       </div>
       <div class="flex items-center gap-2 flex-wrap text-sm mr-auto">
-        <button
-          v-if="!reserved && !fullWarehouse"
-          class="rounded-lg bg-muted p-2 text-xs font-semibold"
-          :aria-pressed="square"
-          @click="square = !square"
-        >
-          {{ t('customer.catalog.box') }} ⇄ ㎡
-        </button>
-        <RouterLink
-          v-if="allows(appUser, 'catalog') && !reserved"
-          class="text-sm text-primary inline-flex min-h-10 items-center px-2 hover:bg-muted rounded-lg"
-          :to="{ path: '/catalog', query: { hub: 'area', q: search || undefined } }"
-        >
-          {{ fw('find') }} ›
-        </RouterLink>
-        <button
-          class="border bg-card px-3 rounded-lg inline-flex items-center gap-2 min-h-10"
-          @click="columnDialog?.showModal()"
-        >
-          <Columns3 class="size-4" />
-          {{ fw('columns') }}
-          <span v-if="hidden.length">· {{ hidden.length }}</span>
-        </button>
+        <MobileActions :inline="reserved || (fullWarehouse && !allows(appUser, 'catalog'))">
+          <button
+            v-if="!reserved && !fullWarehouse"
+            class="rounded-lg bg-muted p-2 text-xs font-semibold"
+            :aria-pressed="square"
+            @click="square = !square"
+          >
+            <ArrowLeftRight class="md:hidden" />
+            {{ t('customer.catalog.box') }} ⇄ ㎡
+          </button>
+          <RouterLink
+            v-if="allows(appUser, 'catalog') && !reserved"
+            class="text-sm text-primary inline-flex min-h-10 items-center px-2 hover:bg-muted rounded-lg"
+            :to="{ path: '/catalog', query: { hub: 'area', q: search || undefined } }"
+          >
+            <Calculator class="md:hidden" />
+            {{ fw('find') }}
+            <span class="hidden md:inline">›</span>
+          </RouterLink>
+          <button
+            class="border bg-card px-3 rounded-lg inline-flex items-center gap-2 min-h-10 max-md:size-11 max-md:justify-center max-md:p-0"
+            :aria-label="fw('columns')"
+            @click="columnDialog?.showModal()"
+          >
+            <Columns3 class="size-4" />
+            <span class="action-label hidden md:inline">{{ fw('columns') }}</span>
+            <span v-if="hidden.length" class="action-label hidden md:inline">· {{ hidden.length }}</span>
+          </button>
+        </MobileActions>
         <dialog
           ref="columnDialog"
           class="bg-card text-foreground border rounded-2xl shadow-lg m-auto w-[min(92vw,25rem)] max-h-[80dvh] backdrop:bg-black/30"
@@ -832,7 +839,7 @@ const pullEnabled = onPageRefresh(
 <style scoped>
 .stock-line {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 2.25rem;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 2.75rem;
   padding-left: 0.75rem;
   column-gap: 0.25rem;
   overflow-wrap: anywhere;

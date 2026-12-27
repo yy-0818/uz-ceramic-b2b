@@ -1,3 +1,4 @@
+import { toolbarAction } from './support/toolbar'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 import { tradeDb, key } from '../tests/helpers/tradeDb'
@@ -63,6 +64,7 @@ for (const role of ['customer', 'child', 'clerk', 'admin', 'fin_customer', 'gues
       }
       const btn = (name: string) => page.getByRole('button', { name, exact: true })
       const root = page.locator('.trade')
+      const tools = isMobile ? '.trade header.bar' : '.trade .document .actions'
       const dialog = page.locator('dialog[open]')
       const close = () => dialog.getByRole('button', { name: '关闭' }).click()
       await page.goto('/purchase')
@@ -166,7 +168,7 @@ for (const role of ['customer', 'child', 'clerk', 'admin', 'fin_customer', 'gues
       const items = await page.evaluate(() => JSON.parse(localStorage.getItem('cart:current:admin-1')!))
       expect(items.find((x: any) => x.model === 'A60F101').boxes).toBe(139)
       expect(items).toHaveLength(3)
-      await root.locator('.actions').getByText('装车参考').click()
+      await (await toolbarAction(page, '装车参考', tools)).click()
       await dialog.getByRole('button', { name: '车辆' }).click()
       await dialog.locator('.fields input').first().fill('18000')
       await dialog.locator('.fields input').nth(1).fill('300')
@@ -178,7 +180,7 @@ for (const role of ['customer', 'child', 'clerk', 'admin', 'fin_customer', 'gues
       await root.locator('#documentTitle').fill('客厅选材 · Classic')
       const client = root.getByRole('combobox', { name: '客户（内部）' })
       await client.fill('Tashkent Demo')
-      await btn('门店设置').click()
+      await (await toolbarAction(page, '门店设置', tools)).click()
       await dialog.getByRole('button', { name: '客户（内部）' }).click()
       await dialog.locator('.fields input').first().fill('OROM CERAMICS')
       await dialog.locator('.fields input').nth(1).fill('Samarkand  ·  Showroom 02')
@@ -226,7 +228,7 @@ for (const role of ['customer', 'child', 'clerk', 'admin', 'fin_customer', 'gues
       await btn('确认意向').click()
       await expect(page.getByRole('status')).toContainText('已反馈')
       await page.goto('/sales')
-      await root.locator('.actions').getByText('分享记录').click()
+      await (await toolbarAction(page, /^分享记录 1$/, tools)).click()
       await expect(dialog).toContainText('确认意向')
       await btn('撤销').click()
       await expect(dialog).toContainText('已过期或不可用')

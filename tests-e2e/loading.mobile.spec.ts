@@ -1,3 +1,4 @@
+import { toolbarAction } from './support/toolbar'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 
@@ -37,7 +38,7 @@ for (const reduced of [false, true]) {
       await route.fulfill({ contentType: 'image/webp', path: 'src/assets/auth/A12F097.webp' })
     })
     await page.goto('/admin/products')
-    await page.getByRole('button', { name: '图册', exact: true }).click()
+    await (await toolbarAction(page, '图册', '.catalog-tools')).click()
     const loading = page.locator('.tile-grid .loading-placeholder').first()
     await expect(loading).toBeVisible()
     await expect(loading).toHaveCSS('animation-name', reduced ? 'none' : 'skeleton-breathe')

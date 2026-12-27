@@ -319,21 +319,22 @@ const pullEnabled = onPageRefresh(
       <p v-if="exportFailed" role="alert" class="text-destructive text-sm">{{ t('funds.exportFailed') }}</p>
       <div ref="list" class="glass scroll-mt-28 funds-panel shrink-0">
         <div
-          class="grid grid-cols-[1fr_1fr_auto] gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] md:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] sm:px-3"
+          class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 p-2 md:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] sm:px-3"
+          :class="{ 'max-md:grid-cols-[minmax(0,1fr)_auto_auto]': !pullEnabled }"
         >
           <Input
             v-model="search"
             type="search"
             :placeholder="t('funds.search')"
             :aria-label="t('funds.search')"
-            class="col-span-3 h-10 sm:col-span-1 sm:h-9"
+            class="h-11 md:h-9"
           />
 
           <Button
             v-if="!pullEnabled"
             variant="outline"
             size="sm"
-            class="col-start-3 row-start-1 size-10 p-0 sm:col-start-4 sm:h-9 sm:w-auto sm:px-3"
+            class="size-11 p-0 md:col-start-4 md:row-start-1 md:h-9 md:w-auto md:px-3"
             :aria-label="t('common.refresh')"
             :disabled="busy"
             @click="load(true)"
@@ -341,27 +342,29 @@ const pullEnabled = onPageRefresh(
             <RefreshCw class="size-4 sm:mr-2" :class="{ 'animate-spin': busy }" />
             <span class="hidden sm:inline">{{ t('common.refresh') }}</span>
           </Button>
-          <Select
-            v-model="currency"
-            class="h-10 px-2 sm:h-9 sm:px-3"
-            :aria-label="t('funds.currencies')"
-            :options="['', 'UZS', 'USD'].map((value) => ({ value, label: value || t('funds.currencies') }))"
-          />
-          <Select
-            v-model="state"
-            class="h-10 px-2 sm:h-9 sm:px-3"
-            :aria-label="t('funds.states')"
-            :options="
-              ['', 'deposit', 'debt', 'zero', 'missing'].map((value) => ({
-                value,
-                label: t('funds.' + (value || 'states')),
-              }))
-            "
-          />
+          <div class="col-span-full grid grid-cols-2 gap-2 md:contents">
+            <Select
+              v-model="currency"
+              class="h-11 px-2 md:h-9 md:px-3"
+              :aria-label="t('funds.currencies')"
+              :options="['', 'UZS', 'USD'].map((value) => ({ value, label: value || t('funds.currencies') }))"
+            />
+            <Select
+              v-model="state"
+              class="h-11 px-2 md:h-9 md:px-3"
+              :aria-label="t('funds.states')"
+              :options="
+                ['', 'deposit', 'debt', 'zero', 'missing'].map((value) => ({
+                  value,
+                  label: t('funds.' + (value || 'states')),
+                }))
+              "
+            />
+          </div>
           <Button
             variant="outline"
             size="sm"
-            class="size-10 p-0 sm:h-9 sm:w-auto sm:px-3"
+            class="size-11 p-0 max-md:col-start-[-2] max-md:row-start-1 md:h-9 md:w-auto md:px-3"
             :aria-label="t('funds.export')"
             :title="t('funds.export')"
             :disabled="busy || failed || exporting || !filtered.length"

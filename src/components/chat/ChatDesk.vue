@@ -101,13 +101,16 @@ const pullEnabled = onPageRefresh(
       class="flex-col min-h-0 w-full"
       :class="[selected ? 'hidden' : 'flex', compact ? '' : 'md:flex md:w-[min(34%,350px)] md:min-w-60 md:border-r']"
     >
-      <div class="p-3 space-y-3 border-b">
+      <div class="p-3 space-y-3 border-b" :class="{ 'max-md:space-y-1 max-md:pb-1': !compact }">
         <div class="flex flex-wrap gap-1" v-if="tabs.length > 1">
           <button
             v-for="k in tabs"
             :key="k"
             class="flex items-center gap-1 rounded-xl px-2.5 py-2 font-medium text-xs"
-            :class="group === k ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'"
+            :class="[
+              group === k ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
+              { 'max-md:min-h-11': !compact },
+            ]"
             @click="changeTab(k)"
           >
             <component :is="k === 'support' ? Headphones : k === 'family' ? LockKeyhole : Users" class="size-4" />
@@ -120,15 +123,22 @@ const pullEnabled = onPageRefresh(
           <input
             v-model="search"
             type="search"
-            class="w-full bg-transparent py-2.5 outline-none"
+            class="w-full min-w-0 bg-transparent py-2.5 outline-none"
+            :class="{ 'max-md:min-h-11': !compact }"
             :placeholder="t('chat.contacts')"
           />
         </label>
-        <div v-if="staff && group === 'support'" class="flex gap-3 text-xs">
+        <div
+          v-if="staff && group === 'support'"
+          class="flex gap-3 text-xs"
+          :class="{ 'max-md:gap-1 max-md:[&>button]:flex-1 max-md:[&>button]:min-h-11': !compact }"
+        >
           <button
             v-for="k in ['filterAll', 'waiting', 'unread']"
             :key="k"
             :class="filter === k ? 'text-primary font-semibold underline underline-offset-4' : 'text-muted-foreground'"
+            :aria-pressed="filter === k"
+            class="rounded-lg"
             @click="filter = k"
           >
             {{ t('chat.' + k) }} {{ k === 'waiting' ? rooms.filter((r) => r.waiting).length : '' }}

@@ -497,30 +497,31 @@ const pullEnabled = onPageRefresh(
         </div>
       </div>
       <div class="flex shrink-0 items-center gap-2">
-        <LedgerSettings :parents="parents" />
-        <Button
-          size="icon"
-          variant="outline"
-          class="sm:w-auto sm:gap-2 sm:px-3"
-          :aria-label="t('accountPricing.ratesTitle')"
-          :title="t('accountPricing.ratesTitle')"
-          @click="ratesOpen = true"
-        >
-          <ArrowLeftRight class="h-4 w-4 shrink-0" />
-          <span class="hidden sm:inline">{{ t('accountPricing.ratesTitle') }}</span>
-        </Button>
-        <Button
-          size="icon"
-          variant="outline"
-          class="sm:w-auto sm:gap-2 sm:px-3"
-          :disabled="loading"
-          :aria-label="t('externalCustomers.syncLinks')"
-          :title="t('externalCustomers.syncLinks')"
-          @click="load(true)"
-        >
-          <Link2 class="h-4 w-4 shrink-0" />
-          <span class="hidden sm:inline">{{ t('externalCustomers.syncLinks') }}</span>
-        </Button>
+        <LedgerSettings :parents="parents">
+          <Button
+            size="icon"
+            variant="outline"
+            class="sm:w-auto sm:gap-2 sm:px-3"
+            :aria-label="t('accountPricing.ratesTitle')"
+            :title="t('accountPricing.ratesTitle')"
+            @click="ratesOpen = true"
+          >
+            <ArrowLeftRight class="h-4 w-4 shrink-0" />
+            <span class="action-label hidden sm:inline">{{ t('accountPricing.ratesTitle') }}</span>
+          </Button>
+          <Button
+            size="icon"
+            variant="outline"
+            class="sm:w-auto sm:gap-2 sm:px-3"
+            :disabled="loading"
+            :aria-label="t('externalCustomers.syncLinks')"
+            :title="t('externalCustomers.syncLinks')"
+            @click="load(true)"
+          >
+            <Link2 class="h-4 w-4 shrink-0" />
+            <span class="action-label hidden sm:inline">{{ t('externalCustomers.syncLinks') }}</span>
+          </Button>
+        </LedgerSettings>
         <Button
           v-if="!pullEnabled"
           size="icon"

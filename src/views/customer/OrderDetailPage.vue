@@ -360,7 +360,7 @@ const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
     <!-- ===================== 主区 ===================== -->
     <Card v-else class="overflow-hidden shadow-none rounded-xl">
       <header class="px-3 py-3 sm:px-5 border-b flex flex-wrap items-center justify-between gap-2">
-        <div class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1 max-md:flex-1 max-md:basis-40">
           <h2 class="flex min-w-0 items-center gap-2 text-base font-semibold">
             <Box class="size-4 shrink-0 text-primary" />
             <span class="sr-only">{{ t('orders.detail.items') }}</span>
@@ -381,16 +381,17 @@ const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
           </span>
         </div>
         <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-          <OrderJourney :key="order.id" :order="displayed ?? order" />
-          <Button
-            variant="outline"
-            class="shrink-0 gap-1 text-xs max-sm:px-2"
-            :aria-label="t('modify.history')"
-            @click="showHistory = true"
-          >
-            <History class="size-4" />
-            <span class="max-sm:hidden">{{ t('modify.history') }}</span>
-          </Button>
+          <OrderJourney :key="order.id" :order="displayed ?? order">
+            <Button
+              variant="outline"
+              class="shrink-0 gap-1 text-xs max-md:size-11 max-md:p-0"
+              :aria-label="t('modify.history')"
+              @click="showHistory = true"
+            >
+              <History class="size-4" />
+              <span class="action-label max-md:hidden">{{ t('modify.history') }}</span>
+            </Button>
+          </OrderJourney>
           <RepeatOrder
             v-if="
               !unverified &&

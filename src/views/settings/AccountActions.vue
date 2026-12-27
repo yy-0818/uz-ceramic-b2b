@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MobileActions from '@/components/ui/MobileActions.vue'
 import { computed, ref } from 'vue'
 import { Trash2, Package } from 'lucide-vue-next'
 import { accountRpc } from '@/lib/accountRpc'
@@ -9,9 +10,11 @@ import Dialog from '@/components/ui/Dialog.vue'
 const props = defineProps<{
   account: { id: string; email: string | null; full_name: string | null; scopes?: string[] | null }
   categories?: string[]
+  protectedAccount?: boolean
 }>()
 const emit = defineEmits<{ changed: [] }>()
 const { t } = useI18n()
+const accountName = computed(() => props.account.full_name || props.account.email || props.account.id)
 const action = ref<'scope' | 'remove' | null>(null)
 const selected = ref<string[]>([])
 const query = ref('')
@@ -54,20 +57,36 @@ async function save() {
 }
 </script>
 <template>
-  <Button v-if="categories" variant="outline" size="sm" class="min-w-0" @click="open('scope')">
-    <Package class="size-4 shrink-0" />
-    <span class="truncate">{{ t('testCustomer.scope') }} · {{ summary }}</span>
-  </Button>
   <Button
-    variant="ghost"
-    size="icon"
-    class="shrink-0 text-destructive"
-    :title="t('testCustomer.remove')"
-    :aria-label="t('testCustomer.remove') + ' ' + (account.email || account.full_name)"
-    @click="open('remove')"
+    v-if="categories"
+    variant="outline"
+    size="sm"
+    class="min-w-0 max-md:h-auto max-md:min-h-11 max-md:flex-1 max-md:whitespace-normal max-md:text-xs"
+    @click="open('scope')"
   >
-    <Trash2 class="size-4" />
+    <Package class="size-4 shrink-0" />
+    <span class="min-w-0 md:truncate max-md:[overflow-wrap:anywhere]">
+      {{ t('testCustomer.scope') }} · {{ summary }}
+    </span>
   </Button>
+  <MobileActions :inline="protectedAccount" :label="t('common.more') + ' · ' + accountName" v-slot="{ mobile }">
+    <div v-if="mobile" class="mx-3 mb-1 truncate border-b py-2 text-xs font-semibold text-muted-foreground">
+      {{ accountName }}
+    </div>
+    <slot />
+    <Button
+      v-if="!protectedAccount"
+      variant="ghost"
+      size="icon"
+      class="shrink-0 text-destructive"
+      :title="t('testCustomer.remove')"
+      :aria-label="t('testCustomer.remove') + ' ' + (account.email || account.full_name)"
+      @click="open('remove')"
+    >
+      <Trash2 class="size-4" />
+      <span class="action-label hidden">{{ t('testCustomer.remove') }}</span>
+    </Button>
+  </MobileActions>
   <Dialog
     :open="!!action"
     :busy="busy"

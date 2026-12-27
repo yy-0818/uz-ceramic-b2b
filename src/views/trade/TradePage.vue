@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useMediaQuery } from '@vueuse/core'
+import MobileActions from '@/components/ui/MobileActions.vue'
 import { productImageUrl } from '@/lib/productImages'
 import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
 import { vLoadingSurface } from '@/directives/loadingSurface'
@@ -675,13 +677,13 @@ function tryList() {
   if (panel.value !== 'paste') open('paste')
   nextTick(() => modal.value?.querySelector('textarea')?.focus())
 }
-const actions = computed(() => [
-  'paste',
-  'search',
-  ...(customer ? ['collection'] : []),
+const mobile = useMediaQuery('(max-width: 767px)')
+const quickActions = ['paste', 'search', ...(customer ? ['collection'] : [])]
+const moreActions = computed(() => [
   ...(!sell && allows(user, 'orders') ? ['history'] : []),
   ...(sell ? ['brand', 'link'] : ['truck']),
 ])
+const actions = computed(() => (mobile.value ? quickActions : [...quickActions, ...moreActions.value]))
 const icons: Record<string, any> = {
   paste: ClipboardList,
   search: Search,
@@ -779,7 +781,7 @@ const pullEnabled = onPageRefresh(
           {{ book.docs.length }}
           <ChevronDown />
         </button>
-        <button @click="newDoc">
+        <button v-if="!mobile" @click="newDoc">
           <Plus />
           <span class="max-sm:sr-only">{{ w('new') }}</span>
         </button>
@@ -793,7 +795,24 @@ const pullEnabled = onPageRefresh(
           <ShoppingCart />
           {{ cart.totalBoxes() }}
         </button>
-        <button class="outlined" @click="open('more')" :aria-label="w('more')"><Ellipsis /></button>
+        <div v-if="mobile" class="relative">
+          <MobileActions>
+            <button @click="newDoc">
+              <Plus />
+              {{ w('new') }}
+            </button>
+            <button v-for="a in moreActions" :key="a" @click="open(a)">
+              <component :is="icons[a]" />
+              {{ label(a) }}
+              <b v-if="a === 'link' && salesDrafts">{{ salesDrafts }}</b>
+            </button>
+          </MobileActions>
+          <span
+            v-if="sell && salesDrafts"
+            class="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-primary"
+          />
+        </div>
+        <button v-else class="outlined" @click="open('more')" :aria-label="w('more')"><Ellipsis /></button>
         <button
           :class="dirty || !rev ? 'primary' : 'outlined'"
           :aria-busy="busy"
@@ -2356,6 +2375,23 @@ summary {
 @media (min-width: 481px) and (max-width: 900px) {
   .trade:not(.sales) .actions:not(.wrap) {
     flex-wrap: wrap;
+  }
+}
+@media (max-width: 767px) {
+  .trade header.bar button {
+    min-width: 44px;
+  }
+  .trade .document .actions:not(.wrap) {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .trade .document .actions:not(.wrap) button {
+    min-height: 44px;
+    padding-inline: 4px;
+    font-size: 12px;
+    overflow-wrap: anywhere;
   }
 }
 </style>
