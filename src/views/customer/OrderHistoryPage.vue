@@ -66,10 +66,14 @@ const router = useRouter()
 const login = useAuth()
 const archiveWord = useArchiveWords()
 const drafting = ref(false)
+const draftAccess = computed(() => {
+  const u = login.appUser.value
+  return !!u && accessible(u, '/purchase') && accessible(u, '/orders')
+})
 function canDraft(o: OrderRow) {
   const u = login.appUser.value
   const account = login.account.value
-  if (!u || !o.items?.length || !accessible(u, '/purchase') || !accessible(u, '/orders')) return false
+  if (!u || !o.items?.length || !draftAccess.value) return false
   return (
     u.role === 'admin' ||
     (account && (account.parent_id ? o.sub_account_id === account.id : o.account_id === account.id))
@@ -552,7 +556,7 @@ const pullEnabled = onPageRefresh(
       >
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div class="grid gap-2 bg-muted/40 p-2 lg:hidden">
-          <div v-for="i in 3" :key="i" class="order-tile space-y-1.5 p-3">
+          <div v-for="i in 3" :key="i" class="order-tile grid gap-1.5 p-3">
             <div class="flex h-7 items-center justify-between gap-2">
               <Skeleton class="h-4 w-2/5" />
               <Skeleton class="h-5 w-16 rounded-full" />
@@ -572,6 +576,7 @@ const pullEnabled = onPageRefresh(
               <Skeleton class="h-4 w-20" />
               <Skeleton class="size-11 rounded-lg" />
             </div>
+            <Skeleton v-if="draftAccess" class="mt-1.5 h-11 rounded-lg" />
           </div>
         </div>
         <div

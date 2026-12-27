@@ -113,6 +113,35 @@ for (const tab of ['staff', 'test-customers']) {
   })
 }
 
+for (const canBuy of [true, false]) {
+  test('platform order card reserves the allowed actions, purchase ' + canBuy, async ({ page }) => {
+    const orders = client
+      .replace(
+        'function from(table) {',
+        `
+      ${canBuy ? '' : "admin.is_clerk = true; admin.staff_permissions = ['orders'];"}
+      records.orders = [{
+        id:'o1',order_no:'TP-001',account_id:parent.id,account:{...parent, company_name:'Tile Factory'},
+        status:'shipped',currency:'USD',created_at:now,
+        ledger_progress:{status:'shipped',doc:'XSCK-012',invoice:'signed',shipped_at:now},
+        items:[{product_id:'p1',boxes:10,m2_total:14.4,stock_level:1,unit_price:5,line_total:72}]
+      }]
+      $&`,
+      )
+      .replace("if (operation !== 'select')", `if (table === 'orders' && operation === 'select') { ${gate} } $&`)
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+      r.fulfill({ contentType: 'application/javascript', body: orders }),
+    )
+    await page.goto('/orders?tab=platform')
+    await ready(page)
+    const before = await rect(page.locator('main [role=status] .order-tile').first())
+    await finish(page)
+    const card = page.locator('main article.order-tile').first()
+    await expect(card.getByRole('button', { name: '再购到新草稿' })).toHaveCount(canBuy ? 1 : 0)
+    expect(await rect(card)).toEqual(before)
+  })
+}
+
 test('inventory reserves its summary, timestamp and sort row above the first result', async ({ page }) => {
   await page.goto('/inventory')
   await ready(page)
