@@ -1,20 +1,17 @@
 <script setup lang="ts">
 import { vLoadingSurface } from '@/directives/loadingSurface'
-import { usePagePull } from '@/composables/usePageRefresh'
 import { computed, ref, shallowRef, onBeforeUnmount, watch } from 'vue'
-import { ChevronRight, X } from 'lucide-vue-next'
+import { X } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import type { Entry, Query, Result } from '@/lib/financeHistory'
 import { gradeLabel, shadeLabel } from '@/lib/shadeLabel'
 import { orderMoney } from '@/lib/orderPricing'
-import FulfillmentPanel from './FulfillmentPanel.vue'
 import SalesColumnMenu from './SalesColumnMenu.vue'
 import {
   columns,
   groupSales,
   historyInvoice,
   needsDidox,
-  isAdjustment,
   value,
   type Column,
   type GridRule,
@@ -22,9 +19,9 @@ import {
 } from '@/lib/salesGrid'
 import { readSalesGrid } from '@/lib/readSalesGrid'
 import { invokeCustomerService } from '@/lib/customerDirectory'
-import { currentInvoice, useFulfillmentWords, type Fulfillment } from '@/lib/fulfillment'
+import { useFulfillmentWords } from '@/lib/fulfillment'
 const props = defineProps<{ rows: Entry[]; request: Query; multiple: boolean }>()
-const emit = defineEmits<{ unavailable: []; filtering: [active: boolean] }>()
+const emit = defineEmits<{ filtering: [active: boolean] }>()
 const { t, locale } = useI18n(),
   w = useFulfillmentWords()
 const labels: Record<Column, string> = {
@@ -46,8 +43,7 @@ const labels: Record<Column, string> = {
 function title(k: Column) {
   return labels[k].includes('.') ? t(labels[k]) : labels[k]
 }
-const opened = ref(-1),
-  localPage = ref(1),
+const localPage = ref(1),
   scroll = ref<HTMLElement>()
 const rule = ref<GridRule>({ filters: {}, desc: false })
 const active = computed(() => !!rule.value.sort || Object.keys(rule.value.filters).length > 0)
@@ -58,12 +54,7 @@ const all = shallowRef<Entry[]>(),
   progress = ref(0)
 const statuses = shallowRef(new Map<string, InvoiceSummary>())
 const id = (r: Entry) => JSON.stringify([r.customer, r.doc])
-// A fresh history row takes precedence over cached legacy lookups. An explicit detail refresh wins for that row.
-const details = new WeakMap<Entry, InvoiceSummary>()
-const status = (r: Entry) => {
-  const cached = statuses.value.get(id(r))
-  return details.get(r) ?? historyInvoice(r) ?? cached
-}
+const status = (r: Entry) => historyInvoice(r) ?? statuses.value.get(id(r))
 const unavailable: InvoiceSummary = { unavailable: true, status: 'unknown', active: 0, signed: 0 }
 let generation = 0
 let pendingGrid: AbortController | undefined
@@ -97,28 +88,12 @@ async function invoices(rows: Entry[], token: number) {
   }
 }
 const hasErrors = computed(() => Array.from(statuses.value.values()).some((x) => x.unavailable))
-function retryInvoices() {
-  statuses.value = new Map([...statuses.value].filter(([, v]) => !v.unavailable))
-  void change(rule.value)
-}
-function snapshot(r: Entry, f?: Fulfillment) {
-  if (!f || !needsDidox(r)) return
-  const current = f.invoices.filter((i) => i.current)
-  const summary = {
-    status: currentInvoice(f),
-    active: current.length,
-    signed: current.filter((i) => i.state === 'signed').length,
-  }
-  details.set(r, summary)
-  statuses.value = new Map(statuses.value).set(id(r), summary)
-}
 const remote = shallowRef<Result>()
 let legacyGrid = false
 async function change(next: GridRule, page = 1) {
   pendingGrid?.abort()
   const token = ++generation
   scroll.value?.scrollTo({ top: 0 })
-  opened.value = -1
   localPage.value = page
   remote.value = undefined
   rule.value = next
@@ -194,7 +169,6 @@ watch(
   { flush: 'sync' },
 )
 watch(localPage, () => {
-  opened.value = -1
   scroll.value?.scrollTo(0, 0)
 })
 const prices = computed(() =>
@@ -219,20 +193,9 @@ function remove(k: Column) {
   void change({ ...rule.value, filters })
 }
 const headers = computed(() => columns.filter((k) => prices.value || !['price', 'usd', 'rate'].includes(k)))
-const pullEnabled = usePagePull()
 </script>
 <template>
-  <p v-if="pullEnabled && hasErrors && !busy" role="alert" class="text-xs text-destructive">
-    Didox · {{ t('ledgerHistory.failed') }}
-  </p>
-  <button
-    v-else-if="hasErrors && !busy"
-    type="button"
-    class="self-start rounded-lg px-2 py-2 text-xs text-primary bg-primary/10"
-    @click="retryInvoices"
-  >
-    Didox · {{ t('ledgerHistory.failed') }} · {{ w('retry') }}
-  </button>
+  <p v-if="hasErrors && !busy" role="alert" class="text-xs text-destructive">Didox · {{ t('ledgerHistory.failed') }}</p>
   <div v-if="active" class="flex shrink-0 overflow-x-auto whitespace-nowrap items-center gap-2 text-xs">
     <button
       class="flex shrink-0 min-h-10 items-center gap-1 rounded-lg bg-muted px-2"
@@ -284,19 +247,13 @@ const pullEnabled = usePagePull()
           </th>
         </tr>
       </thead>
-      <tbody v-for="({ r, lines }, i) in visible" :key="i" :class="opened === i ? 'active' : i % 2 ? 'stripe' : ''">
+      <tbody v-for="({ r, lines }, i) in visible" :key="i" :class="i % 2 ? 'stripe' : ''">
         <tr v-for="(l, j) in lines" :key="j">
           <template v-if="!j">
             <td :rowspan="lines.length" class="sticky left-0 z-10">
-              <button
-                type="button"
-                class="flex min-h-11 w-[min(35vw,11rem)] items-center gap-1 whitespace-normal text-left text-primary font-semibold [overflow-wrap:anywhere]"
-                :aria-expanded="opened === i"
-                @click="opened = opened === i ? -1 : i"
-              >
-                <ChevronRight class="size-4 shrink-0" :class="{ 'rotate-90': opened === i }" />
-                <span>{{ r.doc }}</span>
-              </button>
+              <span class="block w-[min(35vw,11rem)] whitespace-normal font-semibold [overflow-wrap:anywhere]">
+                {{ r.doc }}
+              </span>
               <span
                 class="block pb-1 text-xs"
                 :class="r.kind === 'return' ? 'text-destructive' : 'text-muted-foreground'"
@@ -348,25 +305,6 @@ const pullEnabled = usePagePull()
             <td :rowspan="lines.length">{{ r.plate || '—' }}</td>
           </template>
         </tr>
-        <tr v-if="opened === i">
-          <td :colspan="prices ? 14 : 11">
-            <div class="sticky left-0 w-[min(36rem,calc(100vw-5rem))] space-y-2 whitespace-normal p-2">
-              <div class="flex flex-wrap gap-2 font-semibold">
-                {{ r.doc }} · {{ r.name }} · {{ r.boxes ?? '—' }} {{ t('customer.catalog.box') }} ·
-                {{ r.sqm ?? '—' }} m²
-                <span v-if="r.usd != null">{{ orderMoney(r.usd, 'USD') }}</span>
-              </div>
-              <FulfillmentPanel
-                v-if="r.kind === 'sale' && !isAdjustment(r)"
-                :source="r"
-                @snapshot="snapshot(r, $event)"
-                :customer="r.customer"
-                :doc="r.doc"
-                @unavailable="$emit('unavailable')"
-              />
-            </div>
-          </td>
-        </tr>
       </tbody>
     </table>
   </div>
@@ -408,7 +346,6 @@ td {
 .stripe td {
   @apply bg-muted;
 }
-.active td,
 tbody:hover td {
   background: color-mix(in srgb, hsl(var(--primary)) 9%, hsl(var(--card)));
 }

@@ -43,14 +43,11 @@ type EventRow = {
   snapshot?: Book
 }
 type Review = {
-  dual: boolean
   parent: boolean
   more: boolean
   history: EventRow[]
   data?: {
     formal?: Book
-    publicBook?: Book
-    privateBook?: Book
     proofs?: { ref: string; receipt: string; day: string; amount: number }[]
   }
 }
@@ -65,9 +62,6 @@ const tabs = computed(
       'overview',
       ...(extra.value?.data?.formal ? ['formal' as const] : []),
       ...(extra.value?.data?.proofs ? ['proofs' as const] : []),
-      ...(extra.value?.dual && (extra.value.data?.publicBook || extra.value.data?.privateBook)
-        ? ['dual' as const]
-        : []),
       'cases',
     ] as const,
 )
@@ -161,20 +155,6 @@ async function preview() {
     pending.value = false
   }
 }
-const changed = computed(() => {
-  const a = data.value?.privateBook,
-    b = data.value?.publicBook
-  if (!a || !b || diff.value == null) return []
-  return fields
-    .filter((k) => k !== 'closing' && a[k] !== b[k])
-    .map((k) => ({ key: k, value: (Math.round(a[k] * 100) - Math.round(b[k] * 100)) / 100 }))
-})
-const diff = computed(() => {
-  const a = data.value?.privateBook,
-    b = data.value?.publicBook
-  if (!a || !b || a.asOf !== b.asOf || a.from !== b.from) return null
-  return (Math.round(a.closing * 100) - Math.round(b.closing * 100)) / 100
-})
 const confirmed = computed(() =>
   extra.value?.history.some(
     (e) =>
@@ -273,75 +253,36 @@ const pullEnabled = onPageRefresh(
       </div>
       <template v-else>
         <p v-if="error" class="mt-4 text-destructive">{{ l('error') }}</p>
-        <template v-if="tab === 'dual' || tab === 'formal'">
-          <article v-if="tab === 'dual'" class="mt-3 md:hidden">
-            <div class="grid grid-cols-2 gap-2">
-              <section v-for="key in ['publicBook', 'privateBook'] as const" :key="key">
-                <h3>{{ l(key) }}</h3>
-                <template v-if="data?.[key]">
-                  <p class="text-xs text-muted-foreground my-1">{{ data[key].id }} / {{ data[key].version }}</p>
-                  <p class="text-xs">{{ data[key].from }} → {{ data[key].asOf }}</p>
-                  <p v-if="!data[key].balanced" class="text-destructive">{{ l('review') }}</p>
-                </template>
-                <p v-else>{{ l('missing') }}</p>
-              </section>
-            </div>
-            <div v-for="field in fields" :key="field" class="border-t mt-2 pt-1">
-              <p class="text-xs text-muted-foreground">{{ l(field) }}</p>
-              <div
-                class="grid grid-cols-2 gap-2 font-semibold"
-                :class="changed.some((c) => c.key === field) && 'text-primary'"
-              >
-                <span>{{ money(data?.publicBook?.[field]) }}</span>
-                <span>{{ money(data?.privateBook?.[field]) }}</span>
+        <template v-if="tab === 'formal'">
+          <article class="mt-3 max-w-2xl mx-auto">
+            <h3>{{ l('formal') }}</h3>
+            <template v-if="data?.formal">
+              <p class="text-muted-foreground my-2">
+                {{ data.formal.from }} → {{ data.formal.asOf }} · {{ data.formal.id }} / {{ data.formal.version }}
+              </p>
+              <div v-for="field in fields" :key="field" class="line">
+                {{ l(field) }}
+                <b>{{ money(data.formal[field]) }}</b>
               </div>
-            </div>
-          </article>
-          <div class="mt-3 gap-3" :class="tab === 'dual' ? 'hidden md:grid md:grid-cols-2' : 'max-w-2xl mx-auto'">
-            <article
-              v-for="k in tab === 'dual' ? (['publicBook', 'privateBook'] as const) : (['formal'] as const)"
-              :key="k"
-            >
-              <h3>{{ l(k) }}</h3>
-              <template v-if="data?.[k]">
-                <p class="text-muted-foreground my-2">
-                  {{ data[k].from }} → {{ data[k].asOf }} · {{ data[k].id }} / {{ data[k].version }}
+              <p v-if="!data.formal.balanced" class="text-destructive">{{ l('review') }}</p>
+              <template v-else-if="extra?.parent">
+                <p
+                  v-if="!confirmed && extra.history.some((e) => e.snapshot?.id === data?.formal?.id)"
+                  class="text-destructive"
+                >
+                  {{ l('review') }}
                 </p>
-                <div v-for="field in fields" :key="field" class="line">
-                  {{ l(field) }}
-                  <b>{{ money(data[k][field]) }}</b>
+                <p v-if="confirmed">{{ l('confirmed') }}</p>
+                <div v-else-if="!hidden" class="flex items-center gap-3 mt-3">
+                  <label>
+                    <input v-model="agree" type="checkbox" />
+                    {{ l('confirm') }}
+                  </label>
+                  <button class="main" :disabled="!agree" @click="load('confirm')">{{ l('send') }}</button>
                 </div>
-                <p v-if="!data[k].balanced" class="text-destructive">{{ l('review') }}</p>
-                <template v-else-if="k === 'formal' && extra?.parent">
-                  <p
-                    v-if="!confirmed && extra.history.some((e) => e.snapshot?.id === data?.formal?.id)"
-                    class="text-destructive"
-                  >
-                    {{ l('review') }}
-                  </p>
-                  <p v-if="confirmed">{{ l('confirmed') }}</p>
-                  <div v-else-if="!hidden" class="flex items-center gap-3 mt-3">
-                    <label>
-                      <input v-model="agree" type="checkbox" />
-                      {{ l('confirm') }}
-                    </label>
-                    <button class="main" :disabled="!agree" @click="load('confirm')">{{ l('send') }}</button>
-                  </div>
-                </template>
               </template>
-              <p v-else>{{ l('missing') }}</p>
-            </article>
-          </div>
-          <article v-if="tab === 'dual'" class="mt-3">
-            <h3>{{ l('delta') }} · {{ account.currency }}</h3>
-            <div v-for="item in changed" :key="item.key" class="line">
-              <span>{{ l(item.key) }}</span>
-              <b>{{ money(item.value) }}</b>
-            </div>
-            <div class="line text-primary">
-              {{ l('closing') }}
-              <b>{{ diff == null ? l('review') : money(diff) }}</b>
-            </div>
+            </template>
+            <p v-else>{{ l('missing') }}</p>
           </article>
         </template>
         <article v-if="tab === 'proofs'" class="mt-3">

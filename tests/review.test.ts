@@ -2,7 +2,7 @@
 import { expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
-import { projectReview, review, projectDifferences } from '../supabase/functions/uzi-erp-customers/review'
+import { projectReview, review } from '../supabase/functions/uzi-erp-customers/review'
 import { readPeriod } from '../src/lib/reviewPeriod'
 const book = {
   customer: 2,
@@ -31,11 +31,11 @@ const data = {
   ],
 }
 it('projects only scoped proof metadata and authorized books', () => {
-  expect(projectReview(data, 3, 'USD', true)).toBeNull()
-  expect(projectReview(data, 2, 'USD', false)?.privateBook).toBeNull()
-  expect(projectReview(data, 2, 'USD', true)?.publicBook).toBeNull()
-  expect(projectReview(data, 2, 'USD', true)?.proofs).toEqual([{ amount: 1, ref: 'a', receipt: 'b', day: book.from }])
-  expect(projectReview({ ...data, formal: { ...book, current: false } }, 2, 'USD', false)?.formal).toBeNull()
+  expect(projectReview(data, 3, 'USD')).toBeNull()
+  expect(projectReview(data, 2, 'USD')?.privateBook).toBeUndefined()
+  expect(projectReview(data, 2, 'USD')?.publicBook).toBeUndefined()
+  expect(projectReview(data, 2, 'USD')?.proofs).toEqual([{ amount: 1, ref: 'a', receipt: 'b', day: book.from }])
+  expect(projectReview({ ...data, formal: { ...book, current: false } }, 2, 'USD')?.formal).toBeNull()
 })
 it('refuses stale and child acknowledgements before writing', async () => {
   const scope = { family: 'a', child: 'b', customer: 2 }
@@ -48,13 +48,12 @@ it('refuses stale and child acknowledgements before writing', async () => {
           op: 'confirm',
           id: 'doc',
           version: '1',
-          snapshot: parent ? 'old' : JSON.stringify(projectReview(data, 2, 'USD', false)?.formal),
+          snapshot: parent ? 'old' : JSON.stringify(projectReview(data, 2, 'USD')?.formal),
         },
         scope,
         'user',
         false,
         parent,
-        false,
         'USD',
       ),
     ).rejects.toThrow('stale')
@@ -112,22 +111,9 @@ it('keeps issue history scoped when the upstream interface is missing', async ()
   const missing = async () => {
     throw Error('unavailable')
   }
-  expect(await review(db, missing, { op: 'read' }, scope, 'user', false, true, false, 'USD')).toMatchObject({
+  expect(await review(db, missing, { op: 'read' }, scope, 'user', false, true, 'USD')).toMatchObject({
     data: null,
     history: [],
   })
-  await expect(review(db, missing, { op: 'confirm' }, scope, 'user', false, true, false, 'USD')).rejects.toThrow(
-    'stale',
-  )
-})
-it('projects unique UZS book rows only for authorized accounts and keeps pending bank checks', () => {
-  const row = { customer: 71, currency: 'UZS', asOf: '2026-12-24', invoice: 0, bank: 120, privateNote: 'hidden' }
-  const result = projectDifferences(
-    [row, { ...row, customer: 72 }, { ...row, customer: 73, currency: 'USD' }],
-    [71, 73],
-  )
-  expect(result).toHaveLength(1)
-  expect(result[0]).toMatchObject({ customer: 71, verified: false, invoice: 0, actual: null })
-  expect(result[0]).not.toHaveProperty('privateNote')
-  expect(projectDifferences([row, row], [71])).toEqual([])
+  await expect(review(db, missing, { op: 'confirm' }, scope, 'user', false, true, 'USD')).rejects.toThrow('stale')
 })

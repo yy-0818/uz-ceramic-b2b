@@ -75,6 +75,23 @@ window.__directoryCalls =`,
       )
     await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
     if (role === 'admin') await page.clock.install()
+    if (role === 'parent' || role === 'clerk') {
+      await page.goto('/orders')
+      await expect(page.getByText('TP-20261220-001', { exact: true }).filter({ visible: true })).toBeVisible()
+      const draft = page.getByRole('button', { name: '再购到新草稿' })
+      if (role === 'clerk') await expect(draft).toHaveCount(0)
+      else {
+        await draft.click()
+        await expect(page).toHaveURL(/purchase/)
+        await expect
+          .poll(() => page.evaluate(() => localStorage.getItem('tp:trade:2:admin-1:demo:buy')))
+          .toContain('TP-20261220-001')
+        const saved = await page.evaluate(() => localStorage.getItem('tp:trade:2:admin-1:demo:buy'))
+        expect(saved).toContain('A60F101')
+        expect(saved).toContain('"shade":"D8"')
+        expect(saved).toContain('"amount":100')
+      }
+    }
     if (phase === 'inline') {
       await page.goto('/orders?tab=posted')
       const table = page.getByRole('table')
@@ -97,8 +114,8 @@ window.__directoryCalls =`,
       for (const doc of ['S-差价', 'CASH', 'EXPORT']) {
         await expect(table.locator('tbody').filter({ hasText: doc }).locator('td:nth-child(2)')).toHaveText('—')
       }
-      await table.getByRole('button', { name: 'S-差价' }).click()
-      await expect(table.locator('td[colspan]')).toBeVisible()
+      await table.getByText('S-差价', { exact: true }).click()
+      await expect(table.locator('td[colspan]')).toHaveCount(0)
       expect(await page.evaluate(() => Reflect.get(window, '__detailDoc'))).toBeUndefined()
       await table.getByRole('button', { name: 'Didox' }).click()
       await page.getByRole('button', { name: '不适用', exact: true }).click()
@@ -145,24 +162,15 @@ window.__directoryCalls =`,
     } else await page.goto('/orders/NEW-ORDER')
     const panel = page.locator('.fulfillment')
     if (phase === 'guide') {
-      await expect(panel).toContainText('XSTH-示例-001 · 型号-003 · L1 · D18')
-      await expect(panel).not.toContainText('最新履约')
+      await expect(panel).toHaveCount(0)
+      await expect(page.locator('tbody button, tbody [aria-expanded]')).toHaveCount(0)
+      await expect(page.getByRole('button', { name: '再购到新草稿' })).toHaveCount(0)
       await expect(page.locator('.history-scroll')).toContainText('9.99 USD')
       await expect(page.locator('.history-scroll')).not.toContainText('NaN')
       await expect(page.getByRole('button', { name: '销售与退货', exact: true })).toHaveAttribute(
         'aria-pressed',
         'true',
       )
-      await expect(panel).toContainText('已重开')
-      await expect(panel).toContainText('已拒签')
-      await expect(panel.getByText('Didox', { exact: true }).locator('..')).toContainText('已签署')
-      expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-      if (process.env.FUL_DIR && isMobile) await page.setViewportSize({ width: 390, height: 1120 })
-      if (process.env.FUL_DIR)
-        await page.screenshot({
-          path: process.env.FUL_DIR + '/guide' + (isMobile ? '-mobile' : '') + '.png',
-          scale: 'css',
-        })
       await page.getByRole('button', { name: '更多筛选' }).click()
       await page.getByRole('button', { name: '近 7 天' }).click()
       await expect(page.getByRole('button', { name: /\d{4}-\d{2}-\d{2} –/ })).toBeVisible()

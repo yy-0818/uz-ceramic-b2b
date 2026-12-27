@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import { onPageRefresh } from '@/composables/usePageRefresh'
-import Differences from './Differences.vue'
-import { useDiffLabels } from '@/lib/diffLabels'
 import { createStatementReader, ledgerQuery } from '@/lib/financeHistory'
 import { useRoute } from 'vue-router'
 import ReviewPage from './ReviewPage.vue'
@@ -11,7 +9,7 @@ import Select from '@/components/ui/Select.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 
-import { computed, nextTick, ref, watch, onBeforeUnmount, onMounted } from 'vue'
+import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { ChevronDown, Download, RefreshCw, Wallet } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
@@ -41,9 +39,6 @@ const canReconcile = computed(
   () => !identity.value?.parent_id || (identity.value.can_view_prices && identity.value.can_view_balance),
 )
 const route = useRoute()
-const compare = ref(false)
-const labels = useDiffLabels()
-const privileged = computed(() => appUser.value?.role === 'admin' && appUser.value.is_super_admin === true)
 const l = useReviewLabels()
 const rows = ref<Row[]>([])
 const reviewing = ref<Row>()
@@ -266,16 +261,12 @@ async function exportBalances() {
   }
 }
 
-const differences = ref<InstanceType<typeof Differences>>()
 const pullEnabled = onPageRefresh(
   async () => {
     await load(true)
-    if (failed.value) return false
-    // The comparison panel reads its own data when the new rows arrive.
-    await nextTick()
-    return differences.value?.settled() ?? true
+    return !failed.value
   },
-  { busy: () => busy.value || !!differences.value?.loading, when: () => !selectedHistory.value && !reviewing.value },
+  { busy: () => busy.value, when: () => !selectedHistory.value && !reviewing.value },
 )
 </script>
 <template>
@@ -294,28 +285,7 @@ const pullEnabled = onPageRefresh(
       @back="reviewing = undefined"
       @details="selectedHistory = reviewing"
     />
-    <nav v-if="privileged && !reviewing" class="inline-flex self-start rounded-xl border bg-card p-1 text-sm">
-      <button
-        v-for="v in [false, true]"
-        :key="Number(v)"
-        :aria-pressed="compare === v"
-        class="rounded-lg px-4 min-h-10 font-medium transition-colors"
-        :class="compare === v ? 'bg-primary text-primary-foreground' : 'hover:bg-muted'"
-        @click="compare = v"
-      >
-        {{ v ? labels('title') : t('funds.title') }}
-      </button>
-    </nav>
-    <Differences
-      ref="differences"
-      v-if="privileged && compare && !reviewing"
-      :rows="rows"
-      :busy="busy"
-      :failed="failed"
-      @refresh="load(true)"
-      @details="selectedHistory = rows.find((r) => r.id === $event)"
-    />
-    <div v-show="!reviewing && !(privileged && compare)" class="contents">
+    <div v-show="!reviewing" class="contents">
       <p v-if="failed" role="alert" class="text-destructive text-sm">{{ t('funds.failed') }}</p>
       <p v-if="exportFailed" role="alert" class="text-destructive text-sm">{{ t('funds.exportFailed') }}</p>
       <div ref="list" class="glass scroll-mt-28 funds-panel shrink-0">

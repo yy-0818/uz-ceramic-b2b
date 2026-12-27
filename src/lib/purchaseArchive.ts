@@ -1,3 +1,4 @@
+import type { OrderRow } from '@/composables/useOrders'
 import type { Entry, Result } from './financeHistory'
 import { line } from '@/views/trade/model'
 export function draftLines(row: Entry) {
@@ -16,9 +17,21 @@ export function draftLines(row: Entry) {
 let transfer:
   { token: string; scope: string; title: string; lines: ReturnType<typeof draftLines>; until: number } | undefined
 export function stage(scope: string, row: Entry) {
-  const lines = draftLines(row)
+  return stageLines(scope, row.doc, draftLines(row))
+}
+export function stagePlatform(scope: string, order: Pick<OrderRow, 'order_no' | 'items'>) {
+  const lines = []
+  for (const item of order.items ?? []) {
+    const model = item.product?.model?.trim()
+    const level = item.stock_level
+    if (!model || (level !== 1 && level !== 2) || !Number.isSafeInteger(item.boxes) || item.boxes <= 0) return
+    lines.push(line(model, item.boxes, level, item.color_code?.trim()))
+  }
+  return stageLines(scope, order.order_no, lines)
+}
+function stageLines(scope: string, title: string, lines: ReturnType<typeof draftLines>) {
   if (!lines.length) return
-  transfer = { token: crypto.randomUUID(), scope, title: row.doc, lines, until: Date.now() + 60000 }
+  transfer = { token: crypto.randomUUID(), scope, title, lines, until: Date.now() + 60000 }
   return transfer.token
 }
 export function take(scope: string, token: unknown) {

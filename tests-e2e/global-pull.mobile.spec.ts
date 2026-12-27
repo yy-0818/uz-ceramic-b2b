@@ -46,11 +46,6 @@ const mock = uiSupabaseModule
       window.balanceReads=(window.balanceReads||0)+1
       return {error:null,data:{rows:[{id:1,category:'展厅',name:'塔什干门店',level:1,active:true,currency:'UZS',balance:100,as_of:'2026-12-01'}]}}
     }
-    if(body.action==='statement' && body.review?.op==='differences'){
-      window.diffReads=(window.diffReads||0)+1
-      if(window.diffReads===2) await new Promise(resolve=>window.releaseDiff=resolve)
-      return {error:null,data:{rows:[],status:'missing_rpc'}}
-    }
     window.__directoryCalls =`,
   )
 
@@ -235,18 +230,12 @@ test('global pull runs only the active route even with a cached catalog', async 
   expect(await reads(page, 'catalogReads')).toBe(stock + 1)
 })
 
-test('global pull waits for the active finance comparison and reports partial failure', async ({ page }) => {
+test('global pull refreshes account balances once', async ({ page }) => {
   await page.goto('/finance')
-  const tray = page.locator('main > .tile-pull')
-  await expect(page.locator('.funds-panel')).toBeVisible()
-  await page.locator('main nav').first().getByRole('button').last().click()
-  await expect.poll(() => reads(page, 'diffReads')).toBe(1)
+  await expect(page.getByText('塔什干门店', { exact: true }).first()).toBeVisible()
+  await expect.poll(() => reads(page, 'balanceReads')).toBe(1)
   await drag(page.locator('main'))
-  await expect.poll(() => reads(page, 'diffReads')).toBe(2)
-  expect(await reads(page, 'balanceReads')).toBe(2)
-  await expect(tray).toHaveText('正在刷新')
-  await page.evaluate(() => Reflect.get(window, 'releaseDiff')())
-  await expect(tray).toHaveAttribute('data-state', 'failed')
+  await expect.poll(() => reads(page, 'balanceReads')).toBe(2)
 })
 
 test('global pull updates model shades without resetting the entered quantity', async ({ page }) => {

@@ -2,9 +2,6 @@ import { useI18n } from './i18n'
 const labels = {
   title: ['自主对账', 'Reconcile', 'Сверка', 'Solishtirish'],
   overview: ['余额与流水', 'Balance & entries', 'Баланс и операции', 'Balans va amallar'],
-  dual: ['双账核对', 'Compare books', 'Сравнение книг', 'Hisoblarni taqqoslash'],
-  publicBook: ['公账', 'Public book', 'Официальный учёт', 'Rasmiy hisob'],
-  privateBook: ['私账', 'Private book', 'Внутренний учёт', 'Ichki hisob'],
   proofs: ['付款凭证', 'Payment proofs', 'Подтверждения оплаты', 'To‘lov hujjatlari'],
   formal: ['正式对账单', 'Final statement', 'Акт сверки', 'Solishtirma dalolatnoma'],
   cases: ['差异跟进', 'Issues', 'Расхождения', 'Tafovutlar'],
@@ -13,7 +10,6 @@ const labels = {
   received: ['净收款', 'Net receipts', 'Чистые поступления', 'Sof tushum'],
   adjustment: ['调整', 'Adjustment', 'Корректировка', 'Tuzatish'],
   closing: ['期末', 'Closing', 'Конец', 'Yakuniy'],
-  delta: ['差额（私账 − 公账）', 'Private − public', 'Внутренний − официальный', 'Ichki − rasmiy'],
   missing: [
     '暂无可核验的流水账数据',
     'No verified Ledger data',

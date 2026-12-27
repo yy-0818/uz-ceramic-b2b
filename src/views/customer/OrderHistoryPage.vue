@@ -13,7 +13,9 @@ import { useMediaQuery } from '@vueuse/core'
 import { supabase } from '@/lib/supabase'
 import { confirmAction, notify } from '@/composables/useFeedback'
 import { invalidatePages } from '@/lib/pageCache'
-import { allows } from '@/lib/staffPermissions'
+import { stagePlatform } from '@/lib/purchaseArchive'
+import { useArchiveWords } from '@/lib/archiveWords'
+import { accessible, allows } from '@/lib/staffPermissions'
 import { oc, lane, csvCell } from '@/lib/orderCenter'
 import { useField } from '@/views/layout/quick'
 import { historyStatus, historyLabel, salesDocument } from '@/lib/orderProgress'
@@ -62,6 +64,29 @@ const { t, locale } = useI18n()
 const inventoryAccess = useInventoryAccess()
 const router = useRouter()
 const login = useAuth()
+const archiveWord = useArchiveWords()
+const drafting = ref(false)
+function canDraft(o: OrderRow) {
+  const u = login.appUser.value
+  const account = login.account.value
+  if (!u || !o.items?.length || !accessible(u, '/purchase') || !accessible(u, '/orders')) return false
+  return (
+    u.role === 'admin' ||
+    (account && (account.parent_id ? o.sub_account_id === account.id : o.account_id === account.id))
+  )
+}
+async function draft(o: OrderRow) {
+  const u = login.appUser.value
+  if (!u || drafting.value || !canDraft(o)) return
+  const token = stagePlatform(JSON.stringify([u.id, u.account_id, u.role]), o)
+  if (!token) return notify.error(archiveWord('invalid'))
+  drafting.value = true
+  try {
+    await router.push({ path: '/purchase', query: { repeat: token } })
+  } finally {
+    drafting.value = false
+  }
+}
 
 const route = useRoute()
 const archiveOpen = ref(route.query.archive === '1')
@@ -631,7 +656,7 @@ const pullEnabled = onPageRefresh(
               </p>
               <div
                 class="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm"
-                :class="{ 'pr-12': chatTarget(o) }"
+                :class="{ 'pr-12': chatTarget(o) && !canDraft(o) }"
               >
                 <span class="text-primary inline-flex items-center min-h-11">
                   {{ t('chat.viewOrder') }}
@@ -643,6 +668,11 @@ const pullEnabled = onPageRefresh(
                 </span>
               </div>
             </RouterLink>
+            <div v-if="canDraft(o)" class="px-3 pb-3" :class="{ 'pr-16': chatTarget(o) }">
+              <Button class="w-full min-h-11" variant="outline" :disabled="drafting" @click="draft(o)">
+                {{ archiveWord('again') }}
+              </Button>
+            </div>
             <RouterLink
               v-if="chatTarget(o)"
               :to="chatTarget(o)!"
@@ -686,7 +716,18 @@ const pullEnabled = onPageRefresh(
                 @click="openRow($event, o.id)"
                 :class="['cancelled', 'shipped'].includes(o.status) ? 'bg-muted/30 text-muted-foreground' : ''"
               >
-                <TableCell class="text-sm font-semibold tabular-nums">{{ o.order_no }}</TableCell>
+                <TableCell class="text-sm font-semibold tabular-nums">
+                  <span>{{ o.order_no }}</span>
+                  <button
+                    v-if="canDraft(o)"
+                    type="button"
+                    class="block text-left whitespace-normal text-xs text-primary hover:underline py-2"
+                    :disabled="drafting"
+                    @click.stop="draft(o)"
+                  >
+                    {{ archiveWord('again') }}
+                  </button>
+                </TableCell>
                 <TableCell class="text-xs text-muted-foreground">{{ fmtDate(o.created_at) }}</TableCell>
                 <TableCell>
                   <div class="max-w-xs whitespace-normal text-xs [overflow-wrap:anywhere]">

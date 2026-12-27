@@ -2,7 +2,7 @@ import { validDay } from '../_shared/stock-share.ts'
 type Row = Record<string, any>
 const label = (x: unknown) => typeof x === 'string' && x.trim() && x.length <= 120
 // Only accept complete, independently scoped figures. Never forward raw RPC rows.
-export function projectReview(raw: Row | null, customer: number, currency: string, dual: boolean) {
+export function projectReview(raw: Row | null, customer: number, currency: string) {
   const scoped = (r: Row) => r?.customer === customer && r.currency === currency
   if (!raw || !scoped(raw)) return null
   function book(r: Row) {
@@ -44,8 +44,6 @@ export function projectReview(raw: Row | null, customer: number, currency: strin
   return {
     formal,
     proofs,
-    publicBook: dual ? book(raw.publicBook) : null,
-    privateBook: dual ? book(raw.privateBook) : null,
   }
 }
 export async function review(
@@ -56,12 +54,11 @@ export async function review(
   actor: string,
   staff: boolean,
   parent: boolean,
-  dual: boolean,
   currency: string,
 ) {
   const op = q.op
   const source = await read().catch(() => null)
-  const data = projectReview(source?.error ? null : source?.data, scope.customer, currency, dual)
+  const data = projectReview(source?.error ? null : source?.data, scope.customer, currency)
   const events = () => db.from('finance_review_events')
   if (op !== 'read') {
     const message = typeof q.message === 'string' ? q.message.trim() : ''
@@ -107,33 +104,5 @@ export async function review(
     .order('created_at', { ascending: false })
     .limit(101)
   if (error) throw Error('history')
-  return { data, dual, parent, history: history.slice(0, 100), more: history.length > 100 }
-}
-
-export function projectDifferences(rows: Row[], ids: number[]) {
-  const money = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(Math.round(v * 100)) ? v : null)
-  return rows.flatMap((r) => {
-    if (
-      !ids.includes(r?.customer) ||
-      r.currency !== 'UZS' ||
-      !validDay(r.asOf) ||
-      rows.filter((x) => x?.customer === r.customer).length !== 1
-    )
-      return []
-    return [
-      {
-        customer: r.customer,
-        asOf: r.asOf,
-        sales: money(r.sales),
-        invoice: money(r.invoice),
-        system: money(r.system),
-        bank: money(r.bank),
-        official: money(r.official),
-        actual: money(r.actual),
-        verified: r.verified === true,
-        rejected: money(r.rejected),
-        pending: money(r.pending),
-      },
-    ]
-  })
+  return { data, parent, history: history.slice(0, 100), more: history.length > 100 }
 }

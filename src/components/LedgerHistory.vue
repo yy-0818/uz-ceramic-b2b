@@ -550,7 +550,6 @@ onPageRefresh(
           @filtering="filtering = $event"
           :key="ticket"
           :rows="result.rows"
-          @unavailable="withdrawHistory"
         />
         <template v-else-if="!inline">
           <details
