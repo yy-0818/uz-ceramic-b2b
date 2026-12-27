@@ -76,7 +76,11 @@ test('exact keyboard order, dropdown options and rounded area', async ({ page })
   await expect(page.locator('#catalog-quantity')).toHaveValue('5')
   await page.screenshot({ path: '/tmp/options-' + page.viewportSize()!.width + '.png', scale: 'css' })
   await page.getByRole('button', { name: /加入购物车.*5 箱/ }).click()
-  await expect(page.locator('.quick-model')).toContainText('已在购物车 5 箱')
+  const row = page.locator('.quick-model')
+  await expect(row).toContainText('本次新增 +5 箱')
+  await expect(page.locator('.cart-count')).toContainText('5 箱')
+  // The undo receipt temporarily replaces the cart total on the model row for 6.5 seconds.
+  await expect(row).toContainText('已在购物车 5 箱', { timeout: 10_000 })
 })
 test('dropdown shade selection respects grade and ignores former flat layout', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('catalog:flat-options', 'true'))
