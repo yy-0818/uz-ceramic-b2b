@@ -32,7 +32,7 @@ onMounted(async () => {
   <div v-else :aria-busy="loading" class="tile-grid grid grid-cols-2 gap-3 sm:grid-cols-3">
     <template v-if="loading">
       <span class="sr-only">{{ t('common.loading') }}</span>
-      <ProductCardSkeleton v-for="index in 8" :key="index" />
+      <ProductCardSkeleton v-for="index in 8" :key="index" guest />
     </template>
     <article v-for="product in products" :key="product.product_id" class="overflow-hidden rounded-xl border bg-card">
       <ProductImage

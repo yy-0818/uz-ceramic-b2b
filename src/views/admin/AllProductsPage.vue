@@ -270,10 +270,10 @@ onPageRefresh(
         <Button size="icon" variant="ghost" :aria-label="t('catalogUi.back')" class="shrink-0" @click="goBack">
           <ArrowLeft class="h-4 w-4" />
         </Button>
-        <div class="min-w-0 flex-1">
+        <div class="min-w-0 flex-1 sm:min-w-24">
           <p class="text-sm font-medium tabular-nums text-foreground" aria-live="polite">
-            <span v-loading-surface v-if="showSkeleton" class="flex h-4 items-center">
-              <Skeleton class="h-2.5 w-16" />
+            <span v-loading-surface v-if="showSkeleton" class="flex h-5 items-center">
+              <Skeleton class="h-2.5 w-16 max-w-full" />
               <span class="sr-only">{{ t('common.loading') }}</span>
             </span>
             <template v-else>

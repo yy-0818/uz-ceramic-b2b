@@ -1121,7 +1121,10 @@ test('same-series shortcuts respect stock and reset the selected quantity', asyn
   await expect(thumbnail).toHaveCSS('object-position', '50% 0%')
   // A square sample in the wider related-product slot should trim evenly, without stretching.
   await expect(thumbnail).toHaveCSS('--tile-visible', '1')
-  const fit = await thumbnail.evaluate((img) => {
+  // Measure the final crop after the 1.04x image entrance has settled.
+  await expect(thumbnail).toHaveClass(/photo-ready/)
+  const fit = await thumbnail.evaluate(async (img) => {
+    await Promise.all(img.getAnimations().map((a) => a.finished))
     const frame = img.parentElement!
     const box = frame.getBoundingClientRect()
     const face = img.getBoundingClientRect()
@@ -1715,6 +1718,11 @@ for (const size of [33, 70]) {
     const byPallet = form.getByRole('button', { name: '托', exact: true })
     const byBox = form.getByRole('button', { name: '箱', exact: true })
     await quantity.fill('12')
+    // Compare both unit modes at rest, after the first data reveal.
+    await form.evaluate(async (el) => {
+      const reveals = el.getAnimations({ subtree: true }).filter((a) => a.effect?.getTiming().duration === 320)
+      await Promise.all(reveals.map((a) => a.finished))
+    })
     const inputBounds = await quantity.boundingBox()
     const cartButton = form.getByRole('button', { name: '加入购物车' })
     const cartBounds = await cartButton.boundingBox()

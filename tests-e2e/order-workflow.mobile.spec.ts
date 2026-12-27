@@ -159,7 +159,10 @@ test('order editor replaces and restores, merges stock and sends only the review
   await expect(thumbnail).toHaveAttribute('src', /detail\.webp$/)
   // Cover the square frame without stretching the landscape image.
   await expect(thumbnail).toHaveCSS('--tile-visible', '1')
-  const fit = await thumbnail.evaluate((img) => {
+  // Measure the final crop after the progressive photo's focus animation.
+  await expect(thumbnail).toHaveClass(/photo-ready/)
+  const fit = await thumbnail.evaluate(async (img) => {
+    await Promise.all(img.getAnimations().map((animation) => animation.finished))
     const frame = img.parentElement!
     const box = frame.getBoundingClientRect()
     const face = img.getBoundingClientRect()

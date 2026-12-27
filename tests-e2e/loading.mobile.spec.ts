@@ -46,7 +46,15 @@ for (const reduced of [false, true]) {
     })
     expect(sweep.name).toBe(reduced ? 'none' : 'shimmer')
     if (!reduced) expect(sweep.duration).toBe('1.5s')
+    const cardLayout = () =>
+      page.locator('.tile-grid > *').evaluateAll((cards) =>
+        cards.map((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect()
+          return { x, y, width, height }
+        }),
+      )
     const before = await loading.boundingBox()
+    const initialLayout = await cardLayout()
     await page.waitForFunction(() => !!Reflect.get(window, 'releaseList'))
     const transition = await page.evaluate(async () => {
       Reflect.get(window, 'releaseList')()
@@ -67,9 +75,11 @@ for (const reduced of [false, true]) {
     await expect(mist).toHaveCSS('background-color', 'rgb(223, 212, 201)')
     expect(await mist.evaluate((el) => getComputedStyle(el, '::before').filter)).toBe('blur(20px)')
     await expect(page.locator('.loading-fade')).toHaveCount(0)
-    await frame.evaluate(async (el) => {
-      await Promise.all(el.parentElement!.getAnimations().map((a) => a.finished))
+    await page.locator('.tile-grid').evaluate(async (grid) => {
+      const reveals = grid.getAnimations({ subtree: true }).filter((a) => a.effect?.getTiming().duration === 320)
+      await Promise.all(reveals.map((a) => a.finished))
     })
+    expect(await cardLayout()).toEqual(initialLayout)
     const bounds = await frame.boundingBox()
     expect(Math.abs(bounds!.height - before!.height)).toBeLessThan(2)
     expect(Math.abs(bounds!.y - before!.y)).toBeLessThan(2)
@@ -81,5 +91,6 @@ for (const reduced of [false, true]) {
     await expect(mist).toHaveCount(0)
     await expect(img).toHaveCSS('filter', 'none')
     expect(await frame.boundingBox()).toEqual(bounds)
+    expect(await cardLayout()).toEqual(initialLayout)
   })
 }
