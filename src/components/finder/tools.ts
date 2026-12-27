@@ -61,6 +61,7 @@ export const codeOf = (category: string) =>
     .split(/[、;；,，]/)
     .map((s) => s.trim())
     .find(Boolean) || ''
+export const cover = (p: Product) => p.image_url?.trim() || p.image_urls?.find((url) => url?.trim())?.trim() || null
 export function sizeOf(p: Product) {
   const s = tileSpecification(p.category || '', p.model, p.conversion_rate)
   return s ? s.width + '×' + s.height : ''

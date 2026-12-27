@@ -7,7 +7,7 @@ import ProductThumbnail from '@/components/product/ProductThumbnail.vue'
 import { signal } from '@/lib/usageSignal'
 import { useI18n } from '@/lib/i18n'
 import type { ProductWithColors as Product } from '@/types/product'
-import { sizeOf, useWords } from './tools'
+import { cover, sizeOf, useWords } from './tools'
 
 const props = defineProps<{ rows: { p: Product }[] }>()
 const w = useWords()
@@ -21,7 +21,6 @@ const onlyPhotos = ref(true)
 const selected = ref('')
 const batch = 24
 const limit = ref(batch)
-const cover = (p: Product) => p.image_url || p.image_urls?.find(Boolean) || null
 const photos = computed(() => props.rows.filter(({ p }) => cover(p)))
 const items = computed(() => (onlyPhotos.value && photos.value.length ? photos.value : props.rows))
 const index = computed(() => (selected.value ? items.value.findIndex(({ p }) => p.product_id === selected.value) : -1))

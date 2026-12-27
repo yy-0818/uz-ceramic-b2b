@@ -40,7 +40,7 @@ import {
   Bookmark,
   Image as Photo,
 } from 'lucide-vue-next'
-import { fits, demand, useWords, sizeOf, codeOf } from './tools'
+import { cover, fits, demand, useWords, sizeOf, codeOf } from './tools'
 import { surface } from '@/lib/tileFinish'
 import { shadeLabel } from '@/lib/shadeLabel'
 import Alerts from './Alerts.vue'
@@ -94,6 +94,7 @@ const q = ref(''),
   size = ref(''),
   finish = ref(''),
   group = ref(''),
+  onlyPhotos = ref(false),
   stock = ref(false),
   recentOnly = ref(false)
 const pageSize = 24
@@ -158,15 +159,17 @@ const draft = () => ({
   same: same.value,
   shade: requestedShade.value,
   stock: stock.value,
+  onlyPhotos: onlyPhotos.value,
 })
 const requestedShade = ref('')
 const active = ref<ReturnType<typeof draft>>()
 const filterCount = computed(
-  () => [category.value, size.value, finish.value, stock.value, recentOnly.value].filter(Boolean).length,
+  () =>
+    [category.value, size.value, finish.value, stock.value, onlyPhotos.value, recentOnly.value].filter(Boolean).length,
 )
 function clearFilters() {
   category.value = size.value = finish.value = ''
-  stock.value = recentOnly.value = false
+  stock.value = onlyPhotos.value = recentOnly.value = false
 }
 function toggleFilters() {
   showFilters.value = !showFilters.value
@@ -207,6 +210,7 @@ function restore() {
     requestedShade.value = s.shade || ''
     same.value = s.same
     stock.value = s.stock
+    onlyPhotos.value = s.onlyPhotos === true
     advanced.value = true
     void apply()
   } catch {
@@ -301,7 +305,7 @@ async function apply() {
     if (token === generation) busy.value = false
   }
 }
-const results = computed(() =>
+const matches = computed(() =>
   base.value.flatMap((row) => {
     if (!active.value) return [{ p: row, n: 0, best: undefined as { code: string; n: number } | undefined, sum: 0 }]
     const p = detail.value.get(row.product_id) ?? row
@@ -311,6 +315,10 @@ const results = computed(() =>
     return !best || Math.min(quantity(p), same.value ? best.n : sum) < Math.max(n, 1) ? [] : [{ p, n, best, sum }]
   }),
 )
+const results = computed(() => (onlyPhotos.value ? matches.value.filter(({ p }) => cover(p)) : matches.value))
+watch(onlyPhotos, () => {
+  limit.value = pageSize
+})
 const pageEnd = ref<HTMLElement>()
 // A new marker per batch keeps filling tall viewports even if the end never leaves view.
 useIntersectionObserver(
@@ -577,6 +585,16 @@ const pullEnabled = onPageRefresh(
               ]"
             />
           </div>
+          <button
+            :title="w('photos')"
+            :aria-label="w('photos')"
+            :aria-pressed="onlyPhotos"
+            :class="{ on: onlyPhotos }"
+            @click="onlyPhotos = !onlyPhotos"
+          >
+            <Photo class="mini" :size="17" />
+            <span class="caption">{{ w('photos') }}</span>
+          </button>
           <button :title="w('stock')" :aria-pressed="stock" :class="{ on: stock }" @click="stock = !stock">
             <PackageCheck class="mini" :size="17" />
             <span class="caption">{{ w('stock') }}</span>
@@ -702,7 +720,7 @@ const pullEnabled = onPageRefresh(
           :disabled="picks.length >= 100 && !picks.includes(p.product_id)"
         />
         <button class="tile" @click="open(p, best?.code)">
-          <ProductThumbnail v-if="p.image_url" :url="p.image_url" class="photo border-0" />
+          <ProductThumbnail v-if="cover(p)" :url="cover(p)" class="photo border-0" />
           <span v-else class="blank"><Photo /></span>
           <span class="title">
             <strong>{{ p.model }}</strong>
@@ -755,7 +773,7 @@ const pullEnabled = onPageRefresh(
       {{ t('common.loading') }}
     </p>
     <div v-if="results.length > limit" :key="limit" ref="pageEnd" class="h-px" aria-hidden="true" />
-    <FinderShowcase ref="display" :rows="results" />
+    <FinderShowcase ref="display" :rows="matches" />
   </section>
 </template>
 <style scoped>
