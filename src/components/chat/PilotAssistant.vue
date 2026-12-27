@@ -180,7 +180,7 @@ async function respond(turn: Turn) {
   const result = await parse(turn)
   if (!alive) return
   if (result?.complete === true && result.mode === 'ai' && turn.answer.trim()) {
-    await sync()
+    if (result.accessVerified !== true) await sync()
     if (!alive || state.value.waiting || state.value.reply) throw Error('paused')
     turn.cards = result.cards
     turn.choices = result.choices

@@ -25,15 +25,21 @@ Deno.serve(async (req) => {
   if (!/^Bearer \S+$/i.test(authorization)) return send({}, 401)
   const userHeaders = { authorization, apikey: env('SUPABASE_ANON_KEY'), 'Content-Type': 'application/json' }
   try {
-    const [auth, access] = await Promise.all([
-      fetch(base + '/auth/v1/user', { headers: userHeaders }),
-      fetch(base + '/rest/v1/rpc/tp_ai_access', { method: 'POST', headers: userHeaders, body: '{}' }),
-    ])
+    async function currentAccess() {
+      const response = await fetch(base + '/rest/v1/rpc/tp_ai_access', {
+        method: 'POST',
+        headers: userHeaders,
+        body: '{}',
+        signal: AbortSignal.timeout(4000),
+      })
+      if (!response.ok) return false
+      const state = await response.json()
+      return state.allowed === true && !state.waiting && !state.reply
+    }
+    const [auth, access] = await Promise.all([fetch(base + '/auth/v1/user', { headers: userHeaders }), currentAccess()])
     if (!auth.ok) return send({}, 401)
     const { id } = await auth.json()
-    if (!id || !access.ok) return send({}, 403)
-    const state = await access.json()
-    if (!state.allowed || state.waiting || state.reply) return send({}, 403)
+    if (!id || !access) return send({}, 403)
     const { question, requestId, stream, answer, locale, previous } = await req.json()
     if (
       typeof question !== 'string' ||
@@ -123,14 +129,18 @@ Deno.serve(async (req) => {
       const usage = data?.usage
       if (!Number.isSafeInteger(usage?.input_tokens) || !Number.isSafeInteger(usage?.output_tokens))
         throw Error('usage')
-      await meter({ input_: usage.input_tokens, output_: usage.output_tokens })
+      const [, allowed] = await Promise.all([
+        meter({ input_: usage.input_tokens, output_: usage.output_tokens }),
+        streaming ? currentAccess() : true,
+      ])
+      if (!allowed) return { mode: 'denied' }
       if (data.status !== 'completed') throw Error('incomplete')
       const item = data.output.find((o: { type: string }) => o.type === 'message')?.content?.[0]
       if (item?.type !== 'output_text') throw Error('refused')
       if (!found) return { mode: 'ai', filter: JSON.parse(item.text) }
       if (!received.trim() || received !== item.text) throw Error('partial')
       const { cards, choices, context, language, demo } = found
-      return { mode: 'ai', complete: true, cards, choices, context, language, demo }
+      return { mode: 'ai', complete: true, accessVerified: true, cards, choices, context, language, demo }
     }
     if (!streaming) return send(await generate(() => {}))
     const encoder = new TextEncoder()

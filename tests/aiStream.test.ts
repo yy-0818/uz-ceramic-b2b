@@ -86,3 +86,12 @@ it('ranks the full SKU separately from a single shade, even beyond the first fiv
   expect(r.facts.topModel).toMatchObject({ model: 'A60F000', boxes: 60, lots: 6 })
   expect(r.facts.source).toBe('LIVE_INVENTORY')
 })
+it('keeps the original ordinal when lots change order and uses only fresh amounts', async () => {
+  const list = await lookup('库存', 'zh', null, catalog)
+  const changed = await catalog()
+  changed.models[0].colors[0].boxes = 100
+  const next = await lookup('第二款呢？', 'zh', list.context, async () => changed)
+  expect(next.facts.selectedPosition).toBe(2)
+  expect(next.cards).toMatchObject([{ model: 'A12P000', boxes: 100 }])
+  expect(next.facts.search).not.toHaveProperty('shown')
+})

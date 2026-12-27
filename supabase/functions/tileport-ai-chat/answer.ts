@@ -33,11 +33,14 @@ export async function lookup(
   if (prior && f.intent === 'unknown' && !f.model && !f.size) f.follow = true
   // Treat ordinal references as search hints only. Resolve against a fresh authorized catalog.
   const ordinal = question.match(/第([一二三四五1-5])(?:款|个|种|项)/)?.[1]
+  let selectedPosition: number | undefined
   if (ordinal && prior && products && !f.model) {
     const index = Number(ordinal) || ' 一二三四五'.indexOf(ordinal)
     const candidates = stockReply(products, prior)
-    const hit = candidates.cards[index - 1]
-    if (hit) {
+    const shown = (previous as { shown?: unknown })?.shown
+    const hit = Array.isArray(shown) ? searchContext(shown[index - 1], locale) : candidates.cards[index - 1]
+    if (hit?.model) {
+      selectedPosition = index
       f.model = hit.model
       if (!f.grade || f.grade === hit.grade) f.shade ||= hit.shade
       f.grade ||= hit.grade
@@ -66,6 +69,7 @@ export async function lookup(
     if (best) topModel = { ...best, rankedBy: byArea ? 'area' : 'boxes' }
   }
   const facts = {
+    selectedPosition: cards.length ? selectedPosition : undefined,
     topModel,
     intent: f.intent,
     language: f.language,
@@ -75,7 +79,11 @@ export async function lookup(
     rows: cards.map((row) => ({ ...row, shortBoxes: Math.max(0, row.needed - row.boxes) })),
   }
   if (JSON.stringify(facts).length > 5000) throw Error('oversize')
-  return { facts, cards, choices, context, language: f.language, demo: !!dataset?.demo }
+  const next =
+    context && result
+      ? { ...context, shown: cards.map(({ model, shade, grade }) => ({ model, shade, grade })) }
+      : context
+  return { facts, cards, choices, context: next, language: f.language, demo: !!dataset?.demo }
 }
 
 export function instructions(demo: boolean, ranking: boolean) {
@@ -85,6 +93,7 @@ export function instructions(demo: boolean, ranking: boolean) {
       ? 'Explicitly label these as demonstration stocks.'
       : 'These are current real warehouse records. 这是真实库存，直接回答。不要称为示例、演示、测试或模拟库存。',
     'Only rows and topModel establish inventory. No rows means no verified matches; ask to clarify if needed. No prices, orders or financial access. Never invent facts or promise reservations.',
+    'If selectedPosition is present the customer has already picked that exact position from the previous list. The rows are the fresh match. Answer directly about that selection, never ask for confirmation.',
     'Rows are individual lots by grade and shade in display order. List options in order. Distinguish grades and shades. boxes and area are available boxes and m². For a requested area use needed (boxes), total (covered m²), enough and shortBoxes exactly. Do not mix lots.',
     ranking
       ? 'Lead with topModel across all matching lots, stating total boxes and area. Then distinguish the largest single shade/grade lot (rows[0]). 型号总库存和单色号库存分开说，合计不代表单一色号。'
