@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { computed, ref, onMounted, watch } from 'vue'
 import { ArrowLeft, RefreshCw, Eye, EyeOff } from 'lucide-vue-next'
 import { useReviewLabels } from '@/lib/reviewLabels'
@@ -190,6 +191,14 @@ function respond(e: EventRow, v: typeof op.value) {
   document.getElementById('review-message')?.focus()
 }
 onMounted(() => load())
+
+onPageRefresh(
+  async () => {
+    await load()
+    return !!result.value && !error.value
+  },
+  { busy: () => busy.value || pending.value, when: () => !message.value && !agree.value && !previous.value },
+)
 </script>
 <template>
   <section

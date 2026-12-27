@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import Select from '@/components/ui/Select.vue'
 import { ref, onMounted, computed } from 'vue'
 import AccountActions from '../settings/AccountActions.vue'
@@ -221,6 +222,14 @@ const copyTempPassword = async () => {
     notify.error(t('feedback.copyFailed'))
   }
 }
+
+onPageRefresh(
+  async () => {
+    await fetchMembers()
+    return !error.value
+  },
+  { busy: () => loading.value || savingProfile.value },
+)
 </script>
 
 <template>

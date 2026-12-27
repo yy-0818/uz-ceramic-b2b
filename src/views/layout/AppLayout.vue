@@ -3,6 +3,8 @@
   按角色显示导航；移动端底部精简为 4 个主项，工作台直达
 -->
 <script setup lang="ts">
+import { providePageRefresh } from '@/composables/usePageRefresh'
+import TilePullRefresh from '@/components/ui/TilePullRefresh.vue'
 import QuickSearch from './QuickSearch.vue'
 import { provideFields } from './quick'
 import { useLocalStorage } from '@vueuse/core'
@@ -57,6 +59,8 @@ const inventoryAccess = provideInventoryAccess()
 
 const router = useRouter()
 const route = useRoute()
+const refreshTarget = ref<HTMLElement>()
+const pull = providePageRefresh()
 const productDetail = computed(() => route.path === '/catalog' && !!(route.query.product || route.query.model))
 const { account, appUser, authUser, isAdmin, signOut } = useAuth()
 const uiKey = computed(() => ['tp:ui3', appUser.value?.id, account.value?.id, account.value?.parent_id].join(':'))
@@ -511,6 +515,7 @@ const onBack = usePageBack()
       </header>
 
       <main
+        ref="refreshTarget"
         class="flex-1 min-w-0 p-3 sm:p-4 md:p-4 md:pb-8 max-w-[144rem] mx-auto w-full"
         :class="
           productDetail || route.path === '/checkout'
@@ -518,6 +523,14 @@ const onBack = usePageBack()
             : 'max-md:!pb-[var(--nav-clearance)]'
         "
       >
+        <TilePullRefresh
+          v-if="pull"
+          :key="route.fullPath"
+          :target="refreshTarget"
+          :context="pull.context"
+          :busy="pull.busy"
+          :refresh="pull.refresh"
+        />
         <div ref="pageContent" class="flow-root" :class="{ 'fill-page': productDetail || route.path === '/chat' }">
           <RouteContent />
           <Button

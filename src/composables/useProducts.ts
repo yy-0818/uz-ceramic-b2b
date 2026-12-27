@@ -138,24 +138,31 @@ export function useProducts() {
       force,
     )
 
-  const fetchCatalogSummary = () =>
-    pageRead('inventory:summary', 60000, async () => {
-      const revision = requestRevision
-      const compact = await (supabase as any).rpc('catalog_compact')
-      if (revision !== requestRevision) throw new Error('Inventory session changed')
-      if (Array.isArray(compact.data)) return decodeCatalog(compact.data)
-      if (compact.error && compact.error.code !== 'PGRST202') throw compact.error
-      const { data: result, error } = await supabase.rpc('catalog_summary')
-      const data = result as { models: unknown[] } | null
-      if (revision !== requestRevision) throw new Error('Inventory session changed')
-      if (error && error.code !== 'PGRST202') throw error
-      // Support a rolling release against installations without the new RPC.
-      if (!Array.isArray(data?.models)) return fetchAllWithColors()
-      return (data.models as (Omit<ProductWithColors, 'colors'> & { color_codes: string[] | null })[]).map(
-        (row) =>
-          ({ ...row, color_codes: row.color_codes ?? [], colors: [] }) as ProductWithColors & { color_codes: string[] },
-      )
-    })
+  const fetchCatalogSummary = (force = false) =>
+    pageRead(
+      'inventory:summary',
+      60000,
+      async () => {
+        const revision = requestRevision
+        const compact = await (supabase as any).rpc('catalog_compact')
+        if (revision !== requestRevision) throw new Error('Inventory session changed')
+        if (Array.isArray(compact.data)) return decodeCatalog(compact.data)
+        if (compact.error && compact.error.code !== 'PGRST202') throw compact.error
+        const { data: result, error } = await supabase.rpc('catalog_summary')
+        const data = result as { models: unknown[] } | null
+        if (revision !== requestRevision) throw new Error('Inventory session changed')
+        if (error && error.code !== 'PGRST202') throw error
+        // Support a rolling release against installations without the new RPC.
+        if (!Array.isArray(data?.models)) return fetchAllWithColors(force)
+        return (data.models as (Omit<ProductWithColors, 'colors'> & { color_codes: string[] | null })[]).map(
+          (row) =>
+            ({ ...row, color_codes: row.color_codes ?? [], colors: [] }) as ProductWithColors & {
+              color_codes: string[]
+            },
+        )
+      },
+      force,
+    )
 
   const fetchCatalogDetails = async (ids: string[]) => {
     const revision = requestRevision

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { onPageRefresh } from '@/composables/usePageRefresh'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Headphones, MessageCircle, Search, ChevronLeft, Users, LockKeyhole } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
@@ -77,6 +78,17 @@ watch(
   },
 )
 watch(selected, (id) => emit('selected', id), { immediate: true })
+
+const thread = ref<InstanceType<typeof ThreadView>>()
+onPageRefresh(
+  async () => {
+    await refresh()
+    if (failed.value) return false
+    await nextTick()
+    return thread.value?.syncMessages() ?? true
+  },
+  { when: () => !props.compact, busy: () => busy.value },
+)
 </script>
 <template>
   <section class="flex min-w-0 overflow-hidden bg-background text-sm">
@@ -182,6 +194,7 @@ watch(selected, (id) => emit('selected', id), { immediate: true })
           </div>
         </header>
         <ThreadView
+          ref="thread"
           :key="owner + active.room"
           :room="active"
           :order="!compact && route.query.room === active.room ? String(route.query.order || '') : ''"

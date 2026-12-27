@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { pageRead, invalidatePages } from '@/lib/pageCache'
 
 import DataLoading from '@/components/ui/DataLoading.vue'
 import { computed, onMounted, ref, watch } from 'vue'
-import { customerDirectory } from '@/lib/customerDirectory'
+import { customerDirectory, readCustomerDirectory } from '@/lib/customerDirectory'
 import { supabase } from '@/lib/supabase'
 import { useCustomerAuth } from '@/composables/useCustomerAuth'
 import { useI18n } from '@/lib/i18n'
@@ -46,6 +47,7 @@ const rows = computed(() => {
     })
     .sort((a, b) => a.name.localeCompare(b.name))
 })
+const props = defineProps<{ hidden?: boolean }>()
 const busy = ref(false)
 const query = ref('')
 const mode = ref('all')
@@ -68,9 +70,9 @@ const sending = ref('')
 const secret = ref<{ name: string; password: string } | null>(null)
 const error = ref('')
 const link = ref({ id: '', url: '' })
-async function load(force = false) {
+async function load(force = false, keepLink = false) {
   busy.value = true
-  link.value = { id: '', url: '' }
+  if (!keepLink) link.value = { id: '', url: '' }
   const result = await pageRead(
     'children:list',
     60000,
@@ -177,6 +179,14 @@ async function copy() {
   }
 }
 const showBulk = ref(false)
+
+onPageRefresh(
+  async () => {
+    const [permissions, directory] = await Promise.allSettled([load(true, true), readCustomerDirectory()])
+    return permissions.status === 'fulfilled' && directory.status === 'fulfilled' && !error.value
+  },
+  { busy: () => busy.value || !!sending.value, when: () => !props.hidden },
+)
 </script>
 <template>
   <section class="glass child-panel min-w-0 rounded-2xl border overflow-hidden">

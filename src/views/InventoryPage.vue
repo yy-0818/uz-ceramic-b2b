@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useField } from './layout/quick'
 import { onBeforeUnmount } from 'vue'
 import { useWords } from '@/components/finder/tools'
@@ -471,6 +472,14 @@ function clearFilters() {
   search.value = ''
   filter.value = ''
 }
+
+onPageRefresh(
+  async () => {
+    await load()
+    return !failure.value
+  },
+  { busy: () => loading.value || saving.value, when: () => !!modes.value.length },
+)
 </script>
 <template>
   <section v-if="modes.length" class="min-w-0 space-y-2 sm:space-y-3 md:flex md:min-h-[22rem] md:flex-1 md:flex-col">

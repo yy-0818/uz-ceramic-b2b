@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { pageRead } from '@/lib/pageCache'
 
 import DataLoading from '@/components/ui/DataLoading.vue'
@@ -122,34 +123,44 @@ const expectedSummary = computed(() => {
   return { rows, accounts: accSet.size, groups: groups.length }
 })
 
-async function loadManualProducts() {
-  products.value = await pageRead('inventory:manual', 300000, async () => {
-    const list: typeof products.value = []
-    let cursor = '00000000-0000-0000-0000-000000000000'
-    while (true) {
-      const { data, error } = await supabase
-        .from('products')
-        .select('id,model,category,stock_group')
-        .gt('id', cursor)
-        .order('id')
-        .limit(500)
-      if (error) throw error
-      if (!data?.length) break
-      list.push(...data)
-      cursor = list[list.length - 1]!.id
-      if (data.length < 500) break
-    }
-    return list
-  })
+async function loadManualProducts(force: boolean) {
+  products.value = await pageRead(
+    'inventory:manual',
+    300000,
+    async () => {
+      const list: typeof products.value = []
+      let cursor = '00000000-0000-0000-0000-000000000000'
+      while (true) {
+        const { data, error } = await supabase
+          .from('products')
+          .select('id,model,category,stock_group')
+          .gt('id', cursor)
+          .order('id')
+          .limit(500)
+        if (error) throw error
+        if (!data?.length) break
+        list.push(...data)
+        cursor = list[list.length - 1]!.id
+        if (data.length < 500) break
+      }
+      return list
+    },
+    force,
+  )
 }
 
 const manualState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
-async function loadManual() {
-  if (['loading', 'ready'].includes(manualState.value)) return
+const manualOpen = ref(false)
+function toggleManual(event: Event) {
+  manualOpen.value = (event.target as HTMLDetailsElement).open
+  if (manualOpen.value) void loadManual()
+}
+async function loadManual(force = false) {
+  if (manualState.value === 'loading' || (!force && manualState.value === 'ready')) return
   manualState.value = 'loading'
   try {
-    await Promise.all([loadManualProducts(), accounts.fetchTree(false, false, false, true), mappings.fetchAll()])
-    manualState.value = 'ready'
+    await Promise.all([loadManualProducts(force), accounts.fetchTree(false, false, false, !force), mappings.fetchAll()])
+    manualState.value = mappings.error.value ? 'error' : 'ready'
   } catch {
     manualState.value = 'error'
   }
@@ -258,15 +269,23 @@ const onSubmit = async () => {
     submitting.value = false
   }
 }
+
+onPageRefresh(
+  async () => {
+    await loadManual(true)
+    return manualState.value === 'ready'
+  },
+  { busy: () => manualState.value === 'loading' || submitting.value || savingBind.value, when: () => manualOpen.value },
+)
 </script>
 
 <template>
   <div class="space-y-5">
     <StockSharePage rules />
-    <details class="space-y-4" @toggle="($event.target as HTMLDetailsElement).open && loadManual()">
+    <details class="space-y-4" @toggle="toggleManual">
       <summary class="cursor-pointer rounded-xl border bg-card px-4 py-3 font-medium">{{ t('share.extra') }}</summary>
       <DataLoading v-if="manualState === 'loading'" />
-      <Button v-else-if="manualState === 'error'" @click="loadManual">
+      <Button v-else-if="manualState === 'error'" @click="loadManual()">
         {{ t('share.failed') }} · {{ t('share.reload') }}
       </Button>
       <template v-else-if="manualState === 'ready'">

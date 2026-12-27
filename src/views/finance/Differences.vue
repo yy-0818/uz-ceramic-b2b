@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
+import { until } from '@vueuse/core'
 import { useI18n } from '@/lib/i18n'
 import { useDiffLabels } from '@/lib/diffLabels'
 import { invokeCustomerService } from '@/lib/customerDirectory'
@@ -45,6 +46,7 @@ watch(
     let alive = true
     cleanup(() => {
       alive = false
+      loading.value = false
     })
     items.value = []
     error.value = ''
@@ -67,6 +69,13 @@ watch(
   },
   { immediate: true },
 )
+defineExpose({
+  loading,
+  async settled() {
+    await until(loading).toBe(false)
+    return !error.value
+  },
+})
 const keys = ['sales', 'invoice', 'gap', 'system', 'bank', 'cash', 'official', 'actual', 'delta'] as const
 type Key = (typeof keys)[number]
 const formula = {

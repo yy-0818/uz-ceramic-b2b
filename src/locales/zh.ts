@@ -813,6 +813,13 @@ export default {
     imageStatus: '图片状态',
   },
   common: {
+    pullRefresh: {
+      pull: '下拉刷新',
+      release: '松开刷新',
+      refreshing: '正在刷新',
+      done: '已更新',
+      failed: '刷新失败，请重试',
+    },
     copy: '复制',
     m2: '㎡',
     mm: '毫米',
@@ -1020,6 +1027,13 @@ export default {
     note: '试铺效果仅供参考，尺寸和色差请以实物为准。',
   },
   desk: {
+    pullRefresh: {
+      pull: '下拉刷新工作台',
+      release: '松开刷新工作台',
+      refreshing: '正在刷新工作台',
+      done: '工作台已更新',
+      failed: '部分内容刷新失败',
+    },
     pickup: '收货点',
     perPage: '每页条数',
     progress: '采购进度',
@@ -1063,6 +1077,8 @@ export default {
     single: '单栏',
     resetDevice: '恢复布局不会改变常用入口、导航或登录首页',
     openTasks: '待办中心',
+    anyAge: '不限下单时间',
+    allPickups: '全部收货点',
     orderAge: '小时以上',
     preview: '布局预览',
     pinFirst: '常用入口优先',

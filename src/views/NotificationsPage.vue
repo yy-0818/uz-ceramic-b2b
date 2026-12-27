@@ -8,6 +8,7 @@
   - 全部已读
 -->
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import PushSettings from '@/components/chat/PushSettings.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 import { ref, computed, onMounted } from 'vue'
@@ -111,6 +112,17 @@ onMounted(async () => {
   await notif.fetchList(100, false, true)
   await notif.fetchUnreadCount()
 })
+
+onPageRefresh(
+  async () => {
+    const results = await Promise.allSettled([
+      notif.fetchList(Math.max(100, notif.list.value.length)),
+      notif.fetchUnreadCount(true),
+    ])
+    return results.every((result) => result.status === 'fulfilled')
+  },
+  { busy: () => loadingMore.value || notif.loading.value },
+)
 </script>
 
 <template>

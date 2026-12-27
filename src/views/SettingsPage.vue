@@ -216,6 +216,7 @@ const onSubmit = async () => {
             :key="authUser?.id"
           />
           <CustomerChildren
+            :hidden="passwordPanel"
             :class="{ hidden: passwordPanel }"
             v-if="appUser?.role === 'customer' && account && !account.parent_id"
             :key="account.id"

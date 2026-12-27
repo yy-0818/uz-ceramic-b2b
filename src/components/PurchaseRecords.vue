@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onDeskRefresh } from '@/composables/useDeskRefresh'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { History, ChevronDown } from 'lucide-vue-next'
 import { useAuth } from '@/composables/useAuth'
@@ -53,6 +54,12 @@ function toggleRecord(e: Event, key: string) {
   if ((e.currentTarget as HTMLDetailsElement).open) shown.value.add(key)
   else shown.value.delete(key)
 }
+const deskMobile = onDeskRefresh(async () => {
+  if (!open.value) return true
+  if (busy.value) return false
+  await load(true)
+  return !failed.value
+})
 useLedgerRefresh(() => {
   if (open.value && !busy.value) void load(true)
 })
@@ -208,7 +215,7 @@ function withdrawHistory() {
       <div v-if="busy" class="rounded-lg h-16 bg-muted motion-safe:animate-pulse" />
       <p v-else-if="failed" role="alert">{{ hiddenHistory ? fulfillmentWord('hidden') : t('ledgerHistory.failed') }}</p>
       <p v-else-if="!rows.length && !more">{{ t('externalCustomers.noResults') }}</p>
-      <button v-if="!busy && (failed || more)" type="button" class="min-h-11 text-primary" @click="load()">
+      <button v-if="!busy && (failed ? !deskMobile : more)" type="button" class="min-h-11 text-primary" @click="load()">
         {{ failed ? t('common.refresh') : w('more') }}
       </button>
     </div>

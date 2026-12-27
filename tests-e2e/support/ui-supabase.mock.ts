@@ -113,6 +113,7 @@ export const supabase = {
       sessionStorage.setItem('mock-layout',JSON.stringify(row))
       return {data:row.layout_version,error:null}
     }
+    if(name==='workspace_exceptions')return {data:{count:0,mine:0,open:0,total:0,staff:[],rows:[],manager:true},error:null}
     if(name==='workspace_queue'){
       if(window.__queueFailed)return {error:{message:'offline'}}
       const staff=admin.role==='admin'

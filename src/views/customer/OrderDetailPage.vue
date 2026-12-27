@@ -5,6 +5,7 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { allows } from '@/lib/staffPermissions'
 import FulfillmentPanel from '@/components/FulfillmentPanel.vue'
 import { useFulfillmentWords, currentInvoice, type Fulfillment } from '@/lib/fulfillment'
@@ -126,7 +127,9 @@ const attachmentFailed = ref(false)
 import { useOrderUpdates } from '@/composables/useOrderUpdates'
 useOrderUpdates(
   () => orderId.value,
-  () => refresh(),
+  async () => {
+    await refresh()
+  },
 )
 const refresh = async () => {
   const version = ++generation
@@ -147,6 +150,7 @@ const refresh = async () => {
   if (entries.status === 'fulfilled') ledger.value = entries.value
   if (files.status === 'fulfilled') attachments.value = files.value
   else attachmentFailed.value = true
+  return entries.status === 'fulfilled' && files.status === 'fulfilled'
 }
 watch(
   orderId,
@@ -303,6 +307,11 @@ const displayed = computed<OrderRow | null>(() => {
   }
 })
 const progress = computed(() => (displayed.value ? orderProgress(displayed.value) : []))
+
+onPageRefresh(async () => !!(await refresh()), {
+  busy: () => reviewing.value || acting.value || filesLoading.value || ordersApi.detailLoading.value,
+  when: () => !showHistory.value,
+})
 </script>
 
 <template>

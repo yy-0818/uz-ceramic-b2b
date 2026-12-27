@@ -109,8 +109,17 @@ export function useCatalogInventory() {
       rows = allowed.size ? (await fetchAllWithColors()).filter((p) => allowed.has(p.product_id)) : []
     }
     if (products.value === rows) return
+    // Replace an open model and its shades together. Showing a loading skeleton
+    // between the two reads would unmount the quantity and pallet drafts.
+    const next = new Map<string, ProductWithColors>()
+    const id = selectedProductId.value
+    if (id && details.value.has(id) && rows.some((p) => p.product_id === id && 'color_codes' in p)) {
+      const [model] = await fetchCatalogDetails([id])
+      if (!model) throw new Error('Product no longer available')
+      next.set(id, model)
+    }
     generation++
-    details.value = new Map()
+    details.value = next
     products.value = rows
   }
 

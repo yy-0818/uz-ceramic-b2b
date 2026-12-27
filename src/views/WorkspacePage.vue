@@ -25,6 +25,8 @@ import {
   ArrowDown,
   GripVertical,
 } from 'lucide-vue-next'
+import { onPageRefresh } from '@/composables/usePageRefresh'
+import { provideDeskRefresh } from '@/composables/useDeskRefresh'
 import { confirmAction } from '@/composables/useFeedback'
 import { homeOptions, loginHome, saveLoginHome } from '@/lib/loginHome'
 import { saveMobilePaths } from '@/lib/mobileNav'
@@ -41,6 +43,7 @@ const LayoutEditor = defineAsyncComponent(() => import('./workspace/LayoutEditor
 const CustomerBookmarks = defineAsyncComponent(() => import('./CustomerBookmarks.vue'))
 const WorkspaceOrders = defineAsyncComponent(() => import('./WorkspaceOrders.vue'))
 const MessageLinks = defineAsyncComponent(() => import('./workspace/MessageLinks.vue'))
+const OrderExceptions = defineAsyncComponent(() => import('./workspace/OrderExceptions.vue'))
 const icons = {
   recent: FileText,
   pins: Pin,
@@ -188,10 +191,11 @@ const directory = computed(() => {
 })
 const taskCount = ref<number | null>(null),
   updated = ref(''),
+  pulling = ref(false),
   tick = ref(0)
 function summary(n: number | null, at: string) {
   taskCount.value = n
-  updated.value = at
+  if (!pulling.value || !at) updated.value = at
 }
 const full = computed(() =>
   route.query.view === 'tasks' && ids.value.includes('tasks')
@@ -202,8 +206,28 @@ const full = computed(() =>
 )
 const collapsed = ref<Partial<Record<Module, boolean>>>({})
 const fold = (id: Module) => collapsed.value[id] ?? layout.value.blocks.find((b) => b.id === id)?.fold ?? false
-const taskHidden = computed(() => layout.value.blocks.find((b) => b.id === 'tasks')?.hidden || fold('tasks'))
-const visible = computed(() => layout.value.blocks.filter((b) => !b.hidden && (b.id !== 'pins' || pins.value.length)))
+const taskHidden = computed(() => layout.value.blocks.find((b) => b.id === 'tasks')?.hidden)
+const teamNewest = ref(false)
+watch(
+  [full, () => route.query.newest],
+  ([view, newest]) => {
+    if (view === 'tasks' && admin.value) teamNewest.value = newest === '1'
+  },
+  { immediate: true },
+)
+const directoryOpen = ref(false)
+const shownPins = computed(() => pins.value.slice(0, pinMore.value ? undefined : 4))
+const shownTools = computed(() => {
+  if (!narrow.value || fold('pins') || layout.value.blocks.find((b) => b.id === 'pins')?.hidden) return tools.value
+  return tools.value.filter((item) => !shownPins.value.includes(item))
+})
+const visible = computed(() =>
+  layout.value.blocks.filter(
+    (b) => !b.hidden && (b.id !== 'pins' || pins.value.length) && (b.id !== 'tools' || shownTools.value.length),
+  ),
+)
+const groupTasks = computed(() => narrow.value && admin.value && visible.value.some((b) => b.id === 'tasks'))
+const canFoldDirectory = computed(() => narrow.value && visible.value.length > 0)
 const columns = computed(() => {
   const blocks = visible.value
   if (
@@ -256,10 +280,14 @@ function edit() {
   pinMore.value = false
 }
 onBeforeRouteLeave(() => !editing.value || snapshot() === initial.value || confirmAction({ title: t('desk.discard') }))
+watch(identity, () => {
+  teamNewest.value = false
+})
 watch([identity, device], () => {
   editing.value = false
   collapsed.value = {}
   pinMore.value = false
+  directoryOpen.value = false
   summary(null, '')
 })
 watch(full, () => {
@@ -267,8 +295,26 @@ watch(full, () => {
   window.scrollTo(0, 0)
 })
 let interval: ReturnType<typeof setInterval>, debounce: ReturnType<typeof setTimeout>
+const refreshPanels = provideDeskRefresh(narrow)
+async function manualRefresh() {
+  if (pulling.value || editing.value) return false
+  const user = identity.value
+  const view = full.value
+  pulling.value = true
+  try {
+    // Never write a pending layout or resolve an editing conflict on a pull.
+    if (!view && problem.value === 'syncError' && !settings.value.pending && !busy.value) await load()
+    if (identity.value !== user || full.value !== view || editing.value) return false
+    const ok = await refreshPanels()
+    if (!ok || identity.value !== user || full.value !== view || (!view && problem.value)) return false
+    updated.value = new Date().toISOString()
+    return true
+  } finally {
+    pulling.value = false
+  }
+}
 function refresh() {
-  if (!document.hidden && !editing.value) tick.value++
+  if (!document.hidden && !editing.value && !pulling.value) tick.value++
 }
 onMounted(() => {
   interval = setInterval(refresh, 60000)
@@ -298,6 +344,8 @@ watch(
   },
   { immediate: true },
 )
+
+onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
 </script>
 <template>
   <div
@@ -337,7 +385,7 @@ watch(
           {{ t('desk.tasks') }} · {{ taskCount ?? '—' }}
         </RouterLink>
         <button
-          v-if="!editing"
+          v-if="!editing && !narrow"
           class="text-muted-foreground p-3 max-[359px]:p-2"
           :aria-label="t('common.refresh')"
           @click="refresh"
@@ -346,9 +394,9 @@ watch(
         </button>
         <Button
           v-if="!editing"
-          variant="outline"
-          class="min-h-11"
-          :disabled="busy || !!(settings.pending && settings.pending !== device)"
+          :variant="narrow ? 'ghost' : 'outline'"
+          class="min-h-11 max-md:px-2 max-md:text-primary"
+          :disabled="busy || pulling || !!(settings.pending && settings.pending !== device)"
           @click="edit"
         >
           <SlidersHorizontal class="size-4" />
@@ -365,8 +413,8 @@ watch(
           <Button v-if="problem === 'conflict'" variant="outline" :disabled="busy" @click="load">
             {{ t('desk.cloud') }}
           </Button>
-          <Button variant="outline" :disabled="busy" @click="retry">
-            {{ t(problem === 'conflict' ? 'desk.overwrite' : 'common.refresh') }}
+          <Button v-if="!narrow || settings.pending" variant="outline" :disabled="busy" @click="retry">
+            {{ t(problem === 'conflict' ? 'desk.overwrite' : narrow ? 'common.save' : 'common.refresh') }}
           </Button>
         </template>
       </div>
@@ -546,6 +594,7 @@ watch(
         </div>
       </div>
       <template v-else>
+        <OrderExceptions v-if="admin && has('/orders') && !groupTasks" :tick="tick" />
         <QueuePanel
           v-if="ids.includes('tasks') && taskHidden"
           v-bind="queueProps"
@@ -555,6 +604,7 @@ watch(
           @summary="summary"
         />
         <div
+          v-if="visible.length"
           class="grid gap-3 items-start"
           :class="
             columns.length === 1
@@ -565,17 +615,20 @@ watch(
           "
         >
           <div v-for="(column, index) in columns" :key="index" class="space-y-3 min-w-0">
-            <section v-for="b in column" :key="b.id" :class="b.id">
+            <section v-for="b in column" :key="b.id" :class="[b.id, { 'task-pair': b.id === 'tasks' && groupTasks }]">
+              <OrderExceptions v-if="b.id === 'tasks' && groupTasks" :tick="tick" />
               <QueuePanel
-                v-if="(b.id === 'tasks' || b.id === 'progress') && !fold(b.id)"
+                v-if="b.id === 'tasks' || (b.id === 'progress' && !fold(b.id))"
                 v-bind="queueProps"
+                v-model:team-newest="teamNewest"
+                :folded="fold(b.id)"
                 :progress="b.id === 'progress'"
                 :full="false"
-                @collapse="collapsed[b.id] = true"
+                @toggle="collapsed[b.id] = !fold(b.id)"
                 @summary="
                   (n, at) => {
                     if (b.id === 'tasks') summary(n, at)
-                    else if (!ids.includes('tasks')) updated = at
+                    else if (!ids.includes('tasks') && !pulling) updated = at
                   }
                 "
               />
@@ -593,6 +646,14 @@ watch(
                       class="size-4 ml-auto text-muted-foreground"
                     />
                   </button>
+                  <button
+                    v-if="b.id === 'pins' && !fold(b.id) && pins.length > 4"
+                    class="text-xs text-primary font-semibold shrink-0 max-w-[44%] min-h-11"
+                    :aria-expanded="pinMore"
+                    @click="pinMore = !pinMore"
+                  >
+                    {{ t(pinMore ? 'desk.fold' : 'desk.unfold') }} · {{ pins.length }}
+                  </button>
                   <RouterLink
                     v-if="b.id === 'recent'"
                     to="/orders"
@@ -608,7 +669,7 @@ watch(
                     :class="{ wide: columns.length === 1 && width > 650 }"
                   >
                     <RouterLink
-                      v-for="item in b.id === 'pins' ? pins.slice(0, pinMore ? undefined : 4) : tools"
+                      v-for="item in b.id === 'pins' ? shownPins : shownTools"
                       :key="item.to"
                       :to="item.to"
                       class="shortcut"
@@ -617,13 +678,6 @@ watch(
                       {{ item.name }}
                       <b v-if="item.to === '/chat' && unread" class="text-primary">{{ unread }}</b>
                     </RouterLink>
-                    <button
-                      v-if="b.id === 'pins' && pins.length > 4"
-                      class="col-span-full text-primary text-sm py-2"
-                      @click="pinMore = !pinMore"
-                    >
-                      {{ t(pinMore ? 'desk.fold' : 'desk.unfold') }} · {{ pins.length }}
-                    </button>
                   </div>
                   <WorkspaceOrders
                     v-else-if="b.id === 'recent' || b.id === 'analysis'"
@@ -669,12 +723,22 @@ watch(
             </section>
           </div>
         </div>
-        <Card class="p-3 space-y-3">
-          <div class="flex items-center gap-2 text-sm font-semibold">
+        <Card class="px-3 md:pt-3">
+          <component
+            :is="canFoldDirectory ? 'button' : 'h2'"
+            class="flex w-full items-center gap-2 text-sm font-semibold max-md:min-h-12"
+            :aria-expanded="canFoldDirectory ? directoryOpen : undefined"
+            @click="canFoldDirectory && (directoryOpen = !directoryOpen)"
+          >
             <LayoutGrid class="size-4 text-primary" />
             {{ t('desk.directory') }}
-          </div>
-          <div class="grid md:grid-cols-2 xl:grid-cols-4 gap-3">
+            <ChevronDown
+              v-if="canFoldDirectory"
+              class="ml-auto size-4 text-muted-foreground motion-safe:transition-transform"
+              :class="{ 'rotate-180': directoryOpen }"
+            />
+          </component>
+          <div v-if="!canFoldDirectory || directoryOpen" class="grid md:grid-cols-2 xl:grid-cols-4 gap-3 pb-3 md:pt-3">
             <div v-for="g in directory" :key="g.title">
               <h3 class="text-xs font-medium text-muted-foreground px-1 mb-1">{{ t(g.title) }}</h3>
               <div class="grid grid-cols-2 md:grid-cols-1">
@@ -716,5 +780,43 @@ watch(
 }
 .dense .space-y-3 > * + * {
   margin-top: 0.5rem;
+}
+.task-pair {
+  @apply overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm;
+}
+.task-pair > .surface-card {
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.task-pair > .surface-card + .surface-card {
+  border-top: 1px solid hsl(var(--border) / 0.65);
+}
+@media (max-width: 767px) {
+  .desk:not(.dense) .space-y-3 > section + section {
+    margin-top: 0.625rem;
+  }
+  .pins .links {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    @apply gap-x-1 gap-y-3 pb-3;
+  }
+  .pins .shortcut {
+    @apply relative flex-col justify-start text-center gap-1.5 min-w-0 p-0 border-0 bg-transparent text-xs;
+  }
+  .pins .shortcut > svg {
+    @apply rounded-xl bg-accent size-10 p-2.5 motion-safe:transition-transform;
+  }
+  .pins .shortcut:active > svg {
+    transform: scale(0.92);
+  }
+  .pins .shortcut b {
+    @apply absolute top-0 right-1 bg-primary text-primary-foreground text-xs px-1 rounded-full;
+  }
+  .tools .links {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  }
+  .tools .shortcut {
+    @apply border-0 min-h-11 text-xs;
+  }
 }
 </style>

@@ -1842,7 +1842,7 @@ test('mobile catalog pull refresh reads fresh stock once and keeps the selected 
   await rail.click()
   await page.getByRole('button', { name: '快速采购', exact: true }).click()
   const panel = page.locator('.sample-panel')
-  const tray = page.locator('.catalog-pull')
+  const tray = page.locator('main > .tile-pull')
   const reads = () => page.evaluate(() => Reflect.get(window, '__stockReads'))
   const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : null
   async function drag(target: Locator, distance: number) {

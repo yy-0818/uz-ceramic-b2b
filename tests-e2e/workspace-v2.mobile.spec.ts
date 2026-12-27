@@ -1,3 +1,4 @@
+import { pullWorkspace } from './support/workspacePull'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 const demo = uiSupabaseModule
@@ -75,9 +76,14 @@ for (const role of ['admin', 'clerk', 'customer', 'child']) {
     await expect(page).toHaveURL(/view=tasks/)
     await expect(desk.getByText('2026-12-22-001')).toBeVisible()
     await shot('tasks')
-    await desk.getByRole('combobox', { name: '客户', exact: true }).selectOption({ label: '东方建材' })
+    if (isMobile) await pullWorkspace(page)
+    else await expect(desk.getByRole('button', { name: '刷新' })).toBeVisible()
+    const party = desk.getByRole('combobox', { name: '客户', exact: true })
+    await party.click()
+    await page.getByRole('option', { name: '东方建材' }).click()
     await expect(desk.getByText('2026-12-22-002')).toHaveCount(0)
-    await desk.getByRole('combobox', { name: '客户', exact: true }).selectOption('')
+    await party.click()
+    await page.getByRole('option', { name: '全部客户' }).click()
     await expect(desk.getByText('2026-12-22-002')).toBeVisible()
     await desk.getByText('2026-12-22-001').click()
     await expect(page.getByRole('dialog')).toContainText('A60F001')
@@ -104,7 +110,7 @@ for (const role of ['admin', 'clerk', 'customer', 'child']) {
     await expect(desk.locator('section.recent')).toBeVisible()
   })
 }
-test('layout conflict, empty legacy pins, queue failure and revoked permissions', async ({ page }) => {
+test('layout conflict, empty legacy pins, queue failure and revoked permissions', async ({ page, isMobile }) => {
   await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
     r.fulfill({ contentType: 'application/javascript', body: demo }),
   )
@@ -118,7 +124,8 @@ test('layout conflict, empty legacy pins, queue failure and revoked permissions'
   await expect(d.locator('.queue [role=alert]')).toBeVisible()
   await expect(d.locator('.queue strong')).toHaveCount(0)
   await page.evaluate(() => Reflect.set(window, '__queueFailed', false))
-  await d.locator('.queue').getByRole('button', { name: '刷新' }).click()
+  if (isMobile) await pullWorkspace(page)
+  else await d.locator('.queue').getByRole('button', { name: '刷新' }).click()
   await expect(d.locator('.queue strong')).toHaveText('19')
   await expect(d.locator('section.pins')).toHaveCount(0)
   await d.getByRole('button', { name: '编辑', exact: true }).click()
@@ -154,6 +161,7 @@ test('small screens and dark mode in all languages', async ({ page, isMobile }) 
     await page.reload()
     const d = page.locator('.desk')
     await expect(d.locator('.queue strong')).toHaveText('19')
+    await expect(d.locator('.queue strong')).toHaveCSS('white-space', 'nowrap')
     await expect(page.locator('html')).toHaveClass(/dark/)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), lang).toBeTruthy()
     await expect(d.locator('.recent a[href^="/orders/"]').first()).toBeVisible()
@@ -163,3 +171,110 @@ test('small screens and dark mode in all languages', async ({ page, isMobile }) 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), lang).toBeTruthy()
   }
 })
+
+test('team dropdown keeps its sort in the task center and combines filters with paging', async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: isMobile ? 390 : 1280, height: 844 })
+  await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: demo }),
+  )
+  await page.goto('/workspace')
+  const queue = page.locator('.desk .queue')
+  const heading = queue.getByRole('button', { name: /团队待办/ })
+  const all = queue.getByRole('link', { name: '全部', exact: true })
+  const sort = queue.getByRole('combobox', { name: '排序' })
+  const shot = (name: string) =>
+    page.screenshot({
+      path: '/tmp/queue-' + name + (isMobile ? '-phone' : '-desktop') + '.png',
+      scale: 'css',
+      animations: 'disabled',
+    })
+  await expect(queue.locator('strong')).toHaveText('19')
+  await heading.click()
+  await expect(heading).toHaveAttribute('aria-expanded', 'false')
+  await expect(heading).toContainText('19')
+  await expect(queue.getByRole('button', { name: /2026-12/ })).toHaveCount(0)
+  await expect(all).toBeVisible()
+  await heading.click()
+  await sort.click()
+  await expect(page.getByRole('option', { name: '最早下单' })).toBeVisible()
+  await shot('team-menu')
+  await page.getByRole('option', { name: '最近下单' }).click()
+  await expect(queue.getByText('2026-12-24-019')).toBeVisible()
+  await all.click()
+  await expect(page).toHaveURL(/newest=1/)
+  await expect(sort).toContainText('最近下单')
+  await expect(queue.getByText('2026-12-24-019')).toBeVisible()
+  await queue.getByRole('combobox', { name: '每页条数' }).click()
+  await page.getByRole('option', { name: '20', exact: true }).click()
+  await expect(queue.getByRole('button', { name: /2026-12/ })).toHaveCount(19)
+  await expect(queue.getByRole('button', { name: '下一页' })).toBeDisabled()
+  await queue.getByRole('combobox', { name: '下单时间' }).click()
+  await page.getByRole('option', { name: '24 小时以上' }).click()
+  await expect(queue.getByRole('button', { name: /2026-12/ })).toHaveCount(3)
+  await queue.getByRole('combobox', { name: '客户' }).click()
+  await expect(page.getByRole('option', { name: '东方建材' })).toBeVisible()
+  await expect(queue.locator('strong')).toHaveText('3')
+  await shot('filters')
+  await page.getByRole('option', { name: '东方建材' }).click()
+  await expect(queue.getByRole('button', { name: /2026-12/ })).toHaveCount(1)
+  await expect(queue.getByText('2026-12-22-001')).toBeVisible()
+  await sort.click()
+  await page.getByRole('option', { name: '最早下单' }).click()
+  await expect(page).not.toHaveURL(/newest=1/)
+  await queue.getByRole('button', { name: '返回' }).click()
+  await expect(sort).toHaveAttribute('title', '最早下单')
+})
+
+for (const lang of ['zh', 'ru', 'uz', 'en']) {
+  test('narrow task menus show long customer names without overflow ' + lang, async ({ page, isMobile }) => {
+    const longCustomer = 'TashkentCeramicsShowroom'.repeat(4)
+    const body = demo.replace("['东方建材','新城展厅'", "['" + longCustomer + "','新城展厅'")
+    await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
+    await page.setViewportSize({ width: 320, height: 620 })
+    await page.addInitScript((language) => {
+      localStorage.setItem('app:locale', language)
+      localStorage.setItem('app:theme', 'dark')
+    }, lang)
+    await page.goto('/workspace?view=tasks')
+    const queue = page.locator('.queue')
+    await expect(queue.locator('strong')).toHaveText('19')
+    const filters = queue.locator('.queue-filters')
+    const customer = filters.getByRole('combobox').first()
+    await expect
+      .poll(() => queue.locator('h2').evaluate((el) => el.clientHeight), { message: lang })
+      .toBeLessThanOrEqual(48)
+    expect(
+      await filters.locator('.truncate').evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1)),
+      lang,
+    ).toBeTruthy()
+    await customer.click()
+    const option = page.getByRole('option', { name: longCustomer })
+    await expect(option).toBeVisible()
+    await expect
+      .poll(
+        async () =>
+          option.evaluate((el) => {
+            const rect = el.getBoundingClientRect()
+            return rect.left >= 0 && rect.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1
+          }),
+        { message: lang },
+      )
+      .toBe(true)
+    if (isMobile)
+      await page.screenshot({ path: '/tmp/queue-' + lang + '-narrow.png', scale: 'css', animations: 'disabled' })
+    await option.click()
+    await expect(customer).toContainText(longCustomer)
+    await expect(queue.getByRole('button', { name: /2026-12/ })).toHaveCount(5)
+    expect(
+      await queue.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth,
+      ),
+      lang,
+    ).toBeTruthy()
+    await filters.getByRole('combobox').last().click()
+    await expect(page.getByRole('option')).toHaveCount(3)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('listbox')).toHaveCount(0)
+    await expect(customer).toContainText(longCustomer)
+  })
+}

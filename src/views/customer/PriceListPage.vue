@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useWords } from '@/components/finder/tools'
 const fw = useWords()
 import { useRoute } from 'vue-router'
@@ -130,7 +131,9 @@ const query = ref('')
 const selected = ref('')
 const priceMin = ref(''),
   priceMax = ref('')
-watch([currency, sheet], () => {
+// Preserve filters when refreshing the same price sheet.
+const sheetKey = computed(() => [accountId.value, sheet.value?.grade, sheet.value?.country].join(':'))
+watch([currency, sheetKey], () => {
   priceMin.value = ''
   priceMax.value = ''
 })
@@ -188,7 +191,7 @@ const points = computed(() => {
     .map((p, i) => ({ ...p, delta: change(p.value, list[i - 1]?.value) }))
     .filter((p) => !months.value || p.from >= start.toISOString().slice(0, 10))
 })
-watch([sheet, () => priceRoute.query.code], () => {
+watch([sheetKey, () => priceRoute.query.code], () => {
   selected.value = ''
   query.value = typeof priceRoute.query.code === 'string' ? priceRoute.query.code : ''
 })
@@ -280,6 +283,14 @@ onBeforeUnmount(() => {
   sequence++
   clearTimeout(timer)
 })
+
+onPageRefresh(
+  async () => {
+    await load(true)
+    return !failed.value
+  },
+  { busy: () => busy.value },
+)
 </script>
 <template>
   <section class="flex min-w-0 flex-col gap-3 md:min-h-[25rem] md:flex-1 md:gap-4">

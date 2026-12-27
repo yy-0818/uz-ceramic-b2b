@@ -3,6 +3,7 @@
   lang="ts"
   generic="Value extends string | number, Option extends { value: Value; label: string; disabled?: boolean }"
 >
+import { computed } from 'vue'
 import { Check, ChevronDown } from 'lucide-vue-next'
 import {
   SelectContent,
@@ -27,6 +28,9 @@ const props = defineProps<{
   class?: string
 }>()
 const model = defineModel<Value>()
+const selectedLabel = computed(
+  () => props.options.find(({ value }) => value === model.value)?.label ?? props.placeholder,
+)
 // Radix reserves the empty string for clearing the selection.
 const encode = (value: Value) => JSON.stringify(value)
 const select = (key: string) => {
@@ -47,7 +51,9 @@ const select = (key: string) => {
       "
     >
       <span class="min-w-0 flex-1 truncate">
-        <SelectValue>{{ options.find(({ value }) => value === model)?.label ?? props.placeholder }}</SelectValue>
+        <SelectValue>
+          <slot name="selected" :label="selectedLabel">{{ selectedLabel }}</slot>
+        </SelectValue>
       </span>
       <slot name="selected-extra" />
       <SelectIcon as-child><ChevronDown class="h-4 w-4 shrink-0 text-muted-foreground" /></SelectIcon>
@@ -69,7 +75,7 @@ const select = (key: string) => {
             class="relative flex min-h-10 cursor-default select-none items-center gap-2 rounded-xl py-2 pl-3 pr-9 text-sm outline-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:font-semibold sm:min-h-9"
           >
             <span class="min-w-0 flex-1">
-              <SelectItemText>{{ option.label }}</SelectItemText>
+              <SelectItemText class="[overflow-wrap:anywhere]">{{ option.label }}</SelectItemText>
             </span>
             <slot name="option-extra" :option="option" />
             <SelectItemIndicator class="absolute right-3 text-primary"><Check class="h-4 w-4" /></SelectItemIndicator>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import Dialog from '@/components/ui/Dialog.vue'
 import Select from '@/components/ui/Select.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowLeft,
@@ -21,7 +22,7 @@ import { useI18n } from '@/lib/i18n'
 import { status, type Usage } from '@/lib/accountUsage'
 import type { Account } from '@/composables/useAccounts'
 import { useAuth } from '@/composables/useAuth'
-import { useMediaQuery } from '@vueuse/core'
+import { until, useMediaQuery } from '@vueuse/core'
 import { download } from '@/views/trade/sheets'
 const props = defineProps<{ id: string; rows: Usage[]; accounts: Account[]; ready: boolean; failed: boolean }>()
 const emit = defineEmits<{ back: []; refresh: [] }>()
@@ -198,6 +199,7 @@ watch(
     )
     cleanup(() => {
       active = false
+      busy.value = false
       clearTimeout(timer)
     })
   },
@@ -324,11 +326,24 @@ function toggle(k: string) {
   if (expanded.value.has(k)) expanded.value.delete(k)
   else expanded.value.add(k)
 }
-function refresh() {
+function reloadDetails() {
   index.value = 0
   retry.value++
+}
+function refresh() {
+  reloadDetails()
   emit('refresh')
 }
+
+onPageRefresh(
+  async () => {
+    reloadDetails()
+    await nextTick()
+    await until(busy).toBe(false)
+    return !error.value
+  },
+  { when: () => available.value, busy: () => busy.value || exporting.value },
+)
 </script>
 <template>
   <div ref="container" class="analysis min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain text-sm">

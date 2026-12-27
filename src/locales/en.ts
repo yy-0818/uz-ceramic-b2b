@@ -819,6 +819,13 @@ export default {
     imageStatus: 'Image status',
   },
   common: {
+    pullRefresh: {
+      pull: 'Pull to refresh',
+      release: 'Release to refresh',
+      refreshing: 'Refreshing',
+      done: 'Updated',
+      failed: 'Refresh failed. Try again',
+    },
     copy: 'Copy',
     m2: 'm²',
     mm: 'mm',
@@ -1027,6 +1034,13 @@ export default {
     note: 'Preview only. Verify dimensions and color against a physical sample.',
   },
   desk: {
+    pullRefresh: {
+      pull: 'Pull down to refresh',
+      release: 'Release to refresh',
+      refreshing: 'Refreshing workspace',
+      done: 'Workspace updated',
+      failed: 'Some items failed to update',
+    },
     pickup: 'Pickup point',
     perPage: 'Rows per page',
     progress: 'Purchase progress',
@@ -1070,6 +1084,8 @@ export default {
     single: 'One column',
     resetDevice: 'Reset keeps shortcuts, navigation and start page',
     openTasks: 'Task center',
+    anyAge: 'Any order age',
+    allPickups: 'All pickup points',
     orderAge: 'h or more',
     preview: 'Layout preview',
     pinFirst: 'Shortcuts first',

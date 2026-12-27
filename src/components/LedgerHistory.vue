@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useFulfillmentWords } from '@/lib/fulfillment'
 import FulfillmentPanel from './FulfillmentPanel.vue'
 import { useLedgerRefresh } from '@/lib/useLedgerRefresh'
@@ -307,6 +308,14 @@ function withdrawHistory() {
   busy.value = false
   failed.value = true
 }
+
+onPageRefresh(
+  async () => {
+    await load(page.value)
+    return !failed.value
+  },
+  { busy: () => busy.value || exporting.value, when: () => !!props.inline },
+)
 </script>
 <template>
   <component

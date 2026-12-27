@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useWords } from '@/components/finder/tools'
 const fw = useWords()
 import { useRoute } from 'vue-router'
@@ -238,6 +239,14 @@ const onBulkDone = async () => {
   // 批量上传完成后重新拉一次列表, 让新图即时显示
   await load(true)
 }
+
+onPageRefresh(
+  async () => {
+    await load(true)
+    return !error.value
+  },
+  { busy: () => loading.value || [...uploads.value.values()].some((item) => item.status === 'uploading') },
+)
 </script>
 
 <template>

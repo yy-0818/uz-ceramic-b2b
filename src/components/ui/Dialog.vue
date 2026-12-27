@@ -11,9 +11,11 @@ import {
   DialogClose,
 } from 'radix-vue'
 import { X } from 'lucide-vue-next'
+import { excludePageRefresh } from '@/composables/usePageRefresh'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/lib/i18n'
 
+excludePageRefresh()
 const props = withDefaults(
   defineProps<{
     open: boolean

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onDeskRefresh } from '@/composables/useDeskRefresh'
 import { signal } from '@/lib/usageSignal'
 import { shadeLabel } from '@/lib/shadeLabel'
 
@@ -30,6 +31,11 @@ function subscribed(grade: number) {
   return alerts.value.some((r) => r.grade === grade && !r.shade)
 }
 let revision = 0
+const deskMobile = onDeskRefresh(async () => {
+  if (busy.value) return false
+  await load()
+  return !failed.value
+})
 async function load() {
   const id = ++revision
   busy.value = true
@@ -217,7 +223,8 @@ async function change(row: Mark, remove = false) {
         </div>
       </template>
     </div>
-    <Button v-if="failed" variant="outline" @click="load">
+    <p v-if="deskMobile && failed" class="text-sm px-3 text-destructive" role="alert">{{ t('feedback.failed') }}</p>
+    <Button v-else-if="failed" variant="outline" @click="load">
       {{ t('feedback.failed') }} · {{ t('common.refresh') }}
     </Button>
   </component>

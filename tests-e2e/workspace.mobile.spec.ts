@@ -1,3 +1,4 @@
+import { pullWorkspace } from './support/workspacePull'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 
@@ -22,6 +23,7 @@ test('workspace pins respect current staff permissions after reload', async ({ p
   )
   await page.goto('/workspace')
   const desk = page.locator('.desk')
+  if (isMobile) await desk.getByRole('button', { name: '全部功能' }).click()
   await expect(desk.locator('a[href="/catalog"]')).toBeVisible()
   await desk.getByRole('button', { name: '编辑' }).click()
   await desk.locator('section').getByRole('button', { name: '商品', exact: true }).click()
@@ -129,11 +131,11 @@ for (const admin of [true, false]) {
     })
     if (!admin) {
       const purchases = desk.locator('.purchases')
-      const refresh = purchases.getByRole('button', { name: '刷新' })
-      await refresh.click()
+      const refresh = () => (isMobile ? pullWorkspace(page) : purchases.getByRole('button', { name: '刷新' }).click())
+      await refresh()
       await expect(purchases.getByText('无货', { exact: true })).toBeVisible()
       await expect(purchases.getByRole('link')).toHaveCount(0)
-      await refresh.click()
+      await refresh()
       await expect(purchases.getByText('库存暂不可用')).toBeVisible()
       await expect(purchases.getByRole('link')).toHaveCount(0)
     }

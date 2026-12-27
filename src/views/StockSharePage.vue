@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useWords } from '@/components/finder/tools'
 const fw = useWords()
 import { useFavoriteFilter } from '@/components/finder/useFavoriteFilter'
@@ -183,6 +184,14 @@ function printSheet(el: HTMLElement) {
   popup.document.body.append(style, title, el.querySelector('table')!.cloneNode(true))
   popup.print()
 }
+
+onPageRefresh(
+  async () => {
+    await load(true)
+    return !error.value
+  },
+  { busy: () => loading.value, when: () => !!day.value && day.value <= today() },
+)
 </script>
 <template>
   <Card v-if="rules" class="rules min-w-0 overflow-hidden">

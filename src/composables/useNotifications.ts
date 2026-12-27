@@ -11,6 +11,7 @@ import { invalidatePages } from '@/lib/pageCache'
 import { ref, watch } from 'vue'
 import { supabase } from '@/lib/supabase'
 import { useI18n } from '@/lib/i18n'
+import { useExceptionWords } from '@/lib/orderExceptions'
 import { useAuth } from './useAuth'
 
 export interface Notification {
@@ -124,13 +125,14 @@ function create() {
     }
   }
 
-  const fetchUnreadCount = async (): Promise<number> => {
+  const fetchUnreadCount = async (strict = false): Promise<number> => {
     if (!appUser.value?.id) return 0
     const uid = appUser.value.id
     const version = ++countVersion
     const { data, error } = await (supabase as any).rpc('rpc_notifications_unread_count')
     if (uid !== appUser.value?.id || version !== countVersion) return unread.value
     if (error) {
+      if (strict) throw error
       console.warn('[notifications] unread_count failed', error)
       return unread.value
     }
@@ -296,12 +298,14 @@ function create() {
   }
 
   const { t, locale } = useI18n()
+  const exceptionText = useExceptionWords()
   function togglePush() {
     if (appUser.value) void configurePush(appUser.value.id, locale.value, true)
   }
   const renderText = (n: Notification) => {
     const kind = n.payload?.kind_key || n.kind
     const payload = n.payload || {}
+    if (kind === 'order_assigned') return { title: exceptionText('assigned'), body: n.body }
     if (kind === 'restocked') return { title: t('desk.ready'), body: n.body }
     if (kind === 'stock_receipt' || kind === 'chat_message' || kind === 'order_status') {
       return { title: t('notif.' + kind + '.title', payload), body: t('notif.' + kind + '.body', payload) }

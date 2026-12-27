@@ -84,7 +84,23 @@ async function image(path: string, legacy: boolean) {
   const { data } = await supabase.storage.from(legacy ? 'chat-attachments' : 'im-images').createSignedUrl(path, 1800)
   if (data && !stopped) links.value[path] = data.signedUrl
 }
-async function load(mode: 'first' | 'sync' | 'older' = 'sync') {
+type LoadMode = 'first' | 'sync' | 'older'
+let pendingRead: Promise<void> | undefined
+function load(mode: LoadMode = 'sync') {
+  const task = readMessages(mode).finally(() => {
+    if (task === pendingRead) pendingRead = undefined
+  })
+  pendingRead = task
+  return task
+}
+// Refreshing the inbox may already have started a read via the room watcher.
+defineExpose({
+  async syncMessages() {
+    await (pendingRead ?? load())
+    return !error.value
+  },
+})
+async function readMessages(mode: LoadMode) {
   const id = ++request
   const before = mode === 'older',
     first = mode === 'first'
@@ -265,7 +281,13 @@ const description = (m?: Entry) =>
     >
       {{ t('chat.connectError') }} {{ t('chat.retry') }}
     </button>
-    <div ref="list" class="overflow-y-auto overscroll-contain flex-1 p-3 sm:p-4" role="log" @scroll.passive="scroll">
+    <div
+      ref="list"
+      :data-no-pull="older ? '' : undefined"
+      class="overflow-y-auto overscroll-contain flex-1 p-3 sm:p-4"
+      role="log"
+      @scroll.passive="scroll"
+    >
       <p v-if="loading || !entries.length" class="p-4 text-center text-muted-foreground">
         {{ t(loading ? 'chat.loading' : 'chat.emptyMessages') }}
       </p>

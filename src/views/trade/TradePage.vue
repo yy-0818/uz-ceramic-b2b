@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { take } from '@/lib/purchaseArchive'
 import Select from '@/components/ui/Select.vue'
 import PurchaseTour from './PurchaseTour.vue'
@@ -721,6 +722,38 @@ function newDoc() {
   close()
   nextTick(() => document.getElementById('documentTitle')?.focus())
 }
+
+onPageRefresh(
+  async () => {
+    const [data, products] = await Promise.all([api('read'), fetchCatalogSummary(true)])
+    if (!alive || data.scope !== scope.value || busy.value || loading.value) return false
+    catalog.value = products
+    links.value = data.links || []
+    children.value = data.children || []
+    main.value = !!data.main
+    // Never replay import actions or replace an edited draft on a pull.
+    if (data.rev !== rev.value) {
+      if (dirty.value || conflict.value) {
+        report(Error('CONFLICT'))
+        return false
+      }
+      const next = data.body as Book | undefined
+      if (!next?.docs.some((d) => d.id === id.value)) return false
+      loading.value = true
+      book.value = next
+      rev.value = data.rev
+      // Flush the model watcher while loading, then run one stock read below.
+      await nextTick()
+      loading.value = false
+      cache()
+    }
+    return refresh()
+  },
+  {
+    when: () => !!D.value && !denied.value && !panel.value && !tour.value,
+    busy: () => busy.value || loading.value,
+  },
+)
 </script>
 <template>
   <section ref="tradeRoot" class="trade" :class="{ sales: sell }">

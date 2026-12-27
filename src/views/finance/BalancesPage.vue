@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import Differences from './Differences.vue'
 import { useDiffLabels } from '@/lib/diffLabels'
 import { createStatementReader, ledgerQuery } from '@/lib/financeHistory'
@@ -9,7 +10,7 @@ import LedgerHistory from '@/components/LedgerHistory.vue'
 import Select from '@/components/ui/Select.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 
-import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
+import { computed, nextTick, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { ChevronDown, Download, RefreshCw, Wallet } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
@@ -263,6 +264,18 @@ async function exportBalances() {
     exporting.value = false
   }
 }
+
+const differences = ref<InstanceType<typeof Differences>>()
+onPageRefresh(
+  async () => {
+    await load(true)
+    if (failed.value) return false
+    // The comparison panel reads its own data when the new rows arrive.
+    await nextTick()
+    return differences.value?.settled() ?? true
+  },
+  { busy: () => busy.value || !!differences.value?.loading, when: () => !selectedHistory.value && !reviewing.value },
+)
 </script>
 <template>
   <section class="space-y-3 min-w-0 tabular-nums md:flex md:flex-col md:flex-1 md:min-h-0">
@@ -293,6 +306,7 @@ async function exportBalances() {
       </button>
     </nav>
     <Differences
+      ref="differences"
       v-if="privileged && compare && !reviewing"
       :rows="rows"
       :busy="busy"

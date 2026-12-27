@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useSales } from '@/views/trade/access'
 const sales = useSales()
 import { fits, demand, useWords } from '@/components/finder/tools'
@@ -372,6 +373,19 @@ function closePreview() {
   version.value++
 }
 onMounted(load)
+
+onPageRefresh(
+  async () => {
+    const products = (await fetchCatalogSummary(true)).filter((p) => image(p))
+    rows.value = products
+    // Keep the scene, room dimensions and chosen material whenever it is still available.
+    if (!primary.value) floor.value = products[0]?.product_id ?? ''
+    if (failed.value) restoreLink()
+    failed.value = false
+    return true
+  },
+  { busy: () => loading.value },
+)
 </script>
 <template>
   <div class="gallery relative grid flex-1 min-h-0 md:gap-y-2">

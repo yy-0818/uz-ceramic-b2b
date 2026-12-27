@@ -13,7 +13,7 @@ import type { OrderRow } from '@/composables/useOrders'
 import { orderDay, monthlyChange, replenishment, purchaseSummary } from '@/lib/workspaceInsights'
 import { fmtBoxes, fmtM2 } from '@/lib/formatters'
 import { useI18n } from '@/lib/i18n'
-const props = defineProps<{ rows: OrderRow[] }>()
+const props = defineProps<{ rows: OrderRow[]; mobile?: boolean }>()
 const { t } = useI18n()
 const start = ref(''),
   end = ref('')
@@ -35,36 +35,46 @@ const stock = shallowRef(new Map<string, ProductWithColors>())
 const busy = ref(false)
 const failed = ref(false)
 const refresh = ref(0)
+let stockRead: Promise<void>
+defineExpose({
+  async stockUpdated() {
+    await stockRead
+    return !failed.value
+  },
+})
 watch(
   [data, enabled, refresh],
-  async ([summary, allowed], _, onCleanup) => {
-    let current = true
-    onCleanup(() => {
-      current = false
-    })
-    stock.value = new Map()
-    failed.value = false
-    busy.value = false
-    const ids = summary.models.flatMap((m) => (m.productId ? [m.productId] : []))
-    if (!allowed || !ids.length) return
-    busy.value = true
-    try {
-      const products = await fetchCatalogDetails(ids)
-      if (!current) return
-      const matched = new Map<string, ProductWithColors>()
-      for (const item of summary.models) {
-        const product = products.find((p) => p.product_id === item.productId && p.model.trim() === item.model)
-        if (product) matched.set(item.model, product)
-      }
-      stock.value = matched
-    } catch {
-      if (current) failed.value = true
-    } finally {
-      if (current) busy.value = false
-    }
+  ([summary, allowed], _, onCleanup) => {
+    stockRead = readStock(summary, allowed, onCleanup)
   },
   { immediate: true },
 )
+async function readStock(summary: typeof data.value, allowed: boolean, onCleanup: (fn: () => void) => void) {
+  let current = true
+  onCleanup(() => {
+    current = false
+  })
+  stock.value = new Map()
+  failed.value = false
+  busy.value = false
+  const ids = summary.models.flatMap((m) => (m.productId ? [m.productId] : []))
+  if (!allowed || !ids.length) return
+  busy.value = true
+  try {
+    const products = await fetchCatalogDetails(ids)
+    if (!current) return
+    const matched = new Map<string, ProductWithColors>()
+    for (const item of summary.models) {
+      const product = products.find((p) => p.product_id === item.productId && p.model.trim() === item.model)
+      if (product) matched.set(item.model, product)
+    }
+    stock.value = matched
+  } catch {
+    if (current) failed.value = true
+  } finally {
+    if (current) busy.value = false
+  }
+}
 </script>
 <template>
   <div class="purchases border-t p-4 space-y-5 text-sm tabular-nums">
@@ -122,7 +132,7 @@ watch(
         <header class="flex items-center justify-between">
           <h3 class="font-semibold">{{ t('desk.models') }}</h3>
           <Button
-            v-if="enabled"
+            v-if="enabled && !mobile"
             size="icon"
             variant="ghost"
             :disabled="busy"

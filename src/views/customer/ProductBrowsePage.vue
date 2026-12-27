@@ -70,7 +70,7 @@ import { isCartPanelOpen } from '@/composables/useFabState'
 import { availableBoxes, useCatalogInventory } from './catalog/useCatalogInventory'
 import CatalogSpecification from './catalog/CatalogSpecification.vue'
 import CatalogSpecificationSkeleton from './catalog/CatalogSpecificationSkeleton.vue'
-import CatalogPullRefresh from './catalog/CatalogPullRefresh.vue'
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import CatalogCartDialog from './catalog/CatalogCartDialog.vue'
 
 const { t, locale, numberLocale } = useI18n()
@@ -431,6 +431,17 @@ const cartHasItems = computed(() => cartTotalBoxes.value > 0)
 watch(selectedProductId, (id) => {
   if (id) signal('view', [id])
 })
+
+onPageRefresh(refreshInventory, {
+  context: 'catalogUi',
+  when: () =>
+    !sheetOpen.value &&
+    !cartDetailOpen.value &&
+    !openingCart.value &&
+    !filtersOpen.value &&
+    !materialPreviewOpen.value &&
+    !isCartPanelOpen.value,
+})
 </script>
 
 <template>
@@ -639,21 +650,6 @@ watch(selectedProductId, (id) => {
       </div>
       <span v-if="previewVisible" role="status" class="text-xs text-muted-foreground">{{ t('common.loading') }}</span>
     </header>
-    <CatalogPullRefresh
-      v-if="
-        narrow &&
-        route.path === '/catalog' &&
-        !hub &&
-        !fullDetail &&
-        !sheetOpen &&
-        !cartDetailOpen &&
-        !openingCart &&
-        !filtersOpen &&
-        fetched
-      "
-      :target="catalogRoot"
-      :refresh="refreshInventory"
-    />
     <CatalogStockFilter v-model="stockFilter" v-model:open="filtersOpen" />
 
     <p v-if="role === 'test_customer'" class="mb-3 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
@@ -707,6 +703,7 @@ watch(selectedProductId, (id) => {
       >
         <div class="grid grid-cols-[clamp(3.25rem,15vw,4rem)_minmax(0,1fr)] items-start gap-1.5">
           <div
+            data-no-pull
             class="sample-rail sticky top-[var(--rail-top)] overflow-y-auto overscroll-contain rounded-xl bg-muted/80 p-0.5"
           >
             <button
@@ -1100,6 +1097,7 @@ watch(selectedProductId, (id) => {
           ? { left: catalogLeft + 'px', right: 'calc(100% - ' + (catalogLeft + catalogWidth) + 'px)' }
           : undefined
       "
+      data-no-pull
       class="cart-dock fixed inset-x-3 z-30 flex items-center justify-between gap-2 p-2"
     >
       <button
@@ -1151,10 +1149,6 @@ watch(selectedProductId, (id) => {
 </template>
 
 <style scoped>
-.catalog:has(> .catalog-pull) {
-  /* A short or empty list still accepts a pull below the last item. */
-  min-height: calc(100dvh - 4rem - var(--safe-top) - var(--nav-clearance, 4rem));
-}
 .sample-rail {
   max-height: max(44px, calc(100dvh - var(--rail-top) - var(--nav-clearance, 4rem) - var(--rail-dock) - 0.75rem));
   scrollbar-width: none;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useResizeObserver } from '@vueuse/core'
 import { useField } from '@/views/layout/quick'
 import { useRoute, useRouter } from 'vue-router'
@@ -458,6 +459,15 @@ onBeforeUnmount(() => {
   if (revisionChannel) void supabase.removeChannel(revisionChannel)
   window.removeEventListener('resize', syncMobileLayout)
 })
+
+onPageRefresh(
+  async () => {
+    // load(true) also synchronizes customer links. Pull only reads the directory.
+    await Promise.all([load(), refresh()])
+    return !error.value && !failed.value
+  },
+  { busy: () => loading.value || saving.value },
+)
 </script>
 
 <template>

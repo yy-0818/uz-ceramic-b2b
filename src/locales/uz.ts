@@ -821,6 +821,13 @@ export default {
     imageStatus: 'Rasm holati',
   },
   common: {
+    pullRefresh: {
+      pull: 'Yangilash uchun torting',
+      release: 'Yangilash uchun qo‘yib yuboring',
+      refreshing: 'Yangilanmoqda',
+      done: 'Yangilandi',
+      failed: 'Yangilab bo‘lmadi',
+    },
     copy: 'Nusxalash',
     m2: 'm²',
     mm: 'mm',
@@ -1029,6 +1036,13 @@ export default {
     note: 'Tasvir taxminiy. O‘lcham va rangni namunadan tekshiring.',
   },
   desk: {
+    pullRefresh: {
+      pull: 'Yangilash uchun pastga torting',
+      release: 'Yangilash uchun qo‘yib yuboring',
+      refreshing: 'Ish stoli yangilanmoqda',
+      done: 'Ish stoli yangilandi',
+      failed: 'Ayrim ma’lumotlar yangilanmadi',
+    },
     pickup: 'Qabul punkti',
     perPage: 'Sahifadagi qatorlar',
     progress: 'Xarid holati',
@@ -1072,6 +1086,8 @@ export default {
     single: 'Bir ustun',
     resetDevice: 'Tiklash yorliqlar, menyu va bosh sahifani o‘zgartirmaydi',
     openTasks: 'Vazifalar markazi',
+    anyAge: 'Istalgan muddat',
+    allPickups: 'Barcha qabul punktlari',
     orderAge: 'soat va ortiq',
     preview: 'Ko‘rib chiqish',
     pinFirst: 'Avval yorliqlar',

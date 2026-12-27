@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import AccountActions from './AccountActions.vue'
 
 import { onMounted, ref } from 'vue'
@@ -147,6 +148,14 @@ async function copyResetPassword() {
 }
 
 onMounted(fetchAccounts)
+
+onPageRefresh(
+  async () => {
+    await fetchAccounts()
+    return !accountsError.value
+  },
+  { busy: () => accountsLoading.value || loading.value },
+)
 </script>
 
 <template>

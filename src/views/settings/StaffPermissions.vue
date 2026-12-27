@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
@@ -55,7 +56,8 @@ function choose(id: string) {
   draft.value = [...(stored.value[id] ?? defaults.value)]
   saved.value = failed.value = false
 }
-onMounted(async () => {
+async function load() {
+  loading.value = true
   try {
     await fetchMembers()
     if (error.value || !staff.value.length) return
@@ -79,13 +81,14 @@ onMounted(async () => {
         row.staff_permissions,
       ]),
     )
-    choose(staff.value.find((m) => m.id === route.query.user)?.id ?? staff.value[0]!.id)
+    choose(staff.value.find((m) => m.id === (selected.value || route.query.user))?.id ?? staff.value[0]!.id)
   } catch {
     error.value = t('feedback.failed')
   } finally {
     loading.value = false
   }
-})
+}
+onMounted(load)
 function toggle(key: Grant) {
   const next = new Set(draft.value)
   if (next.delete(key)) {
@@ -138,6 +141,14 @@ async function save() {
     busy.value = false
   }
 }
+
+onPageRefresh(
+  async () => {
+    await load()
+    return !error.value
+  },
+  { busy: () => loading.value || busy.value, when: () => !member.value || !dirty.value },
+)
 </script>
 <template>
   <StaffPermissionsSkeleton v-if="loading" />

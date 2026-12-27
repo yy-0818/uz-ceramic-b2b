@@ -3,6 +3,7 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useRoute } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
 import { supabase } from '@/lib/supabase'
@@ -284,6 +285,17 @@ function clearFilters() {
   keyword.value = ''
   selectStatus('all')
 }
+
+onPageRefresh(
+  async () => {
+    await refresh()
+    return !ordersApi.error.value
+  },
+  {
+    busy: () => ordersApi.loading.value || reviewing.value || exporting.value,
+    when: () => tab.value === 'platform' && !archiveOpen.value,
+  },
+)
 </script>
 
 <template>

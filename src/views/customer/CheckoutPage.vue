@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { oc } from '@/lib/orderCenter'
 import { shadeLabel } from '@/lib/shadeLabel'
 
@@ -355,6 +356,18 @@ const onSubmit = async () => {
     submitting.value = false
   }
 }
+
+onPageRefresh(
+  async () => {
+    // An insufficient stock warning is still a successful stock read.
+    await Promise.all([checkStock(), priceInput.value && pricing.refresh()])
+    return !stockCheckFailed.value && (!priceInput.value || !!pricing.quote.value)
+  },
+  {
+    when: () => itemsCount.value > 0 && !unfinished.value && !simulated.value,
+    busy: () => submitting.value || checkingStock.value || pricing.loading.value,
+  },
+)
 </script>
 <template>
   <Card v-if="unfinished" class="p-4 space-y-3">

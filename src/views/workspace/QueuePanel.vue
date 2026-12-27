@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { onDeskRefresh } from '@/composables/useDeskRefresh'
 import { computed, ref, watch, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
   ArrowLeft,
   ArrowRight,
   ChevronRight,
-  ChevronUp,
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  ChevronDown,
   Clock3,
   RefreshCw,
   Search,
@@ -16,10 +19,12 @@ import {
 import { useI18n } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import { type OrderRow, useOrders } from '@/composables/useOrders'
+import { cn } from '@/lib/utils'
 import { shadeLabel } from '@/lib/shadeLabel'
 import Dialog from '@/components/ui/Dialog.vue'
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
+import Select from '@/components/ui/Select.vue'
 type Kind = 'review' | 'follow' | 'ship' | 'processing' | 'waiting' | 'dispatch'
 type Row = { id: string; order_no: string; customer: string; created_at: string; kind: Kind; age_hours: number }
 type Result = { parties?: string[]; counts: Partial<Record<Kind, number>>; total: number; rows: Row[]; at: string }
@@ -33,8 +38,9 @@ const props = defineProps<{
   compact: boolean
   tick: number
   summaryOnly?: boolean
+  folded?: boolean
 }>()
-const emit = defineEmits<{ summary: [n: number | null, at: string]; collapse: [] }>()
+const emit = defineEmits<{ summary: [n: number | null, at: string]; toggle: [] }>()
 const { t, locale } = useI18n()
 const route = useRoute(),
   router = useRouter()
@@ -59,27 +65,61 @@ const query = ref(read('q'))
 const page = computed(() => Math.max(0, Math.min(1000000, parseInt(read('page')) || 0)))
 const limit = computed(() => (props.full ? (read('limit') === '20' ? 20 : 10) : props.mobile ? 2 : 4))
 const hours = computed(() => ([24, 48].includes(+read('hours')) ? +read('hours') : 0))
+const teamNewest = defineModel<boolean>('teamNewest', { default: false })
+const newest = computed(() => (props.full ? read('newest') === '1' : props.admin && teamNewest.value))
+const sortOptions = computed(
+  () =>
+    [
+      { value: 'oldest', label: t('desk.oldest') },
+      { value: 'newest', label: t('desk.newest') },
+    ] as const,
+)
+const ageOptions = computed(() => [
+  { value: 0, label: t('desk.anyAge') },
+  ...[24, 48].map((value) => ({ value, label: value + ' ' + t('desk.orderAge') })),
+])
+const parties = ref<string[]>([])
+const partyOptions = computed(() => {
+  const current = read('party')
+  const names = parties.value
+  // A bookmarked customer may have no remaining tasks. Keep the filter visible and clearable.
+  const choices = current && !names.includes(current) ? [current, ...names] : names
+  return [
+    { value: '', label: t(props.admin ? 'externalCustomers.allCustomers' : 'desk.allPickups') },
+    ...choices.map((value) => ({ value, label: value })),
+  ]
+})
+const showParty = computed(() => !props.child && (parties.value.length > 1 || !!read('party')))
 const params = computed(() => ({
   p_kind: selected.value ?? base.value,
   p_query: read('q').slice(0, 100),
   p_page: page.value,
   p_limit: props.summaryOnly ? 1 : limit.value,
   p_hours: hours.value,
-  p_newest: read('newest') === '1',
+  p_newest: newest.value,
   p_party: read('party') || null,
 }))
 function change(patch: Record<string, string | undefined>) {
-  const next = { ...route.query, page: undefined, ...patch }
+  clearTimeout(timer)
+  const next = { ...route.query, q: query.value.trim() || undefined, page: undefined, ...patch }
   void router.replace({ query: next })
 }
+function sortBy(order?: string) {
+  if (props.full) change({ newest: order === 'newest' ? '1' : undefined })
+  else teamNewest.value = order === 'newest'
+}
 function center(kind?: Kind) {
-  return { path: '/workspace', query: { view: props.progress ? 'progress' : 'tasks', kind } }
+  return {
+    path: '/workspace',
+    query: { view: props.progress ? 'progress' : 'tasks', kind, newest: newest.value ? '1' : undefined },
+  }
 }
 const data = ref<Result>(),
   failed = ref(false),
   busy = ref(false)
-const parties = ref<string[]>([])
 const total = computed(() => kinds.value.reduce((n, k) => n + (data.value?.counts[k] ?? 0), 0))
+const filtered = computed(() => !!(params.value.p_query || params.value.p_hours || params.value.p_party))
+const canToggle = computed(() => !props.full && (props.folded || !props.mobile || total.value > 0 || failed.value))
 const detail = ref<OrderRow | null>(),
   active = ref<Row>(),
   pending = ref(false)
@@ -135,7 +175,7 @@ watch(
   params,
   (now, old) => {
     if (JSON.stringify(now) === JSON.stringify(old)) return
-    data.value = undefined
+    if (props.full || !old || old.p_newest === now.p_newest) data.value = undefined
     close()
     query.value = read('q')
     void refresh()
@@ -143,6 +183,10 @@ watch(
   { immediate: true },
 )
 watch(() => props.tick, refresh)
+onDeskRefresh(async () => {
+  await refresh()
+  return !failed.value && !busy.value
+})
 onBeforeUnmount(() => {
   seq++
   detailSeq++
@@ -151,7 +195,7 @@ onBeforeUnmount(() => {
 let timer: ReturnType<typeof setTimeout>
 function search() {
   clearTimeout(timer)
-  timer = setTimeout(() => change({ q: query.value.trim() || undefined }), 300)
+  timer = setTimeout(() => change({}), 300)
 }
 const list = ref<HTMLElement>()
 function navigate(event: KeyboardEvent, index: number) {
@@ -198,154 +242,205 @@ function remember() {
 </script>
 <template>
   <Card v-if="!summaryOnly" class="queue overflow-hidden min-w-0">
-    <div class="flex gap-2 items-center px-3 py-2 flex-wrap">
-      <button v-if="full" class="p-2" @click="back" :aria-label="t('common.back')"><ArrowLeft class="size-5" /></button>
-      <component :is="progress ? Truck : ListChecks" class="text-primary size-5" />
-      <h2 class="font-semibold flex-1">{{ title }}</h2>
-      <strong v-if="data" class="rounded-full bg-accent text-primary px-2 text-sm tabular-nums">{{ total }}</strong>
+    <div class="queue-header flex items-center gap-1 px-3">
       <button
-        v-if="full || failed"
+        v-if="full"
+        class="grid size-11 -ml-2 shrink-0 place-items-center rounded-xl hover:bg-muted"
+        @click="back"
+        :aria-label="t('common.back')"
+      >
+        <ArrowLeft class="size-5" />
+      </button>
+      <h2 class="min-w-0 flex-1 font-semibold max-[359px]:text-sm" :class="{ 'text-sm': mobile && !full }">
+        <component
+          :is="canToggle ? 'button' : 'span'"
+          class="flex min-h-12 w-full items-center gap-2 text-left"
+          :aria-expanded="canToggle ? !folded : undefined"
+          @click="canToggle && emit('toggle')"
+        >
+          <component
+            v-if="!full || !mobile"
+            :is="progress ? Truck : ListChecks"
+            class="text-primary size-5 max-md:size-4 shrink-0"
+          />
+          <span class="min-w-0">{{ title }}</span>
+          <strong
+            v-if="data"
+            class="shrink-0 whitespace-nowrap rounded-full bg-accent text-primary px-2 text-sm tabular-nums max-md:text-xs"
+          >
+            {{ full ? data.total : total }}
+          </strong>
+          <ChevronDown
+            v-if="canToggle"
+            class="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform"
+            :class="{ 'rotate-180': !folded }"
+          />
+        </component>
+      </h2>
+      <Select
+        v-if="full || (admin && !folded && total > 1)"
+        :model-value="newest ? 'newest' : 'oldest'"
+        :options="sortOptions"
+        :aria-label="t('inventory.sort')"
+        :title="t(newest ? 'desk.newest' : 'desk.oldest')"
+        class="max-w-[46%] shrink-0 gap-1 border-transparent bg-transparent px-1.5 text-xs text-muted-foreground hover:bg-muted data-[state=open]:bg-accent data-[state=open]:text-primary"
+        :class="newest ? 'text-primary bg-accent/60' : ''"
+        @update:model-value="sortBy"
+      >
+        <template #selected="{ label }">
+          <span class="flex items-center gap-1.5">
+            <component :is="newest ? ArrowDownWideNarrow : ArrowUpNarrowWide" class="size-4 shrink-0" />
+            <span class="sort-name truncate" :class="{ 'sort-compact': !full || locale !== 'zh' }">{{ label }}</span>
+          </span>
+        </template>
+      </Select>
+      <button
+        v-if="!mobile && (full || failed)"
         class="p-2 text-muted-foreground"
         :aria-label="t('common.refresh')"
         @click="refresh"
       >
         <RefreshCw class="size-4" :class="{ 'animate-spin': busy }" />
       </button>
-      <RouterLink v-if="!full" class="flex items-center py-2 text-sm text-primary font-medium" :to="center()">
+      <RouterLink
+        v-if="!full"
+        class="flex min-h-11 items-center pl-1.5 text-sm text-primary font-medium shrink-0 max-md:text-xs"
+        :to="center()"
+      >
         {{ t('desk.total') }}
         <ChevronRight class="size-4" />
       </RouterLink>
-      <button
-        v-if="!full"
-        class="text-muted-foreground p-2"
-        :aria-label="t('desk.fold') + title"
-        @click="emit('collapse')"
-      >
-        <ChevronUp class="size-4" />
-      </button>
     </div>
-    <div v-if="full" class="flex flex-wrap gap-2 px-3 pb-3">
-      <label class="flex flex-1 gap-2 items-center px-3 border rounded-xl min-w-[12rem] min-h-11">
-        <Search class="size-4" />
-        <input
-          v-model="query"
-          maxlength="100"
-          type="search"
-          class="w-full bg-transparent min-w-0"
-          :aria-label="t('desk.searchTasks')"
-          :placeholder="t('desk.searchTasks')"
-          @input="search"
-          @keydown.enter="search"
-        />
-      </label>
-      <select
-        v-if="!child && (parties.length > 1 || read('party'))"
-        class="bg-card border rounded-xl px-2 text-sm min-h-11 max-w-full md:max-w-48"
-        :aria-label="t(admin ? 'inventory.customer' : 'desk.pickup')"
-        :value="read('party')"
-        @change="change({ party: ($event.target as HTMLSelectElement).value || undefined })"
-      >
-        <option value="">{{ t(admin ? 'inventory.customer' : 'desk.pickup') }} · {{ t('desk.total') }}</option>
-        <option v-for="party in parties" :key="party" :value="party">{{ party }}</option>
-      </select>
-      <select
-        class="bg-card border rounded-xl px-2 text-sm min-h-11"
-        :value="hours"
-        :aria-label="t('desk.since')"
-        @change="change({ hours: ($event.target as HTMLSelectElement).value })"
-      >
-        <option value="0">{{ t('desk.since') }} · {{ t('desk.total') }}</option>
-        <option v-for="n in [24, 48]" :key="n" :value="n">{{ n }} {{ t('desk.orderAge') }}</option>
-      </select>
-      <Button variant="outline" @click="change({ newest: params.p_newest ? undefined : '1' })">
-        {{ t(params.p_newest ? 'desk.newest' : 'desk.oldest') }}
-      </Button>
-    </div>
-    <div v-if="kinds.length > 1 && (full || total)" class="flex flex-wrap gap-2 px-3 pb-3" :class="{ metrics: !full }">
-      <button v-if="full" class="chip" :aria-pressed="!selected" @click="change({ kind: undefined })">
-        {{ t('desk.total') }}
-      </button>
-      <button
-        v-for="k in kinds"
-        :key="k"
-        class="chip"
-        :aria-pressed="full && selected === k"
-        @click="full ? change({ kind: k }) : router.push(center(k))"
-      >
-        <span>{{ t('desk.' + k) }}</span>
-        <b class="tabular-nums">{{ data ? (data.counts[k] ?? 0) : '—' }}</b>
-      </button>
-    </div>
-    <div v-if="failed" role="alert" class="px-4 pb-3 text-sm text-destructive">
-      {{ t('orders.slow') }}
-      <span v-if="data">{{ t('desk.updated') }} {{ stamp(data.at) }}</span>
-    </div>
-    <div v-if="!data && busy" class="m-3 h-12 bg-muted animate-pulse rounded-xl" :aria-label="t('common.loading')" />
-    <div
-      v-if="data && !data.rows.length && !failed"
-      class="flex items-center gap-2 text-sm text-muted-foreground px-4 pb-3"
-    >
-      <CheckCheck class="size-4 text-primary" />
-      {{ t(total ? 'desk.noMatch' : progress ? 'desk.emptyProgress' : 'desk.doneTasks') }}
-    </div>
-    <div v-if="data" ref="list">
-      <button
-        v-for="(row, i) in data.rows"
-        :key="row.id"
-        class="flex border-t w-full items-center gap-2 text-left px-3 hover:bg-accent focus-visible:bg-accent"
-        :class="compact ? 'py-1.5' : 'py-3'"
-        @click="show(row)"
-        @keydown="navigate($event, i)"
-      >
-        <span class="flex-1 min-w-0">
-          <b class="block text-sm font-semibold tabular-nums">{{ row.order_no }}</b>
-          <span class="block text-xs text-muted-foreground">
-            {{ row.customer || '—' }} · {{ stamp(row.created_at) }}
-          </span>
-        </span>
-        <span class="grid justify-items-end gap-1 max-w-[43%] text-right">
-          <span class="text-xs font-medium text-primary">{{ t('desk.' + row.kind) }}</span>
-          <span
-            v-if="row.age_hours >= 24"
-            class="flex gap-1 text-xs items-center"
-            :class="row.age_hours >= 48 ? 'text-destructive' : 'text-amber-800 dark:text-amber-300'"
+    <div class="queue-body" :aria-hidden="folded" :inert="folded" :class="{ folded }">
+      <div class="min-h-0 min-w-0 overflow-hidden">
+        <div v-if="full" class="queue-filters grid grid-cols-2 md:flex gap-2 px-3 pb-3">
+          <label
+            class="field-control col-span-full flex flex-1 gap-2 items-center px-3 h-11 min-w-0 focus-within:border-primary/50"
           >
-            <Clock3 class="size-3 shrink-0" />
-            {{ t('desk.hours', { n: row.age_hours }) }}
+            <Search class="size-4 shrink-0 text-muted-foreground" />
+            <input
+              v-model="query"
+              maxlength="100"
+              type="search"
+              class="w-full bg-transparent min-w-0 text-base md:text-sm placeholder:text-sm max-[359px]:placeholder:text-xs"
+              :aria-label="t('desk.searchTasks')"
+              :placeholder="t('desk.searchTasks')"
+              @input="search"
+              @keydown.enter="search"
+            />
+          </label>
+          <Select
+            v-if="showParty"
+            :model-value="read('party')"
+            :options="partyOptions"
+            :class="read('party') ? 'queue-filter filter-active' : 'queue-filter'"
+            :aria-label="t(admin ? 'inventory.customer' : 'desk.pickup')"
+            :title="read('party') || partyOptions[0]?.label"
+            @update:model-value="change({ party: $event || undefined })"
+          />
+          <Select
+            :model-value="hours"
+            :options="ageOptions"
+            :class="cn('queue-filter', !showParty && 'col-span-full', hours && 'filter-active')"
+            :aria-label="t('desk.since')"
+            @update:model-value="change({ hours: $event ? String($event) : undefined })"
+          />
+        </div>
+        <div v-if="kinds.length > 1 && (full || total)" class="mx-3 mb-3" :class="full ? 'queue-kinds' : 'metrics'">
+          <button v-if="full" class="chip" :aria-pressed="!selected" @click="change({ kind: undefined })">
+            {{ t('desk.total') }}
+          </button>
+          <button
+            v-for="k in kinds"
+            :key="k"
+            class="chip"
+            :aria-pressed="full && selected === k"
+            @click="full ? change({ kind: k }) : router.push(center(k))"
+          >
+            <span>{{ t('desk.' + k) }}</span>
+            <b v-if="!filtered" class="tabular-nums">{{ data ? (data.counts[k] ?? 0) : '—' }}</b>
+          </button>
+        </div>
+        <div v-if="failed" role="alert" class="px-4 pb-3 text-sm text-destructive">
+          {{ t('orders.slow') }}
+          <span v-if="data">{{ t('desk.updated') }} {{ stamp(data.at) }}</span>
+        </div>
+        <div
+          v-if="!data && busy"
+          class="m-3 h-12 bg-muted animate-pulse rounded-xl"
+          :aria-label="t('common.loading')"
+        />
+        <div
+          v-if="data && !data.rows.length && !failed && (full || !mobile || total)"
+          class="flex items-center gap-2 text-sm text-muted-foreground px-4 pb-3"
+        >
+          <CheckCheck class="size-4 text-primary" />
+          {{ t(total ? 'desk.noMatch' : progress ? 'desk.emptyProgress' : 'desk.doneTasks') }}
+        </div>
+        <div v-if="data" ref="list">
+          <button
+            v-for="(row, i) in data.rows"
+            :key="row.id"
+            class="flex border-t w-full items-center gap-2 text-left px-3 hover:bg-accent focus-visible:bg-accent"
+            :class="compact ? 'py-1.5' : 'py-3'"
+            @click="show(row)"
+            @keydown="navigate($event, i)"
+          >
+            <span class="flex-1 min-w-0">
+              <b class="block text-sm font-semibold tabular-nums">{{ row.order_no }}</b>
+              <span class="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
+                <span class="max-w-full truncate" :title="row.customer">{{ row.customer || '—' }}</span>
+                <time class="whitespace-nowrap" :datetime="row.created_at">{{ stamp(row.created_at) }}</time>
+              </span>
+            </span>
+            <span class="grid justify-items-end gap-1 max-w-[43%] text-right">
+              <span class="text-xs font-medium text-primary">{{ t('desk.' + row.kind) }}</span>
+              <span
+                v-if="row.age_hours >= 24"
+                class="flex gap-1 text-xs items-center"
+                :class="row.age_hours >= 48 ? 'text-destructive' : 'text-amber-800 dark:text-amber-300'"
+              >
+                <Clock3 class="size-3 shrink-0" />
+                {{ t('desk.hours', { n: row.age_hours }) }}
+              </span>
+            </span>
+            <ChevronRight class="size-4 text-muted-foreground shrink-0" />
+          </button>
+        </div>
+        <div v-if="full && data" class="flex flex-wrap items-center gap-2 p-3 border-t text-sm">
+          <span class="mr-auto tabular-nums text-muted-foreground text-xs">
+            {{ data.total ? 1 + page * limit : 0 }}–{{ Math.min((page + 1) * limit, data.total) }} / {{ data.total }}
           </span>
-        </span>
-        <ChevronRight class="size-4 text-muted-foreground shrink-0" />
-      </button>
-    </div>
-    <div v-if="full && data" class="flex flex-wrap items-center gap-2 p-3 border-t text-sm">
-      <span class="mr-auto tabular-nums">
-        {{ data.total ? 1 + page * limit : 0 }}–{{ Math.min((page + 1) * limit, data.total) }} / {{ data.total }}
-      </span>
-      <select
-        class="bg-card border rounded-lg p-2"
-        :value="limit"
-        :aria-label="t('desk.perPage')"
-        @change="change({ limit: ($event.target as HTMLSelectElement).value })"
-      >
-        <option>10</option>
-        <option>20</option>
-      </select>
-      <Button
-        variant="outline"
-        :disabled="!page"
-        :aria-label="t('inventory.prev')"
-        @click="change({ page: String(page - 1) })"
-      >
-        <ArrowLeft class="size-4" />
-      </Button>
-      <Button
-        variant="outline"
-        :disabled="(page + 1) * limit >= data.total"
-        :aria-label="t('inventory.next')"
-        @click="change({ page: String(page + 1) })"
-      >
-        <ArrowRight class="size-4" />
-      </Button>
+          <Select
+            :model-value="limit"
+            :aria-label="t('desk.perPage')"
+            :options="[
+              { value: 10, label: '10' },
+              { value: 20, label: '20' },
+            ]"
+            class="px-2.5 gap-1 tabular-nums"
+            @update:model-value="change({ limit: String($event) })"
+          />
+          <Button
+            size="icon"
+            variant="outline"
+            :disabled="!page"
+            :aria-label="t('inventory.prev')"
+            @click="change({ page: String(page - 1) })"
+          >
+            <ArrowLeft class="size-4" />
+          </Button>
+          <Button
+            size="icon"
+            variant="outline"
+            :disabled="(page + 1) * limit >= data.total"
+            :aria-label="t('inventory.next')"
+            @click="change({ page: String(page + 1) })"
+          >
+            <ArrowRight class="size-4" />
+          </Button>
+        </div>
+      </div>
     </div>
     <Dialog
       :open="!!active"
@@ -376,20 +471,78 @@ function remember() {
   </Card>
 </template>
 <style scoped>
+.queue-header {
+  container-type: inline-size;
+}
+@container (max-width: 22rem) {
+  .sort-compact {
+    display: none;
+  }
+}
+@container (max-width: 16rem) {
+  .sort-name {
+    display: none;
+  }
+}
+.queue-body {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.queue-body.folded {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .queue-body {
+    transition:
+      grid-template-rows 200ms ease-out,
+      opacity 160ms;
+  }
+}
+.queue-filters :deep(.queue-filter) {
+  @apply px-2.5 gap-1 text-sm max-[359px]:text-xs max-[359px]:px-2;
+}
+.queue-filters :deep(.filter-active) {
+  @apply bg-accent/60 border-primary/25 text-primary font-medium;
+}
+@media (min-width: 768px) {
+  .queue-filters :deep(.queue-filter) {
+    width: min(24%, 14rem);
+  }
+}
+.metrics {
+  @apply grid grid-flow-col auto-cols-fr gap-2;
+}
 .metrics .chip {
-  @apply flex flex-1 gap-1 items-center justify-between text-primary bg-accent/60 hover:bg-accent min-h-12;
+  @apply flex min-w-0 gap-1 items-center justify-between rounded-xl text-xs text-left font-medium px-3 py-2 text-primary bg-accent/60 hover:bg-accent min-h-12;
 }
 .metrics .chip b {
-  @apply text-xl leading-none;
+  @apply text-xl leading-none whitespace-nowrap;
 }
 .metrics .chip:nth-child(2) {
   @apply bg-muted text-foreground hover:bg-accent;
 }
-
-.chip {
-  @apply text-xs rounded-xl bg-muted/60 px-3 py-2.5 text-left hover:bg-accent aria-pressed:bg-primary aria-pressed:text-primary-foreground;
+.queue-kinds {
+  @apply flex items-stretch gap-1 bg-muted/70 rounded-xl p-1 md:w-fit;
 }
-.chip b {
-  margin-inline-start: 4px;
+.queue-kinds .chip {
+  @apply flex min-w-0 items-center justify-center gap-1 rounded-lg text-xs font-medium text-muted-foreground px-2 py-2 min-h-10 md:px-4 md:min-h-9 hover:text-primary motion-safe:transition-colors;
+}
+.queue-kinds .chip:not(:first-child) {
+  @apply max-md:flex-1;
+}
+.queue-kinds .chip b {
+  @apply whitespace-nowrap;
+}
+.queue-kinds .chip[aria-pressed='true'] {
+  @apply bg-primary text-primary-foreground shadow-sm;
+}
+@media (max-width: 359px) {
+  .queue-header button {
+    gap: 0.25rem;
+  }
+  .queue-kinds .chip:not(:first-child) {
+    @apply flex-col px-1 py-1;
+  }
 }
 </style>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { onDeskRefresh } from '@/composables/useDeskRefresh'
 import WorkspacePurchases from './WorkspacePurchases.vue'
-import { watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
 import Card from '@/components/ui/Card.vue'
 import { ChevronRight, RefreshCw } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
@@ -17,6 +18,14 @@ const props = defineProps<{
 }>()
 const { t, locale } = useI18n()
 const { items, hasMore, loading, error, fetchByStatus } = useOrders(() => props.child)
+const purchases = ref<InstanceType<typeof WorkspacePurchases>>()
+const mobile = onDeskRefresh(async () => {
+  await fetchByStatus(undefined, 'first', false, true)
+  if (error.value || loading.value) return false
+  // A new set of rows starts a stock read in the expanded analysis panel.
+  await nextTick()
+  return purchases.value ? purchases.value.stockUpdated() : true
+})
 onMounted(() => fetchByStatus(undefined, 'first', false, true))
 watch(
   () => props.tick,
@@ -59,7 +68,7 @@ function label(row: OrderRow) {
 <template>
   <Card class="min-w-0 overflow-hidden shadow-none border-0 rounded-none">
     <div
-      v-if="analysis || error"
+      v-if="analysis || (error && !mobile)"
       class="px-3 pb-2 flex justify-between gap-2 items-center flex-wrap text-xs text-muted-foreground"
     >
       <template v-if="analysis">
@@ -69,6 +78,7 @@ function label(row: OrderRow) {
         </Button>
       </template>
       <Button
+        v-if="!mobile"
         variant="ghost"
         size="icon"
         :aria-label="t('common.refresh')"
@@ -79,17 +89,20 @@ function label(row: OrderRow) {
       </Button>
     </div>
     <p v-if="error" role="alert" class="p-4 text-sm text-destructive">{{ t('orders.slow') }}</p>
-    <p v-else-if="!items.length && (!analysis || admin)" class="p-6 text-center text-muted-foreground text-sm">
+    <p
+      v-else-if="!items.length && (!analysis || admin)"
+      class="p-6 text-center text-muted-foreground text-sm max-md:p-3 max-md:pt-0"
+    >
       {{ t(loading ? 'common.loading' : 'orders.empty') }}
     </p>
-    <WorkspacePurchases v-else-if="analysis && !admin" :rows="items" />
+    <WorkspacePurchases ref="purchases" v-else-if="analysis && !admin" :rows="items" :mobile="mobile" />
     <div v-else class="divide-y overflow-hidden" :aria-busy="loading">
       <RouterLink
         v-for="row in items.slice(0, count)"
         :key="row.id"
         :to="'/orders/' + row.id"
         :class="compact ? 'py-1.5' : 'py-3'"
-        class="flex items-center gap-3 px-3 hover:bg-accent focus-visible:bg-accent text-sm"
+        class="flex items-center gap-3 px-3 max-md:py-2 hover:bg-accent focus-visible:bg-accent text-sm"
       >
         <span class="flex-1 min-w-0">
           <strong class="block [overflow-wrap:anywhere] tabular-nums">{{ row.order_no }}</strong>

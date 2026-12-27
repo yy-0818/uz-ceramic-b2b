@@ -39,10 +39,12 @@ export function useSummary() {
   const rows = ref<Usage[]>([]),
     failed = ref(false),
     ready = ref(false)
-  let pending = false
-  async function refresh() {
-    if (pending || document.hidden) return
-    pending = true
+  let pending: Promise<void> | undefined
+  function refresh() {
+    if (document.hidden) return
+    return (pending ??= load())
+  }
+  async function load() {
     try {
       rows.value = await readUsage<Usage>()
       failed.value = false
@@ -51,7 +53,7 @@ export function useSummary() {
       failed.value = true
       rows.value = []
     } finally {
-      pending = false
+      pending = undefined
     }
   }
   void refresh()

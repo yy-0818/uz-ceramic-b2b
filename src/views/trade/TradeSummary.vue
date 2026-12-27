@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onDeskRefresh } from '@/composables/useDeskRefresh'
+import { ref, watch, onScopeDispose } from 'vue'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/composables/useAuth'
 import { useTradeWords } from './words'
@@ -7,20 +8,25 @@ const props = defineProps<{ kind: 'buy' | 'sell' }>()
 const w = useTradeWords(),
   { appUser, account } = useAuth()
 const counts = ref<{ active: number; feedback: number }>()
+let revision = 0
+async function read() {
+  const id = ++revision
+  try {
+    const { data, error } = await (supabase as any).rpc('trade_book', { k: props.kind, op: 'summary', arg: {} })
+    if (id !== revision || error) return false
+    counts.value = data
+    return true
+  } catch {
+    return false
+  }
+}
+onScopeDispose(() => revision++)
+onDeskRefresh(read)
 watch(
   () => [appUser.value?.id, account.value?.id, account.value?.parent_id, props.kind],
-  async (_, __, cleanup) => {
-    let stale = false
-    cleanup(() => {
-      stale = true
-    })
+  () => {
     counts.value = undefined
-    try {
-      const { data, error } = await (supabase as any).rpc('trade_book', { k: props.kind, op: 'summary', arg: {} })
-      if (!stale && !error) counts.value = data
-    } catch {
-      /* Navigation remains available offline. */
-    }
+    void read()
   },
   { immediate: true },
 )

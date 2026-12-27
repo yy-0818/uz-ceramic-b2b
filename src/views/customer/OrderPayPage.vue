@@ -11,6 +11,7 @@
   （那会污染订单状态机）。这里只把订单收据 + 结算指引说清楚。
 -->
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import PageToolbar from '@/components/ui/PageToolbar.vue'
 import { orderMoney, quotedTotal } from '@/lib/orderPricing'
 import { usePageBack } from '@/composables/usePageBack'
@@ -86,6 +87,14 @@ const statusVariant = (s?: string) => {
       return 'secondary'
   }
 }
+
+onPageRefresh(
+  async () => {
+    await refresh()
+    return !ordersApi.detailError.value && !!order.value
+  },
+  { busy: () => loading.value },
+)
 </script>
 
 <template>
