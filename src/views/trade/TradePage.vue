@@ -761,10 +761,10 @@ const pullEnabled = onPageRefresh(
     <div v-loading-surface v-if="loading" class="card loading-state" role="status">
       <span class="sr-only">{{ w('loading') }}</span>
       <div aria-hidden="true" class="skeleton">
-        <i class="loading-placeholder" />
-        <i class="loading-placeholder" />
-        <i class="loading-placeholder" />
-        <i class="loading-placeholder" />
+        <i class="loading-placeholder bg-muted" />
+        <i class="loading-placeholder bg-muted" />
+        <i class="loading-placeholder bg-muted" />
+        <i class="loading-placeholder bg-muted" />
       </div>
     </div>
     <div v-else-if="denied || !D" class="card p-8">
@@ -2119,7 +2119,6 @@ summary {
 .skeleton i {
   display: block;
   border-radius: 10px;
-  background: hsl(var(--muted));
   min-height: 60px;
 }
 .skeleton i:first-child {

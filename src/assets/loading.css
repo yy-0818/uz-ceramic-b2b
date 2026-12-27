@@ -1,6 +1,9 @@
 @media (prefers-reduced-motion: no-preference) {
   .loading-placeholder {
-    animation: skeleton-breathe 2.4s ease-in-out infinite;
+    /* The muted surface alone is nearly identical to the card in both themes.
+       Start partway into the fade so short waits also show movement. */
+    background-color: hsl(var(--foreground) / 0.2);
+    animation: skeleton-breathe 1.6s ease-in-out -0.2s infinite;
   }
 
   @keyframes skeleton-breathe {
@@ -9,7 +12,7 @@
       opacity: 1;
     }
     50% {
-      opacity: 0.6;
+      opacity: 0.25;
     }
   }
 }

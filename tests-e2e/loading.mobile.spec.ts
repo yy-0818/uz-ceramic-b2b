@@ -42,17 +42,32 @@ for (const reduced of [false, true]) {
     await expect(loading).toBeVisible()
     await expect(loading).toHaveCSS('animation-name', reduced ? 'none' : 'skeleton-breathe')
     if (!reduced) {
-      const levels = await loading.evaluate((el) => {
-        const [animation] = el.getAnimations()
-        animation.pause()
-        const duration = Number(animation.effect!.getTiming().duration)
-        // Leave the image placeholder at its dimmest point to verify the handoff.
-        return [0, 0.5].map((fraction) => {
-          animation.currentTime = duration * fraction
-          return Number(getComputedStyle(el).opacity)
-        })
-      })
-      expect(levels).toEqual([1, 0.6])
+      // Opacity alone can change significantly while the rendered colours barely change.
+      for (const dark of [true, false]) {
+        const [start, early, solid, faded] = await loading.evaluate((el, darkMode) => {
+          document.documentElement.classList.toggle('dark', darkMode)
+          const [animation] = el.getAnimations()
+          animation.pause()
+          const { duration, delay } = animation.effect!.getTiming()
+          const ctx = document.createElement('canvas').getContext('2d')!
+          const surface = getComputedStyle(el.closest('.surface-card')!).backgroundColor
+          // Leave the placeholder at its dimmest point to verify the handoff.
+          return [0, 300, Number(duration) + delay, Number(duration) * 1.5 + delay].map((time) => {
+            animation.currentTime = time
+            const style = getComputedStyle(el)
+            ctx.globalAlpha = 1
+            ctx.fillStyle = surface
+            ctx.fillRect(0, 0, 1, 1)
+            ctx.globalAlpha = Number(style.opacity)
+            ctx.fillStyle = style.backgroundColor
+            ctx.fillRect(0, 0, 1, 1)
+            const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+            return (r + g + b) / 3
+          })
+        }, dark)
+        expect(Math.abs(early - start)).toBeGreaterThan(12)
+        expect(Math.abs(solid - faded)).toBeGreaterThan(25)
+      }
     }
     expect(await loading.evaluate((el) => getComputedStyle(el, '::after').animationName)).toBe('none')
     expect(await loading.evaluate((el) => getComputedStyle(el, '::after').backgroundImage)).toBe('none')
@@ -86,7 +101,7 @@ for (const reduced of [false, true]) {
     expect(transition.fade).toBe(!reduced)
     if (!reduced) {
       expect(transition.delays).toEqual(expect.arrayContaining([0, 60]))
-      expect(transition.opacity).toBe('0.6')
+      expect(transition.opacity).toBe('0.25')
     } else expect(transition.delays).toHaveLength(0)
     const frame = page.locator('.tile-grid .sample-face').first()
     const mist = frame.locator('.photo-mist')
