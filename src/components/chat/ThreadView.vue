@@ -22,6 +22,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import { useMessaging, rpc, mergeEntries, type Room, type Entry } from '@/composables/chat/messaging'
+import ChatSkeleton from './ChatSkeleton.vue'
+import { useResizeObserver } from '@vueuse/core'
 import ChatComposer from './ChatComposer.vue'
 const props = defineProps<{ room: Room; order: string }>()
 const { t, locale } = useI18n(),
@@ -87,6 +89,9 @@ function bottom() {
   pinned.value = true
   ack()
 }
+useResizeObserver(list, () => {
+  if (pinned.value && !loading.value) bottom()
+})
 const isVoice = (path: string) => path.endsWith('.voice')
 async function image(path: string, legacy: boolean) {
   const { data } = await supabase.storage.from(legacy ? 'chat-attachments' : 'im-images').createSignedUrl(path, 1800)
@@ -209,6 +214,13 @@ const clock = window.setInterval(() => {
 }, 1000)
 onBeforeUnmount(() => window.clearInterval(clock))
 const expired = ref('')
+const removalExpired = ref('')
+function canRemove(m: Entry, at: number) {
+  const age = at - Date.parse(m.created_at)
+  return (
+    !archived && !m.removed && m.sender === owner.value && removalExpired.value !== m.id && age >= 0 && age < 3600000
+  )
+}
 function canEdit(m: Entry) {
   return (
     !archived &&
@@ -231,11 +243,16 @@ function versionTime(value: string) {
 }
 async function change(m: Entry, action: string, value_ = '') {
   menu.value = ''
+  if (action === 'remove' && !canRemove(m, Date.now())) return
   try {
     await rpc('im_change', { target, msg: m.id, action, value_ })
     editing.value = ''
     await refresh(target)
   } catch (e) {
+    if (action === 'remove' && (e as { message?: string }).message === 'REMOVE_EXPIRED') {
+      removalExpired.value = m.id
+      return
+    }
     if (action === 'edit' && (e as { message?: string }).message === 'EDIT_EXPIRED') {
       expired.value = m.id
       return
@@ -294,8 +311,14 @@ const pullEnabled = usePagePull()
       {{ t('chat.connectError') }} {{ t('chat.retry') }}
     </button>
     <PagePullPanel :target="list" />
-    <div ref="list" class="overflow-y-auto overscroll-contain flex-1 p-3 sm:p-4" role="log" @scroll.passive="scroll">
-      <p v-if="loading || !entries.length" class="p-4 text-center text-muted-foreground">
+    <div
+      ref="list"
+      class="min-h-0 overflow-y-auto overscroll-contain flex-1 p-3 sm:p-4"
+      role="log"
+      @scroll.passive="scroll"
+    >
+      <ChatSkeleton v-if="loading && !entries.length" />
+      <p v-else-if="loading || !entries.length" class="p-4 text-center text-muted-foreground">
         {{ t(loading ? 'chat.loading' : 'chat.emptyMessages') }}
       </p>
       <button v-if="older" data-no-pull class="block mx-auto p-2 text-primary" @click="load('older')">
@@ -404,8 +427,10 @@ const pullEnabled = usePagePull()
                 :open="menu === m.id"
                 @update:open="
                   (open) => {
-                    if (open) menu = m.id
-                    else if (menu === m.id) menu = ''
+                    if (open) {
+                      now = Date.now()
+                      menu = m.id
+                    } else if (menu === m.id) menu = ''
                   }
                 "
               >
@@ -467,7 +492,7 @@ const pullEnabled = usePagePull()
                         <Pencil />
                         {{ t('common.edit') }}
                       </button>
-                      <button class="text-destructive" @click="change(m, 'remove')">
+                      <button v-if="canRemove(m, now)" class="text-destructive" @click="change(m, 'remove')">
                         <Trash2 />
                         {{ t('chat.delete') }}
                       </button>

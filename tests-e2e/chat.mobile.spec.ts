@@ -1,5 +1,32 @@
+import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
+
+async function checkKeyboard(page: Page) {
+  const input = page.locator('[data-chat-composer]')
+  if (page.viewportSize()!.width < 768) {
+    await input.focus()
+    await expect(input).toHaveCSS('font-size', '16px')
+    const before = await input.boundingBox()
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Object.defineProperties(viewport, {
+        height: { value: 400, configurable: true },
+        offsetTop: { value: 35, configurable: true },
+      })
+      viewport.dispatchEvent(new Event('resize'))
+    })
+    await expect(page.locator('[data-chat-keyboard]')).toHaveCSS('height', '400px')
+    await expect.poll(() => input.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(435)
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Reflect.deleteProperty(viewport, 'height')
+      Reflect.deleteProperty(viewport, 'offsetTop')
+      viewport.dispatchEvent(new Event('resize'))
+    })
+    await expect.poll(() => input.boundingBox()).toEqual(before)
+  }
+}
 
 for (const staff of [false, true]) {
   test(`chat shows the peer and merges push events for ${staff ? 'staff' : 'customer'}`, async ({ page, baseURL }) => {
@@ -17,6 +44,7 @@ for (const staff of [false, true]) {
           "if (name === 'set_staff_role')",
           `
  if(name==='im_inbox')return {data:[{room:'s:parent-1',category:'support',title:admin.role==='admin'?parent.account_name:'',aliases:['thread-1'],preview:records.chat_messages[0].body,latest:records.chat_messages.length,unread:0}],error:null}
+ if(name==='im_page_versions' && location.pathname==='/chat' && !window.threadReady)await new Promise(resolve=>window.addEventListener('release-thread',()=>{window.threadReady=true; resolve()},{once:true}))
  if(name==='im_page_versions')return {data:records.chat_messages.map((m,i)=>({...m,seq:records.chat_messages.length-i,images:[],reactions:{},sender:m.sender_id,author:'person@example.org',staff:admin.role!=='admin',history:m.id==='initial'?[{body:'Original text',edited_at:now}]:[]})),error:null}
  if(name==='set_staff_role')`,
         ) +
@@ -38,6 +66,8 @@ for (const staff of [false, true]) {
     const peer = page.getByText(name, { exact: true }).filter({ visible: true }).first()
     await expect(peer).toBeVisible()
     await peer.click()
+    await expect(page.locator('[role=log] .loading-placeholder').first()).toBeVisible()
+    await page.evaluate(() => window.dispatchEvent(new Event('release-thread')))
     await expect(page.getByText('First message', { exact: true }).last()).toBeVisible()
     await expect(page.locator('[data-chat-composer]')).toBeInViewport()
     if (await page.locator('.mobile-nav').isVisible()) {
@@ -111,7 +141,31 @@ for (const staff of [false, true]) {
     await expect(page.getByText('Caught up', { exact: true }).last()).toBeVisible()
     await expect(page.locator('[data-original=yes]')).toBeVisible()
     const input = page.locator('[data-chat-composer]')
+    for (const minutes of [59, 61]) {
+      const body = 'mine-' + minutes
+      await page.evaluate(
+        ({ minutes, body }) => {
+          window.dispatchEvent(
+            new CustomEvent('mock-message', {
+              detail: {
+                id: body,
+                sender_id: 'admin-1',
+                body,
+                created_at: new Date(Date.now() - minutes * 60000).toISOString(),
+              },
+            }),
+          )
+        },
+        { minutes, body },
+      )
+      await page.locator('.chat-row').filter({ hasText: body }).getByRole('button', { name: '更多' }).click()
+      await expect(actions).toBeVisible()
+      await expect(actions.getByRole('button', { name: '删除' })).toHaveCount(minutes === 59 ? 1 : 0)
+      await page.keyboard.press('Escape')
+      await expect(actions).toBeHidden()
+    }
     await input.fill('草稿')
+    await checkKeyboard(page)
     await input.evaluate((el) =>
       el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true })),
     )
@@ -132,6 +186,8 @@ for (const staff of [false, true]) {
     await expect(page.locator('#global-chat-panel [data-chat-composer]')).toBeInViewport()
     if (page.viewportSize()!.width < 768)
       await expect(page.locator('#global-chat-panel [data-chat-composer]')).toHaveValue('草稿')
+    await expect(page.locator('#global-chat-panel')).not.toHaveClass(/chat-window-enter-active/)
+    await checkKeyboard(page)
     const panel = page.locator('#global-chat-panel')
     await panel.locator('header > button').click()
     await expect(fab).toBeVisible()

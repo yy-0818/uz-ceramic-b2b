@@ -9,8 +9,12 @@ import { useAuth } from '@/composables/useAuth'
 import { useMessaging, type Room } from '@/composables/chat/messaging'
 import CustomerContext from './CustomerContext.vue'
 import { useMediaQuery } from '@vueuse/core'
+import ChatSkeleton from './ChatSkeleton.vue'
+import { useChatViewport } from './useChatViewport'
 import ThreadView from './ThreadView.vue'
 const props = defineProps<{ compact?: boolean }>()
+const desk = ref<HTMLElement>()
+useChatViewport(desk)
 const emit = defineEmits<{ selected: [room: string] }>()
 const { t, locale } = useI18n()
 const { appUser } = useAuth()
@@ -96,7 +100,7 @@ const pullEnabled = onPageRefresh(
 )
 </script>
 <template>
-  <section class="flex min-w-0 overflow-hidden bg-background text-sm">
+  <section ref="desk" class="chat-desk flex min-w-0 overflow-hidden bg-background text-sm">
     <aside
       class="flex-col min-h-0 w-full"
       :class="[selected ? 'hidden' : 'flex', compact ? '' : 'md:flex md:w-[min(34%,350px)] md:min-w-60 md:border-r']"
@@ -151,8 +155,9 @@ const pullEnabled = onPageRefresh(
         <button v-else-if="failed" class="p-3 text-destructive" @click="refresh()">
           {{ t('chat.connectError') }} {{ t('chat.retry') }}
         </button>
-        <p v-else-if="busy || !rows.length" class="p-5 text-center text-muted-foreground">
-          {{ t(busy ? 'chat.loading' : 'chat.empty') }}
+        <ChatSkeleton v-else-if="busy && !rooms.length" contacts />
+        <p v-else-if="!rows.length" class="p-5 text-center text-muted-foreground">
+          {{ t('chat.empty') }}
         </p>
         <button
           v-for="r in rows"
@@ -217,9 +222,10 @@ const pullEnabled = onPageRefresh(
           :order="!compact && route.query.room === active.room ? String(route.query.order || '') : ''"
         />
       </template>
+      <ChatSkeleton v-else-if="busy" />
       <div v-else class="m-auto text-center text-muted-foreground p-6">
         <MessageCircle class="mx-auto mb-3 size-10 text-primary" />
-        {{ t(busy ? 'chat.loading' : selected ? 'chat.noAccess' : 'chat.selectConv') }}
+        {{ t(selected ? 'chat.noAccess' : 'chat.selectConv') }}
         <button v-if="selected" class="block p-3 mx-auto" @click="choose('')">{{ t('common.back') }}</button>
       </div>
     </div>
@@ -230,3 +236,22 @@ const pullEnabled = onPageRefresh(
     />
   </section>
 </template>
+
+<style>
+@media (max-width: 767px), (pointer: coarse) {
+  .chat-desk input,
+  .chat-desk textarea {
+    font-size: 16px;
+  }
+}
+.chat-desk[data-chat-keyboard],
+#global-chat-panel[data-chat-keyboard] {
+  position: fixed;
+  inset: var(--chat-top) 0 auto;
+  width: 100%;
+  height: var(--chat-height);
+  min-height: 0;
+  border-radius: 0;
+  z-index: 90;
+}
+</style>

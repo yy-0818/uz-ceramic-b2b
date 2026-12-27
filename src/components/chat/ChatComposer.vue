@@ -194,7 +194,7 @@ const hasPendingImage = computed(() => (props.uploading?.length ?? 0) > 0)
 </script>
 
 <template>
-  <div class="border-t bg-background p-2 sm:p-3">
+  <div class="shrink-0 border-t bg-background p-2 sm:p-3">
     <!-- 待上传图预览条 -->
     <div v-if="hasPendingImage" class="flex items-center gap-2 mb-2 overflow-x-auto py-1">
       <div

@@ -114,6 +114,7 @@ it('locks edits to the original 30 minutes and redacts versions on removal', asy
   const db = await fixture()
   try {
     await db.exec(await readFile('supabase/migrations/20261218000007_chat_revisions.sql', 'utf8'))
+    await db.exec(await readFile('supabase/migrations/20261227000001_im_removal_window.sql', 'utf8'))
     const room = 's:' + uid(2),
       msg = uid(91)
     const edit = (v: string) => db.exec(`select im_change('${room}','${msg}','edit','${v}')`)
@@ -130,7 +131,16 @@ it('locks edits to the original 30 minutes and redacts versions on removal', asy
       `reset role;update im_messages set created_at=now()-interval '30 minutes' where id='${msg}';set im.actor='${uid(2)}';set role authenticated`,
     )
     await expect(edit('four')).rejects.toThrow('EDIT_EXPIRED')
-    await db.exec(`select im_change('${room}','${msg}','remove','')`)
+    const remove = () => db.exec(`select im_change('${room}','${msg}','remove','')`)
+    const age = (minutes: number) =>
+      db.exec(
+        `reset role;update im_messages set created_at=now()-interval '${minutes} minutes' where id='${msg}';set role authenticated`,
+      )
+    await age(60)
+    await expect(remove()).rejects.toThrow('REMOVE_EXPIRED')
+    expect(await history()).toMatchObject({ h: [{ body: 'one' }, { body: 'two' }] })
+    await age(59)
+    await remove()
     expect(await history()).toEqual({ h: [] })
   } finally {
     await db.close()
