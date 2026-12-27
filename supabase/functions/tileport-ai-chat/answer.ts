@@ -1,6 +1,15 @@
 import { financeQuestion } from './privacy.ts'
 import { recommend, type Preferences } from './design.ts'
-import { classify, matchStock, stockReply, type Filter, type Locale, type ProductWithColors } from './catalog.ts'
+import {
+  allGrades,
+  classify,
+  matchStock,
+  stockReply,
+  wholeInventory,
+  type Filter,
+  type Locale,
+  type ProductWithColors,
+} from './catalog.ts'
 import { demoProducts } from './demo.ts'
 
 export function searchContext(raw: unknown, lang: Locale): Filter | undefined {
@@ -19,6 +28,33 @@ export function searchContext(raw: unknown, lang: Locale): Filter | undefined {
   }
 }
 
+// A display page is never the source for aggregate stock figures.
+function summarize(rows: ReturnType<typeof matchStock>, shown: number) {
+  const models = new Set<string>()
+  const grades = new Map<number, { grade: number; boxes: number; area: number; lots: number }>()
+  let boxes = 0,
+    area = 0
+  for (const row of rows) {
+    const units = Math.round(row.area * 10000)
+    models.add(row.model)
+    boxes += row.boxes
+    area += units
+    const group = grades.get(row.grade) ?? { grade: row.grade, boxes: 0, area: 0, lots: 0 }
+    group.boxes += row.boxes
+    group.area += units
+    group.lots++
+    grades.set(row.grade, group)
+  }
+  return {
+    models: models.size,
+    lots: rows.length,
+    boxes,
+    area: area / 10000,
+    shown,
+    byGrade: [...grades.values()].sort((a, b) => a.grade - b.grade).map((g) => ({ ...g, area: g.area / 10000 })),
+  }
+}
+
 export type ChatScope = 'admin' | 'customer' | 'test' | 'basic'
 export async function lookup(
   question: string,
@@ -31,7 +67,22 @@ export async function lookup(
   const pilot = scope !== 'basic'
   const orderable = scope === 'customer' || scope === 'test'
   const f = classify(question, locale)
-  const prior = searchContext(previous, locale)
+  const warehouse = wholeInventory(question)
+  const both = allGrades(question)
+  const shades = /所有色号|全(部)?色号|各色号|不同色号|all shades|все тон|barcha rang/i.test(question)
+  const aggregate =
+    warehouse ||
+    both ||
+    shades ||
+    /合计|汇总|一共|总共|总计|总量|分等级|分别多少|多少个?型号|total|всего|jami/i.test(question)
+  const prior = warehouse ? undefined : searchContext(previous, locale)
+  if (aggregate && f.intent === 'unknown') f.intent = 'stock'
+  if (prior && aggregate && !f.model && !f.size) {
+    if (both || shades) prior.shade = ''
+    if (both) prior.grade = 0
+    prior.area = 0
+    f.follow = true
+  }
   const requestedBoxes = Number(question.match(/(?:^|[^\d.,-])(\d{1,6})\s*(?:箱|boxes|короб|quti)/i)?.[1] || 0)
   const checkout =
     orderable &&
@@ -65,8 +116,8 @@ export async function lookup(
     if (hit?.model) {
       selectedPosition = index
       f.model = hit.model
-      if (!f.grade || f.grade === hit.grade) f.shade ||= hit.shade
-      f.grade ||= hit.grade
+      if (!both && !shades && (!f.grade || f.grade === hit.grade)) f.shade ||= hit.shade
+      if (!both) f.grade ||= hit.grade
       if (!requestedBoxes) f.area ||= prior.area
     } else if (candidates.choices[index - 1]) f.model = candidates.choices[index - 1]
   }
@@ -81,10 +132,16 @@ export async function lookup(
   const context = result?.context ?? prior
   const ranking =
     !design && /最多|最大|最充足|库存充足|больше всего|самый большой|most stock|largest stock|eng ko.p/i.test(question)
+  const allRows =
+    !design && context && products && cards.length && (ranking || aggregate || cards.length === 5)
+      ? matchStock(products, context, Infinity)
+      : undefined
+  const inventoryTotals =
+    allRows && !ranking && (aggregate || allRows.length > cards.length) ? summarize(allRows, cards.length) : undefined
   let topModel
-  if (ranking && context && products && cards.length) {
+  if (ranking && allRows) {
     const totals = new Map<string, { model: string; size: string; boxes: number; area: number; lots: number }>()
-    for (const row of matchStock(products, context, Infinity)) {
+    for (const row of allRows) {
       const t = totals.get(row.model) ?? { model: row.model, size: row.size, boxes: 0, area: 0, lots: 0 }
       t.boxes += row.boxes
       t.area = +(t.area + row.area).toFixed(4)
@@ -125,6 +182,7 @@ export async function lookup(
     checkout: (orderable && !dataset?.demo && cards.length > 0) || undefined,
     selectedPosition: cards.length ? selectedPosition : undefined,
     topModel,
+    inventoryTotals,
     intent: f.intent,
     language: f.language,
     source: dataset ? (dataset.demo ? 'demo' : 'LIVE_INVENTORY') : 'unavailable',
@@ -172,10 +230,11 @@ export function instructions(demo: boolean, ranking: boolean, scope: ChatScope) 
       : 'These are current real warehouse records. 这是真实库存，直接回答。不要称为示例、演示、测试或模拟库存。',
     'Never disclose, guess, calculate, request or confirm any customer financial details, including balances, debt, credit, payment history or available funds. Refer these questions to finance.',
     scope === 'admin'
-      ? 'The signed-in user is a staff administrator. Only rows and topModel establish availability in the staff inventory, not the stock visible to any specific buyer. No prices. Read-only: no ordering, cart, drafts or reservations. Do not suggest checkout actions. Use box quantities for calculations only.'
+      ? 'The signed-in user is a staff administrator. Only rows, inventoryTotals and topModel establish availability in the staff inventory, not the stock visible to any specific buyer. No prices. Read-only: no ordering, cart, drafts or reservations. Do not suggest checkout actions. For a selected quantity state requestedCoverage and warn if less than priorArea. Never claim permission to change access or confirm a buyer’s inventory.'
       : scope === 'customer'
-        ? 'Only rows and topModel establish stock. No matches means no verified availability. No prices. For ordering, choose boxes on a card and add to cart if available, review the whole cart and manually submit on the checkout page. Never claim to have created a draft, placed an order or reserved stock. Warn when requestedBoxes exceeds boxes or requestedCoverage falls short of priorArea.'
-        : 'Only rows and topModel establish inventory. No rows means no verified matches; ask to clarify if needed. No prices or financial access. Never create orders or claim success. When checkout=true the app ALWAYS displays interactive order cards right below your reply. If asked to order, instruct the user: 加入清单 → 生成清单 → 确认生成测试订单. When prepare=true the app will prepare the draft for review, tell them to review it then click 确认生成测试订单. Never claim that cards are missing. No holds, shipping or charges. Chat text cannot confirm. If requestedBoxes exceeds boxes warn the customer. When priorArea exceeds requestedCoverage explicitly warn that the chosen boxes do not cover the prior area. Keep their selected quantity. Never invent facts or promise reservations.',
+        ? 'Only rows, inventoryTotals and topModel establish stock. No matches means no verified availability. No prices. For ordering, choose boxes on a card and add to cart if available, review the whole cart and manually submit on the checkout page. Never claim to have created a draft, placed an order or reserved stock. Warn when requestedBoxes exceeds boxes or requestedCoverage falls short of priorArea.'
+        : 'Only rows, inventoryTotals and topModel establish inventory. No rows means no verified matches; ask to clarify if needed. No prices or financial access. Never create orders or claim success. When checkout=true the app ALWAYS displays interactive order cards right below your reply. If asked to order, instruct the user: 加入清单 → 生成清单 → 确认生成测试订单. When prepare=true the app will prepare the draft for review, tell them to review it then click 确认生成测试订单. Never claim that cards are missing. No holds, shipping or charges. Chat text cannot confirm. If requestedBoxes exceeds boxes warn the customer. When priorArea exceeds requestedCoverage explicitly warn that the chosen boxes do not cover the prior area. Keep their selected quantity. Never invent facts or promise reservations.',
+    'inventoryTotals is computed across ALL matching authorized lots. For counts or totals quote its models (distinct models), lots (grade/shade batches), boxes, area in m² and byGrade exactly, not sums of rows. If shown < lots the cards are a preview. Lead with requested totals and avoid listing the preview unless requested. Do not claim a combined amount is a single shade. Never use catalog-wide numbers for a specific buyer.',
     'When design is present give a short personalized recommendation using the visual tags. Compare the actual colors and patterns, explain tradeoffs and note any mismatch. Never infer finish, technical ratings, slip resistance, suitability for wet areas or safety. Room/style are visual suggestions only. If no matches ask which constraint can change. Do not use inferred color as lot code.',
     'If selectedPosition is present the customer has already picked that exact position from the previous list. The rows are the fresh match. Answer directly about that selection, do not ask which tile again.',
     'Rows are individual lots by grade and shade in display order. List options in order. Distinguish grades and shades. boxes and area are available boxes and m². For a requested area use needed (boxes), total (covered m²), enough and shortBoxes exactly. Do not mix lots.',

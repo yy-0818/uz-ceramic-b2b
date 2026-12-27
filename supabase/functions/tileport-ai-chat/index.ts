@@ -1,4 +1,4 @@
-import { financeQuestion, financeNotice } from './privacy.ts'
+import { financeQuestion, financeNotice, staffNotice } from './privacy.ts'
 import { designRequest, interpret } from './design.ts'
 import { events } from './events.ts'
 import { lookup, instructions, type ChatScope } from './answer.ts'
@@ -53,6 +53,10 @@ Deno.serve(async (req) => {
     )
       return send({}, 400)
     if (financeQuestion(question)) return send({ mode: 'restricted', message: financeNotice(question, locale) })
+    if (access === 'admin') {
+      const message = staffNotice(question, locale)
+      if (message) return send({ mode: 'staffScope', message })
+    }
     const key = env('TILEPORT_OPENAI_API_KEY')
     if (!key) return send({ mode: 'offline' })
     const service = env('SUPABASE_SERVICE_ROLE_KEY')

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useAuth } from '@/composables/useAuth'
-import { financeQuestion, financeNotice } from '../../../supabase/functions/tileport-ai-chat/privacy'
+import { financeQuestion, financeNotice, staffNotice } from '../../../supabase/functions/tileport-ai-chat/privacy'
 import { useCart } from '@/composables/useCart'
 import { allows } from '@/lib/staffPermissions'
 import PilotCheckout from './PilotCheckout.vue'
@@ -236,12 +236,23 @@ async function respond(turn: Turn) {
     turn.mode = 'TilePort'
     return
   }
+  const notice = admin.value && staffNotice(q, turn.lang)
+  if (notice) {
+    turn.answer = notice
+    turn.mode = 'TilePort'
+    return
+  }
   const local = classify(q, turn.lang)
   turn.mode = ''
   const result = await parse(turn)
   if (!alive) return
   if (result?.mode === 'limit') {
     turn.answer = labels[turn.lang].limit
+    turn.mode = 'TilePort'
+    return
+  }
+  if (result?.mode === 'staffScope') {
+    turn.answer = typeof result.message === 'string' ? result.message : labels[turn.lang].failed
     turn.mode = 'TilePort'
     return
   }

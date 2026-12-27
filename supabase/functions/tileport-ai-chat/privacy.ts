@@ -33,3 +33,41 @@ export function financeNotice(text: string, locale: Locale) {
     ] || notices.zh
   )
 }
+
+// Staff stock describes the caller's own view. Never use it to infer a buyer's entitlements.
+const staffNotices = {
+  zh: '我只能查询当前管理员可见的库存，无法确认指定客户能看或能买哪些商品，也不能更改权限。请在客户管理中核实。',
+  en: 'I can only check stock visible to this administrator. I cannot verify what a customer can see or buy, or change permissions. Please check customer management.',
+  ru: 'Я вижу только остатки, доступные этому администратору. Я не могу проверить, что видит или может купить клиент, либо изменить права доступа. Проверьте настройки клиента.',
+  uz: 'Men faqat shu administratorga ko‘rinadigan zaxiralarni tekshira olaman. Mijoz nimalarni ko‘rishi yoki sotib olishi mumkinligini tekshira olmayman va ruxsatlarni o‘zgartira olmayman. Mijoz sozlamalarini tekshiring.',
+}
+export function staffNotice(text: string, locale: Locale): string | undefined {
+  const q = text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\p{Cf}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .replace(/(?<=[\u4e00-\u9fff]) (?=[\u4e00-\u9fff])/g, '')
+  const compact = q.replace(/[^\p{L}\p{N}]/gu, '')
+  const buyer =
+    /客户|客戶|经销商|用户|买家|customer|client|buyer|dealer|клиент|покупател|дилер|mijoz|xaridor|diler/.test(compact)
+  const visibility =
+    /可见|能看|可看|看到|看得|看不|能否买|能买|可以买|可买|买得到|买不到|买得了|能不能订|允许购买|可订|能.{0,4}(?:购买|下单|订货|采购)|可以.{0,4}(?:购买|下单|订货|采购)|可(?:购买|下单|订货|采购)|可用库存|库存组|授权|权限|库存范围|的库存|\b(?:see|view|access|visible|available|eligible|permissions?)\b|\b(?:can|could|may|allowed|able)\b.{0,64}\b(?:buy|order|purchase)\b|доступ|видит|видеть|мож.{0,64}(?:купить|заказа)|ko[ʻ‘’']?r|sotib\s*ol|buyurtma|ruxsat/.test(
+      q,
+    )
+  const management =
+    /权限|授权|禁用|停用|启用|封禁|解封|开通|库存组|撤销访问|\b(?:disable|enable|grant|revoke|permissions?|block|unblock)\b|отключ|включить|заблокир|разблокир|права доступа|ruxsat|blokla|faollashtir/.test(
+      q,
+    )
+  if (!(management || (buyer && visibility))) return
+  const language = /[\u4e00-\u9fff]/.test(q)
+    ? 'zh'
+    : /[а-яё]/i.test(q)
+      ? 'ru'
+      : /mijoz|xaridor|ruxsat|buyurtma|blokla|faollashtir/.test(q)
+        ? 'uz'
+        : /[a-z]/.test(q)
+          ? 'en'
+          : locale
+  return staffNotices[language] || staffNotices.zh
+}

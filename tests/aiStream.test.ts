@@ -15,6 +15,7 @@ it('decodes split UTF-8 bytes and CRLF without leaking JSON', async () => {
   expect(out).toEqual([{ delta: '查货' }, { type: 'done' }])
 })
 import { lookup } from '../supabase/functions/tileport-ai-chat/answer'
+import { designRequest } from '../supabase/functions/tileport-ai-chat/design'
 const catalog = async () => ({
   demo: false,
   models: [
@@ -94,4 +95,61 @@ it('keeps the original ordinal when lots change order and uses only fresh amount
   expect(next.facts.selectedPosition).toBe(2)
   expect(next.cards).toMatchObject([{ model: 'A12P000', boxes: 100 }])
   expect(next.facts.search).not.toHaveProperty('shown')
+})
+
+it('uses every matching row for totals, resets full warehouse queries and splits grade units', async () => {
+  const read = async () => ({
+    demo: false,
+    models: [
+      {
+        model: 'A12F000',
+        category: '12F',
+        conversion_rate: 1.44,
+        conversion_rate_level2: 1.2,
+        colors: Array.from({ length: 13 }, (_, i) => ({
+          stock_level: i === 12 ? 2 : 1,
+          color_code: 'D' + i,
+          boxes: 100,
+        })),
+      },
+      {
+        model: 'B36E1907',
+        category: '36E',
+        conversion_rate: 1.44,
+        colors: [{ stock_level: 1, color_code: 'D2', boxes: 25 }],
+      },
+    ],
+  })
+  for (const scope of ['customer', 'admin'] as const) {
+    const a = await lookup('A12F000 所有色号合计多少箱和平方？', 'zh', null, read, undefined, scope)
+    expect(a.cards.length).toBe(5)
+    expect(a.facts.inventoryTotals).toMatchObject({
+      models: 1,
+      boxes: 1300,
+      area: 1848,
+      lots: 13,
+      shown: 5,
+      byGrade: [
+        { grade: 1, area: 1728, boxes: 1200 },
+        { grade: 2, area: 120, boxes: 100 },
+      ],
+    })
+    const b = await lookup('目前全库一共有多少个型号、多少箱、多少平方米？', 'zh', a.context, read, undefined, scope)
+    expect(b.facts.inventoryTotals).toMatchObject({ models: 2, lots: 14, boxes: 1325, area: 1884 })
+    const again = await lookup('合计呢？', 'zh', a.context, read, undefined, scope)
+    expect(again.facts.inventoryTotals).toMatchObject({ models: 1, lots: 13, boxes: 1300 })
+    expect(designRequest('全库有多少平方米？', 'zh', { design: { color: ['白'] } })).toBe(false)
+    const c = await lookup('A12F000 D2 一级有几箱', 'zh', b.context, read, undefined, scope)
+    expect(c.cards).toHaveLength(1)
+    const d = await lookup('一级和二级分别多少箱？', 'zh', c.context, read, undefined, scope)
+    expect(d.facts.inventoryTotals).toMatchObject({ models: 1, boxes: 1300, lots: 13 })
+    const e = await lookup('全库二级总共多少？', 'zh', c.context, read, undefined, scope)
+    expect(e.facts.inventoryTotals).toMatchObject({ models: 1, boxes: 100, lots: 1 })
+  }
+})
+it('never treats quantities after a shade requirement as a numeric shade', async () => {
+  const r = await lookup('同一色号100平方米够吗？', 'zh', null, catalog)
+  expect(r.context).toMatchObject({ shade: '', area: 100 })
+  const s = await lookup('同一色号100箱', 'zh', null, catalog)
+  expect(s.context?.shade).toBe('')
 })

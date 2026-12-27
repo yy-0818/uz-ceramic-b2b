@@ -25,6 +25,18 @@ const norm = (s: string) => s.toUpperCase().replace(/\s/g, '').replace(/[×Х*]/
 const modelKey = (s: string) => norm(s.normalize('NFKC')).replace(/[-_‐‑–—]/g, '')
 const sizeKey = (s: string) =>
   norm(s).replace(/^(\d{2,3})0X(\d{2,3})0$/, (_, a, b) => (Number(a) >= 20 && Number(b) >= 20 ? a + 'X' + b : _))
+export function wholeInventory(q: string) {
+  return (
+    /全库|全仓|整个仓库|所有库存|全部库存|总库存|所有型号|全部型号|多少个?型号|全厂|全品类|整个库存|所有产品|所有商品|all models|whole warehouse|entire inventory|весь склад|все модели|всего на складе|barcha modellar|butun ombor/i.test(
+      q,
+    ) && !/这款|该款|这个型号|该型号|上一款|这个规格|这个尺寸|这批/.test(q)
+  )
+}
+export function allGrades(q: string) {
+  return /(?:(?:一|1)(?:等品?|级)\s*(?:和|与|、|加|及|\/|\+|,|，|跟)?|(?:一|1)\s*(?:和|与|、|加|及|\/|\+|,|，|跟)|一(?=二))\s*(?:二|2)(?:等|级)|各等级|全部等级|所有等级|both grades|оба сорта|ikkala nav/i.test(
+    q,
+  )
+}
 export function classify(q: string, lang: Locale, ai?: Partial<Filter>): Filter {
   q = q.normalize('NFKC').replace(/(\d)\s*乘以?\s*(?=\d)/g, '$1×')
   q = q
@@ -59,13 +71,17 @@ export function classify(q: string, lang: Locale, ai?: Partial<Filter>): Filter 
     )?.[0] ||
     ''
   const suffix = codes.match(/(?:^|[^\da-z])(\d{3,8})(?![\da-z]|[.]\d|\s*(?:箱|片|块|件|元))/i)?.[1] || ''
-  const grade = /二等|二级|2\s*[- ]?(?:сорт|nav)|grade 2/i.test(q)
-    ? 2
-    : /一等|一级|1\s*[- ]?(?:сорт|nav)|grade 1/i.test(q)
-      ? 1
-      : 0
+  const grade = allGrades(q)
+    ? 0
+    : /二等|二级|2\s*[- ]?(?:сорт|nav)|grade 2/i.test(q)
+      ? 2
+      : /一等|一级|1\s*[- ]?(?:сорт|nav)|grade 1/i.test(q)
+        ? 1
+        : 0
   const shade =
-    q.match(/(?:色号|shade|тон|rang)\s*[:：]?\s*([a-z]?\d+)/i)?.[1] ||
+    codes
+      .replace(/\d+(?:[.,]\d+)?\s*(?:箱|boxes|короб|quti|кв\.?\s*м|square met)/gi, ' ')
+      .match(/(?:色号|shade|тон|rang)\s*[:：]?\s*([a-z]?\d+)/i)?.[1] ||
     q.replace(model || '___', ' ').match(/\b(?!m2\b)[A-Z]\d{1,2}\b/i)?.[0] ||
     ''
   const follow = /这款|这个|刚才|那个呢|还有多少|有多少|多少箱|几箱|几平|多少平|够吗|够不够|还剩|换成/.test(q)

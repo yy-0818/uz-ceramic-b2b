@@ -1,4 +1,4 @@
-import { classify, matchStock, type Filter, type Locale, type ProductWithColors } from './catalog.ts'
+import { classify, matchStock, wholeInventory, type Filter, type Locale, type ProductWithColors } from './catalog.ts'
 
 export type Visual = {
   review?: boolean
@@ -37,7 +37,9 @@ export function designRequest(q: string, locale: Locale, previous: unknown) {
     /装修|搭配|选砖|推荐|风格|极简|现代|工业风|轻奢|北欧|法式|奶油|原木|简约|侘寂|客厅|卧室|厨房|卫生间|卫浴|阳台|餐厅|玄关|卧房|背景墙|浴室|洗手间|木纹|石纹|水泥|纹理|大理石|白|灰|黑|浅色|深色|暖|冷色|米黄|蓝色|绿色|纯色|[棕咖]色|花纹|耐脏|防滑|recommend|living room|kitchen|bedroom|bathroom|modern|marble|wood|grey|gray|white|beige|светл|сер[ыаую]|бел[ыаую]|мрамор|дерев|гостин|ванн|кухн|подбер|tavsiya|xona|marmar|kulrang|yog.och/i.test(
       q,
     ) ||
-    (!!(previous as { design?: unknown })?.design && /换|另外|其他|再|平方|平米|㎡|m²|不要|淡点|深点|浅点/.test(q))
+    (!!(previous as { design?: unknown })?.design &&
+      !wholeInventory(q) &&
+      /换|另外|其他|再|平方|平米|㎡|m²|不要|淡点|深点|浅点/.test(q))
   )
 }
 export async function interpret(q: string, previous: unknown, key: string) {
