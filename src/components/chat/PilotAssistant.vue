@@ -14,7 +14,7 @@ import { loadTestProducts, testProducts } from '@/lib/testCatalog'
 import { classify, matchStock, stockReply, type Filter } from '@/lib/aiPilot'
 import { pilotAccess } from '@/lib/pilotAccess'
 import { labels, starters } from '@/lib/pilotLabels'
-const { locale } = useI18n()
+const { locale, t } = useI18n()
 const l = computed(() => labels[locale.value])
 const question = ref(''),
   busy = ref(false),
@@ -25,8 +25,15 @@ const checkout = ref<InstanceType<typeof PilotCheckout>>()
 const { appUser } = useAuth()
 const props = defineProps<{ customer?: boolean }>()
 const emit = defineEmits<{ human: [] }>()
-const cart = props.customer ? useCart() : undefined
-const cartAllowed = computed(() => props.customer && allows(appUser.value, 'checkout'))
+const admin = computed(() => appUser.value?.role === 'admin')
+const cartAllowed = computed(
+  () =>
+    props.customer &&
+    ['customer', 'fin_customer'].includes(appUser.value?.role ?? '') &&
+    allows(appUser.value, 'checkout'),
+)
+const cart = cartAllowed.value ? useCart() : undefined
+const shortcuts = computed(() => (admin.value ? (['stock'] as const) : (['stock', 'price', 'order'] as const)))
 const canOrder = computed(() => appUser.value?.id === '13674a05-5c1a-4f58-be17-727ee6afcd1d')
 type Tile = ReturnType<typeof matchStock>[number] & {
   productId?: string
@@ -233,6 +240,11 @@ async function respond(turn: Turn) {
   turn.mode = ''
   const result = await parse(turn)
   if (!alive) return
+  if (result?.mode === 'limit') {
+    turn.answer = labels[turn.lang].limit
+    turn.mode = 'TilePort'
+    return
+  }
   if (result?.mode === 'restricted') {
     turn.answer = financeNotice(q, turn.lang)
     turn.mode = 'TilePort'
@@ -267,7 +279,7 @@ async function respond(turn: Turn) {
   turn.answer = ''
   if (props.customer) {
     turn.mode = 'TilePort'
-    turn.answer = labels[turn.lang].failed + ' · ' + labels[turn.lang].human
+    turn.answer = admin.value ? labels[turn.lang].failed : labels[turn.lang].failed + ' · ' + labels[turn.lang].human
     return
   }
   const filter = local
@@ -417,7 +429,7 @@ if (!props.customer) void control('status')
       <template v-else>
         <div class="flex flex-wrap gap-1 text-xs">
           <button
-            v-for="k in ['stock', 'price', 'order'] as const"
+            v-for="k in shortcuts"
             :key="k"
             class="rounded-full bg-muted px-3 py-2"
             :disabled="busy || blocked"
@@ -430,7 +442,7 @@ if (!props.customer) void control('status')
             :disabled="busy || blocked"
             @click="customer ? emit('human') : control('handoff')"
           >
-            {{ l.human }}
+            {{ admin ? '← ' + t('chat.title') : l.human }}
           </button>
         </div>
         <form class="flex gap-2" @submit.prevent="enqueue()">

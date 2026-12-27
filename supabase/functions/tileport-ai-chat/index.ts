@@ -1,7 +1,7 @@
 import { financeQuestion, financeNotice } from './privacy.ts'
 import { designRequest, interpret } from './design.ts'
 import { events } from './events.ts'
-import { lookup, instructions } from './answer.ts'
+import { lookup, instructions, type ChatScope } from './answer.ts'
 const env = (name: string) => Deno.env.get(name) ?? ''
 const base = env('SUPABASE_URL')
 const headers = {
@@ -27,20 +27,18 @@ Deno.serve(async (req) => {
   if (!/^Bearer \S+$/i.test(authorization)) return send({}, 401)
   const userHeaders = { authorization, apikey: env('SUPABASE_ANON_KEY'), 'Content-Type': 'application/json' }
   try {
-    async function currentAccess() {
-      const response = await fetch(base + '/rest/v1/rpc/tp_ai_access', {
+    async function currentAccess(): Promise<ChatScope | false> {
+      const response = await fetch(base + '/rest/v1/rpc/tp_ai_session', {
         method: 'POST',
         headers: userHeaders,
         body: '{}',
         signal: AbortSignal.timeout(4000),
       })
       if (!response.ok) return false
-      const state = await response.json()
-      return state.allowed === true && !state.waiting && !state.reply
-        ? state.customer === true
-          ? 'customer'
-          : 'test'
-        : false
+      const role = await response.json()
+      if (role === 'admin' || role === 'customer') return role
+      if (role === 'test') return 'test'
+      return false
     }
     const [auth, access] = await Promise.all([fetch(base + '/auth/v1/user', { headers: userHeaders }), currentAccess()])
     if (!auth.ok) return send({}, 401)
@@ -68,52 +66,38 @@ Deno.serve(async (req) => {
       return response.json()
     }
     const streaming = stream === true && answer === true
-    const customer = access === 'customer'
-    const pilot = customer || id === '13674a05-5c1a-4f58-be17-727ee6afcd1d'
+    const scope: ChatScope = access === 'test' && id !== '13674a05-5c1a-4f58-be17-727ee6afcd1d' ? 'basic' : access
+    const catalogs = {
+      admin: 'tp_admin_ai_catalog',
+      customer: 'tp_customer_ai_catalog',
+      test: 'tp_tile_catalog',
+      basic: 'test_stock_catalog',
+    }
     const lang = ['zh', 'ru', 'uz', 'en'].includes(locale) ? locale : 'zh'
-    const styling = pilot && streaming && designRequest(question, lang, previous)
+    const styling = scope !== 'basic' && streaming && designRequest(question, lang, previous)
     async function readCatalog() {
-      const response = await fetch(
-        base +
-          '/rest/v1/rpc/' +
-          (customer ? 'tp_customer_ai_catalog' : pilot ? 'tp_tile_catalog' : 'test_stock_catalog'),
-        {
-          method: 'POST',
-          headers: userHeaders,
-          body: '{}',
-          signal: AbortSignal.timeout(8000),
-        },
-      )
+      const response = await fetch(base + '/rest/v1/rpc/' + catalogs[scope], {
+        method: 'POST',
+        headers: userHeaders,
+        body: '{}',
+        signal: AbortSignal.timeout(8000),
+      })
       if (!response.ok) throw Error('catalog')
       return response.json()
     }
-    // Both identity and pilot access have been verified. No paid call before reservation.
-    const reservation = meter()
-    const design = styling
-      ? reservation.then((result) => (result === 'reserved' ? interpret(question, previous, key) : undefined))
-      : undefined
-    const straightforward =
-      streaming && !styling ? lookup(question, lang, previous, readCatalog, undefined, pilot, customer) : undefined
-    const catalog = styling ? readCatalog() : undefined
-    const [result, parsed, records, ready] = await Promise.all([reservation, design, catalog, straightforward])
+    // No expensive catalog lookup or inference after a budget or rate rejection.
+    const result = await meter()
     if (result !== 'reserved') return send({ mode: result })
-    const found =
-      ready ??
-      (streaming
-        ? await lookup(
-            question,
-            lang,
-            previous,
-            records ? async () => records : readCatalog,
-            parsed?.prefs,
-            pilot,
-            customer,
-          )
-        : null)
+    const [parsed, records] = styling
+      ? await Promise.all([interpret(question, previous, key), readCatalog()])
+      : [undefined, undefined]
+    const found = streaming
+      ? await lookup(question, lang, previous, records ? async () => records : readCatalog, parsed?.prefs, scope)
+      : null
     async function generate(push: (delta: string) => void) {
       const payload = found
         ? {
-            instructions: instructions(found.demo, !!found.facts.topModel, customer),
+            instructions: instructions(found.demo, !!found.facts.topModel, scope),
             input: JSON.stringify({ question, ...found.facts }),
             max_output_tokens: 650,
           }

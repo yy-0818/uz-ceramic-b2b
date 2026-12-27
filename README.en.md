@@ -136,7 +136,7 @@ Inventory, directory and price lookups share four server-side settings — `B2B_
 | `uzi-erp-customers` | Directory, identity sync, cache refresh, funds, receipts, quotes and orders | `true` |
 | `sync-ledger-inventory` | Inventory, reservations and StockShare sync | `true` |
 | `dispatch-ledger-orders` | Deliver queued orders to Ledger | `false` |
-| `tileport-ai-chat` | AI chat pilot for allowlisted test customers | `true` |
+| `tileport-ai-chat` | AI support for customers, allowlisted test accounts and eligible administrators with chat and catalog or inventory access. Administrators have read-only access. Each user gets 12 requests per minute and 150 per rolling 24 hours. | `true` |
 | `web-push` | Device notifications | `false` |
 
 ```sh

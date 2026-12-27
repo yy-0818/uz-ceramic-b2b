@@ -150,7 +150,7 @@ supabase db push
 | `uzi-erp-customers` | 客户目录、身份同步、缓存刷新、资金、每日入库、报价与下单 | `true` |
 | `sync-ledger-inventory` | 同步库存、预留和 StockShare 权限 | `true` |
 | `dispatch-ledger-orders` | 向流水账投递队列中的订单 | `false` |
-| `tileport-ai-chat` | 面向白名单测试客户的 AI 聊天试点 | `true` |
+| `tileport-ai-chat` | 正式客户、白名单测试客户和具备聊天及目录或库存权限的管理员使用的 AI 客服，管理员仅可查询。每个账号每分钟 12 次、滚动 24 小时 150 次 | `true` |
 | `web-push` | 设备离线通知 | `false` |
 
 ```sh

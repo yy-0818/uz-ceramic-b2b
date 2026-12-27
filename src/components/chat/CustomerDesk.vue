@@ -10,12 +10,12 @@ defineEmits<{ selected: [room: string] }>()
 const { appUser } = useAuth()
 const { locale, t } = useI18n()
 const ai = ref(false)
-const enabled = computed(
-  () =>
-    ['customer', 'fin_customer'].includes(appUser.value?.role ?? '') &&
-    allows(appUser.value, 'chat') &&
-    allows(appUser.value, 'catalog'),
-)
+const enabled = computed(() => {
+  const user = appUser.value
+  if (!user || !allows(user, 'chat')) return false
+  if (user.role === 'admin') return !user.is_clerk && (allows(user, 'catalog') || allows(user, 'inventory'))
+  return ['customer', 'fin_customer'].includes(user.role) && allows(user, 'catalog')
+})
 </script>
 <template>
   <div class="flex flex-col min-h-0">

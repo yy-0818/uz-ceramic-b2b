@@ -18,6 +18,7 @@ export const labels = {
     short: '该色号不足',
     offline: '本地匹配',
     failed: '查询暂不可用，请稍后重试。',
+    limit: '已达到请求上限。每分钟最多 12 次，最近 24 小时最多 150 次，请稍后再试。',
     waiting: '已提交给内部管理员，自动回复已暂停。',
     resume: '恢复自助查询',
     send: '发送',
@@ -48,6 +49,8 @@ export const labels = {
     short: 'Insufficient shade stock',
     offline: 'Local match',
     failed: 'Unavailable. Please retry.',
+    limit:
+      'Request limit reached. You can send up to 12 requests per minute and 150 in a rolling 24-hour period. Please try again later.',
     waiting: 'Sent to an administrator. Automatic replies paused.',
     resume: 'Resume assistant',
     send: 'Send',
@@ -78,6 +81,8 @@ export const labels = {
     short: 'Не хватает этого тона',
     offline: 'Локальный поиск',
     failed: 'Недоступно. Повторите позже.',
+    limit:
+      'Лимит запросов исчерпан. Можно отправить до 12 запросов в минуту и 150 за последние 24 часа. Попробуйте позже.',
     waiting: 'Отправлено администратору. Автоответы приостановлены.',
     resume: 'Вернуться к помощнику',
     send: 'Отправить',
@@ -108,6 +113,8 @@ export const labels = {
     short: 'Bu rang yetarli emas',
     offline: 'Mahalliy qidiruv',
     failed: 'Hozir mavjud emas. Qayta urining.',
+    limit:
+      'So‘rovlar chegarasiga yetdingiz. Bir daqiqada 12 ta, oxirgi 24 soatda 150 tagacha so‘rov yuborish mumkin. Keyinroq qayta urinib ko‘ring.',
     waiting: 'Administratorga yuborildi. Avtomatik javoblar to‘xtatildi.',
     resume: 'Yordamchiga qaytish',
     send: 'Yuborish',

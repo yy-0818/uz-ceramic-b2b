@@ -43,7 +43,7 @@ it('never forwards unexpected database fields or account context to the model', 
     { balance: 777777, model: '余额888888' },
     async () => ({ demo: false, models: [tile] }),
     undefined,
-    true,
+    'test',
   )
   expect(result.facts.rows[0].visual?.color).toBe('白')
   expect(JSON.stringify(result.facts)).not.toMatch(/balance|debt|555555|666666|777777|888888/)
