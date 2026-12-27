@@ -7,10 +7,10 @@ it('gates test users, pauses on handoff and reserves charges before dispatch', a
     await db.exec(`create role anon; create role authenticated;create role service_role; create schema auth;
  create function auth.uid() returns uuid language sql as $$ select current_setting('request.jwt.claim.sub')::uuid $$;
  create table users(id uuid primary key default gen_random_uuid(),role text,staff_disabled boolean default false,is_super_admin boolean default false);
- create function public.is_test_customer() returns boolean language sql as $$select exists(select from users where id=auth.uid() and role='test_customer' and not staff_disabled)$$;
+ create function public.is_test_customer() returns boolean language sql as $$select exists(select from public.users where id=auth.uid() and role='test_customer' and not staff_disabled)$$;
  insert into users(role) values ('test_customer'),('customer');`)
     await db.exec(await readFile('supabase/migrations/20261227221600_ai_pilot.sql', 'utf8'))
-    await db.exec("insert into tp_ai_pilot(user_id) select id from users where role='test_customer'")
+    await db.exec("insert into tp_ai_pilot(user_id) select id from public.users where role='test_customer'")
     await db.exec(`begin;
 do $$
 declare a uuid:=(select user_id from public.tp_ai_pilot limit 1); r uuid:=gen_random_uuid(); other uuid;
