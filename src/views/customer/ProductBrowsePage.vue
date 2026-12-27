@@ -350,9 +350,6 @@ const addedCount = computed(() => receipt.value?.lines.reduce((sum, line) => sum
 const additionLabel = computed(
   () => ui('added') + ' +' + fmtQuantity(addedCount.value) + ' ' + t('customer.catalog.box'),
 )
-function rowQuantity(id: string) {
-  return receipt.value?.lines[0].product_id === id ? additionLabel.value : t('orderingUi.inCart', { n: cart.qtyOf(id) })
-}
 function dismissReceipt() {
   clearTimeout(receiptTimer)
   receipt.value = undefined
@@ -1011,7 +1008,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
                     </span>
                   </span>
                   <span v-if="cart.qtyOf(p.product_id)" class="text-xs text-primary">
-                    {{ rowQuantity(p.product_id) }}
+                    {{ t('orderingUi.inCart', { n: cart.qtyOf(p.product_id) }) }}
                   </span>
                 </button>
               </div>
@@ -1143,7 +1140,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
                 v-if="cart.qtyOf(p.product_id)"
                 class="mt-1 inline-block rounded-lg bg-primary/10 px-2 py-1 text-xs font-medium text-primary tabular-nums"
               >
-                {{ rowQuantity(p.product_id) }}
+                {{ t('orderingUi.inCart', { n: cart.qtyOf(p.product_id) }) }}
               </span>
             </span>
             <span
