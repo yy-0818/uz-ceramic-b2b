@@ -10,7 +10,7 @@ import {
   type ComputedRef,
   type InjectionKey,
 } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
+import { useWindowSize } from '@vueuse/core'
 
 type Read = () => Promise<boolean>
 export type RefreshContext = 'common' | 'catalogUi' | 'desk'
@@ -33,10 +33,12 @@ export async function refreshAll(reads: Iterable<Read>) {
 // One gesture per layout. Only the active page and its visible sections participate.
 export function providePageRefresh() {
   const entries = shallowReactive(new Set<Entry>())
-  const mobile = useMediaQuery('(max-width: 767px)')
+  // Read the layout viewport on resize too. WebKit can defer a media-query
+  // change during navigation, leaving the previous screen's controls active.
+  const { width } = useWindowSize()
   const panels = shallowReactive(new Set<symbol>())
   const pull = computed<Pull | undefined>(() => {
-    if (!mobile.value) return
+    if (width.value >= 768) return
     const active = [...entries].filter((entry) => entry.when?.() ?? true)
     // A child section must not enable the gesture when the page has opted out.
     const page = active.find((entry) => !entry.section)

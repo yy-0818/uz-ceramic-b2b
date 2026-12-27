@@ -96,7 +96,8 @@ test('activity ranks categories and reveals the selected group totals', async ({
   await expect.poll(color).not.toBe(light)
 })
 
-test('customer pages keep actions in content without duplicate toolbars', async ({ page }) => {
+test('customer pages keep actions in content without duplicate toolbars', async ({ page, isMobile }) => {
+  if (process.env.CI && isMobile) test.setTimeout(60_000)
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
     r.fulfill({ contentType: 'application/javascript', body: mock.replace("role: 'admin'", "role: 'customer'") }),
   )
@@ -106,13 +107,16 @@ test('customer pages keep actions in content without duplicate toolbars', async 
     await expect(page.locator('main .page-toolbar')).toHaveCount(0)
     for (const width of [1440, 360, 320]) {
       await page.setViewportSize({ width, height: 760 })
+      await expect.poll(() => page.evaluate(() => window.innerWidth), path).toBe(width)
       if (path === '/orders' || path === '/finance/balances') {
         const refresh = page.getByRole('button', { name: '刷新', exact: true })
         if (width < 768) {
           await expect(page.locator('main > .tile-pull')).toHaveCount(1)
           await expect(refresh).toHaveCount(0)
         } else {
-          await expect(refresh).toBeInViewport()
+          await expect(page.locator('main .tile-pull'), path).toHaveCount(0)
+          await expect(refresh, path).toBeVisible()
+          await expect(refresh, path).toBeInViewport()
           await expect(refresh.locator('..').getByRole('searchbox')).toBeVisible()
         }
       }

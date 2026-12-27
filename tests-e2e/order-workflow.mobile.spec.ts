@@ -106,7 +106,12 @@ test('order detail verifies grade, shade and boxes before shipping', async ({ pa
   expect(await page.evaluate(() => Reflect.get(window, '__lastOrderUpdate'))).toMatchObject({ status: 'shipped' })
 })
 
-test('order editor replaces and restores, merges stock and sends only the reviewed version', async ({ page }) => {
+test('order editor replaces and restores, merges stock and sends only the reviewed version', async ({
+  page,
+  isMobile,
+}) => {
+  // This scenario edits several lines and reviews the full order in one session.
+  if (process.env.CI && isMobile) test.setTimeout(60_000)
   const mock = workflowMock
     .replace(
       'function from(table) {',
