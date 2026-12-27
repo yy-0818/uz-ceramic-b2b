@@ -39,6 +39,7 @@ const words = {
   history: '入库记录|Receipts|Приход|Kirim',
   match: '匹配商品|Matching tiles|Товары|Mahsulotlar',
   mode: '切换视图|Change view|Вид|Ko‘rinish',
+  table: '表格|Table|Таблица|Jadval',
   savedFilter: '常用条件|Saved filter|Мой фильтр|Saqlangan filtr',
   local: '本设备|This device|Это устройство|Shu qurilma',
   check: '查询明细|Check stock|Проверить|Tekshirish',

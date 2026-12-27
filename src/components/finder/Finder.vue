@@ -6,7 +6,8 @@ import { onPageRefresh } from '@/composables/usePageRefresh'
 import { signal } from '@/lib/usageSignal'
 import { ref, computed, watch, shallowRef, onActivated, onDeactivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useLocalStorage, useMediaQuery } from '@vueuse/core'
+import { createReusableTemplate, useLocalStorage, useWindowSize } from '@vueuse/core'
+import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from 'radix-vue'
 import { useSales } from '@/views/trade/access'
 import { useTradeWords } from '@/views/trade/words'
 import { accessible } from '@/lib/staffPermissions'
@@ -22,6 +23,9 @@ import type { ProductWithColors as Product } from '@/types/product'
 import { useProducts } from '@/composables/useProducts'
 import { useCart } from '@/composables/useCart'
 import {
+  ChevronLeft,
+  Ellipsis,
+  X,
   Search,
   Star,
   Monitor,
@@ -43,7 +47,7 @@ const emit = defineEmits<{ refresh: []; term: [string] }>()
 const route = useRoute(),
   router = useRouter(),
   { appUser } = useAuth(),
-  { t } = useI18n(),
+  { t, n: formatCount } = useI18n(),
   w = useWords(),
   cart = useCart()
 const { fetchCatalogDetails } = useProducts()
@@ -52,7 +56,19 @@ const fav = computed<boolean>(
   (previous) => customer.value && (route.path === '/catalog' ? route.query.hub === 'fav' : !!previous),
 )
 const showFilters = ref(false)
-const phone = useMediaQuery('(max-width:767px)')
+const { width } = useWindowSize()
+const phone = computed(() => width.value < 768)
+const searchHint = computed(() =>
+  phone.value ? t(width.value < 410 ? 'workspace.modelSearch' : 'modify.search') : t('common.search') + ' · 600×600',
+)
+const moreOpen = ref(false)
+watch(phone, () => {
+  moreOpen.value = false
+})
+const [DefineActions, FinderActions] = createReusableTemplate()
+const [DefineModes, FinderModes] = createReusableTemplate()
+const viewNames = computed(() => ({ grid: t('catalogUi.gallery'), list: t('catalogUi.list'), table: w('table') }))
+const canBatch = computed(() => appUser.value && accessible(appUser.value, '/purchase'))
 const key = 'finder:' + props.uid + ':'
 const mobileMode = useLocalStorage(key + 'phone', appUser.value?.role === 'admin' ? 'list' : 'grid')
 const desktopMode = useLocalStorage(key + 'desktop', appUser.value?.role === 'admin' ? 'table' : 'grid')
@@ -136,12 +152,37 @@ const draft = () => ({
 })
 const requestedShade = ref('')
 const active = ref<ReturnType<typeof draft>>()
+const filterCount = computed(
+  () => [category.value, size.value, finish.value, stock.value, recentOnly.value].filter(Boolean).length,
+)
+function clearFilters() {
+  category.value = size.value = finish.value = ''
+  stock.value = recentOnly.value = false
+}
+function toggleFilters() {
+  showFilters.value = !showFilters.value
+  if (phone.value && showFilters.value) advanced.value = false
+}
+function toggleDemand() {
+  moreOpen.value = false
+  advanced.value = !advanced.value
+  if (phone.value && advanced.value) showFilters.value = false
+}
+function toggleBatch() {
+  moreOpen.value = false
+  batch.value = !batch.value
+  picks.value = []
+}
+function switchView(view: string) {
+  mode.value = view
+  moreOpen.value = false
+}
 const detail = shallowRef(new Map<string, Product>())
 let generation = 0
 function reset() {
-  q.value = category.value = size.value = finish.value = area.value = minimum.value = group.value = ''
+  clearFilters()
+  q.value = area.value = minimum.value = group.value = ''
   requestedShade.value = ''
-  stock.value = recentOnly.value = false
   level.value = 1
   loss.value = '5'
   same.value = true
@@ -296,6 +337,7 @@ watch(
   (v, old) => {
     if (route.path !== '/catalog' || previousContext === JSON.stringify(v)) return
     previousContext = JSON.stringify(v)
+    showFilters.value = false
     reset()
     q.value = String(route.query.q || '')
     category.value = String(route.query.code || '')
@@ -319,6 +361,7 @@ onActivated(() => {
   if (customer.value) void loadMarks()
 })
 onDeactivated(() => {
+  moreOpen.value = false
   display.value?.close()
   generation++
   busy.value = false
@@ -343,8 +386,113 @@ const pullEnabled = onPageRefresh(
 </script>
 <template>
   <section class="finder">
+    <DefineModes>
+      <div class="view-modes" role="group" :aria-label="w('mode')">
+        <button
+          v-for="(icon, k) in { grid: Grid2X2, list: List, table: Table2 }"
+          :key="k"
+          :aria-pressed="mode === k"
+          :class="{ on: mode === k }"
+          :aria-label="viewNames[k]"
+          :title="viewNames[k]"
+          @click="switchView(k)"
+        >
+          <component :is="icon" :size="17" />
+          <span v-if="phone">{{ viewNames[k] }}</span>
+        </button>
+      </div>
+    </DefineModes>
+    <DefineActions>
+      <div class="finder-actions">
+        <button
+          v-if="canBatch"
+          :class="{ on: batch }"
+          :title="trade('selectAll')"
+          :aria-pressed="batch"
+          @click="toggleBatch"
+        >
+          <ListChecks :size="17" />
+          <span>{{ trade('selectAll') }}</span>
+          <b v-if="picks.length" class="picked">{{ picks.length }}</b>
+        </button>
+        <button :title="w('find')" :aria-expanded="advanced" @click="toggleDemand" :class="{ on: advanced }">
+          <Calculator :size="17" />
+          <span>{{ w('find') }}</span>
+        </button>
+        <button
+          :title="w('display')"
+          :aria-label="w('display')"
+          @click="
+            () => {
+              moreOpen = false
+              shown = undefined
+              showing = true
+              display?.showModal()
+            }
+          "
+        >
+          <Monitor :size="17" />
+          <span>{{ w('display') }}</span>
+        </button>
+        <button
+          v-if="!pullEnabled"
+          :aria-label="w('refresh')"
+          @click="
+            () => {
+              moreOpen = false
+              emit('refresh')
+              loadMarks()
+            }
+          "
+        >
+          <RefreshCw :size="16" />
+          <span v-if="phone">{{ w('refresh') }}</span>
+        </button>
+      </div>
+    </DefineActions>
     <div class="finder-panel">
-      <div class="head">
+      <div v-if="phone" class="phone-head">
+        <nav class="finder-nav" :aria-label="w('hub')">
+          <RouterLink to="/catalog" :aria-label="t('nav.catalog')" aria-current-value="false">
+            <ChevronLeft :size="21" />
+          </RouterLink>
+          <h2>{{ fav ? w('fav') : w('hub') }}</h2>
+          <small class="count" aria-live="polite">
+            {{ formatCount(results.length) }}
+            <span>{{ w('items') }}</span>
+          </small>
+          <RouterLink
+            v-if="customer"
+            :to="fav ? '/catalog?hub=find' : '/catalog?hub=fav'"
+            :aria-label="fav ? w('hub') : w('fav')"
+            aria-current-value="false"
+          >
+            <component :is="fav ? ScanSearch : Star" :size="19" />
+          </RouterLink>
+        </nav>
+        <button v-if="batch && canBatch" class="batch-cancel" @click="toggleBatch">
+          {{ t('common.cancel') }} · {{ picks.length }}
+        </button>
+        <PopoverRoot v-else v-model:open="moreOpen">
+          <PopoverTrigger as-child>
+            <button class="more" :aria-label="t('common.more')"><Ellipsis :size="21" /></button>
+          </PopoverTrigger>
+          <PopoverPortal>
+            <PopoverContent
+              align="end"
+              :side-offset="5"
+              :collision-padding="12"
+              :aria-label="t('common.more')"
+              class="menu-surface finder-menu max-h-[var(--radix-popover-content-available-height)] w-64 overflow-y-auto overscroll-contain p-2"
+              @close-auto-focus="showing && $event.preventDefault()"
+            >
+              <FinderModes />
+              <FinderActions />
+            </PopoverContent>
+          </PopoverPortal>
+        </PopoverRoot>
+      </div>
+      <div v-else class="head">
         <nav class="finder-nav" :aria-label="w('hub')">
           <RouterLink :title="t('nav.catalog')" to="/catalog" aria-current-value="false">
             <Package class="mini" :size="18" />
@@ -379,62 +527,15 @@ const pullEnabled = onPageRefresh(
             </small>
           </h2>
         </div>
-        <div class="finder-actions">
-          <button
-            :class="{ on: batch }"
-            v-if="appUser && accessible(appUser, '/purchase')"
-            :title="trade('selectAll')"
-            :aria-pressed="batch"
-            @click="
-              () => {
-                batch = !batch
-                picks = []
-              }
-            "
-          >
-            <ListChecks :size="17" />
-            <span class="caption">{{ trade('selectAll') }}</span>
-            <b v-if="picks.length" class="picked">{{ picks.length }}</b>
-          </button>
-          <button :title="w('find')" :aria-expanded="advanced" @click="advanced = !advanced" :class="{ on: advanced }">
-            <Calculator :size="16" />
-            <span class="caption">{{ w('find') }}</span>
-          </button>
-          <button
-            :title="w('display')"
-            :aria-label="w('display')"
-            @click="
-              () => {
-                shown = undefined
-                showing = true
-                display?.showModal()
-              }
-            "
-          >
-            <Monitor :size="16" />
-            <span class="hidden md:inline">{{ w('display') }}</span>
-          </button>
-          <button
-            v-if="!pullEnabled"
-            :aria-label="w('refresh')"
-            @click="
-              () => {
-                emit('refresh')
-                loadMarks()
-              }
-            "
-          >
-            <RefreshCw :size="16" />
-          </button>
-        </div>
+        <FinderActions />
       </div>
       <div class="tools filters" :class="{ collapsed: !showFilters }">
         <label class="flex items-center gap-2 grow min-w-0 rounded-xl px-3 bg-muted">
-          <Search :size="17" />
+          <Search class="shrink-0 text-muted-foreground" :size="17" />
           <input
             v-model="q"
             :aria-label="t('common.search')"
-            :placeholder="t('common.search') + (phone ? '' : ' · 600×600')"
+            :placeholder="searchHint"
             type="search"
             class="grow w-24 !border-0 !bg-transparent"
           />
@@ -442,63 +543,70 @@ const pullEnabled = onPageRefresh(
         <button
           :title="t('catalogUi.filters')"
           class="toggle-filters"
-          :class="{ on: showFilters || category || size || finish }"
+          :class="{ on: showFilters || filterCount }"
           :aria-expanded="showFilters"
-          @click="showFilters = !showFilters"
+          @click="toggleFilters"
         >
-          <SlidersHorizontal class="mini" :size="17" />
+          <SlidersHorizontal v-if="!phone || !filterCount" :size="17" />
           <span class="caption">{{ t('catalogUi.filters') }}</span>
-          <span v-if="category || size || finish">{{ [category, size, finish].filter(Boolean).length }}</span>
+          <span v-if="filterCount" class="filter-count">{{ filterCount }}</span>
         </button>
-        <Select
-          class="finder-select"
-          v-model="category"
-          :aria-label="w('all')"
-          :options="[{ value: '', label: w('all') }, ...cats.map((value) => ({ value, label: value }))]"
-        />
-        <Select
-          class="finder-select"
-          v-model="size"
-          aria-label="mm"
-          :options="[{ value: '', label: 'mm' }, ...sizes.map((value) => ({ value, label: value }))]"
-        />
-        <Select
-          class="finder-select"
-          v-model="finish"
-          :aria-label="w('finish')"
-          :options="[
-            { value: '', label: w('finish') },
-            ...['glossy', 'matte', 'satin'].map((value) => ({ value, label: t('accountPricing.finish.' + value) })),
-          ]"
-        />
-        <button :title="w('stock')" :aria-pressed="stock" :class="{ on: stock }" @click="stock = !stock">
-          <PackageCheck class="mini" :size="17" />
-          <span class="caption">{{ w('stock') }}</span>
-        </button>
-        <button
-          :title="w('recent')"
-          :aria-pressed="recentOnly"
-          :class="{ on: recentOnly }"
-          @click="recentOnly = !recentOnly"
-        >
-          <History class="mini" :size="17" />
-          <span class="caption">{{ w('recent') }}</span>
-        </button>
-        <div class="flex ml-auto bg-muted rounded-xl">
+        <div class="filter-options">
+          <div class="filter-pickers">
+            <Select
+              class="finder-select category-picker"
+              v-model="category"
+              :aria-label="t('customer.catalog.classification')"
+              :options="[{ value: '', label: w('all') }, ...cats.map((value) => ({ value, label: value }))]"
+            >
+              <template #selected="{ label: selected }">
+                {{ phone && !category ? t('customer.catalog.classification') : selected }}
+              </template>
+            </Select>
+            <Select
+              class="finder-select"
+              v-model="size"
+              :aria-label="t('funds.spec')"
+              :options="[
+                { value: '', label: phone ? t('funds.spec') : 'mm' },
+                ...sizes.map((value) => ({ value, label: value })),
+              ]"
+            />
+            <Select
+              class="finder-select"
+              v-model="finish"
+              :aria-label="w('finish')"
+              :options="[
+                { value: '', label: w('finish') },
+                ...['glossy', 'matte', 'satin'].map((value) => ({ value, label: t('accountPricing.finish.' + value) })),
+              ]"
+            />
+          </div>
+          <button :title="w('stock')" :aria-pressed="stock" :class="{ on: stock }" @click="stock = !stock">
+            <PackageCheck class="mini" :size="17" />
+            <span class="caption">{{ w('stock') }}</span>
+          </button>
           <button
-            v-for="(icon, k) in { grid: Grid2X2, list: List, table: Table2 }"
-            :key="k"
-            :aria-pressed="mode === k"
-            :class="{ on: mode === k }"
-            :aria-label="w('mode') + ' ' + k"
-            @click="mode = k"
+            :title="w('recent')"
+            :aria-pressed="recentOnly"
+            :class="{ on: recentOnly }"
+            @click="recentOnly = !recentOnly"
           >
-            <component :is="icon" :size="17" />
+            <History class="mini" :size="17" />
+            <span class="caption">{{ w('recent') }}</span>
+          </button>
+          <button v-if="phone && filterCount" class="clear-filters" @click="clearFilters">
+            {{ t('common.clear') }}
           </button>
         </div>
+        <FinderModes v-if="!phone" />
       </div>
     </div>
     <div v-if="advanced" class="demand">
+      <div v-if="phone" class="flex w-full items-center justify-between font-semibold">
+        {{ w('find') }}
+        <button class="size-11" :aria-label="t('common.close')" @click="toggleDemand"><X :size="17" /></button>
+      </div>
       <label>
         {{ w('area') }}
         <input v-model.trim="area" inputmode="decimal" placeholder="180" />
@@ -540,7 +648,7 @@ const pullEnabled = onPageRefresh(
       </p>
     </div>
     <div v-if="active && !advanced" class="tools text-sm">
-      <button @click="advanced = true">
+      <button @click="toggleDemand">
         L{{ level }} · {{ area ? area + ' ㎡ + ' + loss + '%' : minimum + ' ' + t('customer.catalog.box') }} ·
         {{ same ? w('same') : w('total') }}
       </button>
@@ -565,7 +673,7 @@ const pullEnabled = onPageRefresh(
     >
       {{ w('empty') }}
     </p>
-    <div v-if="picks.length && appUser && accessible(appUser, '/purchase')" class="flex flex-wrap items-center gap-2">
+    <div v-if="picks.length && canBatch" class="flex flex-wrap items-center gap-2">
       <template v-if="picks.length">
         <RouterLink
           class="text-sm px-3 py-2 rounded-xl bg-primary text-primary-foreground"
@@ -827,22 +935,10 @@ small {
     width: 40px;
     height: 40px;
   }
-  .tools label {
-    flex-basis: 100%;
-  }
   .table .photo,
   .table .blank {
     display: none;
   }
-  .filters .finder-select {
-    flex: 1 1 29%;
-    padding-inline: 4px;
-  }
-  .filters button:not(.finder-select),
-  .head button {
-    padding-inline: 8px;
-  }
-  .filters input,
   .demand input:not([type='checkbox']) {
     font-size: 16px;
   }
@@ -852,20 +948,6 @@ small {
   }
   .demand input:not([type='checkbox']) {
     width: 100%;
-  }
-  .head {
-    gap: 4px;
-  }
-  .head button {
-    border: none;
-    background: transparent;
-    color: hsl(var(--primary));
-  }
-  .head button.on {
-    @apply bg-primary text-primary-foreground;
-  }
-  .head .count {
-    min-width: fit-content;
   }
 }
 button:focus-visible,
@@ -911,28 +993,6 @@ button:disabled {
 .head .on {
   color: hsl(var(--primary-foreground));
   background: hsl(var(--primary));
-}
-@media (max-width: 767px) {
-  .head button {
-    min-height: 44px;
-    padding-inline: 6px;
-    font-size: 13px;
-  }
-  .finder-nav a {
-    padding-inline: 6px;
-    font-size: 13px;
-  }
-  .head .count {
-    margin-left: auto;
-    margin-right: 0;
-  }
-  .filters {
-    padding: 6px;
-    gap: 4px;
-  }
-  .filters input {
-    font-size: 16px;
-  }
 }
 @media (min-width: 768px) {
   .head button,
@@ -1026,7 +1086,7 @@ button:disabled {
   border: 0;
   border-radius: 12px;
 }
-.filters .finder-select {
+.filter-pickers :deep(.finder-select) {
   height: 36px;
   max-width: 10rem;
 }
@@ -1057,105 +1117,196 @@ button:disabled {
   gap: 6px;
   padding-bottom: 9px;
 }
+.filter-options,
+.filter-pickers {
+  display: contents;
+}
+.view-modes {
+  @apply flex ml-auto rounded-xl bg-muted;
+}
 @container (max-width: 980px) {
-  .filters:not(.collapsed)::after {
-    content: '';
-    order: 4;
-    flex-basis: 100%;
-    height: 0;
-  }
-
-  .filters.collapsed .finder-select {
+  /* Collapse the picker group itself. Select renders its trigger through Radix. */
+  .filters.collapsed .filter-pickers {
     display: none;
   }
   .filters .toggle-filters {
     display: inline-flex;
   }
-  .filters .finder-select {
+  .filter-pickers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     order: 5;
-    flex: 1 1 29%;
+    flex-basis: 100%;
+    gap: 6px;
+  }
+  .filter-pickers :deep(.finder-select) {
+    width: 100%;
     max-width: none;
-    min-width: 0;
   }
 }
-
 .mini {
   display: none;
 }
-@container (max-width:740px) {
-  .caption,
-  .finder-actions button span {
-    @apply sr-only;
-  }
-  .mini {
-    display: block;
-  }
-  .head,
-  .filters {
-    display: flex;
-    gap: 0;
-    padding: 3px 4px;
-  }
-  .head .count {
-    margin: 0 auto 0 5px;
-  }
-  .finder-nav,
-  .finder-actions {
-    gap: 0;
-    flex-wrap: nowrap;
-  }
-  .finder-actions {
-    margin-left: auto;
-  }
-  .finder-actions button,
-  .finder-nav a,
-  .filters button:not(.finder-select) {
-    position: relative;
-    justify-content: center;
-    min-height: 40px;
-    width: clamp(36px, 10cqi, 44px);
-    padding: 0;
-    gap: 0;
-  }
-  .filters label {
-    min-width: 0;
-    flex: 1 1 0;
-    padding-inline: 8px;
-    gap: 0;
-    margin-right: 3px;
-  }
-  .filters label input {
-    padding-inline: 5px;
-  }
-  .filters .finder-select {
-    height: 44px;
-    padding-inline: 6px;
-    gap: 3px;
-    margin-top: 4px;
-  }
-  .filters button:not(.finder-select) span:not(.caption),
-  .picked {
-    position: absolute;
-    top: 0;
-    right: 0;
-    font-size: 10px;
-  }
-  .filters > div {
-    margin-left: 3px;
-  }
-  .filters > div button {
-    width: clamp(32px, 9cqi, 42px);
+@media (min-width: 768px) {
+  @container (max-width: 740px) {
+    .caption,
+    .finder-actions button span {
+      @apply sr-only;
+    }
+    .mini {
+      display: block;
+    }
+    .head,
+    .filters {
+      gap: 0;
+      padding: 3px 4px;
+    }
+    .head .count {
+      margin: 0 auto 0 5px;
+    }
+    .finder-nav,
+    .finder-actions {
+      gap: 0;
+      flex-wrap: nowrap;
+    }
+    .finder-actions button,
+    .finder-nav a,
+    .filters button:not(.finder-select) {
+      position: relative;
+      justify-content: center;
+      min-height: 40px;
+      width: clamp(36px, 10cqi, 44px);
+      padding: 0;
+      gap: 0;
+    }
+    .filters label {
+      min-width: 130px;
+      flex: 1 1 0;
+      padding-inline: 8px;
+      gap: 0;
+      margin-right: 3px;
+    }
+    .filters label input {
+      padding-inline: 5px;
+    }
+    .filter-count,
+    .picked {
+      position: absolute;
+      top: 0;
+      right: 0;
+      font-size: 10px;
+    }
+    .filter-pickers {
+      padding-top: 4px;
+    }
   }
 }
-@container (max-width:337px) {
-  .count {
-    @apply sr-only;
+.phone-head {
+  @apply flex items-center px-1 pt-1 text-primary;
+}
+.phone-head .finder-nav {
+  @apply flex-1 flex-nowrap gap-0 min-w-0;
+}
+.phone-head a,
+.phone-head button {
+  @apply shrink-0 min-h-11 min-w-11 justify-center;
+}
+.phone-head h2 {
+  @apply text-base font-semibold leading-tight text-foreground;
+  overflow-wrap: anywhere;
+}
+.phone-head .count {
+  @apply mx-2 mr-auto rounded-full bg-primary/10 px-2 py-0.5 font-medium text-primary whitespace-nowrap;
+}
+.phone-head .more {
+  @apply p-0 data-[state=open]:bg-muted;
+}
+.phone-head .batch-cancel {
+  @apply text-sm font-semibold;
+}
+.finder-menu .view-modes {
+  @apply grid grid-cols-3 gap-1 p-1;
+}
+.finder-menu .view-modes button {
+  @apply flex-col min-h-14 gap-1 px-1 text-xs text-muted-foreground;
+}
+.finder-menu .view-modes .on {
+  @apply bg-card font-semibold text-primary shadow-sm;
+}
+.finder-menu .finder-actions {
+  @apply flex-col items-stretch gap-0 mt-2;
+}
+.finder-menu .finder-actions button {
+  @apply justify-start gap-3 min-h-11 text-sm;
+}
+.finder-menu .finder-actions svg {
+  @apply text-primary;
+}
+.finder-menu .finder-actions button.on {
+  @apply bg-primary/10 text-primary;
+}
+@media (max-width: 767px) {
+  .finder-panel {
+    @apply rounded-2xl;
   }
-  .filters label svg {
-    display: none;
+  .filters {
+    @apply gap-2 bg-transparent p-2.5 pt-1.5;
   }
   .filters label {
-    padding-inline: 0;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+  }
+  .filters label input {
+    min-height: 44px;
+    font-size: 16px;
+    padding: 0;
+  }
+  .filters .toggle-filters {
+    @apply min-h-11 bg-primary/10 text-primary px-3;
+  }
+  .filters .toggle-filters.on {
+    @apply bg-primary text-primary-foreground;
+  }
+  .filter-count {
+    @apply inline-grid size-[18px] place-items-center rounded-full bg-card text-xs font-semibold text-primary;
+  }
+  .filters.collapsed .filter-options {
+    display: none;
+  }
+  .filter-options {
+    @apply w-full flex flex-wrap items-center gap-2 pt-0.5;
+  }
+  .filter-pickers {
+    order: 0;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .filter-pickers :deep(.finder-select) {
+    @apply h-11 gap-1 px-1.5 text-[13px];
+  }
+  .filter-options > button {
+    @apply min-h-11 text-[13px] bg-muted;
+  }
+  .filter-options > button.on {
+    @apply bg-primary/10 text-primary font-semibold;
+  }
+  .filter-options .mini {
+    @apply block shrink-0;
+  }
+  .filter-options .clear-filters {
+    @apply bg-transparent text-primary ml-auto;
+  }
+  @container (max-width: 350px) {
+    .phone-head .count span,
+    .filter-options .mini {
+      display: none;
+    }
+    .filter-pickers {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .filter-pickers :deep(.category-picker) {
+      grid-column: span 2;
+    }
   }
 }
 </style>
