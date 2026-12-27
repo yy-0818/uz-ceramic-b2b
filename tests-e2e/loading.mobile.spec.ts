@@ -40,7 +40,20 @@ for (const reduced of [false, true]) {
     await page.getByRole('button', { name: '图册', exact: true }).click()
     const loading = page.locator('.tile-grid .loading-placeholder').first()
     await expect(loading).toBeVisible()
-    await expect(loading).toHaveCSS('animation-name', 'none')
+    await expect(loading).toHaveCSS('animation-name', reduced ? 'none' : 'skeleton-breathe')
+    if (!reduced) {
+      const levels = await loading.evaluate((el) => {
+        const [animation] = el.getAnimations()
+        animation.pause()
+        const duration = Number(animation.effect!.getTiming().duration)
+        // Leave the image placeholder at its dimmest point to verify the handoff.
+        return [0, 0.5].map((fraction) => {
+          animation.currentTime = duration * fraction
+          return Number(getComputedStyle(el).opacity)
+        })
+      })
+      expect(levels).toEqual([1, 0.6])
+    }
     expect(await loading.evaluate((el) => getComputedStyle(el, '::after').animationName)).toBe('none')
     expect(await loading.evaluate((el) => getComputedStyle(el, '::after').backgroundImage)).toBe('none')
     const cardLayout = () =>
@@ -54,6 +67,7 @@ for (const reduced of [false, true]) {
     const initialLayout = await cardLayout()
     await page.waitForFunction(() => !!Reflect.get(window, 'releaseList'))
     const transition = await page.evaluate(async () => {
+      const rect = document.querySelector('.tile-grid .loading-placeholder')!.getBoundingClientRect()
       Reflect.get(window, 'releaseList')()
       await new Promise(requestAnimationFrame)
       const delays = Array.from(document.querySelectorAll('.tile-card > *')).flatMap((node) =>
@@ -62,11 +76,18 @@ for (const reduced of [false, true]) {
           .filter((a) => a.effect?.getTiming().duration === 320)
           .map((a) => a.effect!.getTiming().delay),
       )
-      return { delays, fade: !!document.querySelector('.loading-fade') }
+      const shapes = Array.from(document.querySelectorAll('.loading-fade i'))
+      const photo = shapes.find((shape) => {
+        const { left, top } = shape.getBoundingClientRect()
+        return Math.abs(left - rect.left) < 1 && Math.abs(top - rect.top) < 1
+      })
+      return { delays, fade: shapes.length > 0, opacity: photo && getComputedStyle(photo).opacity }
     })
     expect(transition.fade).toBe(!reduced)
-    if (!reduced) expect(transition.delays).toEqual(expect.arrayContaining([0, 60]))
-    else expect(transition.delays).toHaveLength(0)
+    if (!reduced) {
+      expect(transition.delays).toEqual(expect.arrayContaining([0, 60]))
+      expect(transition.opacity).toBe('0.6')
+    } else expect(transition.delays).toHaveLength(0)
     const frame = page.locator('.tile-grid .sample-face').first()
     const mist = frame.locator('.photo-mist')
     await expect(mist).toHaveCSS('background-color', 'rgb(223, 212, 201)')

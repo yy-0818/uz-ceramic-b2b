@@ -2224,7 +2224,7 @@ for (const mode of ['detail', 'sheet', 'split', 'guest'] as const) {
     }
     const placeholderHeight = await skeleton.evaluate((element) => element.offsetHeight)
     const block = skeleton.locator('span[aria-hidden="true"]').first()
-    await expect(block).toHaveCSS('animation-name', 'none')
+    await expect(block).toHaveCSS('animation-name', mode === 'split' ? 'none' : 'skeleton-breathe')
     expect(await block.evaluate((el) => getComputedStyle(el, '::after').animationName)).toBe('none')
 
     if (mode === 'sheet') {

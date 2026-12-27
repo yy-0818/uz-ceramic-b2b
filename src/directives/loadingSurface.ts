@@ -69,7 +69,7 @@ function snapshot(roots: Element[]) {
     for (const bar of bars) {
       const { left, top, width, height, bottom } = bar.getBoundingClientRect()
       if (!width || !height || top >= innerHeight || bottom < 0) continue
-      const { backgroundColor, borderRadius } = getComputedStyle(bar)
+      const { backgroundColor, borderRadius, opacity } = getComputedStyle(bar)
       const shape = document.createElement('i')
       Object.assign(shape.style, {
         position: 'absolute',
@@ -79,6 +79,8 @@ function snapshot(roots: Element[]) {
         height: height + 'px',
         backgroundColor,
         borderRadius,
+        // Continue fading from the current breathing phase without a brightness jump.
+        opacity,
       })
       layer.append(shape)
     }
