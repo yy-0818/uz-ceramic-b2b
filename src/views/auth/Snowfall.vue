@@ -1,13 +1,21 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { useDocumentVisibility, useElementBounding, useMediaQuery } from '@vueuse/core'
+import { computed, ref } from 'vue'
+import { useDocumentVisibility, useElementBounding, useEventListener, useMediaQuery } from '@vueuse/core'
 
 // Keep even the translucent fields clear when the panel resizes or scrolls.
 const props = defineProps<{ panel: HTMLElement | undefined }>()
-const { left, top, right, bottom } = useElementBounding(() => props.panel)
+const layer = ref<HTMLElement>()
+const panel = useElementBounding(() => props.panel, { updateTiming: 'next-frame' })
+const origin = useElementBounding(layer, { updateTiming: 'next-frame' })
+useEventListener(window.visualViewport, ['resize', 'scroll'], () => {
+  panel.update()
+  origin.update()
+})
 const clipPath = computed(() => {
-  const box = [left, top, right, bottom].map((edge) => edge.value + 'px')
-  const [x, y, r, b] = box
+  const x = panel.left.value - origin.left.value + 'px'
+  const y = panel.top.value - origin.top.value + 'px'
+  const r = panel.right.value - origin.left.value + 'px'
+  const b = panel.bottom.value - origin.top.value + 'px'
   return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${x} ${y}, ${x} ${b}, ${r} ${b}, ${r} ${y}, ${x} ${y})`
 })
 
@@ -33,6 +41,7 @@ const flakes = Array.from({ length: 120 }, (_, i) => {
 
 <template>
   <div
+    ref="layer"
     class="snowfall"
     :style="{ clipPath }"
     :class="{ still: saveData || visibility !== 'visible' }"

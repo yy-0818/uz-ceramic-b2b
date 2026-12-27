@@ -82,7 +82,7 @@ export function createGlassOptics() {
       ctx.setTransform(w / (width + 80), 0, 0, h / (height + 80), 0, 0)
       ctx.fillStyle = '#043327'
       ctx.fillRect(0, 0, width + 80, height + 80)
-      ctx.drawImage(target.canvas, 40 - left, 40 - top, innerWidth, innerHeight)
+      ctx.drawImage(target.canvas, 40 - left, 40 - top, target.canvas.clientWidth, target.canvas.clientHeight)
       water.needsUpdate = true
       size.set(width, height)
       origin.set(pointer.x - left - width / 2, top + height / 2 - pointer.y)

@@ -5,6 +5,7 @@
 <script setup lang="ts">
 import { loginRouting, loginRouted } from '@/lib/loginStages'
 import { ref, reactive, computed } from 'vue'
+import { useEventListener } from '@vueuse/core'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { Loader2, LockKeyhole, Mail, Eye, EyeOff } from 'lucide-vue-next'
@@ -26,6 +27,18 @@ const router = useRouter()
 const route = useRoute()
 const { signIn } = useAuth()
 void prepareDirectory()
+
+// The soft keyboard can pan the visual viewport without resizing the layout viewport.
+const viewport = window.visualViewport
+function readViewport() {
+  return { height: viewport?.height || window.innerHeight, top: viewport?.offsetTop ?? 0 }
+}
+const visible = ref(readViewport())
+function syncViewport() {
+  visible.value = readViewport()
+}
+useEventListener(viewport, ['resize', 'scroll'], syncViewport)
+useEventListener(window, 'resize', syncViewport)
 
 const form = reactive({ email: '', password: '' })
 const submitting = ref(false)
@@ -60,16 +73,24 @@ const revealed = ref(false)
 </script>
 
 <template>
-  <AuthShell>
-    <CardHeader class="space-y-1 pb-2">
+  <AuthShell
+    class="sign-in"
+    :class="{
+      'short-screen': visible.height < 540,
+      'tight-screen': visible.height < 410,
+      'form-only': visible.height < 320,
+    }"
+    :style="{ '--login-height': visible.height + 'px', '--login-top': visible.top + 'px' }"
+  >
+    <CardHeader class="space-y-1 pb-2 max-[901px]:sr-only">
       <CardTitle class="text-2xl sm:text-3xl tracking-tight">{{ t('auth.loginTitle') }}</CardTitle>
-      <CardDescription>{{ t('auth.loginDesc') }}</CardDescription>
+      <CardDescription class="max-[901px]:hidden">{{ t('auth.loginDesc') }}</CardDescription>
     </CardHeader>
 
-    <CardContent>
-      <form @submit.prevent="onSubmit" class="space-y-4" novalidate>
-        <div class="space-y-2">
-          <Label for="email">{{ t('auth.email') }}</Label>
+    <CardContent class="max-[901px]:pt-5">
+      <form @submit.prevent="onSubmit" class="space-y-4 max-[901px]:space-y-3" novalidate>
+        <div class="space-y-2 max-[901px]:space-y-1.5">
+          <Label for="email" class="max-[901px]:block max-[901px]:leading-4">{{ t('auth.email') }}</Label>
           <div class="relative">
             <Mail class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
             <Input
@@ -85,7 +106,7 @@ const revealed = ref(false)
           </div>
         </div>
 
-        <div class="space-y-2">
+        <div class="space-y-2 max-[901px]:space-y-1.5">
           <div class="flex items-center justify-between">
             <Label for="password">{{ t('auth.password') }}</Label>
             <button type="button" class="text-xs text-primary hover:underline" @click="router.push('/forgot-password')">
@@ -107,7 +128,7 @@ const revealed = ref(false)
             />
             <button
               type="button"
-              class="absolute right-0 top-0 h-12 w-12 grid place-items-center"
+              class="absolute right-0 top-0 h-full w-12 grid place-items-center"
               :aria-label="t('auth.showPassword')"
               :aria-pressed="revealed"
               @click="revealed = !revealed"

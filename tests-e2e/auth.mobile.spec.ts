@@ -34,3 +34,87 @@ test('login action stays opaque and changes color when enabled', async ({ page }
   await expect(action).toHaveCSS('opacity', '1')
   await expect(action).not.toHaveCSS('background-color', disabled)
 })
+
+test('mobile login follows the keyboard viewport and keeps the card aligned when switching fields', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.setFixedTime(new Date('2026-12-27'))
+  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  await page.goto('/login')
+  const card = page.locator('.login-glass')
+  const email = page.locator('#email')
+  const password = page.locator('#password')
+  const submit = page.locator('button[type=submit]')
+  const description = page.getByText('请使用企业邮箱登录')
+  await expect(email).toBeVisible()
+  await expect(description).toBeHidden()
+  const initial = (await card.boundingBox())!
+  expect(initial.height).toBeLessThan(270)
+  expect(initial.width).toBeLessThan(360)
+  await email.fill('mobile@example.com')
+  expect(await card.boundingBox()).toEqual(initial)
+
+  // Mobile WebKit can pan or shrink only the visual viewport while the layout stays 844px tall.
+  const keyboard = async (height: number, top: number) => {
+    await page.evaluate(
+      ({ height, top }) => {
+        const viewport = window.visualViewport!
+        const resized = viewport.height !== height
+        Object.defineProperties(viewport, {
+          height: { configurable: true, value: height },
+          offsetTop: { configurable: true, value: top },
+        })
+        viewport.dispatchEvent(new Event(resized ? 'resize' : 'scroll'))
+      },
+      { height, top },
+    )
+    await expect
+      .poll(async () => {
+        const { y, height: cardHeight } = (await card.boundingBox())!
+        return y >= top && y + cardHeight <= top + height
+      })
+      .toBe(true)
+  }
+  await keyboard(560, 104)
+  const expanded = (await card.boundingBox())!
+  await keyboard(458, 104)
+  const editing = (await card.boundingBox())!
+  // Collapsing the decor must not add another jump to the viewport movement.
+  expect(expanded.y - editing.y).toBeCloseTo(560 - 458)
+  await password.fill('Example1234')
+  expect(await card.boundingBox()).toEqual(editing)
+  await expect(submit).toBeEnabled()
+  await keyboard(458, 156)
+  expect((await card.boundingBox())!.y).toBeCloseTo(editing.y + 52)
+  // The snow mask must move with the panel even on a pan with no resize.
+  await expect
+    .poll(() => page.locator('.snowfall').evaluate((el) => getComputedStyle(el).clipPath))
+    .toContain(`${editing.y + 52}px`)
+  await keyboard(284, 170)
+  await password.blur()
+  await keyboard(844, 0)
+  expect(await card.boundingBox()).toEqual(initial)
+  await expect(email).toHaveValue('mobile@example.com')
+  await expect(password).toHaveValue('Example1234')
+})
+
+test('login fits a resized mobile window and keeps its desktop description', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  await page.goto('/login?reason=expired')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.locator('#email').focus()
+  await page.setViewportSize({ width: 320, height: 420 })
+  const password = page.locator('#password')
+  await password.focus()
+  await expect(page.locator('button[type=submit]')).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  const eye = page.locator('.login-glass [aria-pressed]')
+  expect((await eye.boundingBox())!.y).toBe((await password.boundingBox())!.y)
+  await eye.click()
+  await expect(password).toHaveAttribute('type', 'text')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(page.getByText('请使用企业邮箱登录')).toBeVisible()
+})

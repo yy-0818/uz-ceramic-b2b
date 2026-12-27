@@ -113,4 +113,82 @@ function leave() {
     padding-bottom: 0.5rem;
   }
 }
+@media (max-width: 900px) {
+  .showroom.sign-in {
+    position: fixed;
+    inset-inline: 0;
+    top: var(--login-top);
+    height: var(--login-height);
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+  }
+  /* Fit the display sample into the space left above the form, including when an alert wraps. */
+  .sign-in .atelier {
+    align-self: stretch;
+    align-content: center;
+    container: sample / size;
+  }
+  .sign-in :deep(.ceramic-title) {
+    font-size: min(12cqw, 14cqh, 5svh, 3.5rem);
+  }
+  .sign-in :deep(.scene) {
+    width: min(85cqw, 90cqh, 34svh);
+  }
+  @container sample (max-height: 150px) {
+    .sign-in :deep(.ceramic-title),
+    .sign-in :deep(.scene) {
+      display: none;
+    }
+  }
+  .sign-in .login-panel {
+    max-width: 21.5rem;
+  }
+  .sign-in .login-glass {
+    border-radius: 1.5rem;
+    padding: 0;
+  }
+  .sign-in .login-glass :deep(input),
+  .sign-in .login-glass :deep(button[type='submit']) {
+    height: 2.75rem;
+    min-height: 2.75rem;
+    border-radius: 0.875rem;
+  }
+  .sign-in .login-panel > p {
+    margin-top: 0.75rem;
+  }
+  .sign-in.short-screen {
+    /* Reserve the footer's space until the keyboard actually needs it. */
+    grid-template-rows: auto 1fr minmax(0, 1.75rem);
+    padding-top: max(0.5rem, calc(env(safe-area-inset-top) - var(--login-top)));
+    row-gap: 0;
+  }
+  .sign-in.short-screen .atelier,
+  .sign-in.short-screen .login-panel > p {
+    display: none;
+  }
+  .sign-in.short-screen .login-panel {
+    align-self: end;
+    margin-top: 3.25rem;
+  }
+  .sign-in.tight-screen {
+    padding-top: max(0.25rem, calc(env(safe-area-inset-top) - var(--login-top)));
+  }
+  .sign-in.tight-screen header {
+    padding-bottom: 0;
+    border: 0;
+  }
+  .sign-in.tight-screen .login-panel {
+    margin-top: 0.875rem;
+  }
+  .sign-in.form-only {
+    grid-template-rows: 1fr;
+  }
+  .sign-in.form-only header,
+  .sign-in.tight-screen .trim {
+    display: none;
+  }
+}
 </style>

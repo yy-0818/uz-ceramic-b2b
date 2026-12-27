@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEventListener } from '@vueuse/core'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 const canvas = ref<HTMLCanvasElement>()
@@ -14,8 +15,9 @@ let observer: ResizeObserver | undefined
 let lenses: HTMLElement[] = []
 function disturb(event: PointerEvent) {
   if (!context || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  pointer.x = event.clientX
-  pointer.y = event.clientY
+  const origin = context.canvas.getBoundingClientRect()
+  pointer.x = event.clientX - origin.left
+  pointer.y = event.clientY - origin.top
   const now = performance.now()
   const last = trail.at(-1)
   if (!last || (now - last.time >= 45 && Math.hypot(pointer.x - last.x, pointer.y - last.y) >= 6)) {
@@ -35,8 +37,12 @@ function draw(now: number) {
     const radius = 22 + 205 * t
     return { x, y, radius, limit: (radius + 96) ** 2, amplitude: 10 * (1 - Math.exp(-22 * t)) * (1 - t) ** 1.5 }
   })
+  // The fixed canvas and the visual viewport may have different origins on mobile.
+  const origin = ctx.canvas.getBoundingClientRect()
   const bounds = lenses.map((el) => {
     const rect = el.getBoundingClientRect()
+    rect.x -= origin.left
+    rect.y -= origin.top
     const radius = Math.min(rect.height / 2, parseFloat(getComputedStyle(el).borderRadius))
     return { rect, radius }
   })
@@ -108,8 +114,9 @@ function redraw() {
 function resize() {
   const el = canvas.value
   if (!el || !context) return
-  width = window.innerWidth
-  height = window.innerHeight
+  width = el.clientWidth
+  height = el.clientHeight
+  if (!width || !height) return
   const ratio = Math.min(2, window.devicePixelRatio, Math.sqrt(6000000 / (width * height)))
   el.width = Math.round(width * ratio)
   el.height = Math.round(height * ratio)
@@ -118,12 +125,15 @@ function resize() {
   trail.length = 0
   draw(performance.now())
 }
+// A keyboard pan or an inner scroll moves the lenses even if their sizes stay the same.
+useEventListener(window, 'scroll', redraw, { capture: true, passive: true })
+useEventListener(window.visualViewport, ['resize', 'scroll'], redraw)
 onMounted(() => {
   context = canvas.value?.getContext('2d') ?? null
   lenses = Array.from(canvas.value!.parentElement!.querySelectorAll<HTMLElement>('.auth-lens'))
   observer = new ResizeObserver(resize)
+  observer.observe(canvas.value!)
   lenses.forEach((el) => observer!.observe(el))
-  window.addEventListener('scroll', redraw, { passive: true })
   resize()
   window.addEventListener('resize', resize)
   import('./glassOptics')
@@ -140,7 +150,6 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(frame)
   optics?.dispose()
   observer?.disconnect()
-  window.removeEventListener('scroll', redraw)
   window.removeEventListener('resize', resize)
 })
 </script>
