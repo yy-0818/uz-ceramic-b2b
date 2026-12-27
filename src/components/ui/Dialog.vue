@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { inject, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
+import { computed, inject, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import {
   DialogRoot,
@@ -25,9 +26,11 @@ const props = withDefaults(
     busy?: boolean
     focusContent?: boolean
     lightbox?: boolean
+    lightboxDrag?: number
     followKeyboard?: boolean
     mobileFullscreen?: boolean
     bottomSheet?: boolean
+    mobileForm?: boolean
     swipeToClose?: boolean
     size?: 'sm' | 'md' | 'lg' | 'xl'
   }>(),
@@ -90,27 +93,44 @@ const updateOpen = (open: boolean) => {
   if (!open && props.busy) return
   emit('update:open', open)
 }
+const compact = useMediaQuery('(max-width:639px)')
+const bottomSheet = computed(() => props.bottomSheet || (props.mobileForm && compact.value))
+// Edited forms keep an explicit Close action. Swiping a header cannot discard drafts.
+const edited = ref(false)
+const swipeToClose = computed(() => props.swipeToClose || (props.mobileForm && compact.value && !edited.value))
 const dragOffset = ref(0)
 let dragStart = 0
+const dragging = ref(false)
 function startDrag(event: PointerEvent) {
-  if (!props.swipeToClose || !props.bottomSheet || props.busy || !event.isPrimary || event.button !== 0) return
+  if (!swipeToClose.value || !bottomSheet.value || props.busy || !event.isPrimary || event.button !== 0) return
   const header = event.currentTarget as HTMLElement
+  if ((event.target as HTMLElement).closest('button, a, input')) return
+  dragging.value = true
   header.setPointerCapture(event.pointerId)
   dragStart = event.clientY
 }
 function drag(event: PointerEvent) {
-  if (props.swipeToClose && (event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId))
+  if (swipeToClose.value && (event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId))
     dragOffset.value = Math.max(0, event.clientY - dragStart)
 }
+function cancelDrag() {
+  dragging.value = false
+  if (props.open) dragOffset.value = 0
+}
 function endDrag(event: PointerEvent) {
-  if (!props.swipeToClose || !(event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId)) return
+  if (!swipeToClose.value || !(event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId)) return
+  dragging.value = false
   if (event.clientY - dragStart >= 64) updateOpen(false)
   else dragOffset.value = 0
 }
 watch(
   () => props.open,
   (open) => {
-    if (open) dragOffset.value = 0
+    dragging.value = false
+    if (open) {
+      dragOffset.value = 0
+      edited.value = false
+    }
   },
 )
 const onDismiss = (event: Event) => {
@@ -147,6 +167,13 @@ const onCloseAutoFocus = (event: Event) => {
       <DialogOverlay
         class="dialog-overlay fixed inset-0"
         :data-swipe="swipeToClose || undefined"
+        :style="
+          swipeToClose
+            ? { opacity: Math.max(0.25, 1 - dragOffset / 240), transition: dragging ? 'none' : 'opacity 190ms' }
+            : lightbox && lightboxDrag
+              ? { opacity: Math.max(0.12, 1 - lightboxDrag / 260) }
+              : undefined
+        "
         :class="
           bottomSheet
             ? 'z-[104] bg-black/25'
@@ -162,7 +189,9 @@ const onCloseAutoFocus = (event: Event) => {
           mobileFullscreen && lightbox
             ? 'dialog-fullscreen-positioner z-[103] items-center p-2 sm:p-5'
             : bottomSheet
-              ? 'z-[105] items-end'
+              ? mobileForm
+                ? 'z-[105] items-end px-3'
+                : 'z-[105] items-end'
               : lightbox
                 ? 'dialog-inset z-[103] items-center p-2 sm:p-5 [--dialog-gap:0.5rem] sm:[--dialog-gap:1.25rem]'
                 : 'dialog-inset z-[101] items-center p-3 sm:p-6 [--dialog-gap:0.75rem] sm:[--dialog-gap:1.5rem]'
@@ -172,7 +201,13 @@ const onCloseAutoFocus = (event: Event) => {
           :id="id"
           :style="{
             transformOrigin: bottomSheet ? 'bottom center' : origin,
-            translate: dragOffset ? '0 ' + dragOffset + 'px' : undefined,
+            transition: swipeToClose && !dragging ? 'translate 230ms cubic-bezier(.18,.9,.27,1)' : undefined,
+            translate: dragOffset
+              ? '0 ' + dragOffset + 'px'
+              : lightbox && lightboxDrag
+                ? '0 ' + lightboxDrag + 'px'
+                : undefined,
+            opacity: lightbox && lightboxDrag ? Math.max(0.55, 1 - lightboxDrag / 600) : undefined,
           }"
           :class="
             cn(
@@ -199,7 +234,7 @@ const onCloseAutoFocus = (event: Event) => {
             @pointerdown="startDrag"
             @pointermove="drag"
             @pointerup="endDrag"
-            @lostpointercapture="open && (dragOffset = 0)"
+            @lostpointercapture="cancelDrag"
           >
             <span
               v-if="bottomSheet && swipeToClose"
@@ -219,7 +254,12 @@ const onCloseAutoFocus = (event: Event) => {
               {{ description || title || t('common.dialogTitle') }}
             </DialogDescription>
           </header>
-          <div class="dialog-body min-h-0 flex-auto overflow-y-auto overscroll-none px-4 py-4 sm:px-6 sm:py-5">
+          <div
+            @input.capture="edited = true"
+            @change.capture="edited = true"
+            @click.capture="mobileForm && (edited = true)"
+            class="dialog-body min-h-0 flex-auto overflow-y-auto overscroll-none px-4 py-4 sm:px-6 sm:py-5"
+          >
             <slot />
           </div>
           <footer
@@ -261,6 +301,9 @@ const onCloseAutoFocus = (event: Event) => {
   }
 }
 
+.dialog-content.surface-dialog:not(.dialog-lightbox-content) {
+  background: hsl(var(--card) / 0.975);
+}
 .dialog-overlay[data-state='open'] {
   animation: dialog-overlay-in 180ms ease-out;
 }
@@ -268,7 +311,7 @@ const onCloseAutoFocus = (event: Event) => {
   animation: dialog-overlay-in 140ms ease-in reverse;
 }
 .dialog-content[data-state='open'] {
-  animation: dialog-content-in 330ms cubic-bezier(0.2, 0.82, 0.24, 1);
+  animation: dialog-content-in 230ms cubic-bezier(0.2, 0.82, 0.24, 1);
 }
 .dialog-content[data-state='closed'] {
   animation: dialog-content-out 155ms ease-in both;
@@ -279,7 +322,7 @@ const onCloseAutoFocus = (event: Event) => {
   animation: none;
 }
 .dialog-bottom-sheet[data-state='open'] {
-  animation: dialog-sheet-in 360ms cubic-bezier(0.2, 0.86, 0.25, 1);
+  animation: dialog-sheet-in 280ms cubic-bezier(0.2, 0.86, 0.25, 1);
 }
 .dialog-bottom-sheet[data-state='closed'] {
   animation: dialog-sheet-in 180ms ease-in reverse;

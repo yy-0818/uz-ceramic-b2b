@@ -174,7 +174,9 @@ export function catalogPainted(failed = false) {
           !tracking(current.stages) ||
           revision !== authRevision ||
           document.hidden ||
-          !document.querySelector('main .tile-card,main button.group p[title]')
+          !document.querySelector(
+            'main .tile-card,main button.group p[title],main .sample-panel .photo-card,main .sample-panel .quick-model',
+          )
         )
           return
         sample = undefined

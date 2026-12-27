@@ -18,8 +18,10 @@ defineExpose({
 let dispose: (() => void) | undefined
 const artwork = ref(false)
 let timer: number | undefined
+let waiting: ResizeObserver | undefined
 function cancelPendingArt() {
   window.clearTimeout(timer)
+  waiting?.disconnect()
 }
 onMounted(() => {
   const connection = (navigator as Navigator & { connection?: { effectiveType?: string; saveData?: boolean } })
@@ -31,6 +33,17 @@ onMounted(() => {
   } else void loadArt()
 })
 async function loadArt() {
+  // A keyboard or a short viewport can collapse the sample completely.
+  // Defer the dynamic import and texture allocation until it has a drawable size.
+  if (!host.value || artwork.value) return
+  if (!host.value.clientHeight || !host.value.clientWidth) {
+    waiting ??= new ResizeObserver(() => {
+      if (host.value?.clientWidth && host.value.clientHeight) void loadArt()
+    })
+    waiting.observe(host.value)
+    return
+  }
+  waiting?.disconnect()
   artwork.value = true
   await nextTick()
   if (!host.value) return

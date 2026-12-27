@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vChange } from '@/directives/change'
 import CheckoutBalance from './CheckoutBalance.vue'
 import { useAuth } from '@/composables/useAuth'
 import { invokeCustomerService } from '@/lib/customerDirectory'
@@ -29,6 +30,7 @@ const props = defineProps<{
   selectedSub?: PickupAccount
   canSubmit: boolean
   submitting: boolean
+  submitStatus?: string
 }>()
 const emit = defineEmits<{ submit: [] }>()
 const { t } = useI18n()
@@ -64,7 +66,7 @@ watch(
 )
 const submitLabel = computed(() =>
   props.submitting
-    ? t('customer.checkout.submitting')
+    ? props.submitStatus || t('customer.checkout.submitting')
     : t(props.isTestOrder ? 'testCustomer.submit' : review.value ? 'trade.review' : 'customer.checkout.submit'),
 )
 </script>
@@ -197,6 +199,7 @@ const submitLabel = computed(() =>
           <Button
             class="w-full h-11 text-sm font-semibold shadow-sm"
             size="lg"
+            :aria-busy="submitting"
             :disabled="!canSubmit || submitting"
             @click="emit('submit')"
           >
@@ -217,7 +220,7 @@ const submitLabel = computed(() =>
 
   <!-- 与底部导航对齐的悬浮结算卡片 -->
   <div
-    class="checkout-actions glass fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-3xl border border-border/70 bg-card px-2 py-1.5 md:left-[15rem] md:right-4 lg:hidden"
+    class="checkout-actions fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-3xl border border-border/70 bg-card px-2 py-1.5 md:left-[15rem] md:right-4 lg:hidden"
   >
     <div class="min-w-0 flex-1 pl-2">
       <p v-if="selectedSub && !isTestOrder" class="truncate text-xs font-semibold" :title="selectedSub.account_name">
@@ -228,6 +231,7 @@ const submitLabel = computed(() =>
         class="truncate text-sm font-semibold tabular-nums"
         aria-live="polite"
         :title="priceLabel"
+        v-change="priceLabel"
       >
         {{ priceLabel }}
       </p>
@@ -241,6 +245,7 @@ const submitLabel = computed(() =>
     <Button
       class="min-h-11 h-auto max-w-[58%] shrink-0 gap-1.5 rounded-2xl whitespace-normal px-3 py-2 text-xs font-semibold leading-4 shadow-none sm:text-sm"
       size="lg"
+      :aria-busy="submitting"
       :disabled="!canSubmit || submitting"
       @click="emit('submit')"
     >

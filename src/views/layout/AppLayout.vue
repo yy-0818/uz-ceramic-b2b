@@ -42,6 +42,7 @@ import {
 } from 'lucide-vue-next'
 
 import { provideInventoryAccess } from '@/composables/useInventoryAccess'
+import { motionAllowed } from '@/directives/change'
 import RouteContent from '@/components/ui/RouteContent.vue'
 import { usePageBack } from '@/composables/usePageBack'
 import { useAuth } from '@/composables/useAuth'
@@ -254,6 +255,49 @@ const headerScrolled = ref(false)
 const appHeader = ref<HTMLElement | null>(null)
 const toolsCovered = ref(false)
 const pageContent = ref<HTMLElement | null>(null)
+// Animate content in place after navigation. KeepAlive, scroll anchors and fixed
+// action bars must never acquire a new containing block.
+const depth = (path: string, product: boolean) => (product || path === '/checkout' ? 2 : path.split('/').length - 1)
+watch(
+  [() => route.path, productDetail],
+  ([path, detail], [oldPath, oldDetail], onCleanup) => {
+    if (!motionAllowed() || document.hidden || path === '/chat') return
+    const delta = Math.sign(depth(path, detail) - depth(oldPath, oldDetail))
+    const animations: Animation[] = []
+    const frame = requestAnimationFrame(() => {
+      const page = pageContent.value
+      if (!page || !page.animate) return
+      const targets = page.querySelectorAll<HTMLElement>('[data-page-motion]')
+      const nodes = targets.length ? targets : page.children
+      for (const node of nodes) {
+        if (
+          !(node instanceof HTMLElement) ||
+          !node.offsetWidth ||
+          node.matches('dialog,.sticky,.fixed,.loading-placeholder') ||
+          node.querySelector('.loading-placeholder')
+        )
+          continue
+        const move = delta && node.hasAttribute('data-page-motion') && !node.querySelector('.sticky,.fixed,.cart-dock')
+        // Keep the moving edge within the layout viewport, including 320px WebKit.
+        const bounds = move ? node.getBoundingClientRect() : null
+        const gutter = bounds ? (delta > 0 ? document.documentElement.clientWidth - bounds.right : bounds.left) : 0
+        const distance = Math.max(0, Math.min(14, Math.floor(gutter)))
+        const from = move ? { opacity: 0.55, translate: delta * distance + 'px 0' } : { opacity: 0.68 }
+        animations.push(
+          node.animate([from, { opacity: 1, ...(move ? { translate: '0 0' } : {}) }], {
+            duration: move ? 225 : 175,
+            easing: 'cubic-bezier(.2,.75,.26,1)',
+          }),
+        )
+      }
+    })
+    onCleanup(() => {
+      cancelAnimationFrame(frame)
+      for (const a of animations) a.cancel()
+    })
+  },
+  { flush: 'post' },
+)
 const mobileNav = ref<HTMLElement | null>(null)
 const mobileNavOverContent = ref(false)
 

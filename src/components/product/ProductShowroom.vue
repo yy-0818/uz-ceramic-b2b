@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { patioViews, type PatioView } from '@/lib/roomPlan'
+import { interactionText as ui } from '@/lib/interactionText'
+import { Columns2, ChevronsLeftRight, Eye } from 'lucide-vue-next'
 import ShowroomLoading from './ShowroomLoading.vue'
 import { computed, shallowRef, ref, onMounted, onBeforeUnmount, onActivated, onDeactivated, watch, nextTick } from 'vue'
 import {
@@ -86,6 +88,32 @@ const reflection = computed(() => lightIndex.value === 2)
 const panel = ref(false)
 watch(panel, (value) => scene?.panel(value))
 const ready = ref(false)
+const pending = ref(false)
+const comparison = shallowRef<{ label: string; url: string; image: HTMLCanvasElement }>()
+const sameMaterial = computed(() => comparison.value?.url === props.url && comparison.value?.label === props.model)
+const referenceLayer = ref<HTMLElement>()
+watch(referenceLayer, (el) => {
+  if (el && comparison.value) el.replaceChildren(comparison.value.image)
+})
+watch(comparison, (still, _, onCleanup) => {
+  const el = host.value
+  if (!still || !el) return
+  const { clientWidth: w, clientHeight: h } = el
+  const observer = new ResizeObserver(() => {
+    if (Math.abs(el.clientWidth - w) > 1 || Math.abs(el.clientHeight - h) > 1) comparison.value = undefined
+  })
+  observer.observe(el)
+  onCleanup(() => observer.disconnect())
+})
+const divider = ref(50)
+const clean = ref(false)
+function compare() {
+  const still = scene?.snapshot(1600)
+  if (!still) return
+  divider.value = 50
+  toolsOpen.value = false
+  comparison.value = { label: props.model, url: props.url, image: still }
+}
 const face = ref(0)
 const faceCount = ref(1)
 const lightTile = ref(false)
@@ -98,6 +126,9 @@ let scene: ReturnType<typeof createShowroom> | undefined
 let generation = 0
 let cancel = () => {}
 function stop() {
+  comparison.value = undefined
+  pending.value = false
+  clean.value = false
   fileTicket++
   cancelAnimationFrame(cropFrame)
   clearTimeout(timer)
@@ -179,7 +210,11 @@ const imageAnalysis = shallowRef<Analysis>(),
 const localTexture = computed(() => !!custom.value),
   fileError = ref('')
 // Keep browsing lightweight. Request the larger asset only when paving.
-defineExpose({ light: lightIndex, localTexture })
+function thumbnail() {
+  if (!ready.value || pending.value || localTexture.value || mode.value === 'photo') return
+  return scene?.snapshot(192)?.toDataURL('image/jpeg', 0.66)
+}
+defineExpose({ light: lightIndex, localTexture, thumbnail })
 let requested: Analysis | undefined
 watch([view, imageAnalysis], async ([mode, analysis]) => {
   if (
@@ -288,6 +323,7 @@ function redraw() {
       props.span,
       () => {
         ready.value = true
+        pending.value = false
       },
       pairedWall,
       props.space,
@@ -301,7 +337,7 @@ function redraw() {
     scene.showFace(face.value)
     if (view.value !== 'photo') scene.switchTo(view.value)
     scene.pause(paused.value)
-    scene.warm(warm.value)
+    scene.warm(warm.value, false)
     if (view.value !== 'board' && topView.value) scene.overhead(true)
   } catch {
     prior?.renderer.dispose()
@@ -325,6 +361,28 @@ watch([cropX, cropY, cropZoom], () => {
   cancelAnimationFrame(cropFrame)
   cropFrame = requestAnimationFrame(() => scene?.crop(cropX.value, cropY.value, cropZoom.value))
 })
+// Keep the last frame and relative orbit while the replacement material decodes.
+watch([() => props.url, () => props.wallTile?.url, () => props.model], () => {
+  if (!props.space || props.readonly || !active) return
+  cancel()
+  clearTimeout(timer)
+  fileTicket++
+  original = requested = undefined
+  imageAnalysis.value = custom.value = undefined
+  face.value = 0
+  failed.value = false
+  if (mode.value === 'photo') mode.value = props.initialMode ?? 'floor'
+  pending.value = !!scene
+  active = false
+  void start()
+})
+watch(
+  [view, patioView, lightIndex, () => props.roomSize, expanded, grout, patternSeed, gap, staggered, topView],
+  () => {
+    comparison.value = undefined
+    clean.value = false
+  },
+)
 watch([imageAnalysis, columns, rows, dimensions, () => props.spec], () => {
   clearTimeout(timer)
   timer = window.setTimeout(redraw, 90)
@@ -396,14 +454,14 @@ async function expand() {
 let swipeStart: PointerEvent | undefined
 let lastTap: PointerEvent | undefined
 function beginGesture(event: PointerEvent) {
-  if (!expanded.value || event.pointerType !== 'touch') return
+  if ((!expanded.value && !props.space) || props.readonly || event.button !== 0) return
   swipeStart = event.isPrimary && !toolsOpen.value ? event : undefined
   if (!swipeStart) lastTap = undefined
 }
 function finishGesture(event: PointerEvent) {
   const start = swipeStart
   swipeStart = undefined
-  if (!expanded.value || !start || start.pointerId !== event.pointerId) return
+  if (!start || start.pointerId !== event.pointerId) return
   const horizontal = Math.abs(event.clientX - start.clientX)
   const vertical = event.clientY - start.clientY
   const elapsed = event.timeStamp - start.timeStamp
@@ -414,7 +472,9 @@ function finishGesture(event: PointerEvent) {
     event.timeStamp - lastTap.timeStamp < 340 &&
     Math.hypot(event.clientX - lastTap.clientX, event.clientY - lastTap.clientY) < 32
   lastTap = tap && !doubleTap ? event : undefined
-  if (doubleTap || (elapsed < 360 && vertical > 76 && vertical > horizontal * 3)) dialog.value?.close()
+  if (tap) clean.value = doubleTap ? false : !clean.value
+  if (expanded.value && (doubleTap || (elapsed < 360 && vertical > 76 && vertical > horizontal * 3)))
+    dialog.value?.close()
 }
 function closeTheater() {
   expanded.value = false
@@ -438,6 +498,14 @@ const stageTools = computed(() =>
       label: t('studio.panel'),
       pressed: panel.value,
       activate: () => (panel.value = !panel.value),
+    },
+    {
+      key: 'compare',
+      visible: !!props.space && ready.value && !pending.value && !localTexture.value && !expanded.value,
+      icon: Columns2,
+      label: ui('compare'),
+      hint: ui('compareHint'),
+      activate: compare,
     },
     {
       key: 'settings',
@@ -478,10 +546,11 @@ const stageTools = computed(() =>
           class="stage relative isolate overflow-hidden"
           :class="{ cinema: expanded, contrast: lightTile, amber: warm }"
           :aria-label="model"
-          :aria-busy="!ready"
+          :aria-busy="!ready || pending"
         >
           <div
             ref="host"
+            :inert="!!comparison"
             :class="{ revealed: ready }"
             tabindex="0"
             :aria-label="t('studio.drag')"
@@ -496,8 +565,68 @@ const stageTools = computed(() =>
             @keydown.right.prevent="scene?.orbit(1)"
             class="model-host absolute inset-0 overflow-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
           />
+          <div v-if="comparison" class="comparison absolute inset-0 isolate" @keydown.esc.stop="comparison = undefined">
+            <template v-if="!sameMaterial && !pending">
+              <div
+                ref="referenceLayer"
+                aria-hidden="true"
+                class="comparison-still pointer-events-none absolute inset-0 size-full"
+                :style="{ clipPath: 'inset(0 ' + (100 - divider) + '% 0 0)' }"
+              />
+              <div
+                class="pointer-events-none absolute inset-y-0 w-0.5 bg-white shadow-md"
+                :style="{ left: divider + '%' }"
+              >
+                <span
+                  class="comparison-grip absolute top-1/2 left-1/2 grid size-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-black shadow-lg"
+                >
+                  <ChevronsLeftRight />
+                </span>
+              </div>
+              <input
+                v-model.number="divider"
+                type="range"
+                min="0"
+                max="100"
+                :aria-label="ui('divider')"
+                class="absolute inset-0 size-full touch-none cursor-ew-resize opacity-0"
+              />
+            </template>
+            <div
+              class="comparison-labels pointer-events-none absolute inset-x-2 top-3 flex items-center gap-2 text-xs font-semibold"
+            >
+              <span class="truncate rounded-full bg-black/70 px-3 py-2 text-white">{{ comparison.label }}</span>
+              <span class="ml-auto min-w-0 break-words rounded-2xl bg-black/70 px-3 py-2 text-white">
+                {{ sameMaterial ? ui('compareHint') : model }}
+              </span>
+              <button
+                type="button"
+                class="plate pointer-events-auto shrink-0 rounded-full"
+                :aria-label="t('common.close')"
+                @click="comparison = undefined"
+              >
+                <X />
+              </button>
+            </div>
+          </div>
+          <button
+            v-if="clean"
+            type="button"
+            class="restore-tools plate absolute right-3 top-3 rounded-full"
+            :aria-label="ui('restore')"
+            @click="clean = false"
+          >
+            <Eye />
+          </button>
           <span
-            v-if="roomSize && ready && expanded"
+            v-if="pending"
+            role="status"
+            class="absolute inset-x-0 top-1/2 mx-auto w-fit rounded-full bg-black/70 px-3 py-1.5 text-sm text-white"
+          >
+            {{ t('productMedia.loading') }}
+          </span>
+          <span
+            v-if="roomSize && ready && expanded && !clean"
             class="plate pointer-events-none absolute left-3 bottom-16 md:bottom-14 px-3 py-1.5 text-xs tabular-nums rounded-full max-md:!bottom-[calc(4.875rem+max(10px,env(safe-area-inset-bottom)))] max-md:max-w-[calc(100%-10rem)] max-md:truncate max-md:px-2 max-md:text-[11px]"
           >
             {{ roomSize.length }} × {{ roomSize.width }} × {{ roomSize.height }} m
@@ -515,7 +644,7 @@ const stageTools = computed(() =>
             </div>
           </Transition>
           <div
-            v-if="!readonly"
+            v-if="!readonly && !comparison && !clean"
             class="stage-tools pointer-events-none absolute inset-x-2 top-2 flex items-center justify-end gap-1.5 sm:inset-x-4 sm:top-4"
           >
             <button v-if="expanded" class="plate exit mr-auto" :aria-label="t('studio.exit')" @click="dialog?.close()">
@@ -571,7 +700,7 @@ const stageTools = computed(() =>
             </TooltipProvider>
           </div>
           <div
-            v-if="!readonly"
+            v-if="!readonly && !comparison && !clean"
             class="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-between gap-1 sm:inset-x-4 sm:bottom-4"
           >
             <div v-if="view === 'board'" class="plate hidden rounded-full md:flex">
@@ -629,7 +758,7 @@ const stageTools = computed(() =>
             </div>
           </div>
           <div
-            v-if="expanded && !space"
+            v-if="expanded && !space && !clean"
             class="plate absolute bottom-14 left-1/2 flex -translate-x-1/2 gap-1 rounded-full p-1 sm:bottom-16 lg:bottom-2"
           >
             <button
@@ -853,6 +982,18 @@ const stageTools = computed(() =>
 }
 .stage.amber {
   background: radial-gradient(ellipse at 68% 21%, #ffe6bb, #c8a27c 60%, #946e50);
+}
+.comparison-still :deep(canvas) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.stage .comparison-grip svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+.comparison:has(input:focus-visible) .comparison-grip {
+  outline: 3px solid hsl(var(--primary));
 }
 .model-host {
   opacity: 0;

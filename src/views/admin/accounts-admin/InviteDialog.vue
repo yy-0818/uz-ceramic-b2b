@@ -195,6 +195,7 @@ watch(
 
 <template>
   <Dialog
+    mobile-form
     :open="open"
     :busy="loading"
     @update:open="emit('update:open', $event)"

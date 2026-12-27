@@ -7,6 +7,11 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import { vChange } from '@/directives/change'
+import { interactionText as ui } from '@/lib/interactionText'
+import { notify } from '@/composables/useFeedback'
+import { shallowRef, onBeforeUnmount } from 'vue'
+import { type CartAddition, cartRevision } from '@/composables/useCart'
 import { pageSection } from '@/components/ui/pageSection'
 import { vLoadingSurface } from '@/directives/loadingSurface'
 import { signal } from '@/lib/usageSignal'
@@ -108,6 +113,7 @@ const {
   search,
   query,
   stockFilter,
+  previewCount,
   categoriesWithCount: fullCategories,
   mobileSelection,
   mobileCategory,
@@ -123,10 +129,53 @@ const hub = computed<boolean>(
     role.value !== 'test_customer' &&
     (route.path === '/catalog' ? ['find', 'fav', 'area', 'recent'].includes(String(route.query.hub)) : !!previous),
 )
-const recent = useLocalStorage<string[]>('finder:' + appUser.value?.id + ':recent', [])
+const owner = appUser.value?.id
+const recent = useLocalStorage<string[]>('finder:' + owner + ':recent', [])
+const searching = ref(false)
+const searches = ref<string[]>([])
+watch(
+  () => appUser.value?.id,
+  () => {
+    searches.value = []
+    searching.value = false
+  },
+)
+const suggestions = computed(() =>
+  appUser.value?.id !== owner || !Array.isArray(recent.value)
+    ? []
+    : recent.value
+        .flatMap((id) => {
+          const item = productsById.value.get(id)
+          return item ? [item] : []
+        })
+        .slice(0, 4),
+)
+const suggest = computed(
+  () =>
+    searching.value &&
+    !query.value &&
+    appUser.value &&
+    role.value !== 'test_customer' &&
+    (suggestions.value.length || searches.value.length),
+)
+function rememberSearch() {
+  const term = search.value.trim()
+  if (!term || term.length > 80 || !matchingModels.value.length) return
+  searches.value = [term, ...searches.value.filter((x) => x.toLowerCase() !== term.toLowerCase())].slice(0, 4)
+}
+function leaveSearch(event: FocusEvent) {
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) searching.value = false
+}
+function useSearch(term: string) {
+  search.value = term
+  searching.value = false
+}
 watch(selectedModel, (p) => {
-  if (p && appUser.value && role.value !== 'test_customer')
-    recent.value = [p.product_id, ...recent.value.filter((id) => id !== p.product_id)].slice(0, 32)
+  if (p && appUser.value && owner === appUser.value.id && role.value !== 'test_customer')
+    recent.value = [
+      p.product_id,
+      ...(Array.isArray(recent.value) ? recent.value : []).filter((id) => id !== p.product_id),
+    ].slice(0, 32)
 })
 watch(
   () => route.query.hub,
@@ -295,7 +344,35 @@ function dismissSheet() {
 watch([canOrder, selectedModel], ([allowed, product]) => {
   if (!allowed || !product) dismissSheet()
 })
-function added() {
+const receipt = shallowRef<CartAddition>()
+let receiptTimer: ReturnType<typeof setTimeout>
+const addedCount = computed(() => receipt.value?.lines.reduce((sum, line) => sum + line.boxes, 0) ?? 0)
+const additionLabel = computed(
+  () => ui('added') + ' +' + fmtQuantity(addedCount.value) + ' ' + t('customer.catalog.box'),
+)
+function rowQuantity(id: string) {
+  return receipt.value?.lines[0].product_id === id ? additionLabel.value : t('orderingUi.inCart', { n: cart.qtyOf(id) })
+}
+function dismissReceipt() {
+  clearTimeout(receiptTimer)
+  receipt.value = undefined
+}
+onBeforeUnmount(dismissReceipt)
+onDeactivated(dismissReceipt)
+watch([cart.items, canOrder], dismissReceipt, { deep: true, flush: 'sync' })
+function undoAddition() {
+  const last = receipt.value
+  if (!last) return
+  dismissReceipt()
+  if (last.undo()) notify.info(ui('undone'))
+  else notify.info(ui('stale'))
+}
+function added(batch: CartAddition) {
+  if (batch.revision && batch.revision === cartRevision()) {
+    receipt.value = batch
+    clearTimeout(receiptTimer)
+    receiptTimer = setTimeout(dismissReceipt, 6500)
+  }
   cartPulse.value++
   if (sheetOpen.value) dismissSheet()
   else if (quickOrder.value) closeOptions()
@@ -328,6 +405,10 @@ async function openCart() {
   }
 }
 watch(cartDetailOpen, (open) => {
+  if (open) {
+    cartPulse.value = 0
+    dismissReceipt()
+  }
   isCartPanelOpen.value = open
 })
 
@@ -392,6 +473,8 @@ watch(
 )
 
 function openModel(p: ProductWithColors, fast = false) {
+  rememberSearch()
+  searching.value = false
   if (fast && !wide.value && canOrder.value) {
     quickProduct.value = ''
     selectedProductId.value = p.product_id
@@ -405,6 +488,7 @@ function openModel(p: ProductWithColors, fast = false) {
 }
 
 function enterModel(event: KeyboardEvent) {
+  if (!event.isComposing) rememberSearch()
   if (event.isComposing || !quick.value || !canOrder.value || !query.value || !showModels.value || refreshInFlight)
     return
   const matches = matchingModels.value.filter((p) => p.model.toLowerCase() === query.value)
@@ -624,7 +708,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
             <ShoppingCart
               :key="cartPulse"
               class="size-[18px]"
-              :class="{ 'cart-feedback-icon': cartHasItems && !cartDetailOpen }"
+              :class="{ 'cart-feedback-icon': cartPulse > 0 && cartHasItems && !cartDetailOpen }"
             />
             <span v-if="cartHasItems" class="cart-dot" />
           </span>
@@ -634,7 +718,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
           <span
             class="cart-count flex shrink-0 flex-col items-center gap-0.5 rounded-lg bg-primary-foreground/15 px-2 py-1 text-xs leading-[14px] tabular-nums"
           >
-            <span>{{ fmtQuantity(cartTotalBoxes) }} {{ t('customer.catalog.box') }}</span>
+            <span v-change="cartTotalBoxes">{{ fmtQuantity(cartTotalBoxes) }} {{ t('customer.catalog.box') }}</span>
             <span v-if="fullDetail" class="text-[10px] font-medium leading-3">
               {{ fmtM2(cartTotalM2) }}
             </span>
@@ -645,18 +729,55 @@ const pullEnabled = onPageRefresh(refreshInventory, {
         <div
           class="flex min-w-0 flex-1 items-center rounded-full bg-card/80 ring-1 ring-inset ring-border focus-within:ring-2 focus-within:ring-primary/40"
         >
-          <div class="relative min-w-0 flex-1">
+          <div class="search-field relative min-w-0 flex-1" @focusout="leaveSearch" @keydown.esc="searching = false">
             <Search
               class="max-[359px]:hidden pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
             />
             <Input
               v-model="search"
+              @focus="searching = true"
+              @blur="rememberSearch"
+              @click="searching = true"
               @keydown.enter="enterModel"
               type="search"
               :aria-label="t('catalogUi.searchAll')"
               :placeholder="t(narrow ? 'workspace.modelSearch' : 'catalogUi.searchAll')"
               class="h-11 rounded-full border-0 bg-transparent pl-9 max-[359px]:pl-3 pr-2 text-base sm:text-sm focus-visible:ring-0"
             />
+            <div
+              v-if="suggest"
+              class="search-history absolute left-0 top-full z-30 mt-2 max-h-[42svh] w-[min(21rem,75vw)] overflow-auto rounded-2xl border bg-card p-3 shadow-xl"
+              @mousedown.prevent
+            >
+              <section v-if="searches.length">
+                <h3 class="mb-1 text-xs text-muted-foreground">{{ ui('searches') }}</h3>
+                <div class="flex flex-wrap gap-1">
+                  <button
+                    v-for="term in searches"
+                    :key="term"
+                    type="button"
+                    class="max-w-full truncate rounded-xl bg-muted px-3 py-2 text-sm"
+                    @click="useSearch(term)"
+                  >
+                    {{ term }}
+                  </button>
+                </div>
+              </section>
+              <section v-if="suggestions.length" class="mt-2">
+                <h3 class="mb-1 text-xs text-muted-foreground">{{ ui('recent') }}</h3>
+                <div class="grid grid-cols-2 gap-1">
+                  <button
+                    v-for="item in suggestions"
+                    :key="item.product_id"
+                    class="truncate rounded-xl px-2 py-2 text-left text-sm font-medium hover:bg-muted"
+                    type="button"
+                    @click="openModel(item)"
+                  >
+                    {{ item.model }}
+                  </button>
+                </div>
+              </section>
+            </div>
           </div>
           <CatalogModes v-if="canOrder && showModels" />
         </div>
@@ -714,7 +835,11 @@ const pullEnabled = onPageRefresh(refreshInventory, {
       </div>
       <span v-if="previewVisible" role="status" class="text-xs text-muted-foreground">{{ t('common.loading') }}</span>
     </header>
-    <CatalogStockFilter v-model="stockFilter" v-model:open="filtersOpen" />
+    <CatalogStockFilter
+      v-model="stockFilter"
+      v-model:open="filtersOpen"
+      :preview-count="fetched ? previewCount : undefined"
+    />
 
     <p v-if="role === 'test_customer'" class="mb-3 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
       {{ t('testCustomer.notice') }}
@@ -795,6 +920,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
       <div
         v-else-if="narrow"
         ref="listPanel"
+        data-page-motion
         class="mobile-samples min-w-0"
         :style="{
           '--rail-top': 'calc(3.25rem + env(safe-area-inset-top) + ' + (toolbarHeight + 12) + 'px)',
@@ -852,7 +978,12 @@ const pullEnabled = onPageRefresh(refreshInventory, {
               </div>
             </div>
             <div v-if="quick && canOrder" class="quick-list divide-y divide-border/60">
-              <div v-for="p in pagedModels" :key="p.product_id" class="flex items-center gap-2 py-2">
+              <div
+                v-for="p in pagedModels"
+                :key="p.product_id"
+                v-change="receipt?.lines[0].product_id === p.product_id"
+                class="flex items-center gap-2 py-2"
+              >
                 <button
                   class="size-11 shrink-0"
                   :aria-label="t('workspace.product') + ' ' + p.model"
@@ -880,7 +1011,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
                     </span>
                   </span>
                   <span v-if="cart.qtyOf(p.product_id)" class="text-xs text-primary">
-                    {{ t('orderingUi.inCart', { n: cart.qtyOf(p.product_id) }) }}
+                    {{ rowQuantity(p.product_id) }}
                   </span>
                 </button>
               </div>
@@ -953,7 +1084,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
     </div>
 
     <!-- 第 2 级：型号卡片网格（含图片） -->
-    <div v-else-if="!hub && showModels" ref="listPanel" class="model-list min-w-0">
+    <div v-else-if="!hub && showModels" ref="listPanel" data-page-motion class="model-list min-w-0">
       <div v-if="matchingModels.length === 0" class="py-12 text-center">
         <div class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
           <Search class="h-5 w-5" />
@@ -973,6 +1104,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
         <div
           v-for="p in pagedModels"
           :key="p.product_id"
+          v-change="receipt?.lines[0].product_id === p.product_id"
           class="quick-row flex items-center gap-3 p-3 hover:bg-accent/40"
           :class="{ 'bg-accent shadow-[inset_3px_0_hsl(var(--primary))]': selectedProductId === p.product_id }"
         >
@@ -1011,7 +1143,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
                 v-if="cart.qtyOf(p.product_id)"
                 class="mt-1 inline-block rounded-lg bg-primary/10 px-2 py-1 text-xs font-medium text-primary tabular-nums"
               >
-                {{ t('orderingUi.inCart', { n: cart.qtyOf(p.product_id) }) }}
+                {{ rowQuantity(p.product_id) }}
               </span>
             </span>
             <span
@@ -1073,6 +1205,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
     <div
       v-if="view === 'colors' && selectedModel"
       ref="productPanel"
+      data-page-motion
       :tabindex="splitOrder ? -1 : undefined"
       :aria-label="splitOrder ? selectedModel.model : undefined"
       :role="splitOrder ? 'region' : undefined"
@@ -1207,8 +1340,8 @@ const pullEnabled = onPageRefresh(refreshInventory, {
         @click="openCart"
       >
         <ShoppingCart class="hidden sm:block w-5 h-5" />
-        <span>{{ fmtQuantity(cartTotalBoxes) }} {{ t('customer.catalog.box') }}</span>
-        <span class="text-emerald-100">{{ fmtM2(cartTotalM2) }}</span>
+        <span v-change="cartTotalBoxes">{{ fmtQuantity(cartTotalBoxes) }} {{ t('customer.catalog.box') }}</span>
+        <span v-change="cartTotalM2" class="text-emerald-100">{{ fmtM2(cartTotalM2) }}</span>
       </button>
       <Button class="min-h-11 h-auto whitespace-normal max-w-[55%] gap-2 px-4 sm:px-6 font-bold" @click="goCheckout">
         {{ t('customer.cart.checkoutBtn') }}
@@ -1244,11 +1377,93 @@ const pullEnabled = onPageRefresh(refreshInventory, {
         :category="selectedModel.category"
       />
     </dialog>
+    <Transition name="receipt">
+      <div
+        v-if="receipt && !sheetOpen && !cartDetailOpen && !filtersOpen && !materialPreviewOpen"
+        :aria-live="fullDetail || splitOrder ? 'off' : 'polite'"
+        class="cart-receipt fixed z-40 inset-x-3 mx-auto flex items-center gap-2 rounded-2xl border border-border bg-card p-2 pl-3 text-sm shadow-xl pointer-events-none"
+        :style="{
+          bottom: fullDetail ? 'auto' : 'calc(var(--nav-clearance, 4rem) + ' + (dockHeight + 16) + 'px)',
+          top: fullDetail ? 'calc(var(--safe-top, 0px) + 4rem)' : 'auto',
+        }"
+      >
+        <div class="min-w-0 flex-1">
+          <p class="truncate font-semibold">{{ receipt.lines[0].model }} · L{{ receipt.lines[0].stock_level }}</p>
+          <p class="truncate text-xs text-primary">
+            {{ additionLabel }} ·
+            {{ receipt.lines.map((line) => shadeLabel(line.color_code, t) + ' × ' + line.boxes).join(' · ') }}
+          </p>
+        </div>
+        <button
+          type="button"
+          class="pointer-events-auto px-2 min-h-11 rounded-xl bg-accent text-primary font-semibold"
+          @click="undoAddition"
+        >
+          {{ ui('undo') }}
+        </button>
+      </div>
+    </Transition>
     <CatalogCartDialog v-if="canOrder" v-model:open="cartDetailOpen" :products="productsById" @checkout="goCheckout" />
   </div>
 </template>
 
 <style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  .search-field :deep(input) {
+    transition:
+      background 180ms,
+      box-shadow 180ms,
+      scale 180ms;
+  }
+  .search-field:focus-within :deep(input) {
+    scale: 1 1.035;
+  }
+  .search-field :deep(input:focus) {
+    background: hsl(var(--card));
+    box-shadow: 0 3px 16px hsl(var(--primary) / 0.1);
+  }
+  .search-history {
+    animation: search-in 175ms ease-out;
+    transform-origin: top left;
+  }
+  @keyframes search-in {
+    from {
+      opacity: 0.25;
+      transform: translateY(-4px) scale(0.97);
+    }
+  }
+}
+@media (max-width: 1279px) {
+  .catalog-search .mode-switch {
+    position: relative;
+  }
+  .catalog-search .mode-switch::after {
+    content: '';
+    position: absolute;
+    left: 3px;
+    top: 4px;
+    bottom: 4px;
+    width: 40px;
+    background: hsl(var(--accent));
+    border-radius: 999px;
+    pointer-events: none;
+  }
+  .catalog-search .mode-switch:has(button:last-child[aria-pressed='true'])::after {
+    transform: translateX(44px);
+  }
+  .catalog-search .mode-switch button {
+    position: relative;
+    z-index: 1;
+  }
+  .catalog-search .mode-switch button > span {
+    background: transparent;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .catalog-search .mode-switch::after {
+      transition: transform 210ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+  }
+}
 .sample-rail {
   max-height: max(44px, calc(100dvh - var(--rail-top) - var(--nav-clearance, 4rem) - var(--rail-dock) - 0.75rem));
   scrollbar-width: none;
@@ -1564,30 +1779,37 @@ const pullEnabled = onPageRefresh(refreshInventory, {
   background: #f1faf6;
   color: #104d3e;
 }
-/* A short, damped wiggle followed by 5.52 seconds at rest. */
-@keyframes cart-feedback {
-  0%,
-  8%,
-  100% {
-    transform: rotate(0);
-  }
-  1.6% {
-    transform: rotate(-9deg);
-  }
-  3.2% {
-    transform: rotate(7deg);
-  }
-  4.8% {
-    transform: rotate(-5deg);
-  }
-  6.4% {
-    transform: rotate(3deg);
+.cart-receipt {
+  max-width: min(24rem, calc(100vw - 2rem));
+}
+@media (min-width: 768px) {
+  .cart-receipt {
+    bottom: 5.7rem !important;
+    top: auto !important;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .receipt-enter-active,
+  .receipt-leave-active {
+    transition:
+      opacity 170ms,
+      translate 190ms ease-out;
+  }
+  .receipt-enter-from,
+  .receipt-leave-to {
+    opacity: 0;
+    translate: 0 6px;
+  }
   .cart-feedback-icon {
-    transform-origin: 50% 65%;
-    animation: cart-feedback 6s ease-in-out infinite;
+    animation: cart-feedback 0.32s ease-out;
+  }
+}
+@keyframes cart-feedback {
+  40% {
+    transform: scale(1.16) rotate(-8deg);
+  }
+  70% {
+    transform: scale(0.96);
   }
 }
 </style>

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { vChange } from '@/directives/change'
+import { useMediaQuery } from '@vueuse/core'
+import { interactionText } from '@/lib/interactionText'
+const phone = useMediaQuery('(max-width: 767px)')
 import { useAuth } from '@/composables/useAuth'
 import { accessible } from '@/lib/staffPermissions'
 const { appUser } = useAuth()
@@ -11,7 +15,8 @@ import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import { useCart, type CartItem } from '@/composables/useCart'
 import type { ProductWithColors } from '@/composables/useProducts'
-import { fmtM2 } from '@/lib/formatters'
+import { fmtBoxes, fmtM2 } from '@/lib/formatters'
+import { buyerText } from '@/lib/buyerText'
 import { useI18n } from '@/lib/i18n'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -26,39 +31,42 @@ const lines = computed(() =>
     const option = product?.colors?.find(
       (color) => color.color_code === item.color_code && color.stock_level === item.stock_level,
     )
-    return { item, image: product?.image_url ?? product?.image_urls?.[0], stock: option?.boxes ?? 0 }
+    const stock = Math.max(0, option?.boxes ?? 0)
+    const requested = requestedBoxes(item)
+    return { item, image: product?.image_url ?? product?.image_urls?.[0], stock, requested, short: requested - stock }
   }),
 )
 
-// 草稿与持久化购物车使用相同的商品、色号、等级复合键。
+function malformed(item: CartItem) {
+  const value = draftOf(item)
+  return !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1
+}
+const invalidDraft = computed(() => lines.value.some(({ item }) => malformed(item)))
+const shortage = computed(() => lines.value.some((line) => line.short > 0))
+const boxesTotal = computed(() => lines.value.reduce((sum, line) => sum + line.requested, 0))
+const areaTotal = computed(() => lines.value.reduce((sum, line) => sum + line.requested * line.item.conversion_rate, 0))
 const drafts = reactive(new Map<string, string>())
 function draftOf(item: CartItem) {
   return drafts.get(cart.keyOf(item)) ?? String(item.boxes)
 }
-function setDraft(item: CartItem, value: string) {
-  const key = cart.keyOf(item)
-  if (/^\d*$/.test(value)) drafts.set(key, value)
-  else drafts.set(key, drafts.get(key) ?? '0')
+function requestedBoxes(item: CartItem) {
+  const input = draftOf(item)
+  const boxes = Number(input)
+  return /^[0-9]+$/.test(input) && Number.isSafeInteger(boxes) && boxes > 0 ? boxes : item.boxes
 }
 function setBoxes(item: CartItem, boxes: number) {
-  if (boxes === 0) cart.remove(item.product_id, item.color_code, item.stock_level)
-  else cart.setQty(item.product_id, item.model, item.conversion_rate, boxes, item.color_code, item.stock_level)
+  drafts.delete(cart.keyOf(item))
+  if (boxes > 0 && boxes !== item.boxes)
+    cart.setQty(item.product_id, item.model, item.conversion_rate, boxes, item.color_code, item.stock_level)
 }
-function commitLineDraft(item: CartItem, stock: number) {
-  const key = cart.keyOf(item)
-  const raw = drafts.get(key)
-  if (raw === undefined) return
-  drafts.delete(key)
-  const parsed = Number(raw)
-  const boxes = Number.isFinite(parsed) ? Math.min(parsed, stock) : 0
-  if (boxes !== item.boxes) setBoxes(item, boxes)
+function commitDrafts() {
+  for (const { item, requested } of lines.value) setBoxes(item, requested)
+  drafts.clear()
 }
-function adjust(item: CartItem, stock: number, delta: number) {
-  commitLineDraft(item, stock)
-  const current = cart.qtyOfColor(item.product_id, item.color_code, item.stock_level)
-  const next = Math.max(0, current + delta)
-  if (delta > 0 && next > stock) return
-  setBoxes(item, next)
+function checkout() {
+  if (invalidDraft.value) return
+  commitDrafts()
+  if (!shortage.value) emit('checkout')
 }
 
 watch(cart.count, (count) => {
@@ -67,13 +75,20 @@ watch(cart.count, (count) => {
 // 关闭抽屉时，键盘仍聚焦的数量框可能还没触发 blur。
 watch(open, (value) => {
   if (value || drafts.size === 0) return
-  for (const { item, stock } of lines.value) commitLineDraft(item, stock)
-  drafts.clear()
+  commitDrafts()
 })
 </script>
 
 <template>
-  <Dialog v-model:open="open" :title="t('customer.cart.title')" size="lg" class="self-end md:self-auto" focus-content>
+  <Dialog
+    v-model:open="open"
+    :bottom-sheet="phone"
+    :swipe-to-close="phone"
+    :title="t('customer.cart.title')"
+    size="lg"
+    class="self-end md:self-auto"
+    focus-content
+  >
     <RouterLink
       v-if="appUser && accessible(appUser, '/purchase')"
       to="/purchase"
@@ -90,7 +105,7 @@ watch(open, (value) => {
     <div v-else>
       <ul class="space-y-2">
         <li
-          v-for="{ item, image, stock } in lines"
+          v-for="{ item, image, stock, requested, short } in lines"
           :key="cart.keyOf(item)"
           class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 rounded-2xl border border-border/50 bg-card p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:p-4"
         >
@@ -103,7 +118,9 @@ watch(open, (value) => {
               <span class="font-mono">{{ shadeLabel(item.color_code, t) }}</span>
               · L{{ item.stock_level }}
               <span class="block tabular-nums">{{ item.conversion_rate }} {{ t('customer.checkout.m2PerBox') }}</span>
-              <strong class="block text-primary tabular-nums">≈ {{ fmtM2(item.boxes * item.conversion_rate) }}</strong>
+              <strong v-change="requested" class="block text-primary tabular-nums">
+                ≈ {{ fmtM2(requested * item.conversion_rate) }}
+              </strong>
             </p>
           </div>
           <!-- 步进器：[-] [input] [+]，中间是可直接键入的数量框 -->
@@ -113,33 +130,30 @@ watch(open, (value) => {
             <button
               type="button"
               class="grid h-11 w-11 place-items-center rounded-md border bg-background hover:bg-muted transition active:scale-95 disabled:opacity-40 disabled:hover:bg-background"
-              :disabled="draftOf(item) === '0'"
+              :disabled="requested <= 1"
               :aria-label="t('common.decrease')"
-              @click="adjust(item, stock, -1)"
+              @click="setBoxes(item, requested - 1)"
             >
               <Minus class="h-3.5 w-3.5" />
             </button>
             <input
               type="number"
               inputmode="numeric"
-              min="0"
-              :max="stock"
+              min="1"
+              :aria-invalid="short > 0 || malformed(item)"
               :value="draftOf(item)"
               :aria-label="t('customer.cart.qty')"
-              class="h-11 w-12 min-w-0 rounded-md sm:w-16 border bg-background text-center font-mono text-base font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-primary/40"
-              @input="setDraft(item, ($event.target as HTMLInputElement).value)"
-              @blur="commitLineDraft(item, stock)"
-              @keydown.enter.prevent="
-                commitLineDraft(item, stock)
-                ;($event.target as HTMLInputElement).blur()
-              "
+              class="h-11 w-20 min-w-0 rounded-md border bg-background text-center font-mono text-base font-semibold tabular-nums aria-[invalid=true]:border-destructive [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-primary/40"
+              @input="drafts.set(cart.keyOf(item), ($event.target as HTMLInputElement).value)"
+              @blur="setBoxes(item, requested)"
+              @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
             />
             <button
               type="button"
               class="grid h-11 w-11 place-items-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition active:scale-95 disabled:opacity-40"
-              :disabled="Number(draftOf(item)) >= stock"
+              :disabled="requested >= stock"
               :aria-label="t('common.increase')"
-              @click="adjust(item, stock, 1)"
+              @click="setBoxes(item, requested + 1)"
             >
               <Plus class="h-3.5 w-3.5" />
             </button>
@@ -153,6 +167,18 @@ watch(open, (value) => {
           >
             <Trash2 class="size-4" />
           </button>
+          <div
+            v-if="short > 0 || malformed(item)"
+            class="motion-safe:animate-in motion-safe:fade-in col-span-full flex flex-wrap items-center justify-between gap-2 rounded-xl bg-destructive/5 p-2 text-sm"
+          >
+            <p v-if="malformed(item)" role="alert" class="text-destructive">{{ interactionText('invalid') }}</p>
+            <p v-else role="alert" class="text-destructive">
+              {{ t('orderingUi.available', { n: stock }) }} · {{ t('purchase.short') }} {{ fmtBoxes(short) }}
+            </p>
+            <Button v-if="stock && !malformed(item)" size="sm" variant="outline" @click="setBoxes(item, stock)">
+              {{ t('orderingUi.useAvailable', { n: stock }) }}
+            </Button>
+          </div>
         </li>
       </ul>
     </div>
@@ -162,14 +188,17 @@ watch(open, (value) => {
       <div class="space-y-3">
         <div class="flex items-center justify-between text-sm">
           <span class="text-muted-foreground">{{ t('customer.cart.totalBoxes') }}</span>
-          <span class="font-mono font-semibold">{{ cart.totalBoxes() }}</span>
+          <span v-change="boxesTotal" class="font-mono font-semibold">{{ boxesTotal }}</span>
         </div>
         <div class="flex items-center justify-between text-sm">
           <span class="text-muted-foreground">{{ t('customer.cart.totalM2') }}</span>
-          <span class="text-lg font-semibold tabular-nums">{{ fmtM2(cart.totalM2()) }}</span>
+          <span v-change="areaTotal" class="text-lg font-semibold tabular-nums">{{ fmtM2(areaTotal) }}</span>
         </div>
-        <p class="text-xs text-muted-foreground">{{ t('customer.checkout.subAccountHint') }}</p>
-        <Button class="h-12 w-full gap-2 font-semibold" @click="emit('checkout')">
+        <p class="text-xs text-muted-foreground">
+          {{ shortage ? buyerText('shortage') : t('customer.checkout.subAccountHint') }}
+        </p>
+        <Button v-if="shortage" class="h-12 w-full" @click="open = false">{{ buyerText('keep') }}</Button>
+        <Button v-else :disabled="invalidDraft" class="h-12 w-full gap-2 font-semibold" @click="checkout">
           {{ t('customer.cart.checkoutBtn') }}
         </Button>
       </div>

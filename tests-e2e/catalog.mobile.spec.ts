@@ -541,6 +541,9 @@ test('catalog stock presets, custom ranges, cancel and reset work at 320px', asy
   ] as const) {
     await openFilters()
     await page.getByRole('radio', { name, exact: true }).check()
+    await expect(page.getByRole('dialog').getByRole('button', { name: '应用', exact: true })).toContainText(
+      String(count),
+    )
     await apply()
     await expect(cards).toHaveCount(count)
   }
@@ -1961,7 +1964,8 @@ test('missing receipt variant blocks ordering until a stocked option is selected
   const icon = filledCart.locator('svg')
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await expect(icon).toHaveCSS('animation-name', /cart-feedback/)
-  await expect(icon).toHaveCSS('animation-duration', '6s')
+  await expect(icon).toHaveCSS('animation-duration', '0.32s')
+  await expect(icon).toHaveCSS('animation-iteration-count', '1')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(icon).toHaveCSS('animation-name', 'none')
   await expect(filledCart.locator('.cart-count')).toContainText('5 箱')
@@ -2284,6 +2288,20 @@ test('mobile quick sheet keeps the result position and URL for dismissal and mul
     await expect(page.getByRole('searchbox')).toHaveValue('B12DE')
   }
   await expect(page.locator('.cart-count')).toContainText('75 箱')
+  const receipt = page.locator('.cart-receipt')
+  await expect(row).toContainText('本次新增 +75 箱')
+  await expect(receipt).toContainText('D3 × 70')
+  await expect(receipt).toContainText('D2 × 5')
+  await expect(receipt).toHaveCSS('opacity', '1')
+  await page.screenshot({ path: test.info().outputPath('addition.png'), scale: 'css', animations: 'disabled' })
+  await receipt.getByRole('button', { name: '撤销本次' }).click()
+  await expect(receipt).toHaveCount(0)
+  await expect(page.locator('.cart-count')).not.toContainText('75 箱')
+  await expect.poll(state).toEqual(before)
+  await page.getByRole('searchbox').fill('')
+  await expect(page.locator('.search-history')).toContainText('B12DE24469')
+  await page.locator('.search-history').getByRole('button', { name: 'B12DE', exact: true }).click()
+  await expect(page.getByRole('searchbox')).toHaveValue('B12DE')
 })
 
 test('quick sheet allows grade and calculator popovers on a small customer screen', async ({ page }) => {

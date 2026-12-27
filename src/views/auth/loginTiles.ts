@@ -86,11 +86,19 @@ export function mountTiles(
   }
   group.rotation.y = -0.49
   function tick(now: number) {
+    if (!onScreen || document.hidden || motion.matches) return
     render(now)
     frame = requestAnimationFrame(tick)
   }
+  let onScreen = false
+  const intersection = new IntersectionObserver(([entry]) => {
+    onScreen = entry.isIntersecting
+    refresh()
+  })
+  intersection.observe(host)
   function refresh() {
     cancelAnimationFrame(frame)
+    if (!onScreen || document.hidden || !host.clientWidth || !host.clientHeight) return
     const ratio = Math.min(devicePixelRatio, 2)
     renderer.setSize(host.clientWidth * ratio, host.clientHeight * ratio, false)
     render(performance.now())
@@ -98,10 +106,13 @@ export function mountTiles(
   }
   const observer = new ResizeObserver(refresh)
   observer.observe(host)
+  document.addEventListener('visibilitychange', refresh)
   motion.addEventListener('change', refresh)
   host.append(renderer.domElement)
   function dispose() {
     observer.disconnect()
+    intersection.disconnect()
+    document.removeEventListener('visibilitychange', refresh)
     motion.removeEventListener('change', refresh)
     cancelAnimationFrame(frame)
     renderer.domElement.removeEventListener('webglcontextlost', lost)

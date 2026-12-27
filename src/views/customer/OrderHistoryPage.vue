@@ -4,6 +4,8 @@
 -->
 <script setup lang="ts">
 import MobileActions from '@/components/ui/MobileActions.vue'
+import { vChoiceRail } from '@/directives/choiceRail'
+import { vChange } from '@/directives/change'
 import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useRoute } from 'vue-router'
@@ -449,20 +451,25 @@ const pullEnabled = onPageRefresh(
           </div>
         </details>
         <div
-          v-if="start || end || keyword || ordersApi.hasMore.value || focus"
+          v-if="start || end || keyword || ordersApi.hasMore.value || focus || statusFilter !== 'all'"
           class="flex basis-full items-center flex-wrap gap-2 text-xs text-muted-foreground"
         >
           <button
-            v-if="start || end || keyword || focus"
-            class="flex items-center min-h-8 px-2 gap-1 rounded-md text-primary bg-primary/10"
+            v-if="start || end || keyword || focus || statusFilter !== 'all'"
+            class="flex max-w-full flex-wrap items-center min-h-8 px-2 gap-1 rounded-md text-primary bg-primary/10"
             @click="clearFilters"
           >
+            <span v-if="statusFilter !== 'all'">
+              {{ t(statusFilter === 'issued' ? 'trade.issued' : 'orders.status.' + statusFilter) }}
+            </span>
+            <span v-if="keyword" class="max-w-32 truncate">{{ keyword }}</span>
+            <span v-for="queue in queues.filter((k) => k === focus)" :key="queue">{{ oc(queue) }}</span>
             {{ start }} {{ end }} {{ oc('reset') }}
             <X class="size-3" />
           </button>
           <span aria-live="polite">{{ filteredOrders.length }} / {{ totalCount }}</span>
         </div>
-        <div class="rails states" @click="revealChoice">
+        <div v-choice-rail class="rails states" @click="revealChoice">
           <Button
             v-for="s in STATUSES"
             :key="s"
@@ -482,7 +489,7 @@ const pullEnabled = onPageRefresh(
             </Badge>
           </Button>
         </div>
-        <div class="rails lanes text-xs" @click="revealChoice">
+        <div v-choice-rail class="rails lanes text-xs" @click="revealChoice">
           <button
             v-for="k in queues"
             :key="k"
@@ -546,7 +553,7 @@ const pullEnabled = onPageRefresh(
       </div>
       <template v-else-if="filteredOrders.length">
         <div class="grid gap-2 bg-muted/40 p-2 md:min-h-0 md:flex-1 md:overflow-y-auto lg:hidden content-start">
-          <article v-for="o in filteredOrders" :key="o.id" class="order-tile relative">
+          <article v-for="o in filteredOrders" :key="o.id" data-critical class="order-tile relative">
             <RouterLink
               :to="'/orders/' + o.id"
               :data-row-order="o.id"
@@ -558,7 +565,7 @@ const pullEnabled = onPageRefresh(
                 <strong class="text-sm tabular-nums">
                   {{ o.order_no }}
                 </strong>
-                <Badge :data-order-status="historyStatus(o)">
+                <Badge v-change="historyStatus(o)" :data-order-status="historyStatus(o)">
                   {{ statusText(o) }}
                 </Badge>
               </div>
@@ -651,6 +658,7 @@ const pullEnabled = onPageRefresh(
               <TableRow
                 v-for="o in filteredOrders"
                 :key="o.id"
+                data-critical
                 class="order-row"
                 @click="openRow($event, o.id)"
                 :class="['cancelled', 'shipped'].includes(o.status) ? 'bg-muted/30 text-muted-foreground' : ''"
@@ -673,7 +681,7 @@ const pullEnabled = onPageRefresh(
                   {{ fmtM2((o.items ?? []).reduce((s, i) => s + Number(i.m2_total ?? 0), 0)) }}
                 </TableCell>
                 <TableCell>
-                  <Badge :data-order-status="historyStatus(o)">
+                  <Badge v-change="historyStatus(o)" :data-order-status="historyStatus(o)">
                     {{ statusText(o) }}
                   </Badge>
                   <p
@@ -753,6 +761,14 @@ const pullEnabled = onPageRefresh(
   background: hsl(var(--primary) / 0.08);
 }
 .rails {
+  position: relative;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade-start, 0px),
+    black calc(100% - var(--fade-end, 0px)),
+    transparent
+  );
   display: flex;
   align-items: center;
   gap: 4px;
@@ -779,7 +795,24 @@ const pullEnabled = onPageRefresh(
 .states button[aria-pressed='true'] {
   color: hsl(var(--primary));
   background: hsl(var(--primary) / 0.06);
-  box-shadow: inset 0 -2px hsl(var(--primary));
+}
+.states::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: var(--choice-width);
+  height: 2px;
+  background: hsl(var(--primary));
+  transform: translateX(var(--choice-x));
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .states::before {
+    transition:
+      transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      width 200ms;
+  }
 }
 .lanes button[aria-pressed] {
   display: flex;

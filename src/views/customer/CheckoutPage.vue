@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { oc } from '@/lib/orderCenter'
+import { buyerText } from '@/lib/buyerText'
 import { shadeLabel } from '@/lib/shadeLabel'
 
-import { confirmAction } from '@/composables/useFeedback'
+import { interactionText as ui } from '@/lib/interactionText'
+import { notify, confirmAction } from '@/composables/useFeedback'
 import { invalidatePages } from '@/lib/pageCache'
 
 import { orderRpc } from '@/lib/orderRpc'
@@ -68,7 +70,14 @@ const simulated = ref(false)
 const truckNo = ref('')
 const remark = ref('')
 const submitting = ref(false)
+const verifying = ref(false)
+const submitStatus = computed(() =>
+  checkingStock.value ? t('orderingUi.checking') : verifying.value ? ui('verify') : t('customer.checkout.submitting'),
+)
+const errorPanel = ref<HTMLElement>()
+
 const errMsg = ref<string | null>(null)
+const existingOrder = ref<{ id: string; number: string }>()
 
 const totalBoxes = computed(() => cart.totalBoxes())
 const country = ref('')
@@ -103,6 +112,7 @@ watch(
   priceInput,
   () => {
     priorQuote.value = null
+    existingOrder.value = undefined
   },
   { flush: 'sync' },
 )
@@ -160,6 +170,7 @@ onMounted(async () => {
     const operation = localStorage.getItem(key)
     if (!operation) return
     submitting.value = true
+    verifying.value = true
     const id = await lookup(operation)
     if (!active || buyer !== auth.authUser.value?.id || revision !== cartRevision()) return
     if (id) {
@@ -170,6 +181,7 @@ onMounted(async () => {
   } catch {
     errMsg.value = String(t('pricing.verify'))
   } finally {
+    verifying.value = false
     submitting.value = false
   }
 })
@@ -179,6 +191,7 @@ const finishUpload = async (onlyId?: string) => {
   const pending = unfinished.value
   if (!pending || pending.buyer !== auth.authUser.value?.id) return
   submitting.value = true
+  errMsg.value = null
   try {
     await attachments.uploadAll(pending.id, pending.account, pending.buyer, onlyId)
     attachments.reset()
@@ -247,6 +260,7 @@ const onSubmit = async () => {
     note === (remark.value.trim() || null)
   submitting.value = true
   errMsg.value = null
+  existingOrder.value = undefined
   try {
     if (!(await checkStock())) {
       await nextTick()
@@ -274,7 +288,9 @@ const onSubmit = async () => {
     const key = pendingKey(buyer, revision)
     const prior = localStorage.getItem(key)
     if (prior && prior !== id) {
+      verifying.value = true
       const result = await lookup(prior)
+      verifying.value = false
       if (!unchanged()) return
       if (result) {
         localStorage.removeItem(key)
@@ -300,11 +316,12 @@ const onSubmit = async () => {
           title: t('members.duplicate'),
           description: t('members.repeat', { number: match[2] }),
         })
-        if (!proceed || !unchanged()) {
-          localStorage.removeItem(key)
-          throw Error(t('common.cancel'))
-        }
-        return submit(match[1])
+        const current = unchanged()
+        if (current && proceed) return submit(match[1])
+        if (localStorage.getItem(key) === id) localStorage.removeItem(key)
+        if (current) existingOrder.value = { id: match[1], number: match[2] }
+        else if (active && buyer === auth.authUser.value?.id) errMsg.value = t('pricing.changed')
+        return null
       })
       .catch(async (error) => {
         if (
@@ -320,13 +337,15 @@ const onSubmit = async () => {
           localStorage.removeItem(key)
           throw error
         }
+        verifying.value = true
         const result = await lookup(id)
         if (!result) throw error
         return { id: result }
       })
-    if (!active || buyer !== auth.authUser.value?.id) return
+    if (!order || !active || buyer !== auth.authUser.value?.id) return
     localStorage.removeItem(key)
     unfinished.value = { id: order.id, account, buyer }
+    notify.success(ui('created'))
     if (revision === cartRevision()) cart.clear()
     resetOrders()
     await finishUpload()
@@ -354,6 +373,10 @@ const onSubmit = async () => {
     }
   } finally {
     submitting.value = false
+    verifying.value = false
+    await nextTick()
+    if (active && errMsg.value && !unfinished.value)
+      (stockNotice.value || errorPanel.value)?.scrollIntoView({ block: 'center' })
   }
 }
 
@@ -371,7 +394,13 @@ const pullEnabled = onPageRefresh(
 </script>
 <template>
   <Card v-if="unfinished" class="p-4 space-y-3">
-    <p role="status">{{ unfinished.id }} · {{ errMsg || t('pricing.loading') }}</p>
+    <div role="status" class="break-words">
+      <div class="flex items-center gap-2 text-primary font-semibold">
+        <CheckCircle2 class="size-5" />
+        {{ ui('created') }}
+      </div>
+      <p>{{ errMsg || (attachments.items.value.length ? ui('files') : '') }}</p>
+    </div>
     <div v-for="file in attachments.items.value" :key="file.id" class="flex flex-wrap items-center gap-2">
       <span class="break-all">{{ file.file.name }}</span>
       <span>{{ file.linked ? '✓' : file.error ? '×' : (file.progress ?? 0) + '%' }}</span>
@@ -387,8 +416,15 @@ const pullEnabled = onPageRefresh(
     </Button>
   </Card>
   <div v-else :inert="submitting">
+    <div
+      v-if="!isTestOrder && !simulated && itemsCount"
+      class="sticky top-[calc(3.25rem+env(safe-area-inset-top))] z-10 flex items-center gap-3 bg-background py-2 text-xs text-primary sm:hidden"
+    >
+      <div class="h-1 flex-1 rounded-full bg-muted"><div class="h-full w-2/3 rounded-full bg-primary" /></div>
+      {{ t('customer.checkout.stepLabel') }}
+    </div>
     <header
-      class="glass relative overflow-hidden rounded-2xl border border-border/60 bg-card px-4 sm:px-6 py-4 sm:py-5 mb-4"
+      class="max-sm:hidden glass relative overflow-hidden rounded-2xl border border-border/60 bg-card px-4 sm:px-6 py-4 sm:py-5 mb-4"
     >
       <div class="relative flex items-start gap-2">
         <Button size="icon" variant="ghost" class="h-8 w-8 shrink-0 -ml-1" @click="goBack">
@@ -476,10 +512,10 @@ const pullEnabled = onPageRefresh(
       class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_clamp(340px,30vw,420px)] gap-5 lg:gap-6 pb-[72px] md:pb-16 lg:pb-0"
     >
       <!-- ============ 左侧：订单表单（单一容器，4 个 section） ============ -->
-      <Card class="overflow-hidden">
+      <Card data-page-motion class="overflow-hidden">
         <CardContent class="p-0">
           <!-- 顶部：表单标题 + 摘要信息（数量 / 体积） -->
-          <div class="px-5 sm:px-6 py-4 border-b bg-muted/20 flex items-center gap-3">
+          <div class="hidden sm:flex px-5 sm:px-6 py-4 border-b bg-muted/20 items-center gap-3">
             <div class="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
               <Receipt class="h-4 w-4 text-primary" />
             </div>
@@ -741,9 +777,19 @@ const pullEnabled = onPageRefresh(
             :attachments="attachments"
             :parent-account-id="parentAccountId"
           />
-          <!-- 错误条（贴近 section 下方） -->
+          <p
+            v-if="existingOrder && !errMsg"
+            role="status"
+            class="m-5 flex flex-wrap gap-2 rounded-xl bg-muted p-3 text-sm"
+          >
+            {{ buyerText('cancelled') }}
+            <RouterLink class="text-primary underline" :to="'/orders/' + existingOrder.id">
+              {{ t('pricing.viewOrder') }} · {{ existingOrder.number }}
+            </RouterLink>
+          </p>
           <div
             v-if="errMsg"
+            ref="errorPanel"
             class="mx-5 sm:mx-6 my-5 flex gap-2.5 border border-destructive/30 bg-destructive/5 text-destructive rounded-lg p-2.5 text-xs"
           >
             <AlertCircle class="h-4 w-4 shrink-0 mt-0.5" />
@@ -781,8 +827,10 @@ const pullEnabled = onPageRefresh(
         :selected-sub="selectedSub"
         :can-submit="canSubmit"
         :submitting="submitting"
+        :submit-status="submitStatus"
         @submit="onSubmit"
       />
     </div>
   </div>
+  <p class="sr-only" role="status">{{ submitting && !unfinished ? submitStatus : '' }}</p>
 </template>

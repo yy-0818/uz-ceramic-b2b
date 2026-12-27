@@ -91,7 +91,8 @@ watch(
   floor,
   () => {
     dimensions.value = undefined
-    split.value = { columns: 0, rows: 0 }
+    // Use the incoming SKU's physical dimensions, retaining the room's paving.
+    if (split.value.settings) split.value = { ...split.value, settings: { ...split.value.settings, size: undefined } }
   },
   { flush: 'sync' },
 )
@@ -213,6 +214,13 @@ watch(
     if (next) size.value = next
   },
 )
+const previews = shallowRef<Record<string, string>>({})
+const planKey = (p: Plan) => JSON.stringify(p)
+function previewFor(p: Plan) {
+  if (![p.floor, p.wall].every((id) => !id || rows.value.some((x) => x.product_id === id))) return
+  const uri = previews.value[planKey(p)]
+  return typeof uri === 'string' && uri.startsWith('data:image/jpeg;base64,') ? uri : undefined
+}
 const saved = ref<Plan[]>([]),
   message = ref(''),
   link = ref('')
@@ -221,12 +229,18 @@ watch(
   storageKey,
   (key) => {
     saved.value = []
+    previews.value = {}
     if (!key) return
     try {
       const data = JSON.parse(localStorage.getItem(key) || '[]')
       if (Array.isArray(data)) saved.value = data.map((x) => readPlan(JSON.stringify(x))).filter((x): x is Plan => !!x)
     } catch {
       message.value = 'feedback.failed'
+    }
+    try {
+      previews.value = JSON.parse(localStorage.getItem(key + ':thumbnails') || '{}') ?? {}
+    } catch {
+      previews.value = {}
     }
   },
   { immediate: true },
@@ -249,12 +263,26 @@ watch(
   },
   { flush: 'sync' },
 )
-function persist(list: Plan[]) {
+function persist(list: Plan[], thumbnail?: string) {
   if (!storageKey.value) return
   try {
+    // Reclaim optional previews first so the plan data always has priority.
+    localStorage.removeItem(storageKey.value + ':thumbnails')
     localStorage.setItem(storageKey.value, JSON.stringify(list))
     saved.value = list
     message.value = 'plans.saved'
+    // Thumbnails are a disposable cache. A full quota must never prevent saving the plan.
+    const cache: Record<string, string> = {}
+    for (const [i, p] of list.slice(0, 12).entries()) {
+      const uri = i === 0 && thumbnail ? thumbnail : previewFor(p)
+      if (uri) cache[planKey(p)] = uri
+    }
+    previews.value = cache
+    try {
+      localStorage.setItem(storageKey.value + ':thumbnails', JSON.stringify(cache))
+    } catch {
+      /* Keep only the in-memory previews if storage is full. */
+    }
   } catch {
     message.value = 'feedback.failed'
   }
@@ -265,15 +293,18 @@ function save() {
     message.value = 'plans.invalid'
     return
   }
-  persist([p, ...saved.value.filter((x) => JSON.stringify(x) !== JSON.stringify(p))])
+  p.light = building.value?.light ?? indoor.value?.light
+  persist([p, ...saved.value.filter((x) => JSON.stringify(x) !== JSON.stringify(p))], indoor.value?.thumbnail())
 }
 const indoor = ref<InstanceType<typeof ProductShowroom>>()
 const building = ref<InstanceType<typeof Facade>>()
 const preset = ref<Snapshot>()
+const savedLight = ref<number>()
 watch(
   [floor, wall, space],
   () => {
     preset.value = undefined
+    savedLight.value = undefined
   },
   { flush: 'sync' },
 )
@@ -292,6 +323,7 @@ function restore(p?: Plan, snapshot?: Snapshot) {
   if (library.value) library.value.open = false
   dimensions.value = split.value.settings?.size
   preset.value = snapshot
+  savedLight.value = p.light
   version.value++
   target.value = 'floor'
   query.value = ''
@@ -478,6 +510,14 @@ const pullEnabled = onPageRefresh(
             </summary>
             <div v-for="(p, i) in saved" :key="i" class="flex items-center gap-2 border-t py-1">
               <button class="text-left flex-1 py-2" @click="restore(p)">
+                <img
+                  v-if="previewFor(p)"
+                  :src="previewFor(p)"
+                  alt=""
+                  width="72"
+                  height="48"
+                  class="mr-2 inline-block h-12 rounded-lg object-cover"
+                />
                 {{ t('plans.' + p.space) }} ·
                 {{
                   [p.floor, p.wall]
@@ -511,7 +551,7 @@ const pullEnabled = onPageRefresh(
         <Facade
           ref="building"
           :key="version"
-          :initial-light="preset?.light"
+          :initial-light="preset?.light ?? savedLight"
           :initial-view="preset?.view"
           v-if="space === 'facade' && primary"
           :main="{ url: image(primary), size: primarySpec, finish: finish(primary).finish }"
@@ -519,9 +559,9 @@ const pullEnabled = onPageRefresh(
         />
         <ProductShowroom
           ref="indoor"
-          :initial-light="preset?.light"
+          :initial-light="preset?.light ?? savedLight"
           v-else-if="space !== 'facade'"
-          :key="JSON.stringify([floor, wall, space, version])"
+          :key="JSON.stringify([space, version])"
           :space="space"
           :room-size="size"
           @layout="split = $event"
@@ -1022,6 +1062,8 @@ const pullEnabled = onPageRefresh(
     right: 74px;
     bottom: max(10px, env(safe-area-inset-bottom));
   }
+  .gallery :deep(.comparison-labels),
+  .gallery :deep(.restore-tools),
   .gallery :deep(.stage-tools) {
     top: calc(var(--toolbar-height) + 8px + max(8px, env(safe-area-inset-top)));
   }

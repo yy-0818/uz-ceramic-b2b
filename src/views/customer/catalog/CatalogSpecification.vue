@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vChange } from '@/directives/change'
 import PurchaseRecords from '@/components/PurchaseRecords.vue'
 import { shadeLabel } from '@/lib/shadeLabel'
 
@@ -11,7 +12,7 @@ import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import { availableBoxes } from './useCatalogInventory'
-import { useCart } from '@/composables/useCart'
+import { type CartAddition, type CartItem, useCart } from '@/composables/useCart'
 import type { ProductWithColors } from '@/composables/useProducts'
 import { fmtQuantity, fmtM2 } from '@/lib/formatters'
 import { useI18n } from '@/lib/i18n'
@@ -21,7 +22,7 @@ const customer = computed(() =>
   appUser.value && ['customer', 'fin_customer'].includes(appUser.value.role) ? appUser.value.id : '',
 )
 const props = defineProps<{ product: ProductWithColors; initialLevel?: number; initialColor?: string }>()
-const emit = defineEmits<{ added: [] }>()
+const emit = defineEmits<{ added: [receipt: CartAddition] }>()
 const { t, numberLocale, locale } = useI18n()
 const cart = useCart()
 
@@ -53,6 +54,12 @@ const gradeOptions = computed(() => {
 })
 const quantity = ref<number | string>(1)
 const addedBoxes = ref(0)
+watch(
+  () => cart.totalBoxes(),
+  (boxes, previous) => {
+    if (boxes < previous) addedBoxes.value = 0
+  },
+)
 let addFeedbackTimer: ReturnType<typeof setTimeout> | undefined
 onBeforeUnmount(() => clearTimeout(addFeedbackTimer))
 onDeactivated(() => {
@@ -262,36 +269,28 @@ const addBoxes = computed(() => (multi.value ? batchBoxes.value : enteredBoxes.v
 const addSpecification = () => {
   const model = props.product
   const boxes = addBoxes.value
-  if (multi.value) {
-    if (!validBatch.value) return
-    cart.addLines(
-      rows.value
-        .filter((row) => row.boxes > 0)
-        .map((row) => ({
-          product_id: model.product_id,
-          model: model.model,
-          conversion_rate: conversionRate.value,
-          stock_level: row.stock_level === 2 ? 2 : 1,
-          color_code: row.color_code,
-          boxes: row.boxes,
-        })),
-    )
-    drafts.value.clear()
-  } else {
-    const option = specification.value
-    if (!option || !canAdd.value) return
-    cart.setQty(
-      model.product_id,
-      model.model,
-      conversionRate.value,
-      inCart.value + boxes,
-      option.color_code,
-      option.stock_level,
-    )
-  }
+  if (multi.value ? !validBatch.value : !canAdd.value) return
+  const lines: CartItem[] = []
+  const selection = multi.value
+    ? rows.value.filter((row) => row.boxes > 0)
+    : specification.value
+      ? [{ ...specification.value, boxes }]
+      : []
+  for (const row of selection)
+    lines.push({
+      product_id: model.product_id,
+      model: model.model,
+      conversion_rate: conversionRate.value,
+      stock_level: row.stock_level === 2 ? 2 : 1,
+      color_code: row.color_code,
+      boxes: row.boxes,
+    })
+  if (!lines.length) return
+  const receipt = cart.addLines(lines)
+  if (multi.value) drafts.value.clear()
   boxDraft = undefined
   addedBoxes.value = boxes
-  emit('added')
+  emit('added', receipt)
   clearTimeout(addFeedbackTimer)
   addFeedbackTimer = setTimeout(() => {
     addedBoxes.value = 0
@@ -627,7 +626,9 @@ const addSpecification = () => {
           {{ t('orderingUi.total') }} · {{ validBatch ? batchBoxes.toLocaleString(numberLocale) : 0 }}
           {{ t('customer.catalog.box') }}
         </span>
-        <strong class="text-lg text-primary">{{ fmtM2(validBatch ? batchBoxes * conversionRate : 0) }}</strong>
+        <strong v-change="batchBoxes" class="text-lg text-primary">
+          {{ fmtM2(validBatch ? batchBoxes * conversionRate : 0) }}
+        </strong>
       </div>
       <div v-else class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <PopoverRoot v-model:open="calculatorOpen" @update:open="targetArea = ''">
@@ -685,7 +686,7 @@ const addSpecification = () => {
             </PopoverContent>
           </PopoverPortal>
         </PopoverRoot>
-        <strong class="text-lg font-semibold tracking-tight text-primary sm:text-2xl">
+        <strong v-change="enteredBoxes" class="text-lg font-semibold tracking-tight text-primary sm:text-2xl">
           {{ fmtM2(canAdd ? enteredBoxes * conversionRate : 0) }}
         </strong>
       </div>

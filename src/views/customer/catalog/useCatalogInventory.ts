@@ -2,7 +2,7 @@ import { fits } from '@/components/finder/tools'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useAuth } from '@/composables/useAuth'
 import { useProducts, type ProductWithColors } from '@/composables/useProducts'
-import { defaultStockFilter, matchesCatalogStock } from '@/lib/catalogStockFilter'
+import { defaultStockFilter, matchesCatalogStock, type CatalogStockFilter } from '@/lib/catalogStockFilter'
 import { supabase } from '@/lib/supabase'
 import { loadTestProducts } from '@/lib/testCatalog'
 
@@ -151,17 +151,27 @@ export function useCatalogInventory() {
   const mobileCategory = computed(
     () => categoriesWithCount.value.find(({ cat }) => cat === mobileSelection.value) ?? categoriesWithCount.value[0],
   )
+  function matchesQuery(p: CatalogRow, q: string) {
+    return (
+      fits(p, q) ||
+      (p.remark ?? '').toLowerCase().includes(q) ||
+      p.color_codes?.some((code) => code.toLowerCase().includes(q)) ||
+      p.colors?.some((color) => color.color_code.toLowerCase().includes(q))
+    )
+  }
+  function previewCount(filter: CatalogStockFilter) {
+    // The category overview counts every visible category, including on mobile.
+    const q = query.value
+    return products.value.filter(
+      (p) =>
+        matchesCatalogStock(availableBoxes(p), filter) &&
+        (q ? matchesQuery(p, q) : !selectedCategory.value || p.category === selectedCategory.value),
+    ).length
+  }
   const matchingModels = computed(() => {
     const q = query.value
     return filtered.value
-      .filter((p) =>
-        q
-          ? fits(p, q) ||
-            (p.remark ?? '').toLowerCase().includes(q) ||
-            p.color_codes?.some((code) => code.toLowerCase().includes(q)) ||
-            p.colors?.some((color) => color.color_code.toLowerCase().includes(q))
-          : p.category === (selectedCategory.value ?? mobileCategory.value?.cat),
-      )
+      .filter((p) => (q ? matchesQuery(p, q) : p.category === (selectedCategory.value ?? mobileCategory.value?.cat)))
       .sort(
         (a, b) =>
           Number(b.model.toLowerCase() === q) - Number(a.model.toLowerCase() === q) || a.model.localeCompare(b.model),
@@ -221,6 +231,7 @@ export function useCatalogInventory() {
     mobileSelection,
     mobileCategory,
     matchingModels,
+    previewCount,
     relatedModels,
     modelPage,
     modelPageSize,

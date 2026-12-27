@@ -14,13 +14,14 @@ function reveal(nodes: HTMLElement[]) {
   // Descend past list wrappers, but never animate the page shell or any persistent controls.
   for (let i = 0; i < 4 && nodes.length === 1; i++) {
     const root = nodes[0]
-    if (root.matches('button, a, input, [role="button"], [data-reveal-parts]')) break
+    if (root.matches('button, a, input, [role="button"], [data-reveal-parts], [data-critical]')) break
     const children = Array.from(root.children).slice(0, 32).filter(visible)
     if (!children.length) break
     nodes = children
   }
   const blocks = nodes.flatMap((node) => {
     const y = node.getBoundingClientRect().top
+    if (node.matches('[data-critical]')) return [{ node, y }]
     if (node.hasAttribute('data-reveal-parts')) {
       return Array.from(node.children)
         .filter(visible)
@@ -47,6 +48,16 @@ function reveal(nodes: HTMLElement[]) {
       getComputedStyle(node).position === 'fixed'
     )
       continue
+    if (node.closest('[data-critical]') || node.querySelector('[data-critical]')) {
+      node.animate(
+        [
+          { opacity: 0.65, translate: '0 4px' },
+          { opacity: 1, translate: '0 0' },
+        ],
+        { duration: 180, delay: Math.min(step, 3) * 35, easing: 'ease-out', fill: 'backwards' },
+      )
+      continue
+    }
     node.animate(
       [
         { opacity: 0, translate: '0 8px', filter: 'blur(4px)' },

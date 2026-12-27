@@ -16,6 +16,7 @@ export function patioStairs(length: number) {
   }
 }
 export type Plan = {
+  light?: number
   patioView?: PatioView
   floor: string
   wall: string
@@ -55,7 +56,7 @@ export function cartons(area: number, loss: number, rate: number) {
 export function readPlan(raw: string): Plan | undefined {
   try {
     if (raw.length > 2400) return
-    const { floor, wall, space, measure, split, patioView } = JSON.parse(raw)
+    const { floor, wall, space, measure, split, patioView, light } = JSON.parse(raw)
     if (typeof floor !== 'string' || !floor || typeof wall !== 'string' || !spaces.includes(space)) return
     const { length, width, height, loss, openings } = measure
     const m = { length, width, height, loss, openings }
@@ -92,6 +93,7 @@ export function readPlan(raw: string): Plan | undefined {
       return
     if (size && ![size.width, size.height].every((n) => Number.isFinite(n) && n >= 50 && n <= 6000)) return
     return {
+      ...([0, 1, 2].includes(light) ? { light } : {}),
       ...(space === 'terrace' && patioViews.includes(patioView) ? { patioView } : {}),
       floor,
       wall,

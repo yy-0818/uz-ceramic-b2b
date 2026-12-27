@@ -5,6 +5,7 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import { vChange } from '@/directives/change'
 import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
 import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
@@ -309,6 +310,7 @@ const displayed = computed<OrderRow | null>(() => {
   }
 })
 const progress = computed(() => (displayed.value ? orderProgress(displayed.value) : []))
+const currentStep = computed(() => progress.value.filter((part) => part.done).at(-1))
 
 const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
   busy: () => reviewing.value || acting.value || filesLoading.value || ordersApi.detailLoading.value,
@@ -358,7 +360,7 @@ const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
     </Card>
 
     <!-- ===================== 主区 ===================== -->
-    <Card v-else class="overflow-hidden shadow-none rounded-xl">
+    <Card v-else data-page-motion data-critical class="overflow-hidden shadow-none rounded-xl">
       <header class="px-3 py-3 sm:px-5 border-b flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0 flex flex-wrap items-center gap-x-3 gap-y-1 max-md:flex-1 max-md:basis-40">
           <h2 class="flex min-w-0 items-center gap-2 text-base font-semibold">
@@ -368,6 +370,7 @@ const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
           </h2>
           <Badge
             v-if="order.parent_review !== 'pending'"
+            v-change="historyStatus(displayed ?? order)"
             :data-order-status="historyStatus(displayed ?? order)"
             class="text-xs"
           >
@@ -472,6 +475,8 @@ const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
           <li
             v-for="step in progress"
             :key="step.key"
+            v-change="step.done"
+            :aria-current="step === currentStep ? 'step' : undefined"
             class="flex min-w-0 gap-2 items-center text-sm [overflow-wrap:anywhere] rounded-lg px-3 py-2"
             :class="step.done ? 'text-primary bg-primary/[.07]' : 'text-muted-foreground bg-muted/50'"
           >

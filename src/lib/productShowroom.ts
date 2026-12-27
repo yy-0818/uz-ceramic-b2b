@@ -1631,12 +1631,31 @@ export function createShowroom(
     transition = undefined
     invalidate()
   })
+  let warmth = 0
+  let lighting: { from: number; start: number } | undefined
+  const white = new T.Color(0xffffff)
+  const tint = new T.Color()
+  function setWarmth(amount: number) {
+    warmth = amount
+    for (const surface of boardFaces) surface.color.lerpColors(white, tint.setHex(0xfff6ea), amount)
+    sky.color.lerpColors(white, tint.setHex(0xfffaf2), amount)
+    sun.color.lerpColors(white, tint.setHex(0xffdcac), amount)
+    lamp.emissiveIntensity = 0.38 + amount * 0.4
+    glow.intensity = 1.15 + amount * 2.45
+    rake.color.lerpColors(white, tint.setHex(0xffdfb8), amount)
+  }
   function draw() {
     frame = 0
     if (!canRender()) return
     // Keep the previous frame visible until the fade completes, even on a slow scene build.
     if (veil?.playState === 'running' && !motion.matches) return
     if (veil && transition) transition.start = performance.now()
+    if (lighting) {
+      const progress = motion.matches ? 1 : Math.min(1, (performance.now() - lighting.start) / 320)
+      setWarmth(T.MathUtils.lerp(lighting.from, Number(warmLight), progress * progress * (3 - 2 * progress)))
+      if (progress < 1) invalidate()
+      else lighting = undefined
+    }
     if (studio.visible) {
       panel.position.y = slab.position.y = motion.matches ? 0 : 0.013 * Math.sin(performance.now() * 0.0016)
       contact.scale.setScalar(1 + slab.position.y * 3)
@@ -1974,17 +1993,31 @@ export function createShowroom(
       paused = value
       invalidate()
     },
-    warm(value: boolean) {
+    warm(value: boolean, animate = true) {
       warmLight = value
       if (room.visible) roomSun()
-      // Keep a neutral fill so warm directional light does not overwhelm pale stone.
-      for (const surface of boardFaces) surface.color.setHex(value ? 0xfff6ea : 0xffffff)
-      sky.color.setHex(value ? 0xfffaf2 : 0xffffff)
-      sun.color.setHex(value ? 0xffdcac : 0xffffff)
-      lamp.emissiveIntensity = value ? 0.78 : 0.38
-      glow.intensity = value ? 3.6 : 1.15
-      rake.color.setHex(value ? 0xffdfb8 : 0xffffff)
+      lighting = animate && !motion.matches && canRender() ? { from: warmth, start: performance.now() } : undefined
+      if (!lighting) setWarmth(Number(value))
       invalidate()
+    },
+    // A single still at the fitted destination avoids running two WebGL contexts.
+    snapshot(maxEdge: number) {
+      if (!canRender() || !canvas.width || !canvas.height) return
+      const target = document.createElement('canvas')
+      const factor = Math.min(1, maxEdge / Math.max(canvas.width, canvas.height))
+      target.width = Math.round(canvas.width * factor)
+      target.height = Math.round(canvas.height * factor)
+      const ctx = target.getContext('2d')
+      if (!ctx) return
+      try {
+        lighting = undefined
+        setWarmth(Number(warmLight))
+        renderer.render(scene, camera)
+        ctx.drawImage(canvas, 0, 0, target.width, target.height)
+        return target
+      } catch {
+        return
+      }
     },
     orbit(direction: number) {
       const offset = camera.position.clone().sub(controls.target)

@@ -113,6 +113,8 @@ export function resetCart() {
   }
 }
 
+export type CartAddition = ReturnType<ReturnType<typeof useCart>['addLines']>
+
 export function useCart() {
   load()
 
@@ -167,6 +169,7 @@ export function useCart() {
 
   // Publish one cart revision for the whole selection, including existing lines.
   function addLines(lines: CartItem[]) {
+    const before = items.value
     const next = new Map(items.value.map((item) => [keyOf(item), item]))
     for (const line of lines) {
       const key = keyOf(line)
@@ -177,6 +180,18 @@ export function useCart() {
       'cart',
       lines.filter((x) => x.boxes > 0).map((x) => x.product_id),
     )
+    // A receipt is valid for this specific revision and signed-in cart only.
+    const revision = cartRevision()
+    const after = items.value
+    return {
+      revision,
+      lines,
+      undo() {
+        if (!revision || items.value !== after || cartRevision() !== revision) return false
+        items.value = before
+        return true
+      },
+    }
   }
 
   const remove = (productId: string, colorCode?: string, stockLevel?: number) => {

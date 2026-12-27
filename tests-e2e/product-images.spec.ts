@@ -258,6 +258,22 @@ test('visible galleries load all small slides together, pause, and only zoom the
   await previous.click()
   expect(await overlay.evaluate((element, original) => element === original, backdrop)).toBe(true)
   await expect(page.getByRole('dialog').locator(`img[src="${base}/zoom.webp"]`)).toBeVisible()
+  const viewport = dialog.locator('div[tabindex="0"]')
+  await viewport.click()
+  await expect(dialog).toHaveClass(/viewer-quiet/)
+  await viewport.click()
+  await expect(dialog).not.toHaveClass(/viewer-quiet/)
+  async function drag(dx: number, dy: number) {
+    await page.mouse.move(image.x + image.width * 0.65, image.y + image.height * 0.4)
+    await page.mouse.down()
+    await page.mouse.move(image.x + image.width * 0.65 + dx, image.y + image.height * 0.4 + dy, { steps: 6 })
+    await page.mouse.up()
+  }
+  await drag(-110, 0)
+  await expect(dialog.getByRole('button', { name: 'A12F004 2/2' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.locator(`img[src="${otherBase}/zoom.webp"]`)).toBeVisible()
+  await drag(0, 125)
+  await expect(dialog).not.toBeVisible()
 })
 
 test('catalog pages cap mounted cards and defer offscreen image requests', async ({ page }) => {

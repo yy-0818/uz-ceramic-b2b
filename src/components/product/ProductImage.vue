@@ -215,6 +215,7 @@ onDeactivated(() => {
     <Viewer
       v-if="open && current"
       v-model:open="open"
+      :origin="root"
       :url="current"
       :urls="gallery"
       :model="model"
