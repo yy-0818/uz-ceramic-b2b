@@ -171,6 +171,10 @@ const primaryItems = computed<NavItem[]>(() => {
   if (isTestCustomer.value) return navItems.value
   return picked
 })
+const chatInNav = computed(() => primaryItems.value.some((item) => item.to === '/chat'))
+const hasRowMenus = computed(
+  () => route.path === '/admin/accounts' || route.name === 'settings.staff' || route.name === 'settings.testCustomers',
+)
 
 const folded = useLocalStorage<Record<string, string[]>>('tp:ui3:groups', {})
 function isExpanded(key: string) {
@@ -224,6 +228,14 @@ watch(
 )
 const isTestCustomer = computed(() => appUser.value?.role === 'test_customer')
 const isGuest = computed(() => appUser.value?.role === 'guest')
+const canChat = computed(
+  () =>
+    !!appUser.value &&
+    allows(appUser.value, 'chat') &&
+    !isGuest.value &&
+    !isTestCustomer.value &&
+    route.name !== 'chat',
+)
 const roleLabel = computed(() =>
   ['customer', 'fin_customer'].includes(appUser.value?.role ?? '')
     ? t(
@@ -351,7 +363,11 @@ const onBack = usePageBack()
   <div
     :data-density="density"
     class="studio min-h-dvh flex flex-col md:flex-row"
-    :class="{ 'product-detail': productDetail, 'daily-receipts': route.name === 'receipts' }"
+    :class="{
+      'product-detail': productDetail,
+      'daily-receipts': route.name === 'receipts',
+      'dock-chat': canChat && hasRowMenus && !chatInNav,
+    }"
   >
     <!-- Desktop navigation uses the same role-aware destinations as mobile. -->
     <aside
@@ -592,7 +608,7 @@ const onBack = usePageBack()
       :owner="appUser.id"
     />
     <ChatWindow
-      v-if="appUser && allows(appUser, 'chat') && !isGuest && !isTestCustomer && route.name !== 'chat'"
+      v-if="appUser && canChat"
       :key="appUser.id"
       fab-size="sm"
       :hide-mobile-trigger="
@@ -602,13 +618,13 @@ const onBack = usePageBack()
         productDetail ||
         route.path === '/notifications' ||
         ((route.name === 'workspace' ||
-          (route.path === '/admin/accounts' && !!route.query.activity) ||
+          hasRowMenus ||
           route.name === 'inventory' ||
           route.name === 'receipts' ||
           route.path === '/catalog' ||
           route.path === '/admin/products' ||
           route.path.startsWith('/orders')) &&
-          primaryItems.some((item) => item.to === '/chat'))
+          chatInNav)
       "
       :position="
         route.path === '/checkout'
@@ -806,6 +822,15 @@ const onBack = usePageBack()
 }
 
 @media (max-width: 767px) {
+  /* With a customized tab bar, keep chat reachable outside the scrolling rows. */
+  .dock-chat .mobile-nav {
+    right: 4rem;
+  }
+  .dock-chat :deep(.chat-fab) {
+    bottom: max(2px, env(safe-area-inset-bottom));
+    right: 0.5rem;
+    border-radius: 50%;
+  }
   .workspace {
     --nav-height: 46px;
     --nav-bottom: max(2px, env(safe-area-inset-bottom));

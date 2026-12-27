@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import PagePullPanel from '@/components/ui/PagePullPanel.vue'
 import { usePagePull } from '@/composables/usePageRefresh'
+import { useActionMenu } from '@/composables/useActionMenu'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'radix-vue'
 import {
@@ -42,6 +43,11 @@ const pinned = ref(true),
   text = ref(''),
   picture = ref('')
 const links = ref<Record<string, string>>({})
+const { constrained, sideways, placement, onCloseAutoFocus } = useActionMenu(
+  menu,
+  () => list.value?.querySelector('[data-message-more][aria-expanded="true"]'),
+  () => (menu.value = ''),
+)
 const pending = computed(() =>
   outbox.value.filter((m) => m.target === target && !entries.value.some((e) => e.id === m.nonce)),
 )
@@ -371,7 +377,7 @@ const pullEnabled = usePagePull()
             <p v-else-if="m.body || m.removed" class="whitespace-pre-wrap [overflow-wrap:anywhere]">
               {{ description(m) }}
             </p>
-            <div class="flex items-center justify-end gap-1 text-[11px] mt-0.5">
+            <div class="flex flex-wrap items-center justify-end gap-1 text-[11px] mt-0.5">
               <span v-for="(count, emoji) in m.reactions" :key="emoji">{{ emoji }} {{ count }}</span>
               <time>{{ time(m) }}</time>
               <span
@@ -404,7 +410,8 @@ const pullEnabled = usePagePull()
                 "
               >
                 <PopoverTrigger
-                  class="inline-flex justify-center items-center w-7 h-6 rounded-full hover:bg-foreground/10"
+                  data-message-more
+                  class="inline-flex shrink-0 justify-center items-center size-11 -mr-2 -my-1 md:my-0 md:mr-0 md:w-7 md:h-6 rounded-full hover:bg-foreground/10"
                   :aria-label="t('common.more')"
                 >
                   <MoreHorizontal class="size-4" />
@@ -412,12 +419,13 @@ const pullEnabled = usePagePull()
                 <PopoverPortal>
                   <PopoverContent
                     data-message-actions
-                    side="top"
-                    :align="m.sender === owner ? 'end' : 'start'"
+                    v-bind="constrained ? placement : { collisionPadding: 8 }"
+                    :side="sideways ? (m.sender === owner ? 'left' : 'right') : 'top'"
+                    :align="sideways ? 'center' : m.sender === owner ? 'end' : 'start'"
                     :side-offset="8"
-                    :collision-padding="8"
-                    :collision-boundary="list"
+                    :collision-boundary="constrained ? undefined : list"
                     hide-when-detached
+                    @close-auto-focus="onCloseAutoFocus"
                     class="menu-surface w-60 max-h-[var(--radix-popover-content-available-height)] overflow-auto overscroll-contain p-1.5 text-sm [&>button]:min-h-11 [&>button]:flex [&>button]:items-center [&>button]:gap-3 [&>button]:w-full [&>button]:rounded-xl [&>button]:p-2.5 [&>button:hover]:bg-muted [&_svg]:size-4"
                   >
                     <div class="flex justify-between border-b pb-1 mb-1">

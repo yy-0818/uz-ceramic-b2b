@@ -2,6 +2,7 @@
 import { vLoadingSurface } from '@/directives/loadingSurface'
 import PagePullPanel from '@/components/ui/PagePullPanel.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
+import { useActionMenu } from '@/composables/useActionMenu'
 import { useResizeObserver } from '@vueuse/core'
 import { useField } from '@/views/layout/quick'
 import { useRoute, useRouter } from 'vue-router'
@@ -200,6 +201,12 @@ const filtered = computed(() => {
 const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
 const accountPanel = ref<HTMLElement>()
 const listEl = ref<HTMLElement>()
+const rowMenu = ref('')
+const { sideways, placement, onCloseAutoFocus } = useActionMenu(
+  rowMenu,
+  () => listEl.value?.querySelector('[data-row-menu][aria-expanded="true"]'),
+  () => (rowMenu.value = ''),
+)
 // Keep the first visible group on the current page when the viewport changes.
 useResizeObserver(listEl, ([entry]) => {
   if (!entry || isMobile.value || window.innerHeight <= 560 || entry.contentRect.height <= 0) return
@@ -760,7 +767,11 @@ const pullEnabled = onPageRefresh(
                 <Badge :variant="parent.status === 'active' ? 'secondary' : 'outline'">
                   {{ parent.status === 'active' ? t('usage.enabled') : t('admin.accounts.inactive') }}
                 </Badge>
-                <DropdownMenuRoot v-if="!parent.uzi_erp_archived">
+                <DropdownMenuRoot
+                  v-if="!parent.uzi_erp_archived"
+                  :open="rowMenu === parent.id"
+                  @update:open="rowMenu = $event ? parent.id : ''"
+                >
                   <DropdownMenuTrigger
                     data-row-menu
                     :aria-label="t('externalCustomers.actions', { name: parent.account_name })"
@@ -770,9 +781,11 @@ const pullEnabled = onPageRefresh(
                   </DropdownMenuTrigger>
                   <DropdownMenuPortal>
                     <DropdownMenuContent
-                      align="end"
-                      :collision-padding="12"
+                      v-bind="placement"
+                      :side="sideways ? 'left' : 'bottom'"
+                      :align="sideways ? 'center' : 'end'"
                       :side-offset="5"
+                      @close-auto-focus="onCloseAutoFocus"
                       class="menu-surface max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto overscroll-contain min-w-44 p-1"
                     >
                       <DropdownMenuItem class="menu-option md:min-h-11" @select="editLogin(parent)">

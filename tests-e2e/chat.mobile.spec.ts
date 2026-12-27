@@ -64,6 +64,23 @@ for (const staff of [false, true]) {
     expect(await row.boundingBox()).toEqual(bounds)
     await page.keyboard.press('Escape')
     await expect(actions).toBeHidden()
+    if (page.viewportSize()!.width < 768) {
+      const portrait = page.viewportSize()!
+      await page.setViewportSize({ width: 568, height: 320 })
+      const trigger = row.getByRole('button', { name: '更多' })
+      await expect(trigger).toHaveCSS('height', '44px')
+      await trigger.tap()
+      const reply = actions.getByRole('button', { name: '引用回复' })
+      await expect(reply).toBeInViewport({ ratio: 0.99 })
+      await expect(actions).toBeInViewport({ ratio: 0.99 })
+      await reply.tap()
+      await expect(actions).toBeHidden()
+      const quote = page.locator('main span.truncate').filter({ hasText: 'First message', visible: true })
+      await expect(quote).toBeVisible()
+      await quote.locator('..').getByRole('button').tap()
+      await expect(quote).toHaveCount(0)
+      await page.setViewportSize(portrait)
+    }
     await page.getByText(/^已编辑/).click()
     await expect(page.getByText('Original text')).toBeVisible()
     await page.getByText(/^隐藏编辑历史/).click()

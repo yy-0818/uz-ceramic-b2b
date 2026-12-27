@@ -1,6 +1,32 @@
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 import { toolbarAction } from './support/toolbar'
+import type { Locator } from '@playwright/test'
+
+async function expectTappable(menu: Locator) {
+  await expect(menu).toBeVisible()
+  await expect
+    .poll(() =>
+      menu.evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        const actions = [...el.querySelectorAll<HTMLElement>('button:enabled, a[href], [role="menuitem"]')]
+        return (
+          box.left >= 11 &&
+          box.top >= 11 &&
+          box.bottom <= innerHeight - 11 &&
+          box.right <= innerWidth - 11 &&
+          el.scrollWidth <= el.clientWidth + 1 &&
+          el.scrollHeight <= el.clientHeight + 1 &&
+          actions.length > 0 &&
+          actions.every((action) => {
+            const r = action.getBoundingClientRect()
+            return r.height >= 43 && action.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+          })
+        )
+      }),
+    )
+    .toBe(true)
+}
 
 test.beforeEach(async ({ page, baseURL }) => {
   test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Mocked local UI only')
@@ -106,4 +132,109 @@ test('staff actions keep destructive changes behind confirmation', async ({ page
   await dialog.getByRole('button', { name: '取消' }).click()
   await expect(dialog).toBeHidden()
   await expect(trigger).toBeVisible()
+})
+
+test.describe('touch actions in short viewports', () => {
+  test.use({ hasTouch: true })
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 568, height: 320 })
+    await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  })
+
+  test('finder actions survive rotation and the last item opens the showcase', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.goto('/catalog?hub=find')
+    const trigger = page.locator('.finder .mobile-more')
+    await trigger.tap()
+    const menu = page.getByRole('dialog', { name: '更多' })
+    await expectTappable(menu)
+    await page.setViewportSize({ width: 568, height: 320 })
+    await expectTappable(menu)
+    await menu.getByRole('button', { name: '展示模式' }).tap()
+    await expect(menu).toBeHidden()
+    await expect(page.locator('dialog.showcase')).toBeVisible()
+  })
+
+  test('account row actions remain accessible in a nested scrolling panel', async ({ page }) => {
+    await page.goto('/admin/accounts')
+    await expect(page.locator('.mobile-nav a[href="/chat"]')).toBeVisible()
+    await expect(page.locator('.chat-fab')).toBeHidden()
+    await page.locator('[data-row-menu]').first().tap()
+    const menu = page.getByRole('menu')
+    await expectTappable(menu)
+    await menu.getByRole('menuitem', { name: '编辑登录设置' }).tap()
+    await expect(page.getByRole('dialog', { name: /编辑登录设置/ })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none')
+  })
+
+  test('custom navigation keeps chat accessible beside the tabs and clear of row actions', async ({ page }) => {
+    await page.addInitScript(() =>
+      localStorage.setItem(
+        'tileport:nav:admin-1',
+        JSON.stringify(['/admin/products', '/admin/accounts', '/inventory']),
+      ),
+    )
+    await page.setViewportSize({ width: 320, height: 568 })
+    for (const path of ['/admin/accounts', '/settings/staff', '/settings/test-customers']) {
+      await page.goto(path)
+      const chat = page.locator('.chat-fab')
+      await expect(chat).toBeInViewport({ ratio: 1 })
+      const fab = (await chat.boundingBox())!
+      const nav = (await page.locator('.mobile-nav').boundingBox())!
+      expect(fab.x).toBeGreaterThanOrEqual(nav.x + nav.width)
+      expect(fab.y).toBeGreaterThanOrEqual(nav.y)
+      await page.locator('[data-row-menu], main .mobile-more').last().tap()
+      await expect(page.locator('.menu-surface')).toBeVisible()
+      await page.keyboard.press('Escape')
+    }
+    await page.locator('.chat-fab').tap()
+    await expect(page.locator('#global-chat-panel')).toBeVisible()
+  })
+
+  test('scrolling the active staff row away dismisses the menu without snapping back', async ({ page }) => {
+    await page.goto('/settings/staff')
+    const trigger = page.getByRole('button', { name: /更多.*Dilshod/ })
+    await trigger.tap()
+    const menu = page.getByRole('dialog', { name: /更多.*Dilshod/ })
+    await expectTappable(menu)
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+    await expect(trigger).not.toBeInViewport()
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(menu).toHaveCount(0)
+    await trigger.scrollIntoViewIfNeeded()
+    await expect(menu).toHaveCount(0)
+    await trigger.tap()
+    await expectTappable(menu)
+    await menu.getByRole('button', { name: /移除账号/ }).tap()
+    await expect(page.getByRole('dialog', { name: '移除账号' })).toBeVisible()
+  })
+
+  for (const [path, action] of [
+    ['/purchase', '装车参考'],
+    ['/sales', '门店设置'],
+  ] as const) {
+    test(path + ' actions open at first render, dismiss and reopen', async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('tp:purchase-tour:v1:admin-1', 'seen'))
+      const mock =
+        uiSupabaseModule.replace(
+          "if(name==='save_workspace')",
+          "if(name==='trade_book')return {data:{scope:'demo',main:true,rev:0}};if(name==='save_workspace')",
+        ) + "\nadmin.role='customer';admin.is_super_admin=false"
+      await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
+        r.fulfill({ contentType: 'application/javascript', body: mock }),
+      )
+      await page.goto(path)
+      const trigger = page.locator('.trade .mobile-more')
+      const menu = page.getByRole('dialog', { name: '更多' })
+      await trigger.tap()
+      await expectTappable(menu)
+      await trigger.tap()
+      await expect(menu).toBeHidden()
+      await trigger.tap()
+      await menu.getByRole('button', { name: action }).tap()
+      await expect(menu).toBeHidden()
+      await expect(page.locator('.trade dialog[open]')).toContainText(action)
+    })
+  }
 })

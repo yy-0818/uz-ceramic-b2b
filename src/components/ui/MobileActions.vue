@@ -1,24 +1,19 @@
-<script lang="ts">
-import { createSharedComposable, useMediaQuery } from '@vueuse/core'
-
-const usePhone = createSharedComposable(() => useMediaQuery('(max-width: 767px)'))
-</script>
-
 <script setup lang="ts">
 import { computed, onDeactivated, ref, watch } from 'vue'
 import { Ellipsis } from 'lucide-vue-next'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'radix-vue'
 import { useI18n } from '@/lib/i18n'
+import { useActionMenu } from '@/composables/useActionMenu'
 
 const props = defineProps<{ label?: string; inline?: boolean }>()
 const { t } = useI18n()
-const phone = usePhone()
-const compact = computed(() => !props.inline && phone.value)
 const open = ref(false)
 const trigger = ref<HTMLButtonElement>()
 function close() {
   open.value = false
 }
+const { phone, sideways, placement, onCloseAutoFocus } = useActionMenu(open, () => trigger.value, close)
+const compact = computed(() => !props.inline && phone.value)
 watch(compact, close)
 onDeactivated(close)
 
@@ -47,9 +42,11 @@ function select(event: MouseEvent) {
     <PopoverPortal>
       <PopoverContent
         :aria-label="label || t('common.more')"
-        align="end"
+        v-bind="placement"
+        :side="sideways ? 'left' : 'bottom'"
+        :align="sideways ? 'center' : 'end'"
         :side-offset="5"
-        :collision-padding="12"
+        @close-auto-focus="onCloseAutoFocus"
         class="menu-surface max-h-[var(--radix-popover-content-available-height)] w-64 overflow-y-auto overscroll-contain p-2"
       >
         <div class="mobile-actions" data-no-pull @click.capture="select">
