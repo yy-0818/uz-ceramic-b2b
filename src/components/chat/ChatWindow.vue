@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { excludePageRefresh } from '@/composables/usePageRefresh'
-import { ref, watch } from 'vue'
+import { defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { MessageCircleMore, X, Maximize2 } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { isCartPanelOpen } from '@/composables/useFabState'
 import { useMessaging } from '@/composables/chat/messaging'
 import ChatDesk from './ChatDesk.vue'
+const PilotAssistant = defineAsyncComponent(() => import('./PilotAssistant.vue'))
 excludePageRefresh()
-defineProps<{ position?: { bottom?: string; right?: string }; hideMobileTrigger?: boolean; fabSize?: string }>()
+defineProps<{
+  pilot?: boolean
+  position?: { bottom?: string; right?: string }
+  hideMobileTrigger?: boolean
+  fabSize?: string
+}>()
 const { t } = useI18n()
 const { badge, owner } = useMessaging()
 const open = ref(false),
@@ -23,7 +29,7 @@ watch(
 )
 </script>
 <template>
-  <Transition v-if="owner && !isCartPanelOpen" name="chat-window" mode="out-in">
+  <Transition v-if="(pilot || owner) && !isCartPanelOpen" name="chat-window" mode="out-in">
     <button
       v-if="!open"
       class="chat-fab fixed z-40 right-0 bottom-24 rounded-l-full rounded-r-none bg-primary text-primary-foreground shadow-lg w-12 h-12 place-items-center"
@@ -47,6 +53,7 @@ watch(
         <MessageCircleMore class="size-4 text-primary" />
         <strong class="mx-2 mr-auto text-sm">{{ t('chat.title') }}</strong>
         <RouterLink
+          v-if="!pilot"
           :to="{ path: '/chat', query: selected ? { room: selected } : {} }"
           class="p-3"
           :title="t('chat.openWorkspace')"
@@ -55,7 +62,8 @@ watch(
         </RouterLink>
         <button class="p-3" :aria-label="t('common.close')" @click="open = false"><X class="size-5" /></button>
       </header>
-      <ChatDesk compact class="flex-1 min-h-0" @selected="selected = $event" />
+      <PilotAssistant v-if="pilot" class="text-sm" />
+      <ChatDesk v-else compact class="flex-1 min-h-0" @selected="selected = $event" />
     </section>
   </Transition>
 </template>

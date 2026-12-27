@@ -11,6 +11,7 @@ import CustomerContext from './CustomerContext.vue'
 import { useMediaQuery } from '@vueuse/core'
 import ChatSkeleton from './ChatSkeleton.vue'
 import { useChatViewport } from './useChatViewport'
+import PilotAdmin from './PilotAdmin.vue'
 import ThreadView from './ThreadView.vue'
 const props = defineProps<{ compact?: boolean }>()
 const desk = ref<HTMLElement>()
@@ -106,6 +107,7 @@ const pullEnabled = onPageRefresh(
       :class="[selected ? 'hidden' : 'flex', compact ? '' : 'md:flex md:w-[min(34%,350px)] md:min-w-60 md:border-r']"
     >
       <div class="p-3 space-y-3 border-b" :class="{ 'max-md:space-y-1 max-md:pb-1': !compact }">
+        <PilotAdmin v-if="staff && appUser?.is_super_admin" />
         <div class="flex flex-wrap gap-1" v-if="tabs.length > 1">
           <button
             v-for="k in tabs"

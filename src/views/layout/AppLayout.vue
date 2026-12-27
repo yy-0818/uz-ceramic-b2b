@@ -52,6 +52,7 @@ import Button from '@/components/ui/Button.vue'
 import ThemeToggle from '@/components/ui/ThemeToggle.vue'
 import LocaleMenu from '@/components/ui/LocaleMenu.vue'
 import { provideMessaging } from '@/composables/chat/messaging'
+import { pilotAccess } from '@/lib/pilotAccess'
 import ChatWindow from '@/components/chat/ChatWindow.vue'
 import PushWelcome from '@/components/chat/PushWelcome.vue'
 import NotificationBell from '@/components/chat/NotificationBell.vue'
@@ -229,6 +230,21 @@ watch(
 )
 const isTestCustomer = computed(() => appUser.value?.role === 'test_customer')
 const isGuest = computed(() => appUser.value?.role === 'guest')
+const pilotUser = ref('')
+watch(
+  () => [appUser.value?.id, isTestCustomer.value] as const,
+  async ([id, test], _, cleanup) => {
+    let current = true
+    cleanup(() => {
+      current = false
+    })
+    pilotUser.value = ''
+    if (!id || !test) return
+    const state = await pilotAccess().catch(() => null)
+    if (current && state?.allowed) pilotUser.value = id
+  },
+  { immediate: true },
+)
 const canChat = computed(
   () =>
     !!appUser.value &&
@@ -651,6 +667,7 @@ const onBack = usePageBack()
       :key="'push-' + appUser.id"
       :owner="appUser.id"
     />
+    <ChatWindow v-if="pilotUser && pilotUser === appUser?.id" :key="pilotUser" pilot />
     <ChatWindow
       v-if="appUser && canChat"
       :key="appUser.id"

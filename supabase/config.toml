@@ -47,3 +47,6 @@ verify_jwt = false
 
 [functions.dispatch-ledger-orders]
 verify_jwt = false
+
+[functions.tileport-ai-chat]
+verify_jwt = true
