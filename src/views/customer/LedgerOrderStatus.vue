@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { oc } from '@/lib/orderCenter'
 import { shadeLabel, gradeLabel } from '@/lib/shadeLabel'
 
@@ -140,7 +141,7 @@ function instant(value?: string | null) {
   return Number.isNaN(time) ? value : time
 }
 
-async function refresh(push = false) {
+async function refresh(push = false, refreshingOrder = false) {
   if (disposed || busy.value) return
   busy.value = true
   try {
@@ -162,7 +163,7 @@ async function refresh(push = false) {
           instant(remote.shipped_at) !== instant(local?.shipped_at))
       ) {
         edit.value = false
-        emit('reload')
+        if (!refreshingOrder) emit('reload')
       } else if (
         status.value?.phase === 'converted' &&
         status.value.visible &&
@@ -195,6 +196,13 @@ onUnmounted(() => {
   disposed = true
   window.clearInterval(timer)
 })
+const pullEnabled = onPageRefresh(
+  async () => {
+    await refresh(false, true)
+    return !failed.value
+  },
+  { section: true, when: () => failed.value, busy: () => busy.value },
+)
 </script>
 <template>
   <div v-if="status || failed" class="flex flex-wrap items-center gap-2 border-b px-5 py-3 text-sm" role="status">
@@ -322,6 +330,8 @@ onUnmounted(() => {
       <Button v-if="status.allowed" variant="outline" :disabled="busy" @click="send">{{ t('dispatch.send') }}</Button>
     </template>
     <span v-if="failed" class="text-destructive">{{ t('dispatch.problem') }} · {{ oc('retry') }}</span>
-    <Button v-if="failed" variant="outline" :disabled="busy" @click="refresh()">{{ t('common.refresh') }}</Button>
+    <Button v-if="failed && !pullEnabled" variant="outline" :disabled="busy" @click="refresh()">
+      {{ t('common.refresh') }}
+    </Button>
   </div>
 </template>

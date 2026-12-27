@@ -64,6 +64,12 @@ watch(
     }
   },
 )
+function closePanel() {
+  if (!open.value) return
+  open.value = false
+  bellBtnRef.value?.focus()
+}
+
 const onToggle = () => {
   open.value = !open.value
   if (open.value) void notif.fetchUnreadCount()
@@ -183,11 +189,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="bellRef" class="notification-anchor relative">
+  <div ref="bellRef" class="notification-anchor relative" @keydown.esc="closePanel">
     <button
       ref="bellBtnRef"
       type="button"
       :aria-expanded="open"
+      aria-haspopup="dialog"
+      :aria-label="t('notif.title')"
       class="relative h-9 w-9 inline-flex items-center justify-center rounded-full hover:bg-muted transition"
       :title="t('notif.title')"
       @click.stop="onToggle"
@@ -203,18 +211,21 @@ onBeforeUnmount(() => {
 
     <div
       v-if="open"
-      class="absolute right-0 top-full mt-1 z-50 notification-panel w-[400px] max-h-[70vh] overflow-hidden rounded-lg border bg-background shadow-lg flex flex-col"
+      role="dialog"
+      :aria-label="t('notif.title')"
+      data-state="open"
+      class="menu-surface absolute right-0 top-full mt-1 notification-panel w-[400px] max-h-[70dvh] flex flex-col"
     >
       <p v-if="notif.pushError.value" role="alert" class="text-xs text-destructive px-3 py-2">
         {{ t('notif.pushError') }}
       </p>
       <!-- 头部 -->
-      <div class="flex items-center justify-between px-3 py-2 border-b">
+      <div class="flex items-center justify-between gap-1 px-3 py-1 md:py-2 border-b">
         <h3 class="text-sm font-semibold">{{ t('notif.title') }}</h3>
         <div class="flex items-center gap-1">
           <button
             v-if="notif.pushSupported"
-            class="h-7 w-7 rounded-full inline-flex items-center justify-center hover:bg-muted text-muted-foreground"
+            class="size-11 md:size-7 shrink-0 rounded-full inline-flex items-center justify-center hover:bg-muted text-muted-foreground"
             :title="notif.pushEnabled.value ? t('notif.browserOn') : t('notif.browserOff')"
             :disabled="notif.pushBusy.value"
             @click.stop="notif.togglePush"
@@ -224,7 +235,7 @@ onBeforeUnmount(() => {
           </button>
           <button
             v-if="notif.unread.value > 0"
-            class="h-7 px-2 text-xs rounded inline-flex items-center gap-1 hover:bg-muted text-muted-foreground"
+            class="min-h-11 md:min-h-7 px-2 text-xs rounded-xl inline-flex items-center gap-1 hover:bg-muted text-muted-foreground"
             @click.stop="onMarkAll"
           >
             <Check class="h-3 w-3" />
@@ -234,7 +245,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- 列表 -->
-      <div class="flex-1 overflow-y-auto">
+      <div class="flex-1 overflow-y-auto overscroll-contain">
         <div v-if="loading" class="p-6 text-center text-xs text-muted-foreground">
           {{ t('notif.loading') }}
         </div>
@@ -245,7 +256,7 @@ onBeforeUnmount(() => {
           <li
             v-for="n in notices"
             :key="n.id"
-            class="px-3 py-2 cursor-pointer hover:bg-muted/60 flex gap-2"
+            class="px-3 py-2 min-h-11 cursor-pointer hover:bg-muted/60 flex gap-2"
             @click="onItemClick(n)"
           >
             <div class="text-xl shrink-0 leading-none mt-0.5">{{ kindIcon(n.kind) }}</div>
@@ -262,8 +273,12 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- 底部 -->
-      <div class="border-t px-3 py-1.5 text-center">
-        <RouterLink to="/notifications" class="text-xs text-primary hover:underline" @click="open = false">
+      <div class="border-t px-3 md:py-1.5 text-center">
+        <RouterLink
+          to="/notifications"
+          class="inline-flex items-center justify-center w-full min-h-11 md:min-h-0 text-xs text-primary hover:underline"
+          @click="open = false"
+        >
           {{ t('notif.pageTitle') }} →
         </RouterLink>
       </div>

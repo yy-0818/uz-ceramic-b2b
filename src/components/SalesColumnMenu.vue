@@ -62,7 +62,7 @@ function change(action: 'filter' | 'asc' | 'desc' | 'clear') {
         :aria-label="title"
         :side-offset="4"
         :collision-padding="10"
-        class="z-[90] w-[min(18rem,calc(100vw-20px))] max-h-[var(--radix-popover-content-available-height)] overflow-auto rounded-xl border bg-card p-3 text-sm text-card-foreground shadow-lg"
+        class="menu-surface w-72 max-h-[var(--radix-popover-content-available-height)] overflow-auto overscroll-contain p-3 text-sm"
       >
         <form class="space-y-2" @submit.prevent="change('filter')">
           <div class="flex items-center justify-between">
@@ -82,7 +82,7 @@ function change(action: 'filter' | 'asc' | 'desc' | 'clear') {
               :key="d"
               type="button"
               :aria-pressed="rule.sort === column && rule.desc === (d === 'desc')"
-              class="flex min-h-10 items-center justify-center gap-1 rounded-md aria-pressed:bg-card aria-pressed:text-primary"
+              class="flex min-h-11 md:min-h-10 items-center justify-center gap-1 rounded-md aria-pressed:bg-card aria-pressed:text-primary"
               @click="change(d)"
             >
               <component :is="d === 'asc' ? ArrowUp : ArrowDown" class="size-4 shrink-0" />
@@ -103,7 +103,7 @@ function change(action: 'filter' | 'asc' | 'desc' | 'clear') {
               ] as const"
               :key="state"
               type="button"
-              class="flex justify-between items-center min-h-10 w-full rounded-lg px-2 text-left hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary"
+              class="menu-option justify-between md:min-h-10 w-full px-2 text-left hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary"
               :aria-pressed="draft === state"
               @click="choose(state)"
             >
@@ -135,7 +135,7 @@ function change(action: 'filter' | 'asc' | 'desc' | 'clear') {
               v-for="item in matches"
               :key="item"
               type="button"
-              class="flex w-full items-center justify-between min-h-10 px-2 text-left hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary"
+              class="menu-option w-full justify-between md:min-h-10 px-2 text-left hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary"
               :aria-pressed="draft === item"
               @click="choose(item)"
             >
@@ -143,7 +143,7 @@ function change(action: 'filter' | 'asc' | 'desc' | 'clear') {
               <Check v-if="draft === item" class="size-4 shrink-0" />
             </button>
           </div>
-          <div class="flex gap-2 sticky bottom-0 bg-card pt-1">
+          <div class="flex gap-2 sticky bottom-0 bg-popover pt-1">
             <Button type="button" class="flex-1" variant="outline" @click="change('clear')">
               {{ t('ledgerHistory.clear') }}
             </Button>

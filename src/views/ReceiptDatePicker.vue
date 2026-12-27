@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePagePull } from '@/composables/usePageRefresh'
 import { computed, ref, shallowRef } from 'vue'
 import { parseDate, today, type DateValue } from '@internationalized/date'
 import { CalendarDays, ChevronLeft, ChevronRight, RotateCw } from 'lucide-vue-next'
@@ -41,6 +42,7 @@ function choose(date?: DateValue | DateValue[]) {
   day.value = date?.toString() ?? ''
   open.value = false
 }
+const pullEnabled = usePagePull()
 </script>
 
 <template>
@@ -143,6 +145,7 @@ function choose(date?: DateValue | DateValue[]) {
       <ChevronRight class="size-5" />
     </Button>
     <Button
+      v-if="!pullEnabled"
       variant="outline"
       size="icon"
       :class="control"

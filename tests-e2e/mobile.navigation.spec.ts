@@ -355,7 +355,8 @@ test('staff permission skeleton and member selector fit settings tabs', async ({
   await expect(page.getByRole('checkbox', { name: '修改产品图片' })).toBeEnabled()
   for (const label of ['员工账号管理', '测试客户账户']) {
     await main.getByRole('link', { name: label, exact: true }).click()
-    await expect(main.getByRole('button', { name: '刷新' })).toBeVisible()
+    await expect(main.locator('.tile-pull')).toHaveCount(1)
+    await expect(main.getByRole('button', { name: '刷新' })).toHaveCount(0)
     await expect(main.getByText(label, { exact: true })).toHaveCount(1)
     await expect(main.locator('.page-description')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)

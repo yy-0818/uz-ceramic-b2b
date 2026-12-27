@@ -36,7 +36,7 @@ const pick = (value: string) => {
         align="end"
         :side-offset="8"
         :collision-padding="12"
-        class="z-[120] min-w-44 surface-float rounded-2xl border border-border/60 bg-popover p-1.5 text-popover-foreground"
+        class="menu-surface min-w-44 max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto overscroll-contain p-1.5"
         :aria-label="t('interfaceText.language')"
       >
         <DropdownMenuRadioGroup :model-value="locale" @update:model-value="pick">
@@ -44,7 +44,7 @@ const pick = (value: string) => {
             v-for="option in options"
             :key="option.code"
             :value="option.code"
-            class="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl px-3 text-sm outline-none data-[highlighted]:bg-muted data-[state=checked]:text-primary"
+            class="menu-option md:min-h-11"
           >
             <span class="w-7 font-mono text-xs opacity-70">{{ option.label }}</span>
             <span class="flex-1">{{ option.native }}</span>

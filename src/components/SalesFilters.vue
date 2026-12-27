@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { usePagePull } from '@/composables/usePageRefresh'
 import { computed, ref } from 'vue'
 import { PopoverRoot, PopoverTrigger, PopoverPortal, PopoverContent } from 'radix-vue'
 import { CalendarDays, Search, RefreshCw, X } from 'lucide-vue-next'
@@ -32,8 +33,7 @@ function preset(range: 'week' | 'month' | 'previousMonth') {
   datesOpen.value = false
   emit('period', range)
 }
-const panel =
-  'z-[80] overflow-y-auto max-h-[var(--radix-popover-content-available-height)] rounded-xl border bg-card p-2 text-sm text-card-foreground shadow-lg'
+const pullEnabled = usePagePull()
 </script>
 <template>
   <form class="grid min-w-0 gap-2" @submit.prevent="dirty ? emit('search') : emit('refresh')">
@@ -62,7 +62,7 @@ const panel =
             align="end"
             :side-offset="6"
             :collision-padding="12"
-            :class="[panel, 'w-[min(23rem,calc(100vw-24px))]']"
+            class="menu-surface w-[23rem] overflow-y-auto overscroll-contain max-h-[var(--radix-popover-content-available-height)] p-2 text-sm"
           >
             <form class="grid grid-cols-2 gap-2 p-1" @submit.prevent="dates(from, to)">
               <strong class="col-span-2">{{ more }}</strong>
@@ -102,6 +102,7 @@ const panel =
         </PopoverPortal>
       </PopoverRoot>
       <Button
+        v-if="dirty || !pullEnabled"
         type="submit"
         class="size-11 shrink-0 p-0"
         :disabled="busy"

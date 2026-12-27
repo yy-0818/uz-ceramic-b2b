@@ -474,7 +474,7 @@ function clearFilters() {
   filter.value = ''
 }
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     await load()
     return !failure.value
@@ -581,7 +581,14 @@ onPageRefresh(
         {{ t('inventory.priority') }}
         <span v-if="priorityError" role="alert" class="text-destructive">{{ t('inventory.priorityError') }}</span>
       </label>
-      <Button variant="outline" size="icon" :aria-label="t('common.refresh')" :disabled="loading" @click="load">
+      <Button
+        v-if="!pullEnabled"
+        variant="outline"
+        size="icon"
+        :aria-label="t('common.refresh')"
+        :disabled="loading"
+        @click="load"
+      >
         <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" />
       </Button>
     </div>
@@ -690,17 +697,17 @@ onPageRefresh(
                 {{ t(desc ? 'inventory.descending' : 'inventory.ascending') }}
               </span>
             </button>
-            <label class="relative flex items-center justify-center focus-within:ring-2 focus-within:ring-primary">
-              <ArrowUpDown class="size-4" aria-hidden="true" />
-              <select
-                class="absolute inset-0 h-full w-full opacity-0"
-                :aria-label="t('inventory.sort')"
-                :value="sort"
-                @change="reorder(($event.target as HTMLSelectElement).value as Field)"
-              >
-                <option v-for="k in fields" :key="k" :value="k">{{ label(k) }}</option>
-              </select>
-            </label>
+            <Select
+              icon-only
+              class="h-11 w-full justify-center rounded-lg border-0 bg-transparent p-0"
+              :aria-label="t('inventory.sort')"
+              :title="label(sort)"
+              :model-value="sort"
+              :options="fields.map((value) => ({ value, label: label(value) }))"
+              @update:model-value="(value) => value && reorder(value)"
+            >
+              <template #selected><ArrowUpDown class="size-4" aria-hidden="true" /></template>
+            </Select>
           </div>
           <ul class="stock-list divide-y tabular-nums">
             <li v-for="(row, index) in visible" :key="index">

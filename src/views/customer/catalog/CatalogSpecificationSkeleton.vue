@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { vLoadingSurface } from '@/directives/loadingSurface'
+import { usePagePull } from '@/composables/usePageRefresh'
 import { computed } from 'vue'
 import Button from '@/components/ui/Button.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
@@ -16,12 +17,13 @@ const rows = computed(() => {
   const count = (color_codes?.length ?? 0) - (bothGrades && !props.readOnly ? 1 : 0)
   return Math.min(4, Math.max(1, count))
 })
+const pullEnabled = usePagePull()
 </script>
 
 <template>
   <div v-if="failed" class="grid min-h-40 place-content-center justify-items-center gap-3 p-4">
     <p role="alert" class="text-sm text-muted-foreground">{{ t('catalogUi.loadFailed') }}</p>
-    <Button @click="$emit('retry')">{{ t('common.refresh') }}</Button>
+    <Button v-if="!pullEnabled" @click="$emit('retry')">{{ t('common.refresh') }}</Button>
   </div>
   <div
     v-loading-surface

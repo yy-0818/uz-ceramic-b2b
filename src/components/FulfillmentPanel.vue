@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { isAdjustment, needsDidox } from '@/lib/salesGrid'
 import ArchiveRepeat from './ArchiveRepeat.vue'
@@ -157,6 +158,13 @@ onBeforeUnmount(() => {
   clearInterval(timer)
   document.removeEventListener('visibilitychange', resume)
 })
+const pullEnabled = onPageRefresh(
+  async () => {
+    await read()
+    return state.value !== 'unknown'
+  },
+  { section: true, when: () => !props.source || !isAdjustment(props.source), busy: () => busy.value },
+)
 </script>
 <template>
   <section
@@ -177,6 +185,7 @@ onBeforeUnmount(() => {
         {{ busy ? t('common.loading') : w(state === 'legacy' ? 'legacy' : 'hidden') }}
       </span>
       <button
+        v-if="!pullEnabled"
         type="button"
         :aria-label="w('retry')"
         :title="w('retry')"
@@ -241,7 +250,7 @@ onBeforeUnmount(() => {
             {{ w(currentInvoice(f)) }}
           </strong>
           <button
-            v-if="source"
+            v-if="source && !pullEnabled"
             type="button"
             class="grid size-10 place-items-center rounded-lg text-primary hover:bg-muted"
             :disabled="busy"

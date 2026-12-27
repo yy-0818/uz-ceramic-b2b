@@ -108,8 +108,13 @@ test('customer pages keep actions in content without duplicate toolbars', async 
       await page.setViewportSize({ width, height: 760 })
       if (path === '/orders' || path === '/finance/balances') {
         const refresh = page.getByRole('button', { name: '刷新', exact: true })
-        await expect(refresh).toBeInViewport()
-        await expect(refresh.locator('..').getByRole('searchbox')).toBeVisible()
+        if (width < 768) {
+          await expect(page.locator('main > .tile-pull')).toHaveCount(1)
+          await expect(refresh).toHaveCount(0)
+        } else {
+          await expect(refresh).toBeInViewport()
+          await expect(refresh.locator('..').getByRole('searchbox')).toBeVisible()
+        }
       }
       expect(await page.locator('main').evaluate((el) => el.scrollWidth <= el.clientWidth), path).toBe(true)
     }

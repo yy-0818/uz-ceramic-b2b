@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { computed, nextTick, ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { Minus, Plus, RotateCcw, Move3D, Sun, Lamp, CloudSun, Maximize2, Minimize2 } from 'lucide-vue-next'
 import { useMediaQuery } from '@vueuse/core'
@@ -98,6 +99,13 @@ onBeforeUnmount(() => {
   revision++
   scene?.dispose()
 })
+const pullEnabled = onPageRefresh(
+  async () => {
+    await refresh()
+    return !failed.value
+  },
+  { section: true, when: () => failed.value && !expanded.value && !props.readonly, busy: () => busy.value },
+)
 </script>
 <template>
   <dialog ref="dialog" class="facade-dialog" :aria-label="t('plans.facade')" @close="expanded = false"></dialog>
@@ -148,7 +156,7 @@ onBeforeUnmount(() => {
         <button class="action" :aria-label="t('plans.resetFacade')" @click="reset"><RotateCcw :size="18" /></button>
         <button class="action" :aria-label="t('productMedia.zoomIn')" @click="zoom(true)"><Plus :size="18" /></button>
       </div>
-      <span v-if="readonly && (failed || busy)" class="absolute top-1/2">
+      <span v-if="(readonly || (pullEnabled && !expanded)) && (failed || busy)" class="absolute top-1/2">
         {{ busy ? t('common.loading') : t('feedback.failed') }}
       </span>
       <button

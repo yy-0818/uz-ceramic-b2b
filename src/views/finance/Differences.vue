@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { vLoadingSurface } from '@/directives/loadingSurface'
+import { usePagePull } from '@/composables/usePageRefresh'
 import { ref, computed, watch } from 'vue'
 import { until } from '@vueuse/core'
 import { useI18n } from '@/lib/i18n'
@@ -154,6 +155,7 @@ const format = (n: N, k: Key) =>
       ? l('check')
       : '—'
     : (n / 100).toLocaleString(locale.value, { maximumFractionDigits: 2, signDisplay: gap(k) ? 'exceptZero' : 'auto' })
+const pullEnabled = usePagePull()
 </script>
 <template>
   <div class="diff flex min-h-0 flex-col gap-2 text-sm">
@@ -168,7 +170,13 @@ const format = (n: N, k: Key) =>
         <input v-model="only" type="checkbox" />
         {{ l('only') }}
       </label>
-      <button class="p-3" :disabled="busy || loading" :aria-label="t('common.refresh')" @click="$emit('refresh')">
+      <button
+        v-if="!pullEnabled"
+        class="p-3"
+        :disabled="busy || loading"
+        :aria-label="t('common.refresh')"
+        @click="$emit('refresh')"
+      >
         <RefreshCw class="size-4" />
       </button>
     </div>

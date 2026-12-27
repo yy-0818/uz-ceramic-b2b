@@ -1,3 +1,4 @@
+import { pullPage } from './support/pagePull'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 test('price picker searches long names and reuses prices until explicit refresh', async ({
@@ -40,7 +41,7 @@ test('price picker searches long names and reuses prices until explicit refresh'
         0,
       )
       expect(await bounds(search)).toBeCloseTo(await bounds(page.getByRole('combobox', { name: '价格表' })), 0)
-      expect(await bounds(page.getByRole('button', { name: '刷新', exact: true }))).toBeCloseTo(await bounds(input), 0)
+      await expect(page.getByRole('button', { name: '刷新', exact: true })).toHaveCount(0)
     }
   }
   await search.fill('12j')
@@ -80,10 +81,11 @@ test('price picker searches long names and reuses prices until explicit refresh'
   await expect(trend).toHaveCount(0)
   await expect(search).toHaveValue('')
   await expect(page.getByRole('combobox', { name: '价格表' })).toContainText('N87')
-  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  if (isMobile) await pullPage(page)
+  else await page.getByRole('button', { name: '刷新', exact: true }).click()
   await expect(input).toHaveValue('1账户 W客户 门店 87 账务中心')
   await expect.poll(() => page.evaluate(() => Reflect.get(window, 'priceReads'))).toBe(2)
-  await expect(page.getByRole('button', { name: '刷新', exact: true })).toBeEnabled()
+  if (!isMobile) await expect(page.getByRole('button', { name: '刷新', exact: true })).toBeEnabled()
   await page.evaluate(() => {
     history.pushState({}, '', '/notifications')
     window.dispatchEvent(new PopStateEvent('popstate'))
@@ -125,7 +127,7 @@ test('long multi-column prices scroll below fixed filters', async ({ page }) => 
   await expect(page.getByRole('searchbox')).toBeInViewport()
 })
 
-test('公账缺汇率保留美元价格，刷新取得汇率后可手动切换苏姆', async ({ page }) => {
+test('公账缺汇率保留美元价格，刷新取得汇率后可手动切换苏姆', async ({ page, isMobile }) => {
   await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
   const mock = uiSupabaseModule.replace(
     'window.__directoryCalls =',
@@ -150,7 +152,8 @@ test('公账缺汇率保留美元价格，刷新取得汇率后可手动切换�
   await expect(main).toContainText('USD /')
   await expect(main).toContainText('12DE')
   await expect(main.getByText('5.50', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: '刷新', exact: true }).click()
+  if (isMobile) await pullPage(page)
+  else await page.getByRole('button', { name: '刷新', exact: true }).click()
   const uzs = main.getByRole('button', { name: 'UZS', exact: true })
   await expect(uzs).toBeEnabled()
   await expect(main).toContainText('USD /')

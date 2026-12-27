@@ -8,6 +8,8 @@
   - 全部已读
 -->
 <script setup lang="ts">
+import PagePullPanel from '@/components/ui/PagePullPanel.vue'
+import Select from '@/components/ui/Select.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import PushSettings from '@/components/chat/PushSettings.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
@@ -22,8 +24,9 @@ const router = useRouter()
 const { t, locale } = useI18n()
 const notif = useNotifications()
 
+const inbox = ref<HTMLElement>()
 const filter = ref<'all' | 'unread'>('all')
-const kindFilter = ref<string | null>(null)
+const kindFilter = ref('')
 const loadingMore = ref(false)
 
 const filtered = computed(() => {
@@ -34,7 +37,7 @@ const filtered = computed(() => {
 })
 
 const kindOptions = computed(() => [
-  { id: null, label: t('notif.filterAll') },
+  { id: '', label: t('notif.filterAll') },
   { id: 'stock_receipt', label: t('notif.kind.stock_receipt') },
   { id: 'chat_message', label: t('notif.kind.chat_message') },
   { id: 'order_status', label: t('notif.kind.order_status') },
@@ -133,7 +136,7 @@ onPageRefresh(
       <PushSettings
         class="min-w-0 md:!mb-0 md:col-start-2 md:row-start-1 md:min-h-0 md:overflow-y-auto md:overscroll-contain"
       />
-      <section class="min-w-0 md:col-start-1 md:row-start-1 md:flex md:min-h-0 md:flex-col">
+      <section ref="inbox" class="min-w-0 md:col-start-1 md:row-start-1 md:flex md:min-h-0 md:flex-col">
         <!-- 列表 -->
         <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card">
           <!-- 筛选 -->
@@ -175,13 +178,12 @@ onPageRefresh(
               <Check class="size-5" />
               <span class="hidden md:inline">{{ t('notif.markAllRead') }}</span>
             </Button>
-            <select
+            <Select
               v-model="kindFilter"
               :aria-label="t('notif.preferences')"
-              class="ml-auto h-11 min-w-0 flex-1 max-w-36 rounded-xl border bg-card px-2 text-sm md:hidden"
-            >
-              <option v-for="k in kindOptions" :key="k.id ?? 'all'" :value="k.id">{{ k.label }}</option>
-            </select>
+              class="ml-auto flex-1 max-w-36 gap-1 px-2 md:hidden"
+              :options="kindOptions.map((k) => ({ value: k.id, label: k.label }))"
+            />
             <div
               class="hidden md:flex min-w-0 items-center gap-1 flex-wrap order-last basis-full xl:order-none xl:basis-auto"
             >
@@ -202,6 +204,7 @@ onPageRefresh(
             </div>
           </div>
 
+          <PagePullPanel :target="inbox" />
           <DataLoading v-if="notif.loading.value && notif.list.value.length === 0" class="overflow-hidden" />
           <div v-else-if="filtered.length === 0" class="text-center text-sm text-muted-foreground py-12">
             {{ t('notif.empty') }}

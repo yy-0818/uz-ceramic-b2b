@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { productImageUrl } from '@/lib/productImages'
 import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
+import Select from '@/components/ui/Select.vue'
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { signal } from '@/lib/usageSignal'
 import { ref, computed, watch, shallowRef, onActivated, onDeactivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -331,6 +333,13 @@ watch(q, (value, _, cleanup) => {
   }, 650)
   cleanup(() => clearTimeout(timer))
 })
+const pullEnabled = onPageRefresh(
+  async () => {
+    await loadMarks()
+    return !markError.value
+  },
+  { section: true, when: () => !!customer.value && !route.query.product, busy: () => saving.value },
+)
 </script>
 <template>
   <section class="finder">
@@ -406,6 +415,7 @@ watch(q, (value, _, cleanup) => {
             <span class="hidden md:inline">{{ w('display') }}</span>
           </button>
           <button
+            v-if="!pullEnabled"
             :aria-label="w('refresh')"
             @click="
               () => {
@@ -440,20 +450,27 @@ watch(q, (value, _, cleanup) => {
           <span class="caption">{{ t('catalogUi.filters') }}</span>
           <span v-if="category || size || finish">{{ [category, size, finish].filter(Boolean).length }}</span>
         </button>
-        <select v-model="category" :aria-label="w('all')">
-          <option value="">{{ w('all') }}</option>
-          <option v-for="c in cats" :key="c">{{ c }}</option>
-        </select>
-        <select v-model="size" aria-label="mm">
-          <option value="">mm</option>
-          <option v-for="s in sizes" :key="s">{{ s }}</option>
-        </select>
-        <select v-model="finish" :aria-label="w('finish')">
-          <option value="">{{ w('finish') }}</option>
-          <option v-for="f in ['glossy', 'matte', 'satin']" :key="f" :value="f">
-            {{ t('accountPricing.finish.' + f) }}
-          </option>
-        </select>
+        <Select
+          class="finder-select"
+          v-model="category"
+          :aria-label="w('all')"
+          :options="[{ value: '', label: w('all') }, ...cats.map((value) => ({ value, label: value }))]"
+        />
+        <Select
+          class="finder-select"
+          v-model="size"
+          aria-label="mm"
+          :options="[{ value: '', label: 'mm' }, ...sizes.map((value) => ({ value, label: value }))]"
+        />
+        <Select
+          class="finder-select"
+          v-model="finish"
+          :aria-label="w('finish')"
+          :options="[
+            { value: '', label: w('finish') },
+            ...['glossy', 'matte', 'satin'].map((value) => ({ value, label: t('accountPricing.finish.' + value) })),
+          ]"
+        />
         <button :title="w('stock')" :aria-pressed="stock" :class="{ on: stock }" @click="stock = !stock">
           <PackageCheck class="mini" :size="17" />
           <span class="caption">{{ w('stock') }}</span>
@@ -498,10 +515,12 @@ watch(q, (value, _, cleanup) => {
         {{ t('share.color') }}
         <input v-model.trim="requestedShade" maxlength="16" placeholder="D1" />
       </label>
-      <select v-model="level" :aria-label="t('share.grade')">
-        <option :value="1">L1</option>
-        <option :value="2">L2</option>
-      </select>
+      <Select
+        class="finder-select"
+        v-model="level"
+        :aria-label="t('share.grade')"
+        :options="[1, 2].map((value) => ({ value, label: 'L' + value }))"
+      />
       <label class="flex items-center gap-2">
         <input type="checkbox" v-model="same" />
         {{ w('same') }}
@@ -528,10 +547,15 @@ watch(q, (value, _, cleanup) => {
       <button class="ml-auto" @click="reset">× {{ w('reset') }}</button>
     </div>
     <div v-if="fav" class="tools">
-      <select :aria-label="w('group')" v-model="group">
-        <option value="">{{ w('group') }} · {{ w('local') }}</option>
-        <option v-for="g in groupNames" :key="g">{{ g }}</option>
-      </select>
+      <Select
+        class="finder-select"
+        v-model="group"
+        :aria-label="w('group')"
+        :options="[
+          { value: '', label: w('group') + ' · ' + w('local') },
+          ...groupNames.map((value) => ({ value, label: value })),
+        ]"
+      />
       <Alerts :uid="uid" :products="products" />
     </div>
     <p v-if="failed || markError" role="alert" class="text-destructive">{{ w('fail') }}</p>
@@ -687,14 +711,14 @@ watch(q, (value, _, cleanup) => {
 }
 button,
 input,
-select {
+.finder-select {
   @apply text-sm rounded-xl px-2.5 min-h-10 min-w-0 max-w-full;
 }
 button {
   @apply inline-flex justify-center items-center gap-1.5 font-medium hover:bg-muted;
 }
 input,
-select {
+.finder-select {
   @apply border bg-background;
 }
 .head button {
@@ -810,16 +834,15 @@ small {
   .table .blank {
     display: none;
   }
-  .filters select {
+  .filters .finder-select {
     flex: 1 1 29%;
     padding-inline: 4px;
   }
-  .filters button,
+  .filters button:not(.finder-select),
   .head button {
     padding-inline: 8px;
   }
   .filters input,
-  .filters select,
   .demand input:not([type='checkbox']) {
     font-size: 16px;
   }
@@ -846,7 +869,7 @@ small {
   }
 }
 button:focus-visible,
-select:focus-visible,
+.finder-select:focus-visible,
 .tools label:focus-within {
   @apply outline-none ring-2 ring-primary ring-inset;
 }
@@ -872,19 +895,6 @@ button:disabled {
   article:hover {
     @apply border-primary/40;
   }
-}
-select {
-  appearance: none;
-  height: 2.75rem;
-  padding-right: 1.65rem !important;
-  background-image:
-    linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position:
-    calc(100% - 14px) 50%,
-    calc(100% - 10px) 50%;
-  background-size: 4px 4px;
-  background-repeat: no-repeat;
 }
 .finder-nav {
   @apply flex items-center flex-wrap text-sm gap-1;
@@ -926,7 +936,7 @@ select {
 }
 @media (min-width: 768px) {
   .head button,
-  .filters :is(button, input, select) {
+  .filters :is(button, input, .finder-select) {
     min-height: 36px;
     font-size: 13px;
     padding-inline: 8px;
@@ -1016,7 +1026,7 @@ select {
   border: 0;
   border-radius: 12px;
 }
-.filters select {
+.filters .finder-select {
   height: 36px;
   max-width: 10rem;
 }
@@ -1028,7 +1038,7 @@ select {
   min-width: 0;
   width: 0;
 }
-.filters button[aria-pressed='false'] {
+.filters button:not(.finder-select)[aria-pressed='false'] {
   color: hsl(var(--muted-foreground));
 }
 .grid .stock-pair {
@@ -1055,13 +1065,13 @@ select {
     height: 0;
   }
 
-  .filters.collapsed select {
+  .filters.collapsed .finder-select {
     display: none;
   }
   .filters .toggle-filters {
     display: inline-flex;
   }
-  .filters select {
+  .filters .finder-select {
     order: 5;
     flex: 1 1 29%;
     max-width: none;
@@ -1099,7 +1109,7 @@ select {
   }
   .finder-actions button,
   .finder-nav a,
-  .filters button {
+  .filters button:not(.finder-select) {
     position: relative;
     justify-content: center;
     min-height: 40px;
@@ -1117,12 +1127,13 @@ select {
   .filters label input {
     padding-inline: 5px;
   }
-  .filters select {
-    height: 40px;
-    padding-left: 4px;
+  .filters .finder-select {
+    height: 44px;
+    padding-inline: 6px;
+    gap: 3px;
     margin-top: 4px;
   }
-  .filters button span:not(.caption),
+  .filters button:not(.finder-select) span:not(.caption),
   .picked {
     position: absolute;
     top: 0;

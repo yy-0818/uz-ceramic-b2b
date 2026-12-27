@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { vLoadingSurface } from '@/directives/loadingSurface'
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import Skeleton from '@/components/ui/Skeleton.vue'
 
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import { invokeCustomerService } from '@/lib/customerDirectory'
 import { orderMoney } from '@/lib/orderPricing'
@@ -22,31 +23,29 @@ const remaining = computed(() => {
   if (!b || b.balance === null || props.total === null || b.currency !== props.currency) return null
   return (Math.round(b.balance * 100) - Math.round(props.total * 100)) / 100
 })
-const retry = ref(0)
+let request = 0
 const status = ref<'loading' | 'ready' | 'failed'>('loading')
-watch(
-  () => [props.subId, props.ledgerId, retry.value],
-  async (_, __, cleanup) => {
-    let current = true
-    cleanup(() => {
-      current = false
-    })
-    row.value = null
-    status.value = 'loading'
-    try {
-      const result = await invokeCustomerService<{ rows: Balance[] }>({ action: 'balances', subAccountId: props.subId })
-      if (!current) return
-      const matches = result.rows.filter((r) => r.id === props.ledgerId)
-      const value = matches[0]
-      if (matches.length === 1 && value && ['USD', 'UZS'].includes(value.currency) && Number.isFinite(value.balance))
-        row.value = value
-      status.value = 'ready'
-    } catch {
-      if (current) status.value = 'failed'
-    }
-  },
-  { immediate: true, flush: 'sync' },
-)
+async function load() {
+  const id = ++request
+  row.value = null
+  status.value = 'loading'
+  try {
+    const result = await invokeCustomerService<{ rows: Balance[] }>({ action: 'balances', subAccountId: props.subId })
+    if (id !== request) return false
+    const matches = result.rows.filter((r) => r.id === props.ledgerId)
+    const value = matches[0]
+    if (matches.length === 1 && value && ['USD', 'UZS'].includes(value.currency) && Number.isFinite(value.balance))
+      row.value = value
+    status.value = 'ready'
+    return true
+  } catch {
+    if (id === request) status.value = 'failed'
+    return false
+  }
+}
+onScopeDispose(() => request++)
+watch([() => props.subId, () => props.ledgerId], load, { immediate: true, flush: 'sync' })
+const pullEnabled = onPageRefresh(load, { section: true, busy: () => status.value === 'loading' })
 </script>
 <template>
   <div
@@ -70,11 +69,12 @@ watch(
     <span v-else>{{ t(status === 'failed' ? 'share.failed' : 'funds.missing') }}</span>
     <span v-if="row?.as_of" class="text-xs text-muted-foreground">{{ t('funds.asOf') }} {{ row.as_of }}</span>
     <button
+      v-if="!pullEnabled"
       type="button"
       class="ml-auto p-2"
       :disabled="status === 'loading'"
       :aria-label="t('funds.current') + ' · ' + t('common.refresh')"
-      @click="retry++"
+      @click="load"
     >
       <RefreshCw class="size-4" />
     </button>

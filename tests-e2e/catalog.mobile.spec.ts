@@ -1,3 +1,4 @@
+import { pullPage } from './support/pagePull'
 import { existsSync, readFileSync } from 'node:fs'
 import { test, expect } from './fixtures'
 import type { Locator } from '@playwright/test'
@@ -459,12 +460,16 @@ test('customer searches across categories, reveals sold-out models and adds a co
   await expect(submit).toBeEnabled()
   await expect(page.getByTestId('checkout-remaining')).toContainText('暂无法估算')
   await page.evaluate(() => Reflect.set(window, '__quoteUnavailable', false))
-  await page
-    .locator('section')
-    .filter({ has: page.locator('#pricing-country') })
-    .getByRole('button', { name: '刷新', exact: true })
-    .last()
-    .click()
+  if (page.viewportSize()!.width < 768) {
+    await expect(page.locator('main').getByRole('button', { name: /刷新/ })).toHaveCount(0)
+    await pullPage(page)
+  } else
+    await page
+      .locator('section')
+      .filter({ has: page.locator('#pricing-country') })
+      .getByRole('button', { name: '刷新', exact: true })
+      .last()
+      .click()
   await expect(submit).toBeEnabled()
   await expect(page.getByText(/4\.65 USD/).first()).toBeVisible()
   await expect(page.getByText('单价', { exact: true }).first()).toBeVisible()

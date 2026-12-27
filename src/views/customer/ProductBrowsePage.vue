@@ -434,7 +434,7 @@ watch(selectedProductId, (id) => {
   if (id) signal('view', [id])
 })
 
-onPageRefresh(refreshInventory, {
+const pullEnabled = onPageRefresh(refreshInventory, {
   context: 'catalogUi',
   when: () =>
     !sheetOpen.value &&
@@ -659,7 +659,9 @@ onPageRefresh(refreshInventory, {
     </p>
     <div v-if="refreshError" role="alert" class="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
       {{ refreshError }}
-      <Button size="sm" variant="outline" class="ml-2" @click="refresh">{{ t('common.refresh') }}</Button>
+      <Button v-if="!pullEnabled" size="sm" variant="outline" class="ml-2" @click="refresh">
+        {{ t('common.refresh') }}
+      </Button>
     </div>
 
     <!-- First visit loads a skeleton; later visits retain UI state while refreshing. -->

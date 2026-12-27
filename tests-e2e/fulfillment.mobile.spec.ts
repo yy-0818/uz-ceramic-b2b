@@ -1,3 +1,4 @@
+import { pullPage } from './support/pagePull'
 import guide from '../tests/fixtures/ledger-fulfillment.json' with { type: 'json' }
 import { projectFulfillment } from '../supabase/functions/uzi-erp-customers/fulfillment'
 import { test, expect } from './fixtures'
@@ -201,7 +202,10 @@ window.__directoryCalls =`,
       })
     await page.evaluate(() => Object.assign(window, { __fresh: true }))
     if (role === 'admin') await page.clock.fastForward(121000)
-    else await panel.getByRole('button').click()
+    else if (isMobile) {
+      await expect(panel.getByRole('button')).toHaveCount(0)
+      await pullPage(page)
+    } else await panel.getByRole('button').click()
     await expect(panel).toContainText('v4')
     await expect(panel).toContainText('80 → 65')
     const capture = async (label: string) => {
@@ -213,7 +217,8 @@ window.__directoryCalls =`,
     }
     await capture('edited')
     await page.evaluate(() => Object.assign(window, { __revoked: true }))
-    await panel.getByRole('button').click()
+    if (isMobile) await pullPage(page, 'failed')
+    else await panel.getByRole('button').click()
     await expect(panel).not.toContainText('DX-0182')
     await expect(panel).not.toContainText('A60F101')
     if (lang === 'zh') await expect(panel).toContainText('履约待核')

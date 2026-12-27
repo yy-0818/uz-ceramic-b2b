@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { vLoadingSurface } from '@/directives/loadingSurface'
-import { computed, ref, watch } from 'vue'
+import { onPageRefresh } from '@/composables/usePageRefresh'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { Eye, ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-vue-next'
 import Select from '@/components/ui/Select.vue'
 import Dialog from '@/components/ui/Dialog.vue'
@@ -127,8 +128,7 @@ function toggle(id: string) {
 const selected = ref(''),
   detail = ref<Usage>(),
   error = ref(false),
-  busy = ref(false),
-  retry = ref(0)
+  busy = ref(false)
 const person = computed(() => byId.value.get(selected.value))
 const scope = computed(() =>
   props.history
@@ -153,29 +153,30 @@ const identity = computed(() => {
     : ''
 })
 watch(scope, () => (historyPage.value = 0), { flush: 'sync' })
-watch(
-  [scope, historyPage, retry],
-  async ([ids, n], _, cleanup) => {
-    let active = true
-    cleanup(() => {
-      active = false
-    })
-    historyRows.value = []
-    historyError.value = false
-    loading.value = !!ids
-    if (!ids) return
-    if (historyList.value) historyList.value.scrollTop = 0
-    try {
-      const logs = await readUsage<Login>('history', null, n, ids.split(','))
-      if (active) historyRows.value = logs
-    } catch {
-      if (active) historyError.value = true
-    } finally {
-      if (active) loading.value = false
-    }
-  },
-  { immediate: true },
-)
+let historyRequest = 0
+onScopeDispose(() => {
+  historyRequest++
+})
+async function readHistory() {
+  const request = ++historyRequest
+  const ids = scope.value
+  historyRows.value = []
+  historyError.value = false
+  loading.value = !!ids
+  if (!ids) return true
+  if (historyList.value) historyList.value.scrollTop = 0
+  try {
+    const logs = await readUsage<Login>('history', null, historyPage.value, ids.split(','))
+    if (request === historyRequest) historyRows.value = logs
+    return true
+  } catch {
+    if (request === historyRequest) historyError.value = true
+    return false
+  } finally {
+    if (request === historyRequest) loading.value = false
+  }
+}
+watch([scope, historyPage], readHistory, { immediate: true })
 const retryDetail = ref(0)
 function full(id: string, section = 'overview') {
   selected.value = ''
@@ -213,19 +214,20 @@ function choose(key: string) {
   flat.value = true
 }
 function reload() {
-  retry.value++
+  if (props.history) void readHistory()
   emit('refresh')
 }
 function manage(a: Account) {
   selected.value = ''
   emit('manage', a)
 }
+const pullEnabled = onPageRefresh(readHistory, { section: true, when: () => props.history, busy: () => loading.value })
 </script>
 <template>
   <div class="usage usage-scroll min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain text-sm">
     <div v-if="failed" class="box">
       {{ t('feedback.failed') }}
-      <button @click="emit('refresh')">↻ {{ l('retry') }}</button>
+      <button v-if="!pullEnabled" @click="emit('refresh')">↻ {{ l('retry') }}</button>
     </div>
     <div v-else-if="!ready" class="box">…</div>
     <template v-else>
@@ -252,7 +254,7 @@ function manage(a: Account) {
             :aria-label="l('search')"
           />
         </label>
-        <button :aria-label="l('retry')" @click="reload()">
+        <button v-if="!pullEnabled" :aria-label="l('retry')" @click="reload()">
           <RefreshCw class="size-4" />
         </button>
         <template v-if="!history">
@@ -389,7 +391,8 @@ function manage(a: Account) {
           <span>{{ l('client') }}</span>
         </div>
         <div ref="historyList" class="log-list divide-y" :aria-busy="loading">
-          <button v-if="historyError" @click="retry++">{{ t('feedback.failed') }} · {{ l('retry') }}</button>
+          <p v-if="historyError && pullEnabled" role="alert" class="p-3">{{ t('feedback.failed') }}</p>
+          <button v-else-if="historyError" @click="readHistory">{{ t('feedback.failed') }} · {{ l('retry') }}</button>
           <div v-loading-surface v-else-if="loading" class="space-y-3 p-4">
             <div v-for="i in 5" :key="i" class="h-10 rounded-lg bg-muted loading-shimmer" />
           </div>

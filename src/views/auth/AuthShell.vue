@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
 import { useI18n, localeOptions, setLocale } from '@/lib/i18n'
-import { Globe2, ChevronDown } from 'lucide-vue-next'
+import { Globe2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { brandIcon, season, snowy, year } from '@/composables/useSeason'
 import Snowfall from './Snowfall.vue'
@@ -49,15 +50,15 @@ function leave() {
         {{ t('auth.brand') }}
       </h1>
       <div class="auth-lens languages text-sm">
-        <label class="language-picker">
+        <div class="language-picker">
           <Globe2 aria-hidden="true" class="absolute left-3 size-4 pointer-events-none" />
-          <select v-model="language" :aria-label="t('interfaceText.language')">
-            <option v-for="option in localeOptions" :key="option.code" :value="option.code" :lang="option.code">
-              {{ option.native }}
-            </option>
-          </select>
-          <ChevronDown aria-hidden="true" class="absolute right-3 size-4 pointer-events-none" />
-        </label>
+          <Select
+            v-model="language"
+            :aria-label="t('interfaceText.language')"
+            class="text-white [&_svg]:text-current"
+            :options="localeOptions.map((option) => ({ value: option.code, label: option.native }))"
+          />
+        </div>
         <div class="language-buttons" role="group" :aria-label="t('interfaceText.language')">
           <button
             v-for="option in localeOptions"

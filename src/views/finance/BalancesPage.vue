@@ -266,7 +266,7 @@ async function exportBalances() {
 }
 
 const differences = ref<InstanceType<typeof Differences>>()
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     await load(true)
     if (failed.value) return false
@@ -318,16 +318,19 @@ onPageRefresh(
       <p v-if="failed" role="alert" class="text-destructive text-sm">{{ t('funds.failed') }}</p>
       <p v-if="exportFailed" role="alert" class="text-destructive text-sm">{{ t('funds.exportFailed') }}</p>
       <div ref="list" class="glass scroll-mt-28 funds-panel shrink-0">
-        <div class="grid grid-cols-[1fr_1fr_auto] gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] sm:px-3">
+        <div
+          class="grid grid-cols-[1fr_1fr_auto] gap-2 p-2 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto] md:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] sm:px-3"
+        >
           <Input
             v-model="search"
             type="search"
             :placeholder="t('funds.search')"
             :aria-label="t('funds.search')"
-            class="col-span-2 h-10 sm:col-span-1 sm:h-9"
+            class="col-span-3 h-10 sm:col-span-1 sm:h-9"
           />
 
           <Button
+            v-if="!pullEnabled"
             variant="outline"
             size="sm"
             class="col-start-3 row-start-1 size-10 p-0 sm:col-start-4 sm:h-9 sm:w-auto sm:px-3"

@@ -150,7 +150,7 @@ async function copyResetPassword() {
 
 onMounted(fetchAccounts)
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     await fetchAccounts()
     return !accountsError.value
@@ -167,7 +167,7 @@ onPageRefresh(
           <Users class="size-5" />
         </div>
         <p class="flex-1 text-sm font-medium">{{ t('testCustomer.memberCount', { n: accounts.length }) }}</p>
-        <Button variant="outline" :disabled="accountsLoading" @click="fetchAccounts()">
+        <Button v-if="!pullEnabled" variant="outline" :disabled="accountsLoading" @click="fetchAccounts()">
           <RefreshCcw class="h-4 w-4" :class="{ 'animate-spin': accountsLoading }" />
           {{ t('common.refresh') }}
         </Button>

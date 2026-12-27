@@ -241,7 +241,7 @@ const onBulkDone = async () => {
   await load(true)
 }
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     await load(true)
     return !error.value
@@ -318,6 +318,7 @@ onPageRefresh(
           </Button>
         </div>
         <Button
+          v-if="!pullEnabled"
           size="icon"
           variant="ghost"
           :aria-label="t('admin.productsAll.refresh')"

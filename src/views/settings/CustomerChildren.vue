@@ -180,7 +180,7 @@ async function copy() {
 }
 const showBulk = ref(false)
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     const [permissions, directory] = await Promise.allSettled([load(true, true), readCustomerDirectory()])
     return permissions.status === 'fulfilled' && directory.status === 'fulfilled' && !error.value
@@ -228,6 +228,7 @@ onPageRefresh(
           </PopoverPortal>
         </PopoverRoot>
         <button
+          v-if="!pullEnabled"
           class="size-11 grid place-items-center shrink-0 rounded-full hover:bg-muted"
           :disabled="busy"
           :aria-label="t('child.refresh')"
@@ -260,9 +261,9 @@ onPageRefresh(
               align="end"
               :side-offset="4"
               :collision-padding="12"
-              class="z-[100] w-64 max-w-[calc(100vw-24px)] rounded-2xl border bg-card p-1.5 text-card-foreground shadow-lg outline-none"
+              class="menu-surface w-64 overflow-visible p-1.5 outline-none"
             >
-              <PopoverArrow class="fill-card" :width="16" :height="8" />
+              <PopoverArrow class="fill-popover" :width="16" :height="8" />
               <div
                 class="max-h-[min(55dvh,calc(var(--radix-popover-content-available-height)-1rem))] overflow-y-auto overscroll-contain"
               >
@@ -270,7 +271,7 @@ onPageRefresh(
                   v-for="key in keys"
                   :key="key"
                   type="button"
-                  class="flex w-full min-h-11 items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm hover:bg-accent focus-visible:bg-accent disabled:opacity-50"
+                  class="menu-option w-full md:min-h-11 justify-between gap-3 text-left hover:bg-accent focus-visible:bg-accent disabled:opacity-50"
                   :disabled="busy || !pending[key].length"
                   @click="enableAll(key)"
                 >
@@ -301,7 +302,8 @@ onPageRefresh(
         </div>
         <span></span>
       </div>
-      <button v-if="error" class="p-5 text-destructive" @click="load(true)">{{ error }} ↻</button>
+      <p v-if="error && pullEnabled" role="alert" class="p-5 text-destructive">{{ error }}</p>
+      <button v-else-if="error" class="p-5 text-destructive" @click="load(true)">{{ error }} ↻</button>
       <DataLoading v-else-if="busy && !rows.length" />
       <p v-else-if="!filtered.length" class="p-8 text-center text-muted-foreground text-sm" role="status">
         {{ busy ? t('common.loading') : t('child.empty') }}

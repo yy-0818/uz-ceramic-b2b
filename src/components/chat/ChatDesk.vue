@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PagePullPanel from '@/components/ui/PagePullPanel.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -79,13 +80,17 @@ watch(
 )
 watch(selected, (id) => emit('selected', id), { immediate: true })
 
+const contacts = ref<HTMLElement>()
 const thread = ref<InstanceType<typeof ThreadView>>()
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
-    await refresh()
+    const current = thread.value
+    await refresh(active.value?.room)
     if (failed.value) return false
     await nextTick()
-    return thread.value?.syncMessages() ?? true
+    // Never carry an in-flight pull over to a different conversation.
+    if (!current || current !== thread.value) return true
+    return current.syncMessages()
   },
   { when: () => !props.compact, busy: () => busy.value },
 )
@@ -130,8 +135,10 @@ onPageRefresh(
           </button>
         </div>
       </div>
-      <div class="overflow-y-auto flex-1 p-2 space-y-1">
-        <button v-if="failed" class="p-3 text-destructive" @click="refresh()">
+      <PagePullPanel v-if="!selected && !compact" :target="contacts" />
+      <div ref="contacts" class="overflow-y-auto overscroll-contain flex-1 p-2 space-y-1">
+        <p v-if="failed && pullEnabled" role="alert" class="p-3 text-destructive">{{ t('chat.connectError') }}</p>
+        <button v-else-if="failed" class="p-3 text-destructive" @click="refresh()">
           {{ t('chat.connectError') }} {{ t('chat.retry') }}
         </button>
         <p v-else-if="busy || !rows.length" class="p-5 text-center text-muted-foreground">

@@ -1,4 +1,5 @@
-import type { Locator, Page } from '@playwright/test'
+import { drag } from './support/pagePull'
+import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 
@@ -68,27 +69,75 @@ const navigate = (page: Page, path: string) =>
     history.pushState({}, '', url)
     window.dispatchEvent(new PopStateEvent('popstate'))
   }, path)
-async function drag(locator: Locator, mode: 'pull' | 'cancel' | 'horizontal' | 'multi' = 'pull') {
-  return locator.evaluate((el, mode) => {
-    const start = { clientX: 95, clientY: 120 }
-    let blocked = false
-    for (const type of ['touchstart', 'touchmove', mode === 'cancel' ? 'touchcancel' : 'touchend']) {
-      const event = new Event(type, { bubbles: true, cancelable: true })
-      const point = type === 'touchstart' ? start : { clientX: mode === 'horizontal' ? 290 : 95, clientY: 274 }
-      Object.defineProperty(event, 'touches', {
-        value: type === 'touchend' || type === 'touchcancel' ? [] : mode === 'multi' ? [point, start] : [point],
-      })
-      el.dispatchEvent(event)
-      if (type === 'touchmove') blocked = event.defaultPrevented
-    }
-    return blocked
-  }, mode)
-}
+test('refresh controls follow the mobile breakpoint on connected pages', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('tp:purchase-tour:v1:admin-1', 'seen'))
+  const main = page.locator('main')
+  const button = main.getByRole('button', { name: '刷新', exact: true })
+  const tray = main.locator('.tile-pull')
+  for (const path of [
+    '/prices',
+    '/inventory',
+    '/receipts',
+    '/admin/products',
+    '/admin/accounts',
+    '/admin/assign',
+    '/orders?tab=platform',
+    '/settings/staff',
+    '/settings/test-customers',
+    '/finance',
+    '/purchase',
+  ]) {
+    await page.goto(path)
+    await expect(tray, path).toHaveCount(1)
+    await expect(button, path).toHaveCount(0)
+    await page.setViewportSize({ width: 768, height: 800 })
+    await expect(tray, path).toHaveCount(0)
+    await expect(button.first(), path).toBeVisible()
+    await page.setViewportSize({ width: 767, height: 800 })
+    await expect(tray, path).toHaveCount(1)
+    await expect(button, path).toHaveCount(0)
+  }
+})
+
+test('filter menus stay in the phone viewport and block page pulls', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.addInitScript(() => localStorage.setItem('app:theme', 'dark'))
+  await page.goto('/notifications')
+  const main = page.locator('main')
+  const selector = main.locator('section').getByRole('combobox')
+  await expect(main.locator('li').first()).toBeVisible()
+  const before = await reads(page, 'listReads')
+  await selector.click()
+  const menu = page.getByRole('listbox')
+  await expect(menu).toBeInViewport({ ratio: 0.99 })
+  await expect(menu.getByRole('option')).toHaveCount(5)
+  // WebKit may cancel the touch to lock background scrolling while the menu is open.
+  await drag(main.locator('li').first())
+  await expect(main.locator('section .tile-pull')).toHaveAttribute('data-state', 'idle')
+  await menu.getByRole('option').last().click()
+  await expect(menu).toBeHidden()
+  expect(await reads(page, 'listReads')).toBe(before)
+  await page.goto('/prices')
+  await main.getByRole('button', { name: /最低价/ }).click()
+  const range = page.getByRole('dialog', { name: 'USD' })
+  await expect(range).toBeInViewport({ ratio: 0.99 })
+  const count = await reads(page, 'priceReads')
+  await drag(main)
+  await expect(main.locator(':scope > .tile-pull')).toHaveAttribute('data-state', 'idle')
+  expect(await reads(page, 'priceReads')).toBe(count)
+  const minimum = range.getByLabel('最低价')
+  await minimum.fill('500')
+  await range.getByRole('button').click()
+  await expect(minimum).toHaveValue('')
+  await page.keyboard.press('Escape')
+  await expect(range).toBeHidden()
+})
+
 test('global pull respects nested scrolling, touch cancellation, retries and the desktop breakpoint', async ({
   page,
 }) => {
   await page.goto('/notifications')
-  const tray = page.locator('main > .tile-pull')
+  const tray = page.locator('main section .tile-pull')
   const list = page.locator('main section ul').first()
   const first = list.locator('li').first()
   await expect(first).toContainText('库存更新')
@@ -98,7 +147,7 @@ test('global pull respects nested scrolling, touch cancellation, retries and the
   expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   expect(await drag(first)).toBe(false)
   await list.evaluate((el) => (el.scrollTop = 0))
-  expect(await drag(page.locator('main section select').first())).toBe(false)
+  expect(await drag(page.locator('main section [role=combobox]').first())).toBe(false)
   expect(await drag(first, 'horizontal')).toBe(false)
   expect(await drag(first, 'multi')).toBe(false)
   expect(await drag(first, 'cancel')).toBe(true)
@@ -110,6 +159,7 @@ test('global pull respects nested scrolling, touch cancellation, retries and the
   expect(await drag(first)).toBe(true)
   await expect(tray).toHaveAttribute('data-state', 'failed')
   await expect(first).toContainText('库存更新 ' + before + '-0')
+  await expect(tray).toHaveAttribute('data-state', 'idle')
   await expect(tray).toHaveCSS('height', '0px')
   await page.evaluate(() => Reflect.set(window, 'failList', false))
   await drag(first)
@@ -216,10 +266,11 @@ test('global pull updates model shades without resetting the entered quantity', 
 test('global pull reads the directory without running sync or writing a purchase draft', async ({ page }) => {
   await page.goto('/admin/accounts')
   await expect(page.getByRole('button', { name: /Tashkent Ceramics.*子账号/ })).toBeVisible()
-  const tray = page.locator('main > .tile-pull')
+  const tray = page.locator('main .tile-pull')
   const main = page.locator('main')
+  await expect(main.locator('.accounts-main .tile-pull')).toHaveCount(1)
   const before = await reads(page, '__directoryCalls')
-  await drag(main)
+  expect(await drag(main.locator('.accounts-list'))).toBe(true)
   await expect(tray).toHaveText('已更新')
   expect(await reads(page, '__directoryCalls')).toBe(before + 1)
   expect(await page.evaluate(() => Reflect.get(window, '__directoryActions').at(-1))).toBe('list')

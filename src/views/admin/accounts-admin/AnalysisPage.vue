@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { vLoadingSurface } from '@/directives/loadingSurface'
+import PagePullPanel from '@/components/ui/PagePullPanel.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import Dialog from '@/components/ui/Dialog.vue'
 import Select from '@/components/ui/Select.vue'
@@ -336,7 +337,7 @@ function refresh() {
   emit('refresh')
 }
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     reloadDetails()
     await nextTick()
@@ -353,8 +354,9 @@ onPageRefresh(
         <ArrowLeft class="size-4" />
         {{ l('returnList') }}
       </button>
-      <button :aria-label="l('retry')" @click="refresh"><RefreshCw class="size-4" /></button>
+      <button v-if="!pullEnabled" :aria-label="l('retry')" @click="refresh"><RefreshCw class="size-4" /></button>
     </header>
+    <PagePullPanel :target="container" />
     <p v-if="failed || (ready && !person)" class="panel p-5">{{ failed ? t('feedback.failed') : l('empty') }}</p>
     <template v-else-if="person && account">
       <div class="panel">
@@ -478,6 +480,7 @@ onPageRefresh(
       </component>
       <p v-if="exportFailed">{{ t('feedback.failed') }}</p>
       <p v-if="!valid" class="panel p-4">{{ l('rangeHint') }}</p>
+      <p v-else-if="error && pullEnabled" class="panel" role="alert">{{ t('feedback.failed') }}</p>
       <button v-else-if="error" class="panel" @click="retry++">{{ t('feedback.failed') }} · {{ l('retry') }}</button>
       <template v-else-if="!busy || (mobile && index > 0)">
         <template v-if="section === 'overview' && stats">

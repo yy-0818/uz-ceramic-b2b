@@ -1,3 +1,4 @@
+import { startPull } from './support/pagePull'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 for (const [lang, width] of [
@@ -24,6 +25,7 @@ for (const [lang, width] of [
  const days=Object.fromEntries([4,18,15,32,27,49,12].map((v,i)=>[new Date(Date.parse(args.until_day)-(6-i)*86400000).toISOString().slice(0,10),v]))
  return {data:{rows,conversion:{viewed:32,converted:3},stats:{days,modules:{catalog:68,inventory:42,finance:24,orders:15,prices:8},ordered:3,sessions:12,models:32},sensitive:true}}
  }
+ if(name==='account_usage' && args.mode==='history')window.historyReads=(window.historyReads||0)+1
  if(name==='account_usage')return {data:args.mode==='history'?[{uid:'user',started:now,device:'iPhone'}]:[{id:'user',account_id:parent.id,email:'long-address-for-mobile-check@example.org',devices:1,seen:new Date().toISOString(),orders:3,logins:12,days:{0:12,1:49,2:27,3:32,4:15,5:18,6:4},device:'iPhone',page:'inventory',recent:['inventory','catalog','orders'].map((page,i)=>({at:new Date(Date.now()-i*60000).toISOString(),page}))},{id:'child',account_id:sub.id,email:'child@example.org',days:{}}]}
  `,
     )
@@ -120,6 +122,14 @@ for (const [lang, width] of [
     await tabs.nth(2).click()
     const log = page.locator('button.log-line').first()
     await expect(log).toContainText('iPhone')
+    if (width === 400) {
+      const reads = () => page.evaluate(() => Reflect.get(window, 'historyReads'))
+      const first = await reads()
+      const tray = await startPull(page, log)
+      await expect(tray).toHaveAttribute('data-state', 'done')
+      expect(await reads()).toBe(first + 1)
+      await expect(log).toContainText('iPhone')
+    }
     await log.click()
     await expect(panel).toContainText('iPhone')
     await panel.locator('header button').first().click()

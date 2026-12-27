@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { vLoadingSurface } from '@/directives/loadingSurface'
+import PagePullPanel from '@/components/ui/PagePullPanel.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useResizeObserver } from '@vueuse/core'
 import { useField } from '@/views/layout/quick'
@@ -197,6 +198,7 @@ const filtered = computed(() => {
     })
 })
 const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
+const accountPanel = ref<HTMLElement>()
 const listEl = ref<HTMLElement>()
 // Keep the first visible group on the current page when the viewport changes.
 useResizeObserver(listEl, ([entry]) => {
@@ -461,7 +463,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', syncMobileLayout)
 })
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     // load(true) also synchronizes customer links. Pull only reads the directory.
     await Promise.all([load(), refresh()])
@@ -520,6 +522,7 @@ onPageRefresh(
           <span class="hidden sm:inline">{{ t('externalCustomers.syncLinks') }}</span>
         </Button>
         <Button
+          v-if="!pullEnabled"
           size="icon"
           variant="outline"
           :disabled="loading"
@@ -601,7 +604,7 @@ onPageRefresh(
         </nav>
       </aside>
 
-      <div class="accounts-main min-w-0">
+      <div ref="accountPanel" class="accounts-main min-w-0">
         <nav class="account-tabs flex shrink-0 rounded-xl border bg-card p-1 text-xs font-medium sm:text-sm">
           <button
             v-for="key in ['manage', 'usage', 'history']"
@@ -614,6 +617,7 @@ onPageRefresh(
             {{ t('usage.' + key) }}
           </button>
         </nav>
+        <PagePullPanel v-if="!analysis && tab !== 'manage'" :key="tab" :target="accountPanel" class="-mb-[6px]" />
         <UsagePanel
           v-if="tab !== 'manage'"
           :key="tab"
@@ -670,6 +674,7 @@ onPageRefresh(
             </div>
           </section>
 
+          <PagePullPanel v-if="!analysis" :target="listEl ?? accountPanel" class="-mb-[6px]" />
           <div v-loading-surface v-if="initialLoading" role="status" class="divide-y rounded-xl border bg-card">
             <span class="sr-only">{{ t('common.loading') }}</span>
             <div v-for="index in 6" :key="index" aria-hidden="true" class="flex items-center gap-3 p-4">
@@ -766,28 +771,29 @@ onPageRefresh(
                     <DropdownMenuContent
                       align="end"
                       :collision-padding="12"
-                      class="z-[110] max-h-[var(--radix-dropdown-menu-content-available-height)] max-w-[calc(100vw-24px)] overflow-y-auto overscroll-contain min-w-44 rounded-xl border bg-popover p-1 shadow-xl"
+                      :side-offset="5"
+                      class="menu-surface max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto overscroll-contain min-w-44 p-1"
                     >
-                      <DropdownMenuItem class="account-action" @select="editLogin(parent)">
+                      <DropdownMenuItem class="menu-option md:min-h-11" @select="editLogin(parent)">
                         {{ t('externalCustomers.loginSettings') }}
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         v-if="canInspect && parent.status === 'active'"
-                        class="account-action"
+                        class="menu-option md:min-h-11"
                         @select="inspectTarget = parent"
                       >
                         {{ t('inspection.title') }}
                       </DropdownMenuItem>
-                      <DropdownMenuItem class="account-action" @select="editStock(parent)">
+                      <DropdownMenuItem class="menu-option md:min-h-11" @select="editStock(parent)">
                         {{ t('admin.accounts.menuAssign') }}
                       </DropdownMenuItem>
-                      <DropdownMenuItem class="account-action" @select="resetLogin(parent)">
+                      <DropdownMenuItem class="menu-option md:min-h-11" @select="resetLogin(parent)">
                         {{ t('child.reset') }}
                       </DropdownMenuItem>
-                      <DropdownMenuItem class="account-action" @select="openInvite(parent)">
+                      <DropdownMenuItem class="menu-option md:min-h-11" @select="openInvite(parent)">
                         {{ t('admin.accounts.menuInvite') }}
                       </DropdownMenuItem>
-                      <DropdownMenuItem class="account-action" @select="openReset(parent)">
+                      <DropdownMenuItem class="menu-option md:min-h-11" @select="openReset(parent)">
                         {{ t('admin.accounts.menuReset') }}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -1141,19 +1147,7 @@ onPageRefresh(
     min-width: 0;
   }
 }
-.account-action {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.5rem;
-  font-size: 0.875rem;
-  cursor: pointer;
-  outline: none;
-}
-.account-action[data-highlighted] {
-  background: hsl(var(--muted));
-}
+
 @media (max-width: 767px), (max-height: 560px) {
   .accounts-admin-page {
     overflow-y: auto;

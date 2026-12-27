@@ -51,7 +51,8 @@ test('the auth pages share snow and remain usable on short screens', async ({ pa
     await expect(page.locator('.snowy .login-glass')).toBeVisible()
     await expect(page.locator('.trim.new-year')).toBeVisible()
     await expect(page.locator('.snowfall')).toBeVisible()
-    await page.getByRole('combobox').selectOption('uz')
+    await page.getByRole('combobox').click()
+    await page.getByRole('option', { name: 'Oʻzbekcha' }).click()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   }
 })

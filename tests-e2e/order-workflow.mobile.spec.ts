@@ -1,3 +1,4 @@
+import { startPull } from './support/pagePull'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 
@@ -229,11 +230,13 @@ test('order skeleton is replaced by rows and refresh keeps them visible', async 
   const order = main.locator('a[href="/orders/NEW-ORDER"]')
   await expect(order).toBeVisible()
   const refresh = main.getByRole('button', { name: '刷新' })
-  await refresh.click()
-  await expect(refresh).toBeDisabled()
+  await expect(refresh).toHaveCount(0)
+  const tray = await startPull(page)
+  await expect(tray).toHaveAttribute('data-state', 'refreshing')
   await expect(order).toBeVisible()
-  await expect(refresh).toBeEnabled()
+  await expect(tray).toHaveAttribute('data-state', 'done')
   await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(refresh).toBeEnabled()
   const sidebar = await page.locator('.app-sidebar').boundingBox()
   const card = await main.locator('.surface-card').boundingBox()
   expect(Math.abs(sidebar!.y + sidebar!.height - card!.y - card!.height)).toBeLessThan(2)

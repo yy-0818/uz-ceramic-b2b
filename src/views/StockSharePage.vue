@@ -185,7 +185,7 @@ function printSheet(el: HTMLElement) {
   popup.print()
 }
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     await load(true)
     return !error.value
@@ -202,7 +202,14 @@ onPageRefresh(
         <p class="text-xs text-muted-foreground mt-1">{{ t('share.auto') }}</p>
       </div>
       <RouterLink to="/receipts" class="text-primary text-sm font-medium">{{ t('share.daily') }} →</RouterLink>
-      <Button variant="outline" size="icon" :loading="loading" :aria-label="t('share.reload')" @click="load(true)">
+      <Button
+        v-if="!pullEnabled"
+        variant="outline"
+        size="icon"
+        :loading="loading"
+        :aria-label="t('share.reload')"
+        @click="load(true)"
+      >
         <RefreshCw v-if="!loading" class="size-4" />
       </Button>
     </div>

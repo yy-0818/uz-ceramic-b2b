@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { vLoadingSurface } from '@/directives/loadingSurface'
+import PagePullPanel from '@/components/ui/PagePullPanel.vue'
+import Select from '@/components/ui/Select.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useFulfillmentWords } from '@/lib/fulfillment'
 import FulfillmentPanel from './FulfillmentPanel.vue'
@@ -397,16 +399,22 @@ onPageRefresh(
         @period="period"
       />
       <form v-else class="space-y-2" @submit.prevent="searchHistory">
-        <select
+        <Select
           v-if="!account"
-          v-model="customer"
-          class="field-control h-11 min-w-0 w-full px-2"
+          :model-value="customer ?? ''"
+          class="w-full px-2"
           :aria-label="h('all')"
-          @change="load()"
-        >
-          <option :value="undefined">{{ h('all') }}</option>
-          <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }} · #{{ a.id }}</option>
-        </select>
+          :options="[
+            { value: '', label: h('all') },
+            ...accounts.map((a) => ({ value: a.id, label: a.name + ' · #' + a.id })),
+          ]"
+          @update:model-value="
+            (value) => {
+              customer = typeof value === 'number' ? value : undefined
+              load()
+            }
+          "
+        />
         <div class="flex gap-2">
           <input
             v-model="term"
@@ -488,6 +496,7 @@ onPageRefresh(
           <Button type="submit" :disabled="busy">{{ t('common.search') }}</Button>
         </div>
       </form>
+      <PagePullPanel v-if="inline" :target="top" class="-mb-2" />
       <p v-if="exportFailed" role="alert" class="text-destructive">{{ t('funds.exportFailed') }}</p>
       <div v-loading-surface v-if="busy" role="status" class="space-y-2">
         <span class="sr-only">{{ t('common.loading') }}</span>

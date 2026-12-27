@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
+import AccountPicker from '@/components/ui/AccountPicker.vue'
+import { excludePageRefresh } from '@/composables/usePageRefresh'
 import { ref } from 'vue'
 import { supabase } from '@/lib/supabase'
 import { useWords } from './tools'
 import { useI18n } from '@/lib/i18n'
 import type { ProductWithColors } from '@/types/product'
 import CustomerBookmarks from '@/views/CustomerBookmarks.vue'
+excludePageRefresh()
 const props = defineProps<{ uid: string; products: ProductWithColors[] }>()
 const w = useWords(),
   { t } = useI18n()
@@ -30,7 +34,7 @@ type Rule = {
 const rules = ref<Rule[]>([])
 const table = () => (supabase as any).from('product_thresholds')
 async function update(action = '') {
-  if (busy.value) return
+  if (busy.value || (action === 'save' && !id.value)) return
   busy.value = true
   failed.value = false
   try {
@@ -85,15 +89,20 @@ async function update(action = '') {
       </button>
     </div>
     <form class="grid gap-3 py-3 border-y text-sm" @submit.prevent="update('save')">
-      <select :aria-label="t('nav.catalog')" v-model="id" required>
-        <option value="">{{ t('nav.catalog') }}</option>
-        <option v-for="p in products" :key="p.product_id" :value="p.product_id">{{ p.model }}</option>
-      </select>
+      <AccountPicker
+        v-model="id"
+        :label="t('nav.catalog')"
+        :portal-target="panel"
+        :options="products.map((p) => ({ value: p.product_id, label: p.model }))"
+      />
       <div class="flex gap-2">
-        <select :aria-label="t('share.grade')" v-model="grade">
-          <option :value="1">L1</option>
-          <option :value="2">L2</option>
-        </select>
+        <Select
+          :aria-label="t('share.grade')"
+          v-model="grade"
+          :portal-target="panel"
+          class="shrink-0"
+          :options="[1, 2].map((value) => ({ value, label: 'L' + value }))"
+        />
         <input class="grow min-w-0" :aria-label="w('shade')" v-model="shade" maxlength="16" :placeholder="w('shade')" />
       </div>
       <label>
@@ -108,7 +117,7 @@ async function update(action = '') {
         <input v-model="repeat" type="checkbox" />
         {{ w('repeat') }}
       </label>
-      <button class="bg-primary text-primary-foreground rounded-xl p-3" :disabled="busy">{{ w('save') }}</button>
+      <button class="bg-primary text-primary-foreground rounded-xl p-3" :disabled="busy || !id">{{ w('save') }}</button>
     </form>
     <p role="alert" v-if="failed" class="text-destructive">{{ w('fail') }}</p>
     <div class="border-b py-3 text-sm flex gap-2 items-center" v-for="r in rules" :key="r.id">
@@ -122,7 +131,6 @@ async function update(action = '') {
   </dialog>
 </template>
 <style scoped>
-select,
 input:not([type='checkbox']) {
   @apply rounded-xl border bg-background p-2 max-w-full min-w-0 min-h-11 text-base sm:text-sm;
 }
@@ -140,18 +148,5 @@ button:disabled {
 }
 button:not([type='submit']) {
   min-height: 40px;
-}
-select {
-  appearance: none;
-  height: 2.75rem;
-  padding-right: 1.65rem !important;
-  background-image:
-    linear-gradient(45deg, transparent 50%, currentColor 50%),
-    linear-gradient(135deg, currentColor 50%, transparent 50%);
-  background-position:
-    calc(100% - 14px) 50%,
-    calc(100% - 10px) 50%;
-  background-size: 4px 4px;
-  background-repeat: no-repeat;
 }
 </style>

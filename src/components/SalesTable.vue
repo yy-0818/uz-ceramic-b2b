@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { vLoadingSurface } from '@/directives/loadingSurface'
+import { usePagePull } from '@/composables/usePageRefresh'
 import { computed, ref, shallowRef, onBeforeUnmount, watch } from 'vue'
 import { ChevronRight, X } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
@@ -218,10 +219,14 @@ function remove(k: Column) {
   void change({ ...rule.value, filters })
 }
 const headers = computed(() => columns.filter((k) => prices.value || !['price', 'usd', 'rate'].includes(k)))
+const pullEnabled = usePagePull()
 </script>
 <template>
+  <p v-if="pullEnabled && hasErrors && !busy" role="alert" class="text-xs text-destructive">
+    Didox · {{ t('ledgerHistory.failed') }}
+  </p>
   <button
-    v-if="hasErrors && !busy"
+    v-else-if="hasErrors && !busy"
     type="button"
     class="self-start rounded-lg px-2 py-2 text-xs text-primary bg-primary/10"
     @click="retryInvoices"

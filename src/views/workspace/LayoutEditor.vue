@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
 import { ref } from 'vue'
 import { labels, type Layout, type Module } from './preferences'
 import { useI18n } from '@/lib/i18n'
@@ -116,19 +117,27 @@ function touchEnd(e: PointerEvent) {
       </label>
       <label v-if="layout.blocks.some((b) => b.id === 'recent')">
         {{ t('desk.recent') }}
-        <select class="pill" v-model.number="layout.count">
-          <option>3</option>
-          <option>5</option>
-          <option>10</option>
-        </select>
+        <Select
+          class="ml-2 w-20"
+          v-model="layout.count"
+          :aria-label="t('desk.recent')"
+          :options="([3, 5, 10] as const).map((value) => ({ value, label: String(value) }))"
+        />
       </label>
       <label v-if="!mobile">
         {{ t('desk.columns') }}
-        <select v-model.number="layout.split" class="pill">
-          <option value="2">8 + 4</option>
-          <option value="3">7 + 5</option>
-          <option value="1">{{ t('desk.single') }}</option>
-        </select>
+        <Select
+          v-model="layout.split"
+          class="ml-2"
+          :aria-label="t('desk.columns')"
+          :options="
+            [
+              { value: 2, label: '8 + 4' },
+              { value: 3, label: '7 + 5' },
+              { value: 1, label: t('desk.single') },
+            ] as const
+          "
+        />
       </label>
     </div>
     <div class="flex flex-wrap gap-2 items-center text-xs text-muted-foreground">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onPageRefresh } from '@/composables/usePageRefresh'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { memberControl } from '@/lib/members'
 import { useCustomerAuth } from '@/composables/useCustomerAuth'
@@ -94,13 +95,21 @@ onMounted(() => {
     }, 30000)
 })
 onUnmounted(() => clearInterval(timer))
+const pullEnabled = onPageRefresh(
+  async () => {
+    await load()
+    return !failed.value
+  },
+  { section: true, when: () => !props.target && failed.value, busy: () => busy.value },
+)
 </script>
 <template>
   <details class="mb-3 rounded-xl border bg-background p-3 text-sm" @toggle="toggle">
     <summary class="cursor-pointer font-semibold">
       {{ target ? t('members.title') + ' · ' + members.length : t('members.preferences') }}
     </summary>
-    <button v-if="failed" class="mt-2 text-destructive" @click="load">{{ t('feedback.failed') }} ↻</button>
+    <p v-if="failed && pullEnabled" role="alert" class="mt-2 text-destructive">{{ t('feedback.failed') }}</p>
+    <button v-else-if="failed" class="mt-2 text-destructive" @click="load">{{ t('feedback.failed') }} ↻</button>
     <template v-else-if="target">
       <div v-for="m in members" :key="m.id" class="mt-2 flex flex-wrap items-center gap-2 border-t pt-2">
         <div class="mr-auto min-w-0 break-all">

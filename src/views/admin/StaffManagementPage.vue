@@ -224,7 +224,7 @@ const copyTempPassword = async () => {
   }
 }
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     await fetchMembers()
     return !error.value
@@ -259,6 +259,7 @@ onPageRefresh(
       </div>
       <div class="ml-auto lg:ml-0 flex flex-wrap items-center justify-end gap-2">
         <Button
+          v-if="!pullEnabled"
           class="max-sm:w-10 max-sm:px-0"
           :aria-label="t('common.refresh')"
           variant="outline"

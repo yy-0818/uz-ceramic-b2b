@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
 import { onDeskRefresh } from '@/composables/useDeskRefresh'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ArrowLeft, ArrowRight, BellRing, ChevronDown, ChevronRight, RefreshCw } from 'lucide-vue-next'
@@ -190,15 +191,13 @@ async function assign(row: ExceptionRow, owner?: string) {
         >
           {{ word(option) }} · {{ option === 'all' ? result.count : result[option] }}
         </Button>
-        <select
+        <Select
           v-model="reason"
           :disabled="saving"
-          class="field-control h-11 max-w-full px-2 text-sm sm:ml-auto"
+          class="max-w-full px-3 max-sm:w-full sm:ml-auto"
           :aria-label="word('reason')"
-        >
-          <option value="">{{ word('reason') }}</option>
-          <option v-for="key in reasons" :key="key" :value="key">{{ word(key) }}</option>
-        </select>
+          :options="[{ value: '', label: word('reason') }, ...reasons.map((value) => ({ value, label: word(value) }))]"
+        />
       </div>
       <p
         v-if="feedback"
@@ -287,21 +286,18 @@ async function assign(row: ExceptionRow, owner?: string) {
       :description="word(editing.reason)"
       @update:open="editing = undefined"
     >
-      <select
+      <Select
         v-model="recipient"
-        class="field-control h-11 w-full px-2 text-sm"
+        class="w-full"
         :aria-label="word('owner')"
         :disabled="saving"
-      >
-        <option disabled value="">{{ word('owner') }}</option>
-        <option
-          v-for="person in result.staff.filter((person) => person.id !== editing?.owner_id)"
-          :key="person.id"
-          :value="person.id"
-        >
-          {{ person.name }}
-        </option>
-      </select>
+        :placeholder="word('owner')"
+        :options="
+          result.staff
+            .filter((person) => person.id !== editing?.owner_id)
+            .map((person) => ({ value: person.id, label: person.name }))
+        "
+      />
       <div class="dialog-actions">
         <Button variant="outline" :disabled="saving" @click="editing = undefined">{{ t('common.cancel') }}</Button>
         <Button :loading="saving" :disabled="!recipient" @click="assign(editing, recipient)">

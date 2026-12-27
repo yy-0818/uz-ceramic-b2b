@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
 import { computed, ref, shallowRef, watch, onMounted } from 'vue'
 import { ChevronLeft, ChevronRight, RefreshCw, Search, Eye, Layers } from 'lucide-vue-next'
 import Dialog from '@/components/ui/Dialog.vue'
@@ -235,21 +236,18 @@ function choose(value: string) {
               class="pl-9 pr-2 border rounded-xl h-11 w-full bg-background text-sm"
             />
           </label>
-          <select
+          <Select
             v-if="!preview"
             v-model="filter"
-            class="border rounded-xl bg-background px-2 text-sm h-11 max-w-full"
+            class="max-w-full px-2"
             :aria-label="t('inspection.source')"
-          >
-            <option value="">{{ t('inspection.all') }}</option>
-            <option v-for="k in ['auto', 'manual', 'overlap', 'available']" :key="k" :value="k">
-              {{ t('inspection.' + k) }}
-            </option>
-            <option v-for="s in sheets" :disabled="!s.canFilter" :key="s.no" :value="'#' + s.no">
-              #{{ s.no }} · {{ s.name }}
-            </option>
-            <option v-for="g in data.groups" :key="g" :value="'@' + g">{{ g }}</option>
-          </select>
+            :options="
+              ['', 'auto', 'manual', 'overlap', 'available'].map((value) => ({
+                value,
+                label: t('inspection.' + (value || 'all')),
+              }))
+            "
+          />
         </div>
         <div :key="String(preview) + filter + query" class="rounded-xl border overflow-hidden">
           <div class="stock-head line bg-muted text-xs font-medium">

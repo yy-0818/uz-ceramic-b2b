@@ -270,7 +270,7 @@ const onSubmit = async () => {
   }
 }
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     await loadManual(true)
     return manualState.value === 'ready'
@@ -285,6 +285,7 @@ onPageRefresh(
     <details class="space-y-4" @toggle="toggleManual">
       <summary class="cursor-pointer rounded-xl border bg-card px-4 py-3 font-medium">{{ t('share.extra') }}</summary>
       <DataLoading v-if="manualState === 'loading'" />
+      <p v-else-if="manualState === 'error' && pullEnabled" role="alert">{{ t('share.failed') }}</p>
       <Button v-else-if="manualState === 'error'" @click="loadManual()">
         {{ t('share.failed') }} · {{ t('share.reload') }}
       </Button>

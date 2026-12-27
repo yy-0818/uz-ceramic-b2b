@@ -130,7 +130,8 @@ async function change(row: Mark, remove = false) {
       <Bell class="size-4" :class="{ 'fill-primary': subscribed(level) }" />
       L{{ level }}
     </Button>
-    <button v-if="failed" type="button" class="text-destructive" @click="load">{{ t('common.refresh') }}</button>
+    <span v-if="failed && deskMobile" role="alert" class="text-destructive">{{ t('feedback.failed') }}</span>
+    <button v-else-if="failed" type="button" class="text-destructive" @click="load">{{ t('common.refresh') }}</button>
   </div>
   <div v-else-if="product" class="bookmark-actions space-y-2 text-sm">
     <div class="flex flex-wrap gap-2 items-center">
@@ -171,7 +172,8 @@ async function change(row: Mark, remove = false) {
       </div>
       <p class="text-xs text-muted-foreground mt-2 px-1">{{ t('desk.gradeHint') }}</p>
     </div>
-    <Button v-if="failed" type="button" variant="outline" @click="load">
+    <p v-if="failed && deskMobile" role="alert" class="text-destructive">{{ t('feedback.failed') }}</p>
+    <Button v-else-if="failed" type="button" variant="outline" @click="load">
       {{ t('feedback.failed') }} · {{ t('common.refresh') }}
     </Button>
   </div>

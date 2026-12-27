@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import PagePullPanel from '@/components/ui/PagePullPanel.vue'
+import { usePagePull } from '@/composables/usePageRefresh'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'radix-vue'
 import {
@@ -240,6 +242,7 @@ const time = (m: Entry) =>
 const day = (m: Entry) => new Date(m.created_at).toLocaleDateString(locale.value)
 const description = (m?: Entry) =>
   m?.removed ? t('chat.deleted') : m?.body || m?.order_no || (m?.images.some(isVoice) ? t('chat.voice') : '…')
+const pullEnabled = usePagePull()
 </script>
 <template>
   <div class="relative flex flex-1 min-h-0 flex-col">
@@ -269,8 +272,11 @@ const description = (m?: Entry) =>
         <X class="size-5" />
       </button>
     </label>
+    <p v-if="pullEnabled && (error || failed)" role="alert" class="text-destructive py-2">
+      {{ t('chat.connectError') }}
+    </p>
     <button
-      v-if="error || failed"
+      v-else-if="error || failed"
       class="text-destructive py-2"
       @click="
         () => {
@@ -281,17 +287,14 @@ const description = (m?: Entry) =>
     >
       {{ t('chat.connectError') }} {{ t('chat.retry') }}
     </button>
-    <div
-      ref="list"
-      :data-no-pull="older ? '' : undefined"
-      class="overflow-y-auto overscroll-contain flex-1 p-3 sm:p-4"
-      role="log"
-      @scroll.passive="scroll"
-    >
+    <PagePullPanel :target="list" />
+    <div ref="list" class="overflow-y-auto overscroll-contain flex-1 p-3 sm:p-4" role="log" @scroll.passive="scroll">
       <p v-if="loading || !entries.length" class="p-4 text-center text-muted-foreground">
         {{ t(loading ? 'chat.loading' : 'chat.emptyMessages') }}
       </p>
-      <button v-if="older" class="block mx-auto p-2 text-primary" @click="load('older')">{{ t('chat.older') }}</button>
+      <button v-if="older" data-no-pull class="block mx-auto p-2 text-primary" @click="load('older')">
+        {{ t('chat.older') }}
+      </button>
       <template v-for="(m, i) in entries" :key="m.id">
         <div v-if="!i || day(entries[i - 1]) !== day(m)" class="text-center my-4 text-xs text-muted-foreground">
           {{ day(m) }}
@@ -415,11 +418,11 @@ const description = (m?: Entry) =>
                     :collision-padding="8"
                     :collision-boundary="list"
                     hide-when-detached
-                    class="z-[120] w-60 max-w-[calc(100vw-1rem)] max-h-[var(--radix-popover-content-available-height)] overflow-auto rounded-2xl border bg-popover text-popover-foreground shadow-xl p-1.5 text-sm [&>button]:flex [&>button]:items-center [&>button]:gap-3 [&>button]:w-full [&>button]:rounded-xl [&>button]:p-2.5 [&>button:hover]:bg-muted [&_svg]:size-4"
+                    class="menu-surface w-60 max-h-[var(--radix-popover-content-available-height)] overflow-auto overscroll-contain p-1.5 text-sm [&>button]:min-h-11 [&>button]:flex [&>button]:items-center [&>button]:gap-3 [&>button]:w-full [&>button]:rounded-xl [&>button]:p-2.5 [&>button:hover]:bg-muted [&_svg]:size-4"
                   >
                     <div class="flex justify-between border-b pb-1 mb-1">
                       <button
-                        class="size-10 rounded-full text-xl hover:bg-muted focus-visible:bg-muted"
+                        class="size-11 rounded-full text-xl hover:bg-muted focus-visible:bg-muted"
                         v-for="emoji in ['👍', '❤️', '😂', '🎉', '🙏']"
                         :key="emoji"
                         @click="change(m, 'react', emoji)"

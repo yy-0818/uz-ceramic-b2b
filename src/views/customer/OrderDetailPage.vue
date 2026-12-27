@@ -310,7 +310,7 @@ const displayed = computed<OrderRow | null>(() => {
 })
 const progress = computed(() => (displayed.value ? orderProgress(displayed.value) : []))
 
-onPageRefresh(async () => !!(await refresh()), {
+const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
   busy: () => reviewing.value || acting.value || filesLoading.value || ordersApi.detailLoading.value,
   when: () => !showHistory.value,
 })
@@ -622,7 +622,7 @@ onPageRefresh(async () => !!(await refresh()), {
             <!-- 附件 -->
             <p v-if="attachmentFailed || finance.error.value" role="alert">
               {{ t('feedback.failed') }}
-              <Button variant="outline" @click="refresh">{{ t('common.refresh') }}</Button>
+              <Button v-if="!pullEnabled" variant="outline" @click="refresh">{{ t('common.refresh') }}</Button>
             </p>
             <div v-loading-surface v-if="filesLoading" role="status" class="grid grid-cols-3 gap-2">
               <span class="sr-only">{{ t('common.loading') }}</span>

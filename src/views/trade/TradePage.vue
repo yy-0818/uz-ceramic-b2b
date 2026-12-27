@@ -2,6 +2,7 @@
 import { productImageUrl } from '@/lib/productImages'
 import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
 import { vLoadingSurface } from '@/directives/loadingSurface'
+import SuggestionInput from '@/components/ui/SuggestionInput.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { take } from '@/lib/purchaseArchive'
 import Select from '@/components/ui/Select.vue'
@@ -36,7 +37,7 @@ import {
   BookOpen,
   Send,
 } from 'lucide-vue-next'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, localeOptions } from '@/lib/i18n'
 import { useAuth } from '@/composables/useAuth'
 import { useOrders } from '@/composables/useOrders'
 import { useCart, cartRevision } from '@/composables/useCart'
@@ -700,16 +701,13 @@ async function clipboard(s: string) {
   await navigator.clipboard.writeText(s)
   message.value = w('copy') + ' ✓'
 }
-function changeCurrency(event: Event) {
-  const input = event.target as HTMLSelectElement
+function changeCurrency(currency?: string) {
+  if (!currency || currency === D.value.currency) return
   if (D.value.discount || D.value.delivery || D.value.lines.some((l) => l.price != null || l.cost != null)) {
     // eslint-disable-next-line no-alert -- avoid discarding manually entered pricing
-    if (!window.confirm(w('resetPrices'))) {
-      input.value = D.value.currency
-      return
-    }
+    if (!window.confirm(w('resetPrices'))) return
   }
-  D.value.currency = input.value
+  D.value.currency = currency
   D.value.lines.forEach((l) => {
     l.price = null
     l.cost = null
@@ -726,7 +724,7 @@ function newDoc() {
   nextTick(() => document.getElementById('documentTitle')?.focus())
 }
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     const [data, products] = await Promise.all([api('read'), fetchCatalogSummary(true)])
     if (!alive || data.scope !== scope.value || busy.value || loading.value) return false
@@ -851,11 +849,17 @@ onPageRefresh(
                 <CircleHelp />
                 <span class="hidden sm:inline">{{ w('guide') }}</span>
               </button>
-              <button v-if="!sell" @click="run(refresh)" :aria-label="w('refresh')"><RefreshCw /></button>
-              <select v-else v-model="D.type" @change="D.hidden = D.type === 'album'" :aria-label="w('quote')">
-                <option value="quote">{{ w('quote') }}</option>
-                <option value="album">{{ w('album') }}</option>
-              </select>
+              <button v-if="!sell && !pullEnabled" @click="run(refresh)" :aria-label="w('refresh')">
+                <RefreshCw />
+              </button>
+              <Select
+                v-if="sell"
+                class="trade-select"
+                v-model="D.type"
+                @update:model-value="(value) => (D.hidden = value === 'album')"
+                :aria-label="w('quote')"
+                :options="(['quote', 'album'] as const).map((value) => ({ value, label: w(value) }))"
+              />
             </div>
             <input
               v-if="sell"
@@ -866,17 +870,26 @@ onPageRefresh(
               :aria-label="w('name')"
             />
             <div v-if="sell" class="inline">
-              <input class="grow" list="clients" :placeholder="w('client')" v-model="D.customer" maxlength="80" />
-              <datalist id="clients">
-                <option v-for="s in book.contacts" :key="s">{{ s }}</option>
-              </datalist>
-              <select :value="D.currency" @change="changeCurrency" aria-label="Currency">
-                <option>UZS</option>
-                <option>USD</option>
-              </select>
-              <select v-model="D.days" :aria-label="w('expires')">
-                <option v-for="n in [1, 3, 7, 30]" :key="n" :value="n">{{ n }} {{ w('days') }}</option>
-              </select>
+              <SuggestionInput
+                class="grow"
+                v-model="D.customer"
+                :label="w('client')"
+                :options="book.contacts"
+                :maxlength="80"
+              />
+              <Select
+                class="trade-select"
+                :model-value="D.currency"
+                @update:model-value="changeCurrency"
+                aria-label="Currency"
+                :options="['UZS', 'USD'].map((value) => ({ value, label: value }))"
+              />
+              <Select
+                class="trade-select"
+                v-model="D.days"
+                :aria-label="w('expires')"
+                :options="[1, 3, 7, 30].map((value) => ({ value, label: value + ' ' + w('days') }))"
+              />
             </div>
             <div class="actions">
               <button v-for="a in actions" :data-tour="a" :key="a" @click="open(a)">
@@ -928,7 +941,7 @@ onPageRefresh(
                 </span>
                 <div class="grow min-w-0">
                   <b v-if="r.p">{{ r.p.model }}</b>
-                  <input v-else list="models" v-model.trim="r.l.model" :aria-label="w('search')" />
+                  <SuggestionInput v-else v-model.trim="r.l.model" :label="w('search')" :options="modelOptions" />
                   <small v-if="r.p">{{ sizeOf(r.p) }} · {{ r.area ? fmt(r.area) + ' ㎡' : '—' }}</small>
                   <small v-if="r.l.raw">{{ r.l.raw }}</small>
                 </div>
@@ -990,7 +1003,6 @@ onPageRefresh(
                 </RouterLink>
               </div>
             </article>
-            <datalist id="models"><option v-for="m in modelOptions" :key="m" :value="m" /></datalist>
           </section>
           <textarea rows="2" v-model="D.note" :placeholder="w('note')" maxlength="240" />
         </div>
@@ -1027,12 +1039,12 @@ onPageRefresh(
                 {{ w('hide') }}
                 <input type="checkbox" v-model="D.hidden" />
               </label>
-              <select class="w-full" v-model="D.language" aria-label="Language">
-                <option value="zh">中文</option>
-                <option value="ru">Русский</option>
-                <option value="uz">O‘zbekcha</option>
-                <option value="en">English</option>
-              </select>
+              <Select
+                class="trade-select w-full"
+                v-model="D.language"
+                aria-label="Language"
+                :options="localeOptions.map((o) => ({ value: o.code, label: o.native }))"
+              />
               <div v-if="quote" class="sum">
                 {{ priced ? fmt(amount) : '—' }}
                 <small>{{ D.currency }}</small>
@@ -1448,9 +1460,13 @@ onPageRefresh(
               <input type="number" min="0" v-model.number="r.l.cost" />
             </label>
             <div class="inline mt-3">
-              <select v-model="adjust">
-                <option v-for="k in ['markup', 'fixed', 'margin']" :key="k" :value="k">{{ label(k) }}</option>
-              </select>
+              <Select
+                class="trade-select"
+                v-model="adjust"
+                :aria-label="w('price')"
+                :portal-target="modal"
+                :options="(['markup', 'fixed', 'margin'] as const).map((value) => ({ value, label: label(value) }))"
+              />
               <input type="number" v-model.number="pct" min="0" />
               <button @click="applyPricing">{{ w('apply') }}</button>
             </div>
@@ -1725,7 +1741,8 @@ textarea {
 }
 .inline > input,
 .inline > label,
-.inline > select {
+.inline > .trade-select,
+.inline > .suggestion-input {
   flex: 1 1 100px;
   min-width: 0;
 }

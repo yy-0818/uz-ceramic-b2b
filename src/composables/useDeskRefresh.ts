@@ -1,5 +1,5 @@
 import { inject, onScopeDispose, provide, type InjectionKey, type Ref } from 'vue'
-import { refreshAll } from './usePageRefresh'
+import { onPageRefresh, refreshAll } from './usePageRefresh'
 
 type Read = () => Promise<boolean>
 type DeskRefresh = { mobile: Readonly<Ref<boolean>>; reads: Set<Read> }
@@ -12,10 +12,10 @@ export function provideDeskRefresh(mobile: DeskRefresh['mobile']) {
   return () => refreshAll(reads)
 }
 
-// Outside the workspace, shared panels keep their own refresh controls.
+// Shared sections can also be mounted in the catalog or a local dialog.
 export function onDeskRefresh(read: Read) {
   const desk = inject(refreshKey, null)
-  if (!desk) return
+  if (!desk) return onPageRefresh(read, { section: true })
   desk.reads.add(read)
   onScopeDispose(() => desk.reads.delete(read))
   return desk.mobile

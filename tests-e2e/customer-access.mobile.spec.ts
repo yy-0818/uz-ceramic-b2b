@@ -163,8 +163,10 @@ test('手机工作台隐藏退出入口，账户设置保留退出与紧凑的�
     expect(await search.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(y, 0)
     if (!process.env.CI)
       await page.screenshot({ path: '/tmp/help-' + width + '.png', scale: 'css', animations: 'disabled' })
-    if (width === 320) await page.keyboard.press('Escape')
-    else await panel.getByRole('button', { name: '刷新' }).click()
+    if (width < 768) {
+      await expect(panel.getByRole('button', { name: '刷新' })).toHaveCount(0)
+      await page.keyboard.press('Escape')
+    } else await panel.getByRole('button', { name: '刷新' }).click()
     await expect(bubble).toBeHidden()
     if (width < 768) {
       const trigger = panel.getByRole('button', { name: '全部开启', exact: true })

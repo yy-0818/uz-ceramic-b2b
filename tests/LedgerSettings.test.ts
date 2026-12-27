@@ -1,5 +1,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
+import Select from '@/components/ui/Select.vue'
+import Button from '@/components/ui/Button.vue'
 import LedgerSettings from '@/views/admin/accounts-admin/LedgerSettings.vue'
 const rpc = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/accountRpc', () => ({ accountRpc: rpc }))
@@ -14,8 +16,8 @@ it('shows association alerts and saves exclusions with the original settings rev
   await flushPromises()
   expect(wrapper.text()).toContain('分类冲突')
   await wrapper.findAll('input[type=checkbox]')[1]!.setValue(true)
-  await wrapper.get('select').setValue('all')
-  await wrapper.get('fieldset button').trigger('click')
+  await wrapper.getComponent(Select).setValue('all')
+  await wrapper.get('fieldset').getComponent(Button).trigger('click')
   await flushPromises()
   expect(rpc).toHaveBeenLastCalledWith('ledger_settings', {
     p_mode: 'all',

@@ -166,6 +166,23 @@
   .surface-dialog {
     box-shadow: var(--shadow-dialog);
   }
+  .menu-surface {
+    @apply z-[120] max-w-[calc(100vw-24px)] overflow-hidden rounded-2xl border border-border/60 bg-popover text-popover-foreground;
+    box-shadow: var(--shadow-float);
+  }
+  .menu-option {
+    @apply flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-xl px-3 py-2 text-sm outline-none md:min-h-9;
+    overflow-wrap: anywhere;
+  }
+  .menu-option[data-highlighted] {
+    @apply bg-accent text-accent-foreground;
+  }
+  .menu-option[data-state='checked'] {
+    @apply bg-primary/10 font-semibold text-primary;
+  }
+  .menu-option[data-disabled] {
+    @apply pointer-events-none opacity-50;
+  }
   .field-control {
     @apply rounded-xl border border-input/80 bg-card text-foreground;
     transition:
@@ -515,17 +532,13 @@ html.theme-transition::view-transition-new(root) {
     display: flex;
     align-items: center;
   }
-  .language-picker select {
-    appearance: none;
+  .language-picker button {
+    border: 0;
     background: transparent;
     border-radius: 2rem;
     height: 44px;
-    padding-inline: 2.125rem;
+    padding-inline: 2.125rem 0.75rem;
     cursor: pointer;
-  }
-  .language-picker option {
-    color: #073c30;
-    background: white;
   }
 }
 .login-glass {

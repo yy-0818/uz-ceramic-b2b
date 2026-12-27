@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { vLoadingSurface } from '@/directives/loadingSurface'
+import PagePullPanel from '@/components/ui/PagePullPanel.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { computed, ref, onMounted, watch } from 'vue'
 import { ArrowLeft, RefreshCw, Eye, EyeOff } from 'lucide-vue-next'
@@ -193,7 +194,8 @@ function respond(e: EventRow, v: typeof op.value) {
 }
 onMounted(() => load())
 
-onPageRefresh(
+const review = ref<HTMLElement>()
+const pullEnabled = onPageRefresh(
   async () => {
     await load()
     return !!result.value && !error.value
@@ -203,6 +205,7 @@ onPageRefresh(
 </script>
 <template>
   <section
+    ref="review"
     class="review min-h-0 md:flex-1 md:overflow-y-auto pb-16 md:pb-6 text-sm tabular-nums [overflow-wrap:anywhere]"
   >
     <header class="flex items-center gap-2 py-2">
@@ -217,11 +220,14 @@ onPageRefresh(
         <EyeOff v-if="hidden" />
         <Eye v-else />
       </button>
-      <button :disabled="busy || pending" :aria-label="l('refresh')" @click="load()"><RefreshCw /></button>
+      <button v-if="!pullEnabled" :disabled="busy || pending" :aria-label="l('refresh')" @click="load()">
+        <RefreshCw />
+      </button>
     </header>
     <nav class="flex overflow-x-auto rounded-xl bg-card p-1 border">
       <button v-for="v in tabs" :key="v" class="shrink-0" :aria-pressed="tab === v" @click="tab = v">{{ l(v) }}</button>
     </nav>
+    <PagePullPanel :target="review" :key="tab" />
     <div v-loading-surface v-if="busy" class="mt-3 h-52 rounded-xl bg-muted loading-shimmer" aria-busy="true" />
     <template v-else>
       <div v-if="tab === 'overview'" class="grid gap-3 mt-3 lg:grid-cols-[2fr_3fr] items-start">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PopoverRoot, PopoverTrigger, PopoverContent, PopoverPortal } from 'radix-vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useWords } from '@/components/finder/tools'
 const fw = useWords()
@@ -14,7 +15,7 @@ import AccountPicker from '@/components/ui/AccountPicker.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { RefreshCw, ChartLine } from 'lucide-vue-next'
+import { RefreshCw, ChartLine, ChevronDown } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useI18n } from '@/lib/i18n'
@@ -284,7 +285,7 @@ onBeforeUnmount(() => {
   clearTimeout(timer)
 })
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     await load(true)
     return !failed.value
@@ -324,29 +325,41 @@ onPageRefresh(
           />
         </template>
         <div class="flex gap-1 items-center justify-end max-sm:col-start-3 max-sm:row-start-1 sm:col-start-4">
-          <div v-if="sheet" class="flex justify-end">
-            <details v-if="sheet" class="relative text-sm">
-              <summary class="cursor-pointer whitespace-nowrap rounded-xl min-h-10 p-2.5 bg-muted hover:text-primary">
-                {{ currency }} {{ priceMin || priceMax ? '●' : '' }}
-              </summary>
-              <div
-                class="absolute right-0 z-30 bg-card border shadow-lg p-3 rounded-xl mt-2 w-56 max-w-[80vw] space-y-2"
+          <PopoverRoot v-if="sheet">
+            <PopoverTrigger
+              type="button"
+              :aria-label="currency + ' · ' + fw('minimum') + ' / ' + fw('maximum')"
+              class="field-control group flex h-11 items-center gap-1 whitespace-nowrap px-2 text-sm data-[state=open]:border-primary"
+              :class="{ 'text-primary font-semibold': priceMin || priceMax }"
+            >
+              {{ currency }} {{ priceMin || priceMax ? '●' : '' }}
+              <ChevronDown class="size-4 motion-safe:transition-transform group-data-[state=open]:rotate-180" />
+            </PopoverTrigger>
+            <PopoverPortal>
+              <PopoverContent
+                align="end"
+                :side-offset="5"
+                :collision-padding="12"
+                @open-auto-focus.prevent
+                :aria-label="currency"
+                class="menu-surface max-h-[var(--radix-popover-content-available-height)] w-56 space-y-2 overflow-y-auto overscroll-contain p-3 text-sm"
               >
                 <input
                   :aria-label="fw('minimum')"
                   v-model.trim="priceMin"
-                  class="w-full p-2 rounded-lg border bg-background"
+                  class="field-control h-11 w-full px-3 text-base sm:text-sm"
                   inputmode="decimal"
                   :placeholder="fw('minimum')"
                 />
                 <input
                   :aria-label="fw('maximum')"
                   v-model.trim="priceMax"
-                  class="w-full p-2 rounded-lg border bg-background"
+                  class="field-control h-11 w-full px-3 text-base sm:text-sm"
                   inputmode="decimal"
                   :placeholder="fw('maximum')"
                 />
                 <button
+                  class="w-full min-h-11 rounded-xl bg-accent font-medium text-primary"
                   @click="
                     () => {
                       priceMin = ''
@@ -356,10 +369,11 @@ onPageRefresh(
                 >
                   {{ fw('reset') }}
                 </button>
-              </div>
-            </details>
-          </div>
+              </PopoverContent>
+            </PopoverPortal>
+          </PopoverRoot>
           <Button
+            v-if="!pullEnabled"
             class="max-sm:col-start-3 max-sm:row-start-1 max-sm:justify-self-end size-11 p-0 sm:col-start-4"
             size="sm"
             :aria-label="t('common.refresh')"

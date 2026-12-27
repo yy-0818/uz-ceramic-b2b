@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { excludePageRefresh } from '@/composables/usePageRefresh'
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { MessageCircleMore, X, Maximize2 } from 'lucide-vue-next'
@@ -6,6 +7,7 @@ import { useI18n } from '@/lib/i18n'
 import { isCartPanelOpen } from '@/composables/useFabState'
 import { useMessaging } from '@/composables/chat/messaging'
 import ChatDesk from './ChatDesk.vue'
+excludePageRefresh()
 defineProps<{ position?: { bottom?: string; right?: string }; hideMobileTrigger?: boolean; fabSize?: string }>()
 const { t } = useI18n()
 const { badge, owner } = useMessaging()

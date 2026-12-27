@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Select from '@/components/ui/Select.vue'
 import { computed, ref } from 'vue'
 import { Settings2 } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
@@ -75,11 +76,13 @@ async function request(save = false) {
         </ul>
       </details>
       <fieldset :disabled="busy || !writable" class="mt-3 min-w-0 space-y-3 text-sm">
-        <select v-model="state.mode" class="w-full rounded-lg border bg-background p-3" :aria-label="t('bridge.title')">
-          <option v-for="mode in ['off', 'selected', 'all']" :key="mode" :value="mode">
-            {{ t('bridge.' + mode) }}
-          </option>
-        </select>
+        <Select
+          v-model="state.mode"
+          class="w-full"
+          :aria-label="t('bridge.title')"
+          :disabled="busy || !writable"
+          :options="(['off', 'selected', 'all'] as const).map((value) => ({ value, label: t('bridge.' + value) }))"
+        />
         <template v-if="state.mode !== 'off'">
           <input
             v-model="search"

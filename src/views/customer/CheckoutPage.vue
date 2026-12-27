@@ -357,7 +357,7 @@ const onSubmit = async () => {
   }
 }
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     // An insufficient stock warning is still a successful stock read.
     await Promise.all([checkStock(), priceInput.value && pricing.refresh()])
@@ -538,7 +538,13 @@ onPageRefresh(
                   <p v-if="stockIssues.size">{{ t('orderingUi.stockChanged') }}</p>
                   <p v-if="stockCheckFailed">{{ t('orderingUi.checkFailed') }}</p>
                 </div>
-                <Button size="sm" variant="outline" :disabled="checkingStock || submitting" @click="checkStock">
+                <Button
+                  v-if="!pullEnabled"
+                  size="sm"
+                  variant="outline"
+                  :disabled="checkingStock || submitting"
+                  @click="checkStock"
+                >
                   {{ t('common.refresh') }}
                 </Button>
               </div>
@@ -675,7 +681,7 @@ onPageRefresh(
           </section>
           <section v-if="pricing.scopeDenied.value" class="space-y-2 border-b px-5 py-4">
             <p class="text-sm text-destructive" role="alert">{{ t('pricing.scopeDenied') }}</p>
-            <Button variant="outline" @click="pricing.refresh">{{ t('common.refresh') }}</Button>
+            <Button v-if="!pullEnabled" variant="outline" @click="pricing.refresh">{{ t('common.refresh') }}</Button>
           </section>
           <section
             v-else-if="!isTestOrder && (isOnBehalf || selectedSub?.can_view_prices !== false)"
@@ -708,7 +714,11 @@ onPageRefresh(
             <p v-else-if="pricing.error.value" role="alert" class="text-sm text-destructive">
               {{ t('pricing.submitPending') }}
             </p>
-            <Button v-if="pricing.error.value || missingRate" variant="outline" @click="pricing.refresh">
+            <Button
+              v-if="!pullEnabled && (pricing.error.value || missingRate)"
+              variant="outline"
+              @click="pricing.refresh"
+            >
               {{ t('common.refresh') }}
             </Button>
           </section>

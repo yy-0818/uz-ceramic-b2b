@@ -287,7 +287,7 @@ function clearFilters() {
   selectStatus('all')
 }
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     await refresh()
     return !ordersApi.error.value
@@ -340,6 +340,7 @@ onPageRefresh(
             />
           </div>
           <Button
+            v-if="!pullEnabled"
             size="sm"
             variant="outline"
             class="size-11 shrink-0 p-0 sm:size-10"

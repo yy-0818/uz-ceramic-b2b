@@ -374,7 +374,7 @@ function closePreview() {
 }
 onMounted(load)
 
-onPageRefresh(
+const pullEnabled = onPageRefresh(
   async () => {
     const products = (await fetchCatalogSummary(true)).filter((p) => image(p))
     rows.value = products
@@ -403,7 +403,8 @@ onPageRefresh(
     </Card>
     <Card v-else-if="failed || !primary || !floorSurface" class="p-8 text-center md:col-span-2">
       <Button class="md:hidden" @click="leaveGallery">{{ t('studio.exit') }}</Button>
-      <Button v-if="failed" @click="load">{{ t('feedback.failed') }} · {{ t('common.refresh') }}</Button>
+      <p v-if="failed && pullEnabled" role="alert">{{ t('feedback.failed') }}</p>
+      <Button v-else-if="failed" @click="load">{{ t('feedback.failed') }} · {{ t('common.refresh') }}</Button>
       <p v-else>{{ t('gallery.empty') }}</p>
     </Card>
     <template v-else>
