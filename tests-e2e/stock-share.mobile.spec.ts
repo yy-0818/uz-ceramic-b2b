@@ -54,7 +54,7 @@ for (const role of ['admin', 'customer', 'fin_customer']) {
     }
     await page.evaluate(() => document.documentElement.classList.add('dark'))
     await darkSurface('main .surface-card > p')
-    await darkSurface('main [aria-live="polite"]')
+    await darkSurface(page.locator('main .surface-card [aria-live="polite"]').filter({ hasText: '箱' }))
     await darkSurface('main .receipt thead')
     await darkSurface('main .receipt tfoot')
     await darkSurface(picker)
