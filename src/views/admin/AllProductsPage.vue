@@ -18,7 +18,7 @@ import CollectionCover from '@/components/product/CollectionCover.vue'
 import Select from '@/components/ui/Select.vue'
 import { confirmAction } from '@/composables/useFeedback'
 import { usePageBack } from '@/composables/usePageBack'
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, shallowRef, watch } from 'vue'
 import {
   Search,
   RefreshCw,
@@ -54,7 +54,9 @@ const productsApi = useProducts()
 
 const items = ref<ProductWithColors[]>([])
 const loading = ref(true)
-const showSkeleton = computed(() => loading.value && items.value.length === 0)
+// Only a complete snapshot can drive totals, filters or image changes.
+const preview = shallowRef<ProductWithColors[]>([])
+const awaitingCatalog = computed(() => loading.value && items.value.length === 0)
 const error = ref<string | null>(null)
 const search = ref(typeof libraryRoute.query.q === 'string' ? libraryRoute.query.q : '')
 watch(
@@ -71,7 +73,9 @@ const missingImage = ref(false)
 const filtersOpen = ref(false)
 const layout = ref<'list' | 'gallery'>('list')
 const detailId = ref<string | null>(null)
-const detail = computed(() => items.value.find((product) => product.product_id === detailId.value))
+const detail = computed(() =>
+  (awaitingCatalog.value ? preview.value : items.value).find((product) => product.product_id === detailId.value),
+)
 const filterCount = computed(
   () =>
     Number(categoryFilter.value !== 'all') +
@@ -79,6 +83,9 @@ const filterCount = computed(
     Number(missingImage.value) +
     Number(incomplete.value),
 )
+const unfiltered = computed(() => !filterCount.value && !search.value.trim())
+const showPreview = computed(() => unfiltered.value && preview.value.length > 0)
+const showSkeleton = computed(() => awaitingCatalog.value && !showPreview.value)
 const fileInput = ref<HTMLInputElement | null>(null)
 const uploadTargetId = ref<string | null>(null)
 const uploadErr = ref<string | null>(null)
@@ -90,11 +97,22 @@ const statusFor = (id: string) => uploads.value.get(id)
 const load = async (force = false) => {
   loading.value = true
   error.value = null
+  let pending = true
+  // A timed-out read may still finish after the next pull has started.
+  const showFirstPage = (rows: ProductWithColors[]) => {
+    if (pending) preview.value = rows
+  }
   try {
-    items.value = await productsApi.fetchAllWithColors(force)
+    items.value = await productsApi.fetchAllWithColors(
+      force,
+      awaitingCatalog.value && unfiltered.value ? showFirstPage : undefined,
+    )
   } catch (e: any) {
+    if (preview.value.length) detailId.value = null
     error.value = e.message ?? String(e)
   } finally {
+    pending = false
+    preview.value = []
     loading.value = false
   }
 }
@@ -129,7 +147,9 @@ const filtered = computed(() => {
 
 const page = ref(1)
 const pageSize = 48
-const pagedProducts = computed(() => filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const pagedProducts = computed(() =>
+  showPreview.value ? preview.value : filtered.value.slice((page.value - 1) * pageSize, page.value * pageSize),
+)
 watch(
   [search, incomplete, categoryFilter, onlyWithStock, missingImage],
   () => {
@@ -271,7 +291,8 @@ const pullEnabled = onPageRefresh(
               <Skeleton class="h-2.5 w-16 max-w-full" />
               <span class="sr-only">{{ t('common.loading') }}</span>
             </span>
-            <template v-else>
+            <span v-else-if="showPreview">{{ t('common.loading') }}</span>
+            <template v-else-if="items.length || !error">
               {{ filtered.length.toLocaleString(numberLocale) }} / {{ items.length.toLocaleString(numberLocale) }}
             </template>
           </p>
@@ -284,6 +305,7 @@ const pullEnabled = onPageRefresh(
             :aria-label="t('catalogUi.bulkImport')"
             :title="t('catalogUi.bulkImport')"
             v-if="editable"
+            :disabled="!items.length"
             @click="openBulkImport"
           >
             <Upload class="h-4 w-4" aria-hidden="true" />
@@ -356,6 +378,7 @@ const pullEnabled = onPageRefresh(
             :aria-label="t('customer.catalog.classification')"
             class="h-11 max-w-48 rounded-full"
             :options="categoryOptions"
+            :disabled="awaitingCatalog"
           />
           <Button
             size="sm"
@@ -386,6 +409,7 @@ const pullEnabled = onPageRefresh(
             :aria-label="t('customer.catalog.classification')"
             class="w-full"
             :options="categoryOptions"
+            :disabled="awaitingCatalog"
           />
         </label>
         <label class="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
@@ -398,7 +422,7 @@ const pullEnabled = onPageRefresh(
         </label>
         <label v-if="editable" class="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
           <input v-model="incomplete" type="checkbox" class="size-5 accent-primary" />
-          {{ fw('quality') }} · {{ items.filter(missing).length }}
+          {{ fw('quality') }} · {{ awaitingCatalog ? t('common.loading') : items.filter(missing).length }}
         </label>
       </div>
       <template #footer>
@@ -409,9 +433,11 @@ const pullEnabled = onPageRefresh(
     <!-- 错误条 -->
     <div
       v-if="error"
+      role="alert"
       class="text-sm text-destructive bg-destructive/5 border border-destructive/30 rounded-md px-3 py-2"
     >
       {{ error }}
+      <span v-if="pullEnabled" class="block mt-1 text-muted-foreground">{{ t('catalogUi.pullRefresh.pull') }}</span>
     </div>
     <div
       v-if="uploadErr"
@@ -431,7 +457,7 @@ const pullEnabled = onPageRefresh(
 
     <!-- 加载中 -->
     <div
-      v-if="layout === 'gallery' && (showSkeleton || filtered.length > 0)"
+      v-if="layout === 'gallery' && (showSkeleton || pagedProducts.length > 0)"
       :aria-busy="showSkeleton"
       class="tile-grid grid grid-cols-2 gap-3 sm:grid-cols-3"
     >
@@ -450,7 +476,7 @@ const pullEnabled = onPageRefresh(
     </div>
 
     <div
-      v-else-if="showSkeleton || filtered.length > 0"
+      v-else-if="showSkeleton || pagedProducts.length > 0"
       :aria-busy="showSkeleton"
       class="overflow-hidden rounded-xl border bg-card"
     >
@@ -527,7 +553,12 @@ const pullEnabled = onPageRefresh(
             <span v-else-if="product.image_url" class="text-muted-foreground">
               {{ t('admin.productsAll.withImage') }}
             </span>
-            <Button v-else-if="editable" size="sm" variant="ghost" @click="onPickImage(product.product_id)">
+            <Button
+              v-else-if="editable && !awaitingCatalog"
+              size="sm"
+              variant="ghost"
+              @click="onPickImage(product.product_id)"
+            >
               {{ t('catalogUi.upload') }}
             </Button>
           </div>
@@ -536,7 +567,7 @@ const pullEnabled = onPageRefresh(
     </div>
 
     <!-- 空 -->
-    <Card v-else>
+    <Card v-else-if="!error">
       <CardContent class="py-10 text-center text-sm text-muted-foreground">
         <Database class="h-8 w-8 mx-auto mb-2 opacity-40" />
         {{ t('interfaceText.noProducts') }}
@@ -558,7 +589,7 @@ const pullEnabled = onPageRefresh(
       </RouterLink>
       <ProductCard
         v-if="detail"
-        :editable="editable"
+        :editable="editable && !awaitingCatalog"
         :product="detail"
         :upload-state="statusFor(detail.product_id)"
         @pick="onPickImage(detail.product_id)"

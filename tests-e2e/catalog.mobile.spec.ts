@@ -1282,6 +1282,69 @@ test('catalog sidebar and cart summary preserve a selection through checkout', a
   await expect(page.locator('main')).toContainText('1.44 ㎡/箱')
 })
 
+const pagedCatalog = catalogMock
+  .replace(
+    'records.v_products_with_colors = [product, other, soldOut]',
+    "records.v_products_with_colors = Array.from({length:96},(_,i)=>({...product,product_id:'p'+String(i).padStart(3,'0'),model:'ZP'+i}))",
+  )
+  .replace('let patch = null', 'let patch = null, cursor, take')
+  .replace('gt: () => chain', 'gt: (key,id) => {cursor=id;return chain}')
+  .replace('limit: () => chain', 'limit: n => {take=n;return chain}')
+  .replace(
+    'if(ids)rows=',
+    `if(table==='v_products_with_colors' && cursor) {
+      if(cursor==='p047' && window.holdPage) {
+        window.holdPage=false
+        const ok = await new Promise(resolve => window.finishPage=resolve)
+        if(!ok) return {data:null,error:{message:'Second page unavailable'}}
+      }
+      rows=rows.filter(row=>row.product_id>cursor).slice(0,take)
+    }
+    if(ids)rows=`,
+  )
+
+for (const fail of [false, true]) {
+  test(
+    'product directory previews the first page before ' +
+      (fail ? 'a failed page and pull retry' : 'finishing the search index'),
+    async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 680 })
+      await page.addInitScript(() => Reflect.set(window, 'holdPage', true))
+      await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+        route.fulfill({ contentType: 'application/javascript', body: pagedCatalog }),
+      )
+      await page.goto('/admin/products')
+      const rows = page.locator('button.catalog-list-cells')
+      const count = page.locator('.catalog-tools [aria-live=polite]')
+      await expect(rows).toHaveCount(48)
+      await expect(count).toHaveText(/加载中/)
+      await expect(await toolbarAction(page, '批量导入图册', '.catalog-tools')).toBeDisabled()
+      await page.getByRole('button', { name: '图册', exact: true }).click()
+      await expect(page.locator('.tile-card')).toHaveCount(48)
+      await page.getByRole('button', { name: 'ZP0', exact: true }).click()
+      await expect(page.getByRole('dialog', { name: 'ZP0' })).toBeVisible()
+      if (fail) {
+        await page.evaluate(() => Reflect.get(window, 'finishPage')(false))
+        await expect(page.getByRole('dialog', { name: 'ZP0' })).toHaveCount(0)
+        await expect(page.locator('main [role=alert]')).toContainText('下拉刷新库存')
+        await expect(page.locator('.tile-card')).toHaveCount(0)
+        await pullPage(page)
+        await expect(count).toHaveText('96 / 96')
+        await expect(page.locator('.tile-card')).toHaveCount(48)
+        return
+      }
+      await page.keyboard.press('Escape')
+      await page.locator('.catalog-tools input[type=search]').fill('ZP95')
+      await expect(page.locator('.tile-grid[aria-busy=true]')).toBeVisible()
+      await page.evaluate(() => Reflect.get(window, 'finishPage')(true))
+      await expect(count).toHaveText('1 / 96')
+      await expect(page.locator('.tile-card')).toHaveCount(1)
+      await expect(page.locator('.tile-card')).toContainText('ZP95')
+      await expect(await toolbarAction(page, '批量导入图册', '.catalog-tools')).toBeEnabled()
+    },
+  )
+}
+
 test('admin gallery scrolls over clipped images and keeps a stable page height', async ({ page, isMobile }) => {
   // WebKit mobile does not expose a wheel device. Check the chain and page movement separately.
   const scroll = (dy: number) =>
@@ -1290,10 +1353,7 @@ test('admin gallery scrolls over clipped images and keeps a stable page height',
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({
       contentType: 'application/javascript',
-      body: catalogMock.replace(
-        'records.v_products_with_colors = [product, other, soldOut]',
-        "records.v_products_with_colors = Array.from({length:96},(_,i)=>({...product,product_id:'p'+i,model:'ZP'+i}))",
-      ),
+      body: pagedCatalog,
     }),
   )
   await page.goto('/admin/products')
