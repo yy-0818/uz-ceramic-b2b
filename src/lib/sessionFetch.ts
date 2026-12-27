@@ -41,6 +41,54 @@ function isRead(url: string, init?: RequestInit) {
   }
 }
 
+// Only known screen reads get a network deadline. This list does not change
+// retry eligibility: even a timed out RPC is never automatically replayed.
+const pageQueries = new Set([
+  'catalog_startup_preview',
+  'catalog_startup',
+  'catalog_compact',
+  'catalog_summary',
+  'catalog_surface_groups',
+  'test_stock_catalog',
+  'managed_accounts',
+  'workspace_queue',
+  'workspace_exceptions',
+  'list_chat_team',
+  'reservation_ordering_enabled',
+  'child_inventory_access',
+  'rpc_chat_admin_list_conversations',
+  'rpc_chat_unread_counts',
+  'rpc_chat_peer_names',
+  'rpc_notifications_list',
+  'rpc_notifications_unread_count',
+])
+
+function pageReadRequest(url: string, init?: RequestInit) {
+  if (url.endsWith('/functions/v1/uzi-erp-customers')) {
+    if (isRead(url, init)) return true
+    try {
+      return (
+        init?.method === 'POST' &&
+        typeof init.body === 'string' &&
+        ['history', 'statement'].includes(JSON.parse(init.body).action)
+      )
+    } catch {
+      return false
+    }
+  }
+  if (!url.includes('/rest/v1/')) return false
+  const method = (init?.method ?? 'GET').toUpperCase()
+  if (method === 'GET' || method === 'HEAD') return true
+  const rpc = url.split('/rest/v1/rpc/')[1]
+  if (!rpc || method !== 'POST') return false
+  if (rpc !== 'trade_book') return pageQueries.has(rpc)
+  try {
+    return typeof init?.body === 'string' && ['read', 'access'].includes(JSON.parse(init.body).op)
+  } catch {
+    return false
+  }
+}
+
 export function createSessionFetch(
   getAuth: () => Auth,
   anonKey: string,
@@ -85,9 +133,21 @@ export function createSessionFetch(
     const token = headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1]
     const retryRead =
       !(input instanceof Request) && url.endsWith('/functions/v1/uzi-erp-customers') && isRead(url, init)
+    // Share one budget across attempts, including body download. Keep caller cancellation.
+    if (!(input instanceof Request) && pageReadRequest(url, init) && typeof AbortSignal.timeout === 'function') {
+      const timeout = AbortSignal.timeout(25000)
+      if (!init?.signal) init = { ...init, signal: timeout }
+      else if (typeof AbortSignal.any === 'function')
+        init = { ...init, signal: AbortSignal.any([init.signal, timeout]) }
+    }
     const attempt = async (opts?: RequestInit, retry = false) => {
       const observe = retryRead ? observeLoginRead(opts?.body, retry) : undefined
-      const result = await send(input, opts)
+      const result = await send(input, opts).catch((error) => {
+        // The REST SDK would treat a TimeoutError as a new retryable network error.
+        if (opts?.signal?.aborted && error?.name === 'TimeoutError')
+          throw new DOMException('Read timed out', 'AbortError')
+        throw error
+      })
       observe?.(result)
       return result
     }

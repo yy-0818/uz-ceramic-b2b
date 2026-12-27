@@ -80,7 +80,7 @@
         border-radius: 24px;
         background: #ffffff24;
         visibility: hidden;
-        animation: startup-retry 0s 12s forwards;
+        animation: startup-retry 0s 8s forwards;
       }
       #startup.failed a { visibility: visible; animation: none; }
       @keyframes startup-slide { to { transform: translateX(100%); } }
@@ -96,6 +96,43 @@
       <a href="">↻ Обновить</a>
     </div>
     <script>
+      // This must run even when the entry module, its CSS or the first route never resolves.
+      ;(() => {
+        const shell = document.getElementById('startup')
+        const key = 'app:startup-retried'
+        const recovery = /^(?:\/reset-password|\/customer-invite)\/?$/.test(location.pathname) ||
+          /[?#&](?:token_hash|access_token|refresh_token|code|token|type=recovery)\b/i.test(location.search + location.hash)
+        let stalled = false
+        function retry() {
+          if (!shell.isConnected) return
+          stalled = true
+          shell.classList.add('failed')
+          if (recovery || document.hidden || !navigator.onLine) return
+          try {
+            if (sessionStorage.getItem(key)) return
+            sessionStorage.setItem(key, '1')
+          } catch { return }
+          location.reload()
+        }
+        function resume() {
+          if (stalled) retry()
+        }
+        function moduleError(event) {
+          if (event.target instanceof HTMLScriptElement && event.target.type === 'module') retry()
+        }
+        const deadline = setTimeout(retry, 15000)
+        window.addEventListener('error', moduleError, true)
+        window.addEventListener('online', resume)
+        document.addEventListener('visibilitychange', resume)
+        shell.addEventListener('startup-failed', retry)
+        shell.addEventListener('startup-ready', () => {
+          clearTimeout(deadline)
+          window.removeEventListener('error', moduleError, true)
+          window.removeEventListener('online', resume)
+          document.removeEventListener('visibilitychange', resume)
+          try { sessionStorage.removeItem(key) } catch {}
+        }, { once: true })
+      })()
       try {
         const lang = localStorage.getItem('app:locale') || 'ru'
         const retry = { ru: 'Обновить', en: 'Reload', zh: '重新加载', uz: 'Qayta yuklash' }

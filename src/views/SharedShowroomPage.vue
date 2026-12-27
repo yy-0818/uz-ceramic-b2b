@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent } from 'vue'
+import { pageSection } from '@/components/ui/pageSection'
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { sharedShowroom } from '@/lib/sharedShowroom'
 import { useI18n } from '@/lib/i18n'
 import { roomSize } from '@/lib/roomPlan'
-const Facade = defineAsyncComponent(() => import('@/components/product/FacadeShowroom.vue'))
-const Room = defineAsyncComponent(() => import('@/components/product/ProductShowroom.vue'))
+const Facade = pageSection(() => import('@/components/product/FacadeShowroom.vue'))
+const Room = pageSection(() => import('@/components/product/ProductShowroom.vue'))
 const route = useRoute()
 const { t } = useI18n()
 const plan = computed(() => sharedShowroom(route.query.plan))

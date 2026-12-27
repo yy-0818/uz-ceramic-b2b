@@ -3,7 +3,7 @@ import { accessible, permittedHome } from '@/lib/staffPermissions'
 /**
  * 路由配置 —— Phase 3
  */
-import { createRouter, createWebHistory, type RouteRecordRaw, type RouterHistory } from 'vue-router'
+import { START_LOCATION, createRouter, createWebHistory, type RouteRecordRaw, type RouterHistory } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 import { ensureAuth, getAuthState, signingOut } from '@/composables/useAuth'
 import { homeByRole } from './navigation'
@@ -271,7 +271,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
     },
   })
 
-  instance.beforeEach(async (to) => {
+  instance.beforeEach(async (to, from) => {
     // Custom recovery email templates can land on the Site URL with a token hash.
     // Preserve it until the public reset page verifies it.
     if (to.path !== '/reset-password' && to.query.type === 'recovery' && typeof to.query.token_hash === 'string') {
@@ -292,7 +292,17 @@ export function createAppRouter(history: RouterHistory = createWebHistory()) {
       return true
     }
     if (to.meta.public) return true
-    await ensureAuth()
+    const identity = ensureAuth()
+    // Overlap JS/CSS downloads with the first profile read. These are lazy view
+    // imports only. Vue Router still waits for every permission check before mounting.
+    if (from === START_LOCATION) {
+      for (const record of to.matched) {
+        const load = record.components?.default
+        if (typeof load === 'function' && load.length === 0)
+          void (load as () => Promise<unknown>)().catch(() => undefined)
+      }
+    }
+    await identity
     const { authUser, appUser } = getAuthState()
     if (!authUser.value || !appUser.value) {
       return { path: '/login', query: { redirect: to.fullPath } }
@@ -328,7 +338,8 @@ router.onError((error: unknown, to) => {
     )
   )
     return
-  if (!navigator.onLine) return
+  // Initial loads share one retry budget with script, locale and session failures.
+  if (document.getElementById('startup') || !navigator.onLine) return
   const key = 'app:route-chunk-retry'
   try {
     const lastRetry = Number(sessionStorage.getItem(key) ?? 0)

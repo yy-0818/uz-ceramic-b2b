@@ -821,6 +821,9 @@ export default {
     imageStatus: 'Rasm holati',
   },
   common: {
+    loadTimeout: 'Yuklash vaqti tugadi. Internet aloqasini tekshirib, qayta urining.',
+    sectionError: 'Boʻlim yuklanmadi. Sahifani qayta yuklang.',
+    reloadPage: 'Qayta yuklash',
     pullRefresh: {
       pull: 'Yangilash uchun torting',
       release: 'Yangilash uchun qo‘yib yuboring',

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pageSection } from '@/components/ui/pageSection'
 import ReviewInbox from './finance/ReviewInbox.vue'
 import TradeSummary from './trade/TradeSummary.vue'
 import { computed, inject, ref, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
@@ -40,10 +41,10 @@ import Card from '@/components/ui/Card.vue'
 import QueuePanel from './workspace/QueuePanel.vue'
 import { labels, layoutFor, usePreferences, type Layout, type Module } from './workspace/preferences'
 const LayoutEditor = defineAsyncComponent(() => import('./workspace/LayoutEditor.vue'))
-const CustomerBookmarks = defineAsyncComponent(() => import('./CustomerBookmarks.vue'))
-const WorkspaceOrders = defineAsyncComponent(() => import('./WorkspaceOrders.vue'))
-const MessageLinks = defineAsyncComponent(() => import('./workspace/MessageLinks.vue'))
-const OrderExceptions = defineAsyncComponent(() => import('./workspace/OrderExceptions.vue'))
+const CustomerBookmarks = pageSection(() => import('./CustomerBookmarks.vue'))
+const WorkspaceOrders = pageSection(() => import('./WorkspaceOrders.vue'))
+const MessageLinks = pageSection(() => import('./workspace/MessageLinks.vue'))
+const OrderExceptions = pageSection(() => import('./workspace/OrderExceptions.vue'))
 const icons = {
   recent: FileText,
   pins: Pin,

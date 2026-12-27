@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { pageSection } from '@/components/ui/pageSection'
 import MobileActions from '@/components/ui/MobileActions.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useSales } from '@/views/trade/access'
@@ -11,7 +12,7 @@ const inStock = ref(false),
   planArea = ref(0),
   planLoss = ref(5)
 
-import { computed, onMounted, ref, shallowRef, watch, defineAsyncComponent } from 'vue'
+import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useAuth } from '@/composables/useAuth'
 import { roomSize, spaces, defaults, readPlan, areas, type Plan } from '@/lib/roomPlan'
 import { sharedShowroom, type Snapshot } from '@/lib/sharedShowroom'
@@ -55,8 +56,8 @@ import Select from '@/components/ui/Select.vue'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
-const Facade = defineAsyncComponent(() => import('@/components/product/FacadeShowroom.vue'))
-const Preview = defineAsyncComponent(() => import('@/components/product/ProductMaterialPreview.vue'))
+const Facade = pageSection(() => import('@/components/product/FacadeShowroom.vue'))
+const Preview = pageSection(() => import('@/components/product/ProductMaterialPreview.vue'))
 const { t } = useI18n()
 const route = useRoute()
 const { fetchCatalogSummary } = useProducts()

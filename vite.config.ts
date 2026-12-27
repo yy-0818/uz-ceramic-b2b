@@ -84,7 +84,12 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // Merge tiny shared modules (especially icons) without eagerly loading entire feature bundles.
+        experimentalMinChunkSize: 2 * 1024,
         manualChunks(id) {
+          // Keep dictionary facades stable for the single-language preload above.
+          const locale = id.match(/\/src\/locales\/(zh|ru|en|uz)\.ts$/)
+          if (locale) return locale[1]
           if (id.includes('/node_modules/@supabase/')) return 'supabase'
         },
       },

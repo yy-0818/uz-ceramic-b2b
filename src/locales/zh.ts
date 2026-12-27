@@ -813,6 +813,9 @@ export default {
     imageStatus: '图片状态',
   },
   common: {
+    loadTimeout: '加载超时，请检查网络后重试。',
+    sectionError: '这部分内容加载失败，请重新加载页面。',
+    reloadPage: '重新加载',
     pullRefresh: {
       pull: '下拉刷新',
       release: '松开刷新',

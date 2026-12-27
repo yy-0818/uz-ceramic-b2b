@@ -30,60 +30,82 @@ self.addEventListener('fetch', (event) => {
 
   // Revalidate the stable manifest URL so the previous season cannot stick in cache.
   if (url.pathname === '/manifest.webmanifest') {
-    event.respondWith(manifestFirst(req))
+    event.respondWith(manifestFirst(event))
     return
   }
 
   // 静态资源
   if (ALLOW_STATIC.test(url.pathname) || url.pathname.startsWith('/assets/')) {
-    event.respondWith(cacheFirst(STATIC_CACHE, req))
+    event.respondWith(cacheFirst(event))
     return
   }
 
-  if (req.mode === 'navigate') event.respondWith(networkFirst(HTML_CACHE, req))
+  if (req.mode === 'navigate') event.respondWith(networkFirst(event))
 })
 
-async function manifestFirst(req) {
-  const cache = await caches.open(STATIC_CACHE)
+// Storage is optional. On mobile a busy/disabled CacheStorage must not block
+// every module in a new deployment, or turn a usable response into a 503.
+async function cached(name, key) {
+  let timer
   try {
-    const resp = await fetch(req, { cache: 'no-cache' })
-    if (resp.ok && /application\/(manifest\+)?json/i.test(resp.headers.get('content-type') ?? '')) {
-      await cache.put(req, resp.clone())
-      return resp
-    }
-    return (await cache.match(req)) || resp
+    return await Promise.race([
+      caches.open(name).then((cache) => cache.match(key)),
+      new Promise((resolve) => { timer = setTimeout(resolve, 350) }),
+    ])
   } catch {
-    return (await cache.match(req)) || new Response('Offline', { status: 503 })
+    return undefined
+  } finally {
+    clearTimeout(timer)
   }
 }
 
-async function cacheFirst(cacheName, req) {
-  const cache = await caches.open(cacheName)
-  const hit = await cache.match(req)
+function save(event, name, key, response) {
+  // Clone before returning the live stream. Only the worker waits for the write.
+  const copy = response.clone()
+  event.waitUntil(
+    Promise.resolve().then(() => caches.open(name)).then((cache) => cache.put(key, copy)).catch(() => {}),
+  )
+}
+
+async function manifestFirst(event) {
+  const req = event.request
+  try {
+    const resp = await fetch(req, { cache: 'no-cache' })
+    if (resp.ok && /application\/(manifest\+)?json/i.test(resp.headers.get('content-type') ?? '')) {
+      save(event, STATIC_CACHE, req, resp)
+      return resp
+    }
+    return (await cached(STATIC_CACHE, req)) || resp
+  } catch {
+    return (await cached(STATIC_CACHE, req)) || new Response('Offline', { status: 503 })
+  }
+}
+
+async function cacheFirst(event) {
+  const req = event.request
+  const hit = await cached(STATIC_CACHE, req)
   if (hit) return hit
   try {
     const resp = await fetch(req)
     const isBundle = new URL(req.url).pathname.startsWith('/assets/')
     const isHtml = /^text\/html\b/i.test(resp.headers.get('content-type') ?? '')
     if (isBundle && isHtml) return new Response('Asset not found', { status: 404 })
-    if (resp.ok) await cache.put(req, resp.clone())
+    if (resp.ok) save(event, STATIC_CACHE, req, resp)
     return resp
-  } catch (e) {
+  } catch {
     return new Response('Offline', { status: 503 })
   }
 }
 
-async function networkFirst(cacheName, req) {
-  const cache = await caches.open(cacheName)
+async function networkFirst(event) {
   try {
-    const resp = await fetch(req, { cache: 'no-cache' })
-    if (resp.ok) {
-      // 只缓存首页的 HTML（其它路由的 HTML 实际都一样）
-      await cache.put('/', resp.clone())
+    const resp = await fetch(event.request, { cache: 'no-cache' })
+    if (resp.ok && /^text\/html\b/i.test(resp.headers.get('content-type') ?? '')) {
+      save(event, HTML_CACHE, '/', resp)
     }
     return resp
-  } catch (e) {
-    const hit = await cache.match('/')
+  } catch {
+    const hit = await cached(HTML_CACHE, '/')
     if (hit) return hit
     return new Response(
       `<!doctype html><html><body><h1>TilePort</h1>
@@ -104,11 +126,11 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       // 清理旧版本 cache
-      const keys = await caches.keys()
+      const keys = await caches.keys().catch(() => [])
       await Promise.all(
         keys
           .filter((k) => /^(static|html)-v\d+$/.test(k) && k !== STATIC_CACHE && k !== HTML_CACHE)
-          .map((k) => caches.delete(k)),
+          .map((k) => caches.delete(k).catch(() => false)),
       )
       await self.clients.claim()
     })(),

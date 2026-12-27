@@ -1,3 +1,5 @@
+import { translate } from './i18n'
+
 // In-memory only. Authentication changes discard both values and in-flight reads.
 type Entry = { expires: number; request: Promise<unknown> }
 const entries = new Map<string, Entry>()
@@ -12,7 +14,15 @@ export function pageRead<T>(key: string, ttl: number, load: () => Promise<T>, fo
   if (hit && !force && hit.expires > now) return hit.request as Promise<T>
   for (const [k, item] of entries) if (item.expires <= now) entries.delete(k)
   if (entries.size >= 48) entries.delete(entries.keys().next().value!)
-  const entry: Entry = { expires: Infinity, request: load() }
+  // A stalled request must not own the key forever. Settle all current consumers
+  // together and let the normal rejection path evict it. A late result is ignored.
+  const pending = load()
+  let timer: ReturnType<typeof setTimeout>
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new DOMException(translate('common.loadTimeout'), 'TimeoutError')), 25000)
+  })
+  const request = Promise.race([pending, deadline]).finally(() => clearTimeout(timer))
+  const entry: Entry = { expires: Infinity, request }
   entries.set(key, entry)
   entry.request.then(
     () => {
@@ -22,5 +32,5 @@ export function pageRead<T>(key: string, ttl: number, load: () => Promise<T>, fo
       if (entries.get(key) === entry) entries.delete(key)
     },
   )
-  return entry.request as Promise<T>
+  return request
 }

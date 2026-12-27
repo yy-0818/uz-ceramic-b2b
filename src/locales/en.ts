@@ -819,6 +819,9 @@ export default {
     imageStatus: 'Image status',
   },
   common: {
+    loadTimeout: 'Loading timed out. Check your connection and try again.',
+    sectionError: 'This section could not load. Reload the page to try again.',
+    reloadPage: 'Reload page',
     pullRefresh: {
       pull: 'Pull to refresh',
       release: 'Release to refresh',

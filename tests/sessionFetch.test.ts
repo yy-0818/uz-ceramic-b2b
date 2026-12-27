@@ -161,3 +161,50 @@ it('records live lookup attempts and handler duration separately from preflight 
   await read(endpoint, { method: 'POST', body: JSON.stringify({ action: 'list', loginOnly: true }) })
   expect(trace).toMatchObject({ handler: 622, ledger: 239, network_retry_count: 1, attempts: 2, first_request: false })
 })
+
+it('bounds slow screen reads without adding retries or touching writes', async () => {
+  const { invoke, send } = setup()
+  const signals: (AbortSignal | null | undefined)[] = []
+  send.mockImplementation(async (_input, init) => {
+    signals.push(init?.signal)
+    return Response.json({})
+  })
+  await invoke('inventory')
+  await invoke('history')
+  await invoke('list', 'https://app.example/rest/v1/rpc/workspace_queue')
+  await invoke('create-order')
+  await invoke('write', 'https://app.example/rest/v1/rpc/assign_order_exception')
+  const request = createSessionFetch(
+    () => {
+      throw Error('unexpected auth')
+    },
+    'anon',
+    send,
+  )
+  const trade = 'https://app.example/rest/v1/rpc/trade_book'
+  await request(trade, { method: 'POST', body: '{"op":"read"}' })
+  await request(trade, { method: 'POST', body: '{"op":"save"}' })
+  expect(signals.map(Boolean)).toEqual([true, true, true, false, false, true, false])
+  const controller = new AbortController()
+  await request('https://app.example/rest/v1/products', { signal: controller.signal })
+  controller.abort()
+  expect(signals.at(-1)?.aborted).toBe(true)
+  expect(send).toHaveBeenCalledTimes(8)
+})
+
+it('does not let the SDK replay a timed-out page request', async () => {
+  const { invoke, send } = setup()
+  const controller = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+  try {
+    send.mockImplementation(async (_input, init) => {
+      controller.abort(new DOMException('timeout', 'TimeoutError'))
+      init?.signal?.throwIfAborted()
+      return Response.json({})
+    })
+    await expect(invoke('inventory')).rejects.toMatchObject({ name: 'AbortError' })
+    expect(send).toHaveBeenCalledOnce()
+  } finally {
+    timeout.mockRestore()
+  }
+})

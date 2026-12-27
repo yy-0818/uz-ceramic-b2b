@@ -38,10 +38,12 @@ registerPermissionDirective(app)
 void Promise.all([languageReady, router.isReady()])
   .then(() => {
     app.mount('#app')
-    document.getElementById('startup')?.remove()
+    const shell = document.getElementById('startup')
+    shell?.dispatchEvent(new Event('startup-ready'))
+    shell?.remove()
   })
   .catch((error) => {
-    document.getElementById('startup')?.classList.add('failed')
+    document.getElementById('startup')?.dispatchEvent(new Event('startup-failed'))
     console.error('[startup] Initial navigation failed', error)
   })
 

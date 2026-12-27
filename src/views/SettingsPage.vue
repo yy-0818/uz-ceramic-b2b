@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { pageSection } from '@/components/ui/pageSection'
 import MemberPanel from '@/components/MemberPanel.vue'
 import StaffPermissionsSkeleton from './settings/StaffPermissionsSkeleton.vue'
-import { ref, computed, defineAsyncComponent, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Loader2, KeyRound, Eye, EyeOff, UserRound } from 'lucide-vue-next'
 
@@ -20,18 +21,14 @@ import { useI18n } from '@/lib/i18n'
 
 const { t } = useI18n()
 const route = useRoute()
-const StaffPermissions = defineAsyncComponent({
-  loader: () => import('./settings/StaffPermissions.vue'),
-  loadingComponent: StaffPermissionsSkeleton,
-  delay: 0,
-})
+const StaffPermissions = pageSection(() => import('./settings/StaffPermissions.vue'), StaffPermissionsSkeleton)
 const passwordPanel = ref(false)
 const managesChildren = computed(() => appUser.value?.role === 'customer' && account.value && !account.value.parent_id)
-const CustomerChildren = defineAsyncComponent(() => import('./settings/CustomerChildren.vue'))
+const CustomerChildren = pageSection(() => import('./settings/CustomerChildren.vue'))
 const { account, appUser, authUser, isAdmin, canManageStaff } = useAuth()
 const canEditStaff = computed(() => canManageStaff.value || (isAdmin.value && appUser.value?.edit_staff))
-const StaffManagementPage = defineAsyncComponent(() => import('@/views/admin/StaffManagementPage.vue'))
-const TestCustomerAccounts = defineAsyncComponent(() => import('./settings/TestCustomerAccounts.vue'))
+const StaffManagementPage = pageSection(() => import('@/views/admin/StaffManagementPage.vue'))
+const TestCustomerAccounts = pageSection(() => import('./settings/TestCustomerAccounts.vue'))
 const ownCompany = computed(() =>
   account.value?.parent_id
     ? customerDirectory.value.find((row) => row.id === account.value?.id)?.contract_company

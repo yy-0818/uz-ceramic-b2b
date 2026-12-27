@@ -7,6 +7,7 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import { pageSection } from '@/components/ui/pageSection'
 import { vLoadingSurface } from '@/directives/loadingSurface'
 import { signal } from '@/lib/usageSignal'
 import { useWords } from '@/components/finder/tools'
@@ -15,7 +16,8 @@ const fw = useWords(),
   productMenu = ref<HTMLDialogElement>()
 import { invalidatePages } from '@/lib/pageCache'
 import ProductNav from '@/components/finder/ProductNav.vue'
-const Finder = defineAsyncComponent(() => import('@/components/finder/Finder.vue'))
+const loadFinder = () => import('@/components/finder/Finder.vue')
+const Finder = pageSection(loadFinder)
 
 import { shadeLabel } from '@/lib/shadeLabel'
 
@@ -130,10 +132,19 @@ watch(
     if (route.path === '/catalog' && !route.query.product) clearSelection()
   },
 )
+// Fetch the optional finder code alongside inventory, including on a direct link.
+watch(
+  hub,
+  (active) => {
+    if (active && !fetched.value) void loadFinder().catch(() => undefined)
+  },
+  { immediate: true },
+)
 const initialCategories = takePreview()
 const previewVisible = computed(
   () =>
     !fetched.value &&
+    !hub.value &&
     !refreshError.value &&
     initialCategories.length > 0 &&
     !route.query.product &&
@@ -180,7 +191,7 @@ const refresh = () => {
       }
     } catch (e) {
       if (route.path === '/catalog') catalogPainted(true)
-      refreshError.value = e instanceof Error ? e.message : String(e)
+      refreshError.value = e instanceof Error && e.message ? e.message : t('catalogUi.loadFailed')
     } finally {
       fetched.value = fetched.value || !refreshError.value
       refreshInFlight = null
@@ -659,15 +670,23 @@ const pullEnabled = onPageRefresh(refreshInventory, {
     </p>
     <div v-if="refreshError" role="alert" class="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
       {{ refreshError }}
-      <Button v-if="!pullEnabled" size="sm" variant="outline" class="ml-2" @click="refresh">
+      <span v-if="pullEnabled" class="block mt-1 text-muted-foreground">{{ t('catalogUi.pullRefresh.pull') }}</span>
+      <Button v-else size="sm" variant="outline" class="ml-2" @click="refresh">
         {{ t('common.refresh') }}
       </Button>
     </div>
 
     <!-- First visit loads a skeleton; later visits retain UI state while refreshing. -->
-    <div v-loading-surface v-if="!fetched && !previewVisible" class="space-y-4">
+    <div v-loading-surface v-if="!fetched && !previewVisible" class="space-y-4" :aria-busy="!refreshError">
+      <div v-if="!refreshError && hub" role="status" class="space-y-2">
+        <span class="sr-only">{{ t('common.loading') }}</span>
+        <Skeleton class="h-24 rounded-xl" />
+        <div class="grid grid-cols-2 gap-2 md:grid-cols-4">
+          <Skeleton v-for="i in 6" :key="i" class="aspect-square rounded-xl" />
+        </div>
+      </div>
       <div
-        v-if="!refreshError && narrow && !hub && !showModels"
+        v-else-if="!refreshError && narrow && !showModels"
         aria-hidden="true"
         class="grid grid-cols-[clamp(3.25rem,15vw,4rem)_minmax(0,1fr)] items-start gap-1.5"
       >

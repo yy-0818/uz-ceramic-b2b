@@ -53,3 +53,19 @@ it('discards in-flight references at sign-out', async () => {
   await old
   expect(await pageRead('inventory:colors', 60000, async () => 'next')).toBe('next')
 })
+it('releases a stalled shared read and ignores its late result after retry', async () => {
+  vi.useFakeTimers()
+  let finish!: (value: string) => void
+  const read = () => new Promise<string>((resolve) => (finish = resolve))
+  const stalled = pageRead('inventory:summary', 60000, read)
+  expect(pageRead('inventory:summary', 60000, read)).toBe(stalled)
+  const failed = expect(stalled).rejects.toMatchObject({ name: 'TimeoutError' })
+  await vi.advanceTimersByTimeAsync(30001)
+  expect(vi.getTimerCount()).toBe(0)
+  await failed
+  expect(await pageRead('inventory:summary', 60000, async () => 'new')).toBe('new')
+  finish('old')
+  await Promise.resolve()
+  expect(await pageRead('inventory:summary', 60000, read)).toBe('new')
+  expect(vi.getTimerCount()).toBe(0)
+}, 1500)
