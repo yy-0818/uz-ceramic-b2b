@@ -309,7 +309,7 @@ const pullEnabled = usePagePull()
               <span
                 v-loading-surface
                 v-else-if="!status(r)"
-                class="block h-5 w-16 rounded bg-muted-foreground/15 loading-shimmer"
+                class="block h-5 w-16 rounded bg-muted-foreground/15 loading-placeholder"
                 :aria-label="t('common.loading')"
               />
               <span v-else-if="status(r)?.unavailable" class="text-muted-foreground">—</span>

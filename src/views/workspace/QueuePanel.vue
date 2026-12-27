@@ -369,7 +369,7 @@ function remember() {
         <div
           v-loading-surface
           v-if="!data && busy"
-          class="m-3 h-12 bg-muted loading-shimmer rounded-xl"
+          class="m-3 h-12 bg-muted loading-placeholder rounded-xl"
           :aria-label="t('common.loading')"
         />
         <div

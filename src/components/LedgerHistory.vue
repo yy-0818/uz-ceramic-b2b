@@ -501,10 +501,10 @@ onPageRefresh(
       <div v-loading-surface v-if="busy" role="status" class="space-y-2">
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div v-for="i in 5" :key="i" class="grid grid-cols-2 gap-3 rounded-xl border p-3" aria-hidden="true">
-          <div class="h-4 rounded bg-muted loading-shimmer" />
-          <div class="ml-auto h-4 w-2/3 rounded bg-muted loading-shimmer" />
-          <div class="h-3 w-3/4 rounded bg-muted loading-shimmer" />
-          <div class="ml-auto h-3 w-1/2 rounded bg-muted loading-shimmer" />
+          <div class="h-4 rounded bg-muted loading-placeholder" />
+          <div class="ml-auto h-4 w-2/3 rounded bg-muted loading-placeholder" />
+          <div class="h-3 w-3/4 rounded bg-muted loading-placeholder" />
+          <div class="ml-auto h-3 w-1/2 rounded bg-muted loading-placeholder" />
         </div>
       </div>
       <p v-else-if="failed" role="alert" class="text-destructive">

@@ -18,7 +18,7 @@ const props = withDefaults(
 
 const classes = computed(() =>
   cn(
-    'loading-shimmer block bg-muted',
+    'loading-placeholder block bg-muted',
     props.variant === 'circle' && 'rounded-full',
     props.variant === 'text' && 'h-3 w-full rounded-md',
     props.variant === 'rect' && 'rounded-md',

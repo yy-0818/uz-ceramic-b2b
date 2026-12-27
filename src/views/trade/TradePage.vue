@@ -761,10 +761,10 @@ const pullEnabled = onPageRefresh(
     <div v-loading-surface v-if="loading" class="card loading-state" role="status">
       <span class="sr-only">{{ w('loading') }}</span>
       <div aria-hidden="true" class="skeleton">
-        <i class="loading-shimmer" />
-        <i class="loading-shimmer" />
-        <i class="loading-shimmer" />
-        <i class="loading-shimmer" />
+        <i class="loading-placeholder" />
+        <i class="loading-placeholder" />
+        <i class="loading-placeholder" />
+        <i class="loading-placeholder" />
       </div>
     </div>
     <div v-else-if="denied || !D" class="card p-8">

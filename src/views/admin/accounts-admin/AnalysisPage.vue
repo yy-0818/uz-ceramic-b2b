@@ -618,7 +618,7 @@ const pullEnabled = onPageRefresh(
       </template>
     </template>
     <div v-loading-surface v-if="busy || (!ready && !failed)" aria-busy="true" class="panel mt-3 space-y-3 p-4">
-      <div v-for="i in 5" :key="i" class="h-12 rounded-lg bg-muted loading-shimmer" />
+      <div v-for="i in 5" :key="i" class="h-12 rounded-lg bg-muted loading-placeholder" />
     </div>
   </div>
 </template>

@@ -183,7 +183,7 @@ const pullEnabled = usePagePull()
     <p class="text-xs text-muted-foreground">UZS · {{ l('note') }}</p>
     <p v-if="failed" role="alert">{{ t('funds.failed') }}</p>
     <p v-else-if="error" role="alert">{{ l(error) }}</p>
-    <div v-loading-surface v-if="busy || loading" class="h-48 rounded-xl bg-muted loading-shimmer" />
+    <div v-loading-surface v-if="busy || loading" class="h-48 rounded-xl bg-muted loading-placeholder" />
     <div v-else-if="groups.length" class="overflow-auto rounded-xl border bg-card max-md:max-h-[65dvh]">
       <table class="w-full whitespace-nowrap text-right tabular-nums">
         <thead class="sticky top-0 z-20 bg-card">

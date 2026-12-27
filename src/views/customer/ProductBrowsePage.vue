@@ -844,7 +844,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
             </div>
           </div>
           <div v-loading-surface v-else class="grid grid-cols-2 gap-2 p-2" aria-busy="true">
-            <div v-for="i in 6" :key="i" class="aspect-square loading-shimmer rounded-md bg-muted" />
+            <div v-for="i in 6" :key="i" class="aspect-square loading-placeholder rounded-md bg-muted" />
           </div>
         </div>
         <ProductPagination

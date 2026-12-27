@@ -38,14 +38,11 @@ for (const reduced of [false, true]) {
     })
     await page.goto('/admin/products')
     await page.getByRole('button', { name: '图册', exact: true }).click()
-    const loading = page.locator('.tile-grid .loading-shimmer').first()
+    const loading = page.locator('.tile-grid .loading-placeholder').first()
     await expect(loading).toBeVisible()
-    const sweep = await loading.evaluate((el) => {
-      const style = getComputedStyle(el, '::after')
-      return { name: style.animationName, duration: style.animationDuration }
-    })
-    expect(sweep.name).toBe(reduced ? 'none' : 'shimmer')
-    if (!reduced) expect(sweep.duration).toBe('1.5s')
+    await expect(loading).toHaveCSS('animation-name', 'none')
+    expect(await loading.evaluate((el) => getComputedStyle(el, '::after').animationName)).toBe('none')
+    expect(await loading.evaluate((el) => getComputedStyle(el, '::after').backgroundImage)).toBe('none')
     const cardLayout = () =>
       page.locator('.tile-grid > *').evaluateAll((cards) =>
         cards.map((el) => {

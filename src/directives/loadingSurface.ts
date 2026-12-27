@@ -2,7 +2,7 @@ import { nextTick, type ObjectDirective } from 'vue'
 
 // A single list can retire several skeleton cards in the same Vue patch.
 const leaving = new WeakSet<HTMLElement>()
-const selector = '.loading-shimmer'
+const selector = '.loading-placeholder'
 const visible = (node: Element): node is HTMLElement =>
   node instanceof HTMLElement &&
   !node.matches('.sr-only, [hidden], [role="alert"], [aria-busy="true"]') &&

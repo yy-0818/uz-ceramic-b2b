@@ -394,7 +394,7 @@ const pullEnabled = onPageRefresh(readHistory, { section: true, when: () => prop
           <p v-if="historyError && pullEnabled" role="alert" class="p-3">{{ t('feedback.failed') }}</p>
           <button v-else-if="historyError" @click="readHistory">{{ t('feedback.failed') }} · {{ l('retry') }}</button>
           <div v-loading-surface v-else-if="loading" class="space-y-3 p-4">
-            <div v-for="i in 5" :key="i" class="h-10 rounded-lg bg-muted loading-shimmer" />
+            <div v-for="i in 5" :key="i" class="h-10 rounded-lg bg-muted loading-placeholder" />
           </div>
           <p v-else-if="!historyRows.length" class="py-10 text-center text-muted-foreground">{{ l('empty') }}</p>
           <button
@@ -436,8 +436,8 @@ const pullEnabled = onPageRefresh(readHistory, { section: true, when: () => prop
           <button class="shrink-0 border text-primary" @click="manage(person.a)">{{ l('manage') }} ↗</button>
         </div>
         <div v-loading-surface v-if="busy && !detail" aria-busy="true" class="grid grid-cols-2 gap-2">
-          <div v-for="i in 6" :key="i" class="h-16 rounded-xl bg-muted loading-shimmer" />
-          <div class="col-span-2 h-32 rounded-xl bg-muted loading-shimmer" />
+          <div v-for="i in 6" :key="i" class="h-16 rounded-xl bg-muted loading-placeholder" />
+          <div class="col-span-2 h-32 rounded-xl bg-muted loading-placeholder" />
         </div>
         <template v-if="detail">
           <dl class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-3">

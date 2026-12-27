@@ -131,7 +131,7 @@ async function download() {
         </span>
         <span v-if="payments" class="ml-auto">{{ money(payments.total) }}</span>
       </div>
-      <div v-loading-surface v-if="loading" role="status" class="h-12 rounded-lg bg-muted loading-shimmer">
+      <div v-loading-surface v-if="loading" role="status" class="h-12 rounded-lg bg-muted loading-placeholder">
         <span class="sr-only">{{ t('common.loading') }}</span>
       </div>
       <div v-else-if="loadError" role="alert">

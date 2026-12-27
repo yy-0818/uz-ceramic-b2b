@@ -213,7 +213,7 @@ function withdrawHistory() {
           </template>
         </details>
       </div>
-      <div v-loading-surface v-if="busy" class="rounded-lg h-16 bg-muted loading-shimmer" />
+      <div v-loading-surface v-if="busy" class="rounded-lg h-16 bg-muted loading-placeholder" />
       <p v-else-if="failed" role="alert">{{ hiddenHistory ? fulfillmentWord('hidden') : t('ledgerHistory.failed') }}</p>
       <p v-else-if="!rows.length && !more">{{ t('externalCustomers.noResults') }}</p>
       <button v-if="!busy && (failed ? !deskMobile : more)" type="button" class="min-h-11 text-primary" @click="load()">
