@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import Skeleton from '@/components/ui/Skeleton.vue'
 import { grants } from '@/lib/staffPermissions'
 import { useI18n } from '@/lib/i18n'
@@ -7,7 +8,13 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <section class="rounded-xl border bg-card shadow-sm" role="status" aria-busy="true" :aria-label="t('common.loading')">
+  <section
+    v-loading-surface
+    class="rounded-xl border bg-card shadow-sm"
+    role="status"
+    aria-busy="true"
+    :aria-label="t('common.loading')"
+  >
     <div class="flex flex-wrap items-center justify-between gap-3 border-b p-4">
       <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
         <Skeleton class="h-5 w-16" />

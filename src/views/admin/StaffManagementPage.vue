@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import Select from '@/components/ui/Select.vue'
 import { ref, onMounted, computed } from 'vue'
@@ -293,7 +294,7 @@ onPageRefresh(
           <Badge variant="secondary" class="tabular-nums">{{ grouped[role].length }}</Badge>
         </div>
         <div class="px-5">
-          <div v-if="loading && members.length === 0" class="space-y-5 py-5">
+          <div v-loading-surface v-if="loading && members.length === 0" class="space-y-5 py-5">
             <div v-for="n in 2" :key="n" class="flex items-center gap-3">
               <Skeleton class="h-10 w-10 rounded-full" />
               <div class="flex-1 space-y-2">
@@ -307,7 +308,12 @@ onPageRefresh(
             <p class="text-sm text-muted-foreground">{{ search ? t('staff.noSearchResults') : t('staff.empty') }}</p>
           </div>
           <ul v-else class="divide-y divide-border/60">
-            <li v-for="member in grouped[role]" :key="member.id" class="flex flex-wrap items-center gap-3 py-4">
+            <li
+              v-for="member in grouped[role]"
+              :key="member.id"
+              class="flex flex-wrap items-center gap-3 py-4"
+              data-reveal-parts
+            >
               <div
                 class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold text-muted-foreground"
               >

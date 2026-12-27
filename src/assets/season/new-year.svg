@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <radialGradient id="ruby" cx=".32" cy=".24" r=".8">
+      <stop stop-color="#ff9880"/><stop offset=".28" stop-color="#ee473a"/><stop offset=".72" stop-color="#b3112a"/>
+      <stop offset=".92" stop-color="#790a24"/><stop offset="1" stop-color="#df5140"/>
+    </radialGradient>
+    <linearGradient id="metal">
+      <stop stop-color="#b57429"/><stop offset=".32" stop-color="#fff7c2"/><stop offset=".8" stop-color="#edb251"/><stop offset="1" stop-color="#ffefab"/>
+    </linearGradient>
+    <path id="shine" fill="url(#metal)" d="M0 -19Q2 -3 12 0Q2 2 0 19Q-2 2 -12 0Q-2 -3 0 -19"/>
+  </defs>
+  <circle cx="50" cy="7" r="5.5" fill="none" stroke="#ffd781" stroke-width="2.8"/>
+  <rect x="38" y="10" width="24" height="14" rx="3" fill="url(#metal)"/>
+  <circle cx="50" cy="57" r="41.5" fill="url(#ruby)" stroke="url(#metal)" stroke-width="1.6"/>
+  <g fill="none" stroke="#ffdf91" stroke-width="1.6">
+    <path d="M11 43Q50 57 89 43M12 74Q50 86 88 74"/>
+    <path d="M14 38Q50 51 86 38M16 80Q50 91 84 80" opacity=".55"/>
+  </g>
+  <use href="#shine" transform="translate(50 64)"/>
+  <use href="#shine" transform="translate(23 59) scale(.54)"/>
+  <use href="#shine" transform="translate(77 59) scale(.54)"/>
+  <g fill="#ffe49f"><circle cx="35" cy="63" r="2"/><circle cx="65" cy="63" r="2"/></g>
+  <ellipse cx="32" cy="30" rx="10" ry="4" transform="rotate(-29 32 30)" fill="#fff6cf" opacity=".78"/>
+</svg>

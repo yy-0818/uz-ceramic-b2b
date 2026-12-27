@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onDeskRefresh } from '@/composables/useDeskRefresh'
 import { computed, ref, watch, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -366,8 +367,9 @@ function remember() {
           <span v-if="data">{{ t('desk.updated') }} {{ stamp(data.at) }}</span>
         </div>
         <div
+          v-loading-surface
           v-if="!data && busy"
-          class="m-3 h-12 bg-muted animate-pulse rounded-xl"
+          class="m-3 h-12 bg-muted loading-shimmer rounded-xl"
           :aria-label="t('common.loading')"
         />
         <div

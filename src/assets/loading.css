@@ -1,0 +1,36 @@
+:where(.loading-shimmer) {
+  position: relative;
+  overflow: hidden;
+}
+.loading-fade {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 60;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loading-shimmer::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      110deg,
+      transparent 19%,
+      hsl(var(--foreground) / 0.04) 38%,
+      rgb(255 255 255 / 58%) 50%,
+      hsl(var(--foreground) / 0.04) 62%,
+      transparent 81%
+    );
+    animation: shimmer 1.5s linear infinite;
+  }
+  @keyframes shimmer {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+}

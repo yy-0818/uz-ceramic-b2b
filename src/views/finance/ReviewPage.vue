@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { computed, ref, onMounted, watch } from 'vue'
 import { ArrowLeft, RefreshCw, Eye, EyeOff } from 'lucide-vue-next'
@@ -221,7 +222,7 @@ onPageRefresh(
     <nav class="flex overflow-x-auto rounded-xl bg-card p-1 border">
       <button v-for="v in tabs" :key="v" class="shrink-0" :aria-pressed="tab === v" @click="tab = v">{{ l(v) }}</button>
     </nav>
-    <div v-if="busy" class="mt-3 h-52 rounded-xl bg-muted motion-safe:animate-pulse" aria-busy="true" />
+    <div v-loading-surface v-if="busy" class="mt-3 h-52 rounded-xl bg-muted loading-shimmer" aria-busy="true" />
     <template v-else>
       <div v-if="tab === 'overview'" class="grid gap-3 mt-3 lg:grid-cols-[2fr_3fr] items-start">
         <article v-if="s">
@@ -246,7 +247,7 @@ onPageRefresh(
             <input v-model="search" :disabled="pending" :placeholder="l('doc')" maxlength="80" />
             <button class="main" :disabled="pending">{{ l('search') }}</button>
           </form>
-          <div v-if="pending" class="h-12 bg-muted motion-safe:animate-pulse" />
+          <div v-loading-surface v-if="pending" class="h-12 bg-muted loading-shimmer" />
           <p v-if="bad" role="alert">{{ l('error') }}</p>
           <div v-if="period" class="grid grid-cols-3 gap-2 rounded-lg bg-muted p-3">
             <div v-for="k in ['sales', 'received', 'net'] as const" :key="k">

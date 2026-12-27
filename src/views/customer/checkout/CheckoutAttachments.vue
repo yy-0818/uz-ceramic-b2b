@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
 import { ref, computed, watch } from 'vue'
 import {
   AlertCircle,
@@ -145,7 +146,7 @@ const onFiles = (files: FileList | null) => {
               :key="it.local_url"
               class="absolute inset-0"
             >
-              <img
+              <ProgressivePhoto
                 v-if="isBrowserRenderable(it.mime)"
                 :src="it.local_url"
                 :alt="it.caption ?? `attachment ${idx + 1}`"
@@ -246,7 +247,12 @@ const onFiles = (files: FileList | null) => {
             :title="`#${idx + 1}`"
             @click="activeIdx = idx"
           >
-            <img :src="it.local_url" :alt="`thumbnail ${idx + 1}`" class="h-full w-full object-cover" loading="lazy" />
+            <ProgressivePhoto
+              :src="it.local_url"
+              :alt="`thumbnail ${idx + 1}`"
+              class="h-full w-full object-cover"
+              loading="lazy"
+            />
             <span
               v-if="!isBrowserRenderable(it.mime)"
               class="absolute inset-0 bg-amber-500/85 flex items-center justify-center p-1"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import AccountActions from './AccountActions.vue'
 
@@ -173,7 +174,7 @@ onPageRefresh(
       </div>
       <div class="px-5">
         <p v-if="accountsError" role="alert" class="form-error my-4">{{ accountsError }}</p>
-        <div v-if="accountsLoading && accounts.length === 0" class="space-y-5 py-5">
+        <div v-loading-surface v-if="accountsLoading && accounts.length === 0" class="space-y-5 py-5">
           <div v-for="n in 2" :key="n" class="flex items-center gap-3">
             <Skeleton class="h-10 w-10 rounded-full" />
             <div class="flex-1 space-y-2">
@@ -190,7 +191,12 @@ onPageRefresh(
           <p class="text-sm text-muted-foreground">{{ t('testCustomer.empty') }}</p>
         </div>
         <ul v-else class="divide-y divide-border/60">
-          <li v-for="account in accounts" :key="account.id" class="flex flex-wrap items-center gap-3 py-4">
+          <li
+            v-for="account in accounts"
+            :key="account.id"
+            class="flex flex-wrap items-center gap-3 py-4"
+            data-reveal-parts
+          >
             <div
               class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
             >

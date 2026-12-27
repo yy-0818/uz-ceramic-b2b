@@ -1,7 +1,17 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Connect } from 'vite'
+import manifestResponse, { config as manifestRoute } from './middleware'
 import vue from '@vitejs/plugin-vue'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+
+// Use the same installation metadata in local development and production.
+function serveManifest({ middlewares }: { middlewares: Connect.Server }) {
+  middlewares.use(manifestRoute.matcher, async (_req, res) => {
+    const response = manifestResponse()
+    response.headers.forEach((value, key) => res.setHeader(key, value))
+    res.end(await response.text())
+  })
+}
 
 let authUrl: string | undefined
 const appVersion = randomUUID()
@@ -9,6 +19,15 @@ const appVersion = randomUUID()
 export default defineConfig({
   plugins: [
     vue(),
+    {
+      name: 'seasonal-manifest',
+      configureServer: serveManifest,
+      configurePreviewServer: serveManifest,
+      async generateBundle() {
+        // Fallback for static hosts without Vercel middleware.
+        this.emitFile({ type: 'asset', fileName: 'manifest.webmanifest', source: await manifestResponse().text() })
+      },
+    },
     {
       name: 'auth-preconnect',
       transformIndexHtml() {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { computed, ref, shallowRef, onBeforeUnmount, watch } from 'vue'
 import { ChevronRight, X } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
@@ -301,8 +302,9 @@ const headers = computed(() => columns.filter((k) => prices.value || !['price', 
             <td :rowspan="lines.length">
               <span v-if="!needsDidox(r)">—</span>
               <span
+                v-loading-surface
                 v-else-if="!status(r)"
-                class="block h-5 w-16 rounded bg-muted-foreground/15 motion-safe:animate-pulse"
+                class="block h-5 w-16 rounded bg-muted-foreground/15 loading-shimmer"
                 :aria-label="t('common.loading')"
               />
               <span v-else-if="status(r)?.unavailable" class="text-muted-foreground">—</span>

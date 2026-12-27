@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
 import { useI18n } from '@/lib/i18n'
 const { t } = useI18n()
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
@@ -225,12 +226,14 @@ function download() {
                 :disabled="busy"
                 :aria-label="t('interfaceText.selectFile', { file: row.filename })"
               />
-              <img
-                :src="thumbnails.get(row.key)"
-                :alt="t('interfaceText.matchPreview')"
-                class="h-16 w-20 shrink-0 rounded bg-muted object-contain"
-                loading="lazy"
-              />
+              <span class="relative h-16 w-20 shrink-0 overflow-hidden rounded bg-muted">
+                <ProgressivePhoto
+                  :src="thumbnails.get(row.key)"
+                  :alt="t('interfaceText.matchPreview')"
+                  class="absolute inset-0 size-full object-contain"
+                  loading="lazy"
+                />
+              </span>
               <div class="min-w-0 flex-1 space-y-2">
                 <p class="truncate text-xs" :title="row.filename">{{ row.filename }}</p>
                 <p v-if="row.conflicts?.length" class="text-xs text-amber-700">

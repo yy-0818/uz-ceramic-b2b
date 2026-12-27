@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <radialGradient id="silk" cx=".5" cy=".38" r=".6">
+      <stop stop-color="#ff9960"/><stop offset=".53" stop-color="#f33d24"/><stop offset="1" stop-color="#a30d18"/>
+    </radialGradient>
+    <linearGradient id="gold">
+      <stop stop-color="#d48920"/><stop offset=".44" stop-color="#fff3a8"/><stop offset="1" stop-color="#eb9c29"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#gold)" d="M47 70H53V82L57 98H43L47 82Z"/>
+  <circle cx="50" cy="80" r="5" fill="#cc2020"/>
+  <rect x="32" y="2" width="36" height="73" rx="4" fill="url(#gold)"/>
+  <g stroke="#ffd276" stroke-width="1.7" fill="none">
+    <ellipse cx="50" cy="38" rx="46" ry="31" fill="url(#silk)"/>
+    <ellipse cx="50" cy="38" rx="32" ry="31"/>
+    <ellipse cx="50" cy="38" rx="14" ry="31"/>
+  </g>
+  <path d="M50 17L71 38 50 59 29 38Z" fill="#be1915" stroke="#fff0a7" stroke-width="3"/>
+  <path d="M50 25Q52 36 62 38Q52 40 50 51Q48 40 38 38Q48 36 50 25" fill="#ffe7a0"/>
+</svg>

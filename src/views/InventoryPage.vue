@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useField } from './layout/quick'
 import { onBeforeUnmount } from 'vue'
@@ -598,7 +599,7 @@ onPageRefresh(
             :aria-label="t('common.search')"
           />
         </div>
-        <Skeleton v-if="loading" class="h-11 w-[34%] max-w-32 rounded-xl sm:w-48 sm:max-w-none" />
+        <Skeleton v-loading-surface v-if="loading" class="h-11 w-[34%] max-w-32 rounded-xl sm:w-48 sm:max-w-none" />
         <Select
           v-else-if="options.length"
           v-model="filter"
@@ -610,7 +611,7 @@ onPageRefresh(
           class="h-11 w-[34%] max-w-32 gap-1 px-2 text-xs sm:w-48 sm:max-w-none sm:gap-2 sm:px-3.5 sm:text-sm"
         />
       </div>
-      <div v-if="loading" role="status" class="divide-y md:min-h-0 md:flex-1 md:overflow-hidden">
+      <div v-loading-surface v-if="loading" role="status" class="divide-y md:min-h-0 md:flex-1 md:overflow-hidden">
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div class="stock-summary" :class="{ 'stock-summary--reserved': reserved }">
           <div v-for="i in indicators.length + 1" :key="i">

@@ -7,6 +7,7 @@
   - dialog 内只做模板渲染、tab 切换、多语言模板拼装、复制操作
 -->
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import MemberPanel from '@/components/MemberPanel.vue'
 import { confirmAction, notify } from '@/composables/useFeedback'
 import { computed, ref, watch } from 'vue'
@@ -330,7 +331,7 @@ watch(
 
       <!-- ---------- Tab：历史记录 ---------- -->
       <div v-if="inviteTab === 'history'">
-        <div v-if="invMgr.loading.value" class="space-y-2 py-2">
+        <div v-loading-surface v-if="invMgr.loading.value" class="space-y-2 py-2">
           <AccountRowSkeleton v-for="i in 4" :key="i" />
         </div>
         <template v-else>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { productImageUrl } from '@/lib/productImages'
+import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
 import { signal } from '@/lib/usageSignal'
 import { ref, computed, watch, shallowRef, onActivated, onDeactivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -573,7 +575,15 @@ watch(q, (value, _, cleanup) => {
           :disabled="picks.length >= 100 && !picks.includes(p.product_id)"
         />
         <button class="tile" @click="open(p, best?.code)">
-          <img v-if="p.image_url" :src="p.image_url" loading="lazy" decoding="async" alt="" />
+          <span v-if="p.image_url" class="photo relative block overflow-hidden">
+            <ProgressivePhoto
+              :src="productImageUrl(p.image_url, 'list') ?? undefined"
+              loading="lazy"
+              decoding="async"
+              alt=""
+              class="absolute inset-0 size-full object-cover"
+            />
+          </span>
           <span v-else class="blank"><Photo /></span>
           <span class="title">
             <strong>{{ p.model }}</strong>
@@ -628,17 +638,31 @@ watch(q, (value, _, cleanup) => {
       <button v-if="shown" @click="shown = undefined">← {{ w('all') }}</button>
       <div v-if="shown" class="text-center">
         <h2>{{ shown.model }} · {{ sizeOf(shown) }}</h2>
-        <img
+        <div
           v-for="url in [...new Set([shown.image_url, ...(shown.image_urls || [])].filter(Boolean))]"
           :key="url!"
-          :src="url!"
-          class="mx-auto max-h-[75dvh] mt-3"
-          alt=""
-        />
+          class="relative mx-auto mt-3 aspect-[4/3] max-h-[75dvh] overflow-hidden"
+        >
+          <ProgressivePhoto
+            :src="url!"
+            alt=""
+            class="absolute inset-0 size-full object-contain"
+            loading="lazy"
+            decoding="async"
+          />
+        </div>
       </div>
       <div v-else-if="showing" class="tiles grid">
         <button v-for="{ p } in results" :key="p.product_id" class="!block" @click="shown = p">
-          <img v-if="p.image_url" :src="p.image_url" loading="lazy" decoding="async" alt="" />
+          <span v-if="p.image_url" class="photo relative block overflow-hidden">
+            <ProgressivePhoto
+              :src="productImageUrl(p.image_url, 'list') ?? undefined"
+              loading="lazy"
+              decoding="async"
+              alt=""
+              class="absolute inset-0 size-full object-cover"
+            />
+          </span>
           {{ p.model }} · {{ sizeOf(p) }}
         </button>
       </div>
@@ -720,14 +744,14 @@ small {
 .grid .nums {
   @apply px-3 mx-0;
 }
-img,
+.photo,
 .blank {
   @apply size-16 object-cover rounded-lg bg-muted;
 }
 .blank {
   @apply flex items-center justify-center text-muted-foreground;
 }
-.grid img,
+.grid .photo,
 .grid .blank {
   @apply w-full h-auto aspect-[4/3] rounded-none;
 }
@@ -748,7 +772,7 @@ img,
 .table article {
   @apply rounded-md mb-0;
 }
-.table img,
+.table .photo,
 .table .blank {
   @apply size-9;
 }
@@ -774,7 +798,7 @@ img,
   .tile {
     gap: 6px;
   }
-  .list img,
+  .list .photo,
   .list .blank {
     width: 40px;
     height: 40px;
@@ -782,7 +806,7 @@ img,
   .tools label {
     flex-basis: 100%;
   }
-  .table img,
+  .table .photo,
   .table .blank {
     display: none;
   }
@@ -840,12 +864,6 @@ button:disabled {
 }
 .table article.selected {
   @apply bg-primary/10;
-}
-.showcase img.mx-auto {
-  width: auto;
-  height: auto;
-  aspect-ratio: auto;
-  object-fit: contain;
 }
 .showcase > button {
   @apply z-10 shadow-sm border;

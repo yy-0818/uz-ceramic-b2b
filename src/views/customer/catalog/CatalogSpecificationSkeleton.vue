@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { computed } from 'vue'
 import Button from '@/components/ui/Button.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
@@ -23,6 +24,7 @@ const rows = computed(() => {
     <Button @click="$emit('retry')">{{ t('common.refresh') }}</Button>
   </div>
   <div
+    v-loading-surface
     v-else
     role="status"
     aria-busy="true"

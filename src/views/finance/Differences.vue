@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { ref, computed, watch } from 'vue'
 import { until } from '@vueuse/core'
 import { useI18n } from '@/lib/i18n'
@@ -174,7 +175,7 @@ const format = (n: N, k: Key) =>
     <p class="text-xs text-muted-foreground">UZS · {{ l('note') }}</p>
     <p v-if="failed" role="alert">{{ t('funds.failed') }}</p>
     <p v-else-if="error" role="alert">{{ l(error) }}</p>
-    <div v-if="busy || loading" class="h-48 rounded-xl bg-muted motion-safe:animate-pulse" />
+    <div v-loading-surface v-if="busy || loading" class="h-48 rounded-xl bg-muted loading-shimmer" />
     <div v-else-if="groups.length" class="overflow-auto rounded-xl border bg-card max-md:max-h-[65dvh]">
       <table class="w-full whitespace-nowrap text-right tabular-nums">
         <thead class="sticky top-0 z-20 bg-card">

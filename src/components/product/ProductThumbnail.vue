@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
 import { catalogCors } from '@/lib/catalogCaption'
 import { sampleStyle, fitCatalogImage } from '@/lib/catalogSheets'
 import { ref, watch } from 'vue'
@@ -27,7 +28,7 @@ function loaded(event: Event) {
   <span
     class="sample-face tile-thumbnail relative grid shrink-0 place-items-center overflow-hidden rounded-lg border border-border/60"
   >
-    <img
+    <ProgressivePhoto
       v-if="src"
       :key="src"
       :crossorigin="catalogCors(src)"
@@ -41,7 +42,6 @@ function loaded(event: Event) {
       @load="loaded"
       @error="src = src === url ? null : url"
     />
-    <span v-if="src && !fraction" class="absolute inset-0 bg-muted motion-safe:animate-pulse" />
     <span
       v-if="!src"
       class="text-muted-foreground"

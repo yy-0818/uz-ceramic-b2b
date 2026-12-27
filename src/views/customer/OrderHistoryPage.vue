@@ -3,6 +3,7 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useRoute } from 'vue-router'
 import { useMediaQuery } from '@vueuse/core'
@@ -499,7 +500,12 @@ onPageRefresh(
       <p v-if="delayed || ordersApi.error.value" role="alert" class="p-4 text-destructive">
         {{ delayed ? t('orders.slow') : ordersApi.error.value }}
       </p>
-      <div v-if="!ordersApi.fetched.value && !ordersApi.error.value" role="status" class="divide-y overflow-hidden">
+      <div
+        v-loading-surface
+        v-if="!ordersApi.fetched.value && !ordersApi.error.value"
+        role="status"
+        class="divide-y overflow-hidden"
+      >
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div
           v-for="i in 8"

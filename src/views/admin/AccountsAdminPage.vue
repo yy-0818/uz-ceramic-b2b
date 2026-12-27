@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useResizeObserver } from '@vueuse/core'
 import { useField } from '@/views/layout/quick'
@@ -545,6 +546,7 @@ onPageRefresh(
           </p>
         </div>
         <nav
+          v-loading-surface
           v-if="initialLoading"
           :aria-label="t('externalCustomers.categories')"
           aria-busy="true"
@@ -668,7 +670,7 @@ onPageRefresh(
             </div>
           </section>
 
-          <div v-if="initialLoading" role="status" class="divide-y rounded-xl border bg-card">
+          <div v-loading-surface v-if="initialLoading" role="status" class="divide-y rounded-xl border bg-card">
             <span class="sr-only">{{ t('common.loading') }}</span>
             <div v-for="index in 6" :key="index" aria-hidden="true" class="flex items-center gap-3 p-4">
               <Skeleton class="h-4 w-4 shrink-0 rounded" />

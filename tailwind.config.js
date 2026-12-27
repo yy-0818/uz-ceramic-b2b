@@ -58,15 +58,6 @@ export default {
         // 系统字体自动 fallback 到俄语 / 西里尔字母
         sans: ['-apple-system', 'BlinkMacSystemFont', 'SF Pro Text', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif'],
       },
-      keyframes: {
-        shimmer: {
-          '0%': { transform: 'translateX(-100%)' },
-          '100%': { transform: 'translateX(200%)' },
-        },
-      },
-      animation: {
-        shimmer: 'shimmer 1.6s ease-in-out infinite',
-      },
     },
   },
   plugins: [animate],

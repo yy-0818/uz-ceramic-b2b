@@ -5,6 +5,8 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { allows } from '@/lib/staffPermissions'
 import FulfillmentPanel from '@/components/FulfillmentPanel.vue'
@@ -326,7 +328,7 @@ onPageRefresh(async () => !!(await refresh()), {
     />
 
     <!-- 加载/未找到态 -->
-    <Card v-if="ordersApi.detailLoading.value && !order" class="overflow-hidden">
+    <Card v-loading-surface v-if="ordersApi.detailLoading.value && !order" class="overflow-hidden">
       <div role="status" data-testid="detail-loading" class="divide-y">
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div class="grid gap-3 bg-primary/5 p-5 sm:grid-cols-3">
@@ -622,7 +624,7 @@ onPageRefresh(async () => !!(await refresh()), {
               {{ t('feedback.failed') }}
               <Button variant="outline" @click="refresh">{{ t('common.refresh') }}</Button>
             </p>
-            <div v-if="filesLoading" role="status" class="grid grid-cols-3 gap-2">
+            <div v-loading-surface v-if="filesLoading" role="status" class="grid grid-cols-3 gap-2">
               <span class="sr-only">{{ t('common.loading') }}</span>
               <Skeleton v-for="i in 3" :key="i" class="aspect-square rounded-lg" />
             </div>
@@ -646,7 +648,7 @@ onPageRefresh(async () => !!(await refresh()), {
                     <div
                       class="relative aspect-square rounded-lg overflow-hidden border bg-muted/30 hover:ring-2 hover:ring-primary/40 transition"
                     >
-                      <div v-if="!readyMedia.has(att.id)" class="absolute inset-0" role="status">
+                      <div v-loading-surface v-if="!readyMedia.has(att.id)" class="absolute inset-0" role="status">
                         <span class="sr-only">{{ t('common.loading') }}</span>
                         <Skeleton class="h-full w-full" />
                       </div>
@@ -661,7 +663,7 @@ onPageRefresh(async () => !!(await refresh()), {
                         @loadedmetadata="readyMedia.add(att.id)"
                         @error="onMediaError(att)"
                       />
-                      <img
+                      <ProgressivePhoto
                         v-else
                         @load="readyMedia.add(att.id)"
                         :src="attUrl(att)"

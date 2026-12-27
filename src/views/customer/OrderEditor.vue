@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { shadeLabel } from '@/lib/shadeLabel'
 
 import Skeleton from '@/components/ui/Skeleton.vue'
@@ -295,7 +296,7 @@ async function submit(previewOnly = false) {
         <Button @click="emit('close')">{{ t('common.confirm') }}</Button>
       </div>
       <section :key="page" class="min-h-0 overflow-y-auto overscroll-contain p-2 sm:p-3 space-y-2">
-        <div v-if="loading" role="status" class="space-y-2">
+        <div v-loading-surface v-if="loading" role="status" class="space-y-2">
           <span class="sr-only">{{ t('common.loading') }}</span>
           <Skeleton class="h-12" />
           <Skeleton v-for="i in 3" :key="i" class="h-20 rounded-xl" />

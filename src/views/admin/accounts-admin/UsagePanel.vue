@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { computed, ref, watch } from 'vue'
 import { Eye, ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-vue-next'
 import Select from '@/components/ui/Select.vue'
@@ -389,8 +390,8 @@ function manage(a: Account) {
         </div>
         <div ref="historyList" class="log-list divide-y" :aria-busy="loading">
           <button v-if="historyError" @click="retry++">{{ t('feedback.failed') }} · {{ l('retry') }}</button>
-          <div v-else-if="loading" class="space-y-3 p-4">
-            <div v-for="i in 5" :key="i" class="h-10 rounded-lg bg-muted motion-safe:animate-pulse" />
+          <div v-loading-surface v-else-if="loading" class="space-y-3 p-4">
+            <div v-for="i in 5" :key="i" class="h-10 rounded-lg bg-muted loading-shimmer" />
           </div>
           <p v-else-if="!historyRows.length" class="py-10 text-center text-muted-foreground">{{ l('empty') }}</p>
           <button
@@ -431,9 +432,9 @@ function manage(a: Account) {
           </div>
           <button class="shrink-0 border text-primary" @click="manage(person.a)">{{ l('manage') }} ↗</button>
         </div>
-        <div v-if="busy && !detail" aria-busy="true" class="grid grid-cols-2 gap-2 motion-safe:animate-pulse">
-          <div v-for="i in 6" :key="i" class="h-16 rounded-xl bg-muted" />
-          <div class="col-span-2 h-32 rounded-xl bg-muted" />
+        <div v-loading-surface v-if="busy && !detail" aria-busy="true" class="grid grid-cols-2 gap-2">
+          <div v-for="i in 6" :key="i" class="h-16 rounded-xl bg-muted loading-shimmer" />
+          <div class="col-span-2 h-32 rounded-xl bg-muted loading-shimmer" />
         </div>
         <template v-if="detail">
           <dl class="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-3">

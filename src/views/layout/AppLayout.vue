@@ -4,6 +4,7 @@
 -->
 <script setup lang="ts">
 import { providePageRefresh } from '@/composables/usePageRefresh'
+import { brandIcon } from '@/composables/useSeason'
 import TilePullRefresh from '@/components/ui/TilePullRefresh.vue'
 import QuickSearch from './QuickSearch.vue'
 import { provideFields } from './quick'
@@ -359,7 +360,7 @@ const onBack = usePageBack()
     >
       <div class="flex h-16 shrink-0 items-center justify-between px-4">
         <span class="rail-label inline-flex items-center gap-2 text-xl font-bold tracking-tight">
-          <img src="/icon-192.png" width="36" height="36" alt="" />
+          <img :src="brandIcon" width="36" height="36" alt="" />
           TilePort
         </span>
         <Button
@@ -489,7 +490,7 @@ const onBack = usePageBack()
             </span>
           </nav>
           <template v-else>
-            <img src="/icon-192.png" alt="TilePort" class="size-7 shrink-0 md:hidden" />
+            <img :src="brandIcon" alt="TilePort" class="size-7 shrink-0 md:hidden" />
             <span class="text-[15px] font-semibold tracking-tight truncate">{{ pageTitle }}</span>
           </template>
           <Badge

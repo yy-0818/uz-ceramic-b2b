@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import Skeleton from '@/components/ui/Skeleton.vue'
 
 import { computed, ref, watch } from 'vue'
@@ -54,7 +55,7 @@ watch(
     data-testid="checkout-balance"
   >
     <span class="text-muted-foreground">{{ t('funds.current') }}</span>
-    <span v-if="status === 'loading'">
+    <span v-loading-surface v-if="status === 'loading'">
       <Skeleton class="h-4 w-28" />
       <span class="sr-only">{{ t('common.loading') }}</span>
     </span>

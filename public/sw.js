@@ -3,7 +3,7 @@
  *
  * 策略：
  *   - HTML（/）：network-first（让用户看到最新版本，离线时降级到 cache）
- *   - 静态资源（/assets/, 图标与 manifest）：
+ *   - 静态资源（/assets/, 图标）：
  *       cache-first（命中即返回）
  *   - API（/rest/, /auth/, /functions/）：永远不缓存
  *
@@ -15,7 +15,7 @@ const SW_VERSION = 'v3'
 const STATIC_CACHE = `static-${SW_VERSION}`
 const HTML_CACHE = `html-${SW_VERSION}`
 
-const ALLOW_STATIC = /\/icon-.*\.png$|^\/manifest\.webmanifest$|^\/favicon/
+const ALLOW_STATIC = /\/icon-.*\.png$|^\/favicon/
 
 // 静态资源 → cache-first
 self.addEventListener('fetch', (event) => {
@@ -28,6 +28,12 @@ self.addEventListener('fetch', (event) => {
   // 不缓存 API
   if (url.pathname.includes('/rest/') || url.pathname.includes('/auth/') || url.pathname.includes('/functions/')) return
 
+  // Revalidate the stable manifest URL so the previous season cannot stick in cache.
+  if (url.pathname === '/manifest.webmanifest') {
+    event.respondWith(manifestFirst(req))
+    return
+  }
+
   // 静态资源
   if (ALLOW_STATIC.test(url.pathname) || url.pathname.startsWith('/assets/')) {
     event.respondWith(cacheFirst(STATIC_CACHE, req))
@@ -36,6 +42,20 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') event.respondWith(networkFirst(HTML_CACHE, req))
 })
+
+async function manifestFirst(req) {
+  const cache = await caches.open(STATIC_CACHE)
+  try {
+    const resp = await fetch(req, { cache: 'no-cache' })
+    if (resp.ok && /application\/(manifest\+)?json/i.test(resp.headers.get('content-type') ?? '')) {
+      await cache.put(req, resp.clone())
+      return resp
+    }
+    return (await cache.match(req)) || resp
+  } catch {
+    return (await cache.match(req)) || new Response('Offline', { status: 503 })
+  }
+}
 
 async function cacheFirst(cacheName, req) {
   const cache = await caches.open(cacheName)

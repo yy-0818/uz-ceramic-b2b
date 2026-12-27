@@ -7,6 +7,7 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { signal } from '@/lib/usageSignal'
 import { useWords } from '@/components/finder/tools'
 import { Compass } from 'lucide-vue-next'
@@ -56,6 +57,7 @@ import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Input from '@/components/ui/Input.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
 import CategoryCardSkeleton from '@/components/ui/CategoryCardSkeleton.vue'
 import ProductPagination from '@/components/product/ProductPagination.vue'
 import CatalogProductCard from '@/components/product/CatalogProductCard.vue'
@@ -661,8 +663,37 @@ onPageRefresh(refreshInventory, {
     </div>
 
     <!-- First visit loads a skeleton; later visits retain UI state while refreshing. -->
-    <div v-if="!fetched && !previewVisible" class="space-y-4">
-      <div v-if="!refreshError" class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    <div v-loading-surface v-if="!fetched && !previewVisible" class="space-y-4">
+      <div
+        v-if="!refreshError && narrow && !hub && !showModels"
+        aria-hidden="true"
+        class="grid grid-cols-[clamp(3.25rem,15vw,4rem)_minmax(0,1fr)] items-start gap-1.5"
+      >
+        <div class="space-y-1 rounded-xl bg-muted/50 p-0.5">
+          <Skeleton v-for="i in 8" :key="i" class="h-11 rounded-lg" />
+        </div>
+        <div class="rounded-2xl border bg-card px-2 pb-2">
+          <div class="flex h-[54px] items-center justify-between border-b">
+            <Skeleton class="h-5 w-1/4" />
+            <Skeleton class="h-7 w-1/3" />
+          </div>
+          <div v-if="quick && canOrder" class="divide-y">
+            <div v-for="i in 7" :key="i" class="flex items-center gap-2 py-2">
+              <Skeleton class="size-11 rounded-lg" />
+              <Skeleton class="h-4 w-1/3" />
+              <Skeleton class="ml-auto h-11 w-16" />
+            </div>
+          </div>
+          <div v-else class="tile-grid grid grid-cols-2 gap-x-2 gap-y-4 pt-2">
+            <div v-for="i in 6" :key="i">
+              <Skeleton class="aspect-[6/5] rounded-xl" />
+              <Skeleton class="mt-1 h-4 w-2/3" />
+              <Skeleton class="mt-1 h-4 w-2/5" />
+            </div>
+          </div>
+        </div>
+      </div>
+      <div v-else-if="!refreshError" class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <CategoryCardSkeleton v-for="i in 6" :key="i" />
       </div>
     </div>
@@ -790,7 +821,7 @@ onPageRefresh(refreshInventory, {
                 v-for="p in pagedModels"
                 :key="p.product_id"
                 type="button"
-                class="min-w-0 self-start text-left [overflow-wrap:anywhere] active:opacity-75"
+                class="photo-card min-w-0 self-start text-left [overflow-wrap:anywhere] active:opacity-75"
                 :aria-label="p.model"
                 @click="openModel(p)"
               >
@@ -810,8 +841,8 @@ onPageRefresh(refreshInventory, {
               </button>
             </div>
           </div>
-          <div v-else class="grid grid-cols-2 gap-2 p-2" aria-busy="true">
-            <div v-for="i in 6" :key="i" class="aspect-square animate-pulse rounded-md bg-muted" />
+          <div v-loading-surface v-else class="grid grid-cols-2 gap-2 p-2" aria-busy="true">
+            <div v-for="i in 6" :key="i" class="aspect-square loading-shimmer rounded-md bg-muted" />
           </div>
         </div>
         <ProductPagination
@@ -826,7 +857,7 @@ onPageRefresh(refreshInventory, {
           v-for="{ cat, models, boxes, colors, cover } in categoriesWithCount"
           :key="cat"
           type="button"
-          class="group flex min-w-0 items-center gap-3 rounded-2xl border border-border/80 bg-card p-3 text-left transition hover:border-primary/40 hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]"
+          class="category-card group flex min-w-0 items-center gap-3 rounded-2xl border border-border/80 bg-card p-3 text-left transition hover:border-primary/40 hover:bg-accent/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98]"
           @click="openCategory(cat)"
         >
           <div class="size-14 shrink-0 overflow-hidden rounded-[10px] bg-muted/50 min-[360px]:size-16 xl:size-20">
@@ -1208,25 +1239,23 @@ onPageRefresh(refreshInventory, {
   .catalog-home .catalog-cart:active {
     scale: 0.96;
   }
-  .sample-panel {
-    animation: reveal-samples 200ms ease-out;
-  }
   .sample-panel :is(.tile-grid, .quick-list) > :nth-child(-n + 8) {
-    animation: reveal-samples 190ms ease-out backwards;
+    animation: reveal-samples 320ms ease-out backwards;
   }
   .sample-panel :is(.tile-grid, .quick-list) > :nth-child(n + 3) {
-    animation-delay: 35ms;
+    animation-delay: 60ms;
   }
   .sample-panel :is(.tile-grid, .quick-list) > :nth-child(n + 5) {
-    animation-delay: 70ms;
+    animation-delay: 120ms;
   }
   .sample-panel :is(.tile-grid, .quick-list) > :nth-child(n + 7) {
-    animation-delay: 105ms;
+    animation-delay: 180ms;
   }
   @keyframes reveal-samples {
     from {
-      opacity: 0.35;
-      translate: 0 6px;
+      opacity: 0;
+      translate: 0 8px;
+      filter: blur(4px);
     }
   }
 }

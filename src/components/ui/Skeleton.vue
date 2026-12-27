@@ -18,13 +18,7 @@ const props = withDefaults(
 
 const classes = computed(() =>
   cn(
-    'relative block overflow-hidden bg-muted',
-    // 仅在用户无"减弱动效"时启用 pulse
-    'motion-safe:animate-pulse',
-    // pulse + 移动 shimmer
-    'after:absolute after:inset-0 after:-translate-x-full',
-    'after:bg-gradient-to-r after:from-transparent after:via-foreground/5 after:to-transparent',
-    'motion-safe:after:animate-shimmer',
+    'loading-shimmer block bg-muted',
     props.variant === 'circle' && 'rounded-full',
     props.variant === 'text' && 'h-3 w-full rounded-md',
     props.variant === 'rect' && 'rounded-md',

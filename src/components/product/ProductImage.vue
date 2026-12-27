@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
 import { catalogCors } from '@/lib/catalogCaption'
 import { sampleStyle, fitCatalogImage } from '@/lib/catalogSheets'
 import { computed, defineAsyncComponent, onDeactivated, ref, watch } from 'vue'
@@ -94,8 +95,9 @@ onDeactivated(() => {
       ]"
     >
       <template v-if="loaded || !lazy">
-        <img
+        <ProgressivePhoto
           v-for="(imageUrl, position) in gallery"
+          :inactive="position !== index"
           :key="imageUrl"
           :style="catalog || showcase ? sampleStyle(imageUrl) : undefined"
           :crossorigin="catalogCors(imageUrl)"
@@ -155,7 +157,7 @@ onDeactivated(() => {
         @click="selectSlide(position)"
       >
         <ImageOff v-if="failed.has(imageUrl)" class="h-4 w-4" aria-hidden="true" />
-        <img
+        <ProgressivePhoto
           v-else
           :style="catalog || showcase ? sampleStyle(imageUrl) : undefined"
           :crossorigin="catalogCors(imageUrl)"

@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import Skeleton from './Skeleton.vue'
 import { useI18n } from '@/lib/i18n'
 const { t } = useI18n()
 defineProps<{ filters?: boolean }>()
 </script>
 <template>
-  <div role="status" class="space-y-4 py-2">
+  <div v-loading-surface role="status" class="space-y-4 py-2">
     <span class="sr-only">{{ t('common.loading') }}</span>
     <div v-if="filters" class="grid gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-2">
       <div v-for="i in 2" :key="i" class="space-y-2">

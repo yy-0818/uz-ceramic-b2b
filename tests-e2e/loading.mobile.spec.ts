@@ -1,0 +1,85 @@
+import { test, expect } from './fixtures'
+import { uiSupabaseModule } from './support/ui-supabase.mock'
+
+const id = 'a309ad102cad2af46d03796d3998454cb4a90c84479aacf9dfa9f008ac3335bb'
+const mock = uiSupabaseModule
+  .replace(
+    'function from(table)',
+    `
+records.v_products_with_colors = Array.from({length:8},(_,i)=>({
+  product_id: 'p'+i, model:'PHOTO-'+i, category:'12F', conversion_rate:1.44,
+  image_url:'https://images.example/assets/v1/${id}/detail.webp',
+  total_boxes_level1:20, total_boxes_level2:0, colors:[{color_code:'D1',stock_level:1,boxes:20}]
+}))
+function from(table)`,
+  )
+  .replace(
+    'if (operation !==',
+    `
+if (table==='v_products_with_colors') await new Promise(resolve=>window.releaseList=resolve)
+if (operation !==`,
+  )
+
+for (const reduced of [false, true]) {
+  test('photo wall swaps placeholders without moving frames, reduced motion ' + reduced, async ({ page, baseURL }) => {
+    test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
+    await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+    await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+      route.fulfill({ contentType: 'application/javascript', body: mock }),
+    )
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route('https://images.example/**', async (route) => {
+      await gate
+      await route.fulfill({ contentType: 'image/webp', path: 'src/assets/auth/A12F097.webp' })
+    })
+    await page.goto('/admin/products')
+    await page.getByRole('button', { name: '图册', exact: true }).click()
+    const loading = page.locator('.tile-grid .loading-shimmer').first()
+    await expect(loading).toBeVisible()
+    const sweep = await loading.evaluate((el) => {
+      const style = getComputedStyle(el, '::after')
+      return { name: style.animationName, duration: style.animationDuration }
+    })
+    expect(sweep.name).toBe(reduced ? 'none' : 'shimmer')
+    if (!reduced) expect(sweep.duration).toBe('1.5s')
+    const before = await loading.boundingBox()
+    await page.waitForFunction(() => !!Reflect.get(window, 'releaseList'))
+    const transition = await page.evaluate(async () => {
+      Reflect.get(window, 'releaseList')()
+      await new Promise(requestAnimationFrame)
+      const delays = Array.from(document.querySelectorAll('.tile-card > *')).flatMap((node) =>
+        node
+          .getAnimations()
+          .filter((a) => a.effect?.getTiming().duration === 320)
+          .map((a) => a.effect!.getTiming().delay),
+      )
+      return { delays, fade: !!document.querySelector('.loading-fade') }
+    })
+    expect(transition.fade).toBe(!reduced)
+    if (!reduced) expect(transition.delays).toEqual(expect.arrayContaining([0, 60]))
+    else expect(transition.delays).toHaveLength(0)
+    const frame = page.locator('.tile-grid .sample-face').first()
+    const mist = frame.locator('.photo-mist')
+    await expect(mist).toHaveCSS('background-color', 'rgb(223, 212, 201)')
+    expect(await mist.evaluate((el) => getComputedStyle(el, '::before').filter)).toBe('blur(20px)')
+    await expect(page.locator('.loading-fade')).toHaveCount(0)
+    await frame.evaluate(async (el) => {
+      await Promise.all(el.parentElement!.getAnimations().map((a) => a.finished))
+    })
+    const bounds = await frame.boundingBox()
+    expect(Math.abs(bounds!.height - before!.height)).toBeLessThan(2)
+    expect(Math.abs(bounds!.y - before!.y)).toBeLessThan(2)
+    release()
+    const img = frame.locator('img')
+    await expect(img).toHaveClass(/photo-ready/)
+    if (reduced) await expect(img).toHaveCSS('animation-name', 'none')
+    else await expect(img).toHaveCSS('animation-duration', '0.5s')
+    await expect(mist).toHaveCount(0)
+    await expect(img).toHaveCSS('filter', 'none')
+    expect(await frame.boundingBox()).toEqual(bounds)
+  })
+}

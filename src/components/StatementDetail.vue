@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { computed, ref, onBeforeUnmount, onMounted } from 'vue'
 import { Download, LoaderCircle } from 'lucide-vue-next'
 import Button from '@/components/ui/Button.vue'
@@ -130,7 +131,7 @@ async function download() {
         </span>
         <span v-if="payments" class="ml-auto">{{ money(payments.total) }}</span>
       </div>
-      <div v-if="loading" role="status" class="h-12 rounded-lg bg-muted motion-safe:animate-pulse">
+      <div v-loading-surface v-if="loading" role="status" class="h-12 rounded-lg bg-muted loading-shimmer">
         <span class="sr-only">{{ t('common.loading') }}</span>
       </div>
       <div v-else-if="loadError" role="alert">

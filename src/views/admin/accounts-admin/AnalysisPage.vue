@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import Dialog from '@/components/ui/Dialog.vue'
 import Select from '@/components/ui/Select.vue'
@@ -613,8 +614,8 @@ onPageRefresh(
         </div>
       </template>
     </template>
-    <div v-if="busy || (!ready && !failed)" aria-busy="true" class="panel mt-3 space-y-3 p-4 motion-safe:animate-pulse">
-      <div v-for="i in 5" :key="i" class="h-12 rounded-lg bg-muted" />
+    <div v-loading-surface v-if="busy || (!ready && !failed)" aria-busy="true" class="panel mt-3 space-y-3 p-4">
+      <div v-for="i in 5" :key="i" class="h-12 rounded-lg bg-muted loading-shimmer" />
     </div>
   </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { useWords } from '@/components/finder/tools'
 const fw = useWords()
@@ -271,7 +272,7 @@ onPageRefresh(
         </Button>
         <div class="min-w-0 flex-1">
           <p class="text-sm font-medium tabular-nums text-foreground" aria-live="polite">
-            <span v-if="showSkeleton" class="flex h-4 items-center">
+            <span v-loading-surface v-if="showSkeleton" class="flex h-4 items-center">
               <Skeleton class="h-2.5 w-16" />
               <span class="sr-only">{{ t('common.loading') }}</span>
             </span>
@@ -456,7 +457,7 @@ onPageRefresh(
         </div>
         <span class="hidden self-center pr-3 text-right lg:block">{{ t('catalogUi.imageStatus') }}</span>
       </div>
-      <ul v-if="showSkeleton" class="divide-y" aria-hidden="true">
+      <ul v-loading-surface v-if="showSkeleton" class="divide-y" aria-hidden="true">
         <li v-for="i in 8" :key="i" class="catalog-list-row">
           <div class="catalog-list-cells px-2.5 py-2 lg:px-3">
             <div class="flex min-w-0 items-center gap-2 lg:gap-3">

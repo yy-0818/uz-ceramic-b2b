@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { productImageUrl } from '@/lib/productImages'
+import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
+import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { take } from '@/lib/purchaseArchive'
 import Select from '@/components/ui/Select.vue'
@@ -757,13 +760,13 @@ onPageRefresh(
 </script>
 <template>
   <section ref="tradeRoot" class="trade" :class="{ sales: sell }">
-    <div v-if="loading" class="card loading-state" role="status">
+    <div v-loading-surface v-if="loading" class="card loading-state" role="status">
       <span class="sr-only">{{ w('loading') }}</span>
       <div aria-hidden="true" class="skeleton">
-        <i />
-        <i />
-        <i />
-        <i />
+        <i class="loading-shimmer" />
+        <i class="loading-shimmer" />
+        <i class="loading-shimmer" />
+        <i class="loading-shimmer" />
       </div>
     </div>
     <div v-else-if="denied || !D" class="card p-8">
@@ -914,7 +917,15 @@ onPageRefresh(
             <article v-for="r in rows" :key="r.l.id">
               <div class="bar">
                 <input type="checkbox" v-model="selected" :value="r.l.id" :aria-label="w('select') + ' ' + r.l.model" />
-                <img v-if="r.p?.image_url" :src="r.p.image_url" alt="" />
+                <span v-if="r.p?.image_url" class="photo">
+                  <ProgressivePhoto
+                    :src="productImageUrl(r.p.image_url, 'list') ?? undefined"
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    class="absolute inset-0 size-full object-cover"
+                  />
+                </span>
                 <div class="grow min-w-0">
                   <b v-if="r.p">{{ r.p.model }}</b>
                   <input v-else list="models" v-model.trim="r.l.model" :aria-label="w('search')" />
@@ -1171,7 +1182,16 @@ onPageRefresh(
                   }
                 "
               >
-                <img :src="p.image_url || undefined" alt="" />
+                <span class="photo">
+                  <ProgressivePhoto
+                    v-if="p.image_url"
+                    :src="productImageUrl(p.image_url, 'list') ?? undefined"
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    class="absolute inset-0 size-full object-cover"
+                  />
+                </span>
                 <span>
                   {{ p.model }}
                   <small>{{ sizeOf(p) }}</small>
@@ -1733,8 +1753,11 @@ article {
   @apply border-t;
   padding: 14px 16px;
 }
-article img,
-.picker img {
+article .photo,
+.picker .photo {
+  position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
   width: 50px;
   height: 50px;
   object-fit: cover;
@@ -1949,7 +1972,7 @@ summary {
     padding: 6px;
     font-size: 12px;
   }
-  .picker img {
+  .picker .photo {
     width: 34px;
     height: 34px;
   }

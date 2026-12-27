@@ -8,11 +8,13 @@ import { accessible, permittedHome } from '@/lib/staffPermissions'
 import { useRoute, useRouter } from 'vue-router'
 import FeedbackHost from '@/components/ui/FeedbackHost.vue'
 import { useAppUpdate } from '@/composables/useAppUpdate'
+import { useSeason } from '@/composables/useSeason'
 import PageTransition from '@/components/ui/PageTransition.vue'
 import { homeByRole } from '@/router/navigation'
 import { useAuth, accessRevision } from '@/composables/useAuth'
 
 useAppUpdate()
+useSeason()
 useLiveStaffAccess()
 
 const { authUser, appUser, account } = useAuth()
