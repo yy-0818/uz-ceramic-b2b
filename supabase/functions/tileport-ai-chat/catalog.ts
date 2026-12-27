@@ -112,7 +112,7 @@ export function classify(q: string, lang: Locale, ai?: Partial<Filter>): Filter 
     shade: shade || literal(ai?.shade),
   }
 }
-export function matchStock(products: ProductWithColors[], f: Filter) {
+export function matchStock(products: ProductWithColors[], f: Filter, limit = 5) {
   return products
     .flatMap((p) => {
       const spec = /\d\s*[x×*]\s*\d/i.test(p.category)
@@ -147,7 +147,7 @@ export function matchStock(products: ProductWithColors[], f: Filter) {
       })
     })
     .sort((a, b) => Number(b.enough) - Number(a.enough) || b.boxes - a.boxes)
-    .slice(0, 5)
+    .slice(0, limit)
 }
 
 export function stockReply(products: ProductWithColors[], input: Filter, previous?: Filter) {

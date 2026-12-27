@@ -3,6 +3,7 @@ import { computed, nextTick, onUnmounted, ref } from 'vue'
 import { events } from '../../../supabase/functions/tileport-ai-chat/events'
 import { useIntervalFn } from '@vueuse/core'
 import { useI18n, type Locale } from '@/lib/i18n'
+import { FunctionRegion } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { loadTestProducts, testProducts } from '@/lib/testCatalog'
 import { classify, matchStock, stockReply, type Filter } from '@/lib/aiPilot'
@@ -52,6 +53,8 @@ async function parse(turn: Turn) {
   const timer = setTimeout(() => controller.abort(), 40000)
   try {
     const { data, error: err } = await supabase.functions.invoke('tileport-ai-chat', {
+      // Run near the inventory and quota database to avoid multiple cross-region round trips.
+      region: FunctionRegion.ApNortheast1,
       body: {
         question: turn.q,
         requestId: turn.id,

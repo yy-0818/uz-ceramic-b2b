@@ -64,3 +64,25 @@ it('rechecks an ordinal follow-up and matches a short shade beside the model', a
   expect(r.cards[0].model).toBe('A12P000')
   expect((await lookup('A12P000 D9', 'zh', null, catalog)).cards).toEqual([])
 })
+it('ranks the full SKU separately from a single shade, even beyond the first five rows', async () => {
+  const r = await lookup('你们现在什么砖库存最多？', 'zh', null, async () => ({
+    demo: false,
+    models: [
+      {
+        model: 'A12P000',
+        category: '12P',
+        conversion_rate: 1.44,
+        colors: [{ color_code: 'D1', stock_level: 1, boxes: 50 }],
+      },
+      {
+        model: 'A60F000',
+        category: '60F',
+        conversion_rate: 1.44,
+        colors: Array.from({ length: 6 }, (_, i) => ({ color_code: 'B' + i, stock_level: 1, boxes: 10 })),
+      },
+    ],
+  }))
+  expect(r.cards[0].boxes).toBe(50)
+  expect(r.facts.topModel).toMatchObject({ model: 'A60F000', boxes: 60, lots: 6 })
+  expect(r.facts.source).toBe('LIVE_INVENTORY')
+})

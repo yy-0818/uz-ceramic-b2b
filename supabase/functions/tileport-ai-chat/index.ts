@@ -4,7 +4,7 @@ const env = (name: string) => Deno.env.get(name) ?? ''
 const base = env('SUPABASE_URL')
 const headers = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization,apikey,x-client-info,content-type',
+  'Access-Control-Allow-Headers': 'authorization,apikey,x-client-info,content-type,x-region',
   'Content-Type': 'application/json',
   'Cache-Control': 'no-store',
 }
@@ -54,8 +54,6 @@ Deno.serve(async (req) => {
       if (!response.ok) throw Error('meter')
       return response.json()
     }
-    const result = await meter()
-    if (result !== 'reserved') return send({ mode: result })
     const streaming = stream === true && answer === true
     async function readCatalog() {
       const response = await fetch(base + '/rest/v1/rpc/test_stock_catalog', {
@@ -67,13 +65,18 @@ Deno.serve(async (req) => {
       if (!response.ok) throw Error('catalog')
       return response.json()
     }
+    // Both identity and pilot access have been verified. No paid call before reservation.
+    const [result, found] = await Promise.all([
+      meter(),
+      streaming
+        ? lookup(question, ['zh', 'ru', 'uz', 'en'].includes(locale) ? locale : 'zh', previous, readCatalog)
+        : null,
+    ])
+    if (result !== 'reserved') return send({ mode: result })
     async function generate(push: (delta: string) => void) {
-      const found = streaming
-        ? await lookup(question, ['zh', 'ru', 'uz', 'en'].includes(locale) ? locale : 'zh', previous, readCatalog)
-        : null
       const payload = found
         ? {
-            instructions,
+            instructions: instructions(found.demo, !!found.facts.topModel),
             input: JSON.stringify({ question, ...found.facts }),
             max_output_tokens: 650,
           }
