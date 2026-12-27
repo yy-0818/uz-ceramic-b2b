@@ -643,7 +643,7 @@ for (const [theme, locale, width] of [
       })
     }
     await page.goto('/catalog')
-    await expect(page.locator('main').getByRole('button', { name: /12F/ })).toBeVisible()
+    await expect(page.locator('main').getByRole('button', { name: /^12F/ })).toBeVisible()
     await capture('categories')
     await page.getByRole('searchbox').fill('B60F002')
     await expect(page.getByRole('button', { name: 'B60F002', exact: true })).toBeVisible()
