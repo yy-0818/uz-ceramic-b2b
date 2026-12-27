@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useAuth } from '@/composables/useAuth'
+import PilotCheckout from './PilotCheckout.vue'
 import { computed, nextTick, onUnmounted, ref } from 'vue'
 import { events } from '../../../supabase/functions/tileport-ai-chat/events'
 import { useIntervalFn } from '@vueuse/core'
@@ -16,6 +18,10 @@ const question = ref(''),
   error = ref(''),
   last = ref(''),
   context = ref<Filter>()
+const checkout = ref<InstanceType<typeof PilotCheckout>>()
+const { appUser } = useAuth()
+const canOrder = computed(() => appUser.value?.id === '13674a05-5c1a-4f58-be17-727ee6afcd1d')
+type Tile = ReturnType<typeof matchStock>[number] & { orderable?: boolean; image?: string; quantity?: number }
 const pane = ref<HTMLElement>()
 const messages = ref<
   Array<{
@@ -27,7 +33,7 @@ const messages = ref<
     answer: string
     lang: Locale
     mode: string
-    cards: ReturnType<typeof matchStock>
+    cards: Tile[]
   }>
 >([])
 const state = ref<Awaited<ReturnType<typeof pilotAccess>>>({})
@@ -183,6 +189,20 @@ async function respond(turn: Turn) {
     if (result.accessVerified !== true) await sync()
     if (!alive || state.value.waiting || state.value.reply) throw Error('paused')
     turn.cards = result.cards
+    const chosen = turn.cards[0]
+    if (
+      result.prepare === true &&
+      turn.cards.length === 1 &&
+      chosen?.orderable &&
+      chosen.quantity &&
+      chosen.quantity <= chosen.boxes
+    )
+      await checkout.value?.prepare({
+        model: chosen.model,
+        grade: chosen.grade,
+        shade: chosen.shade,
+        qty: chosen.quantity,
+      })
     turn.choices = result.choices
     turn.lang = result.language
     turn.mode = 'GPT-6 Luna' + (result.demo ? ' · ' + labels[turn.lang].demo : '')
@@ -252,7 +272,7 @@ void control('status')
         <p class="ml-auto w-fit max-w-[90%] rounded-2xl bg-primary text-primary-foreground px-4 py-2">{{ m.q }}</p>
         <small v-if="!m.pending" class="text-muted-foreground">{{ m.mode }}</small>
         <p class="whitespace-pre-wrap leading-relaxed" data-answer>
-          {{ m.answer }}
+          {{ m.answer.replace(/\*\*/g, '') }}
           <span v-if="m.pending" class="animate-pulse text-primary" aria-hidden="true">
             {{ m.answer ? '▍' : '•••' }}
           </span>
@@ -270,6 +290,13 @@ void control('status')
           </button>
         </div>
         <article v-for="(c, j) in m.cards" :key="j" class="border rounded-xl p-3 space-y-1">
+          <img
+            v-if="c.image"
+            :src="c.image"
+            loading="lazy"
+            class="w-full object-contain rounded-lg h-32 bg-muted"
+            :alt="c.model"
+          />
           <button class="font-semibold text-primary" @click="quick(c.model)">{{ c.model }} · {{ c.size }}</button>
           <p>{{ labels[m.lang].grade }} {{ c.grade }} · {{ c.shade }}</p>
           <p>{{ c.boxes }} {{ labels[m.lang].boxes }} · {{ c.area }} m²</p>
@@ -277,12 +304,32 @@ void control('status')
             {{ labels[m.lang].need }} {{ c.needed }} {{ labels[m.lang].boxes }} · {{ c.total }} m²
             {{ c.enough ? '' : labels[m.lang].short }}
           </p>
+          <div v-if="c.orderable && canOrder" class="flex items-center gap-2 text-sm">
+            <input
+              v-model.number="c.quantity"
+              :aria-label="labels[m.lang].boxes"
+              type="number"
+              min="1"
+              :max="c.boxes"
+              inputmode="numeric"
+              class="w-20 text-base border rounded-lg p-2"
+            />
+            {{ labels[m.lang].boxes }}
+            <button
+              class="ml-auto bg-primary/10 rounded-lg p-2 text-primary disabled:opacity-40"
+              :disabled="!Number.isInteger(c.quantity) || !c.quantity || c.quantity < 1 || c.quantity > c.boxes"
+              @click="checkout?.add({ model: c.model, grade: c.grade, shade: c.shade, qty: Number(c.quantity) })"
+            >
+              {{ { zh: '加入清单', ru: 'Добавить', en: 'Add to list', uz: 'Qo‘shish' }[locale] }}
+            </button>
+          </div>
         </article>
       </div>
       <p v-if="state.waiting">{{ l.waiting }}</p>
       <p v-if="state.reply">{{ l.reply }} · {{ state.reply }}</p>
       <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
     </div>
+    <PilotCheckout v-if="canOrder && !state.waiting && !state.reply" ref="checkout" />
     <div class="p-3 border-t space-y-2 pb-[max(12px,env(safe-area-inset-bottom))]">
       <button
         v-if="state.waiting || state.reply"

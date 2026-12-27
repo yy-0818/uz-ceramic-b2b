@@ -124,25 +124,25 @@ export const labels = {
 export const starters = {
   zh: [
     ['看看现货', '现在有哪些库存充足的款？'],
-    ['按规格找砖', '600×1200 的一等品有哪些？'],
+    ['按装修风格选', '客厅 35 平，想要浅灰色现代简约风，推荐几款现货'],
     ['按面积算箱数', '铺 20 平方米，600×1200 的砖要几箱？'],
     ['找同色号', '一等品里，哪个型号同一色号够铺 100 平？'],
   ],
   en: [
     ['Available now', 'Which tiles are in stock?'],
-    ['By size', 'Show grade 1 tiles in 600×1200'],
+    ['By style', 'Recommend light gray tiles for a modern 35 m² living room'],
     ['Box calculator', 'How many boxes of 600×1200 for 20 m²?'],
     ['One shade', 'Which grade 1 lots cover 100 m² in one shade?'],
   ],
   ru: [
     ['В наличии', 'Что есть на складе?'],
-    ['По размеру', 'Что есть 600×1200, 1 сорт?'],
+    ['По стилю', 'Подбери светло-серую плитку в гостиную 35 м²'],
     ['Рассчитать коробки', 'Сколько коробок 600×1200 нужно на 20 м²?'],
     ['Один тон', 'Какая плитка, 1 сорт, есть на 100 м² в одном тоне?'],
   ],
   uz: [
     ['Omborda', 'Omborda nimalar bor?'],
-    ['O‘lcham bo‘yicha', '600×1200 1-nav plitka bormi?'],
+    ['Uslub bo‘yicha', '35 m² mehmonxona uchun och kulrang plitka tavsiya qiling'],
     ['Quti hisobi', '20 m² uchun 600×1200 dan necha quti kerak?'],
     ['Bitta rang', '100 m² uchun bitta rangda 1-nav plitka bormi?'],
   ],

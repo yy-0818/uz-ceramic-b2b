@@ -1,3 +1,4 @@
+import { designRequest, interpret } from './design.ts'
 import { events } from './events.ts'
 import { lookup, instructions } from './answer.ts'
 const env = (name: string) => Deno.env.get(name) ?? ''
@@ -61,8 +62,11 @@ Deno.serve(async (req) => {
       return response.json()
     }
     const streaming = stream === true && answer === true
+    const pilot = id === '13674a05-5c1a-4f58-be17-727ee6afcd1d'
+    const lang = ['zh', 'ru', 'uz', 'en'].includes(locale) ? locale : 'zh'
+    const styling = pilot && streaming && designRequest(question, lang, previous)
     async function readCatalog() {
-      const response = await fetch(base + '/rest/v1/rpc/test_stock_catalog', {
+      const response = await fetch(base + '/rest/v1/rpc/' + (pilot ? 'tp_tile_catalog' : 'test_stock_catalog'), {
         method: 'POST',
         headers: userHeaders,
         body: '{}',
@@ -72,13 +76,20 @@ Deno.serve(async (req) => {
       return response.json()
     }
     // Both identity and pilot access have been verified. No paid call before reservation.
-    const [result, found] = await Promise.all([
-      meter(),
-      streaming
-        ? lookup(question, ['zh', 'ru', 'uz', 'en'].includes(locale) ? locale : 'zh', previous, readCatalog)
-        : null,
-    ])
+    const reservation = meter()
+    const design = styling
+      ? reservation.then((result) => (result === 'reserved' ? interpret(question, previous, key) : undefined))
+      : undefined
+    const straightforward =
+      streaming && !styling ? lookup(question, lang, previous, readCatalog, undefined, pilot) : undefined
+    const catalog = styling ? readCatalog() : undefined
+    const [result, parsed, records, ready] = await Promise.all([reservation, design, catalog, straightforward])
     if (result !== 'reserved') return send({ mode: result })
+    const found =
+      ready ??
+      (streaming
+        ? await lookup(question, lang, previous, records ? async () => records : readCatalog, parsed?.prefs, pilot)
+        : null)
     async function generate(push: (delta: string) => void) {
       const payload = found
         ? {
@@ -130,7 +141,10 @@ Deno.serve(async (req) => {
       if (!Number.isSafeInteger(usage?.input_tokens) || !Number.isSafeInteger(usage?.output_tokens))
         throw Error('usage')
       const [, allowed] = await Promise.all([
-        meter({ input_: usage.input_tokens, output_: usage.output_tokens }),
+        meter({
+          input_: usage.input_tokens + (parsed?.usage.input_tokens ?? 0),
+          output_: usage.output_tokens + (parsed?.usage.output_tokens ?? 0),
+        }),
         streaming ? currentAccess() : true,
       ])
       if (!allowed) return { mode: 'denied' }
@@ -140,7 +154,17 @@ Deno.serve(async (req) => {
       if (!found) return { mode: 'ai', filter: JSON.parse(item.text) }
       if (!received.trim() || received !== item.text) throw Error('partial')
       const { cards, choices, context, language, demo } = found
-      return { mode: 'ai', complete: true, accessVerified: true, cards, choices, context, language, demo }
+      return {
+        mode: 'ai',
+        complete: true,
+        prepare: found.prepare,
+        accessVerified: true,
+        cards,
+        choices,
+        context,
+        language,
+        demo,
+      }
     }
     if (!streaming) return send(await generate(() => {}))
     const encoder = new TextEncoder()
@@ -179,7 +203,8 @@ Deno.serve(async (req) => {
         'X-Accel-Buffering': 'no',
       },
     })
-  } catch {
+  } catch (e) {
+    console.warn('pilot unavailable', e instanceof Error && /^design-\d+$/.test(e.message) ? e.message : 'lookup')
     return send({ mode: 'offline' })
   }
 })
