@@ -767,6 +767,13 @@ export default {
     checkFailed: '暂时无法核对库存，请重试。',
   },
   catalogUi: {
+    pullRefresh: {
+      pull: '下拉刷新库存',
+      release: '松开刷新库存',
+      refreshing: '正在刷新库存',
+      done: '库存已更新',
+      failed: '刷新失败',
+    },
     stockFilter: '库存箱数',
     stockBasis: '按每个型号的一级 + 二级总箱数筛选，与分类、搜索同时生效。',
     stock: {

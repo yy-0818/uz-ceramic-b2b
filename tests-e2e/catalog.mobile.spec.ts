@@ -1816,6 +1816,83 @@ test('missing receipt variant blocks ordering until a stocked option is selected
   await expect(add).toHaveCount(0)
 })
 
+test('mobile catalog pull refresh reads fresh stock once and keeps the selected category and mode', async ({
+  page,
+  browserName,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mock = stockRangeMock.replace(
+    "if (name === 'catalog_compact') return",
+    `
+    if (name === 'catalog_compact') {
+      window.__stockReads = (window.__stockReads || 0) + 1
+      if (window.__stockReads === 2) {
+        await new Promise(resolve => { window.__finishRead = resolve })
+        records.v_products_with_colors[7].total_boxes_level1=321
+      }
+      if (window.__stockReads === 3) return {error: new Error('offline')}
+    }
+    if (name === 'catalog_compact') return`,
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/catalog')
+  const rail = page.getByRole('button', { name: '60F', exact: true })
+  await rail.click()
+  await page.getByRole('button', { name: '快速采购', exact: true }).click()
+  const panel = page.locator('.sample-panel')
+  const tray = page.locator('.catalog-pull')
+  const reads = () => page.evaluate(() => Reflect.get(window, '__stockReads'))
+  const cdp = browserName === 'chromium' ? await page.context().newCDPSession(page) : null
+  async function drag(target: Locator, distance: number) {
+    const rect = (await target.boundingBox())!
+    const x = Math.round(rect.x + rect.width / 2)
+    const y = Math.round(rect.y + 16)
+    if (cdp) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      for (const dy of [20, distance])
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + dy }] })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } else {
+      await target.evaluate(
+        (el, { x, y, distance }) => {
+          for (const [type, dy] of [
+            ['touchstart', 0],
+            ['touchmove', 20],
+            ['touchmove', distance],
+            ['touchend', 0],
+          ] as const) {
+            const event = new Event(type, { bubbles: true, cancelable: true })
+            Object.defineProperty(event, 'touches', {
+              value: type === 'touchend' ? [] : [{ clientX: x, clientY: y + dy }],
+            })
+            el.dispatchEvent(event)
+          }
+        },
+        { x, y, distance },
+      )
+    }
+  }
+  await expect(panel).toContainText('201 箱')
+  await drag(rail, 140)
+  await drag(panel, 52)
+  expect(await reads()).toBe(1)
+  await drag(panel, 140)
+  await expect(tray).toHaveAttribute('data-state', 'refreshing')
+  await drag(panel, 140)
+  expect(await reads()).toBe(2)
+  await page.evaluate(() => Reflect.get(window, '__finishRead')())
+  await expect(tray).toHaveText('库存已更新')
+  await expect(panel.locator('.quick-model').last()).toContainText('321 箱')
+  await expect(rail).toHaveAttribute('aria-pressed', 'true')
+  await expect(tray).toHaveCSS('height', '0px')
+  await drag(panel, 140)
+  await expect(tray).toHaveText('刷新失败')
+  await expect(panel.locator('.quick-model').last()).toContainText('321 箱')
+  expect(await reads()).toBe(3)
+})
+
 test('mobile category keeps its products across quick ordering and gallery modes', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 })
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>

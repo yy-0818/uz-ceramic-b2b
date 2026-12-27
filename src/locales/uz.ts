@@ -775,6 +775,13 @@ export default {
     checkFailed: 'Qoldiqni tekshirib boʻlmadi. Qayta urinib koʻring.',
   },
   catalogUi: {
+    pullRefresh: {
+      pull: 'Yangilash uchun torting',
+      release: 'Yangilash uchun qoʻyib yuboring',
+      refreshing: 'Qoldiqlar yangilanmoqda…',
+      done: 'Qoldiqlar yangilandi',
+      failed: 'Yangilashda xatolik',
+    },
     stockFilter: 'Qutilar',
     stockBasis: 'Har bir modelning 1 va 2-nav qutilari jami. Guruh va qidiruv bilan birga ishlaydi.',
     stock: {

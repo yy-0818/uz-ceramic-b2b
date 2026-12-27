@@ -773,6 +773,13 @@ export default {
     checkFailed: 'Stock check failed. Retry.',
   },
   catalogUi: {
+    pullRefresh: {
+      pull: 'Pull to refresh stock',
+      release: 'Release to refresh',
+      refreshing: 'Refreshing stock…',
+      done: 'Stock updated',
+      failed: 'Refresh failed',
+    },
     stockFilter: 'Stock',
     stockBasis: 'Total boxes per model (grades 1 + 2). Combined with group and search.',
     stock: {

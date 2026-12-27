@@ -70,6 +70,7 @@ import { isCartPanelOpen } from '@/composables/useFabState'
 import { availableBoxes, useCatalogInventory } from './catalog/useCatalogInventory'
 import CatalogSpecification from './catalog/CatalogSpecification.vue'
 import CatalogSpecificationSkeleton from './catalog/CatalogSpecificationSkeleton.vue'
+import CatalogPullRefresh from './catalog/CatalogPullRefresh.vue'
 import CatalogCartDialog from './catalog/CatalogCartDialog.vue'
 
 const { t, locale, numberLocale } = useI18n()
@@ -184,6 +185,12 @@ const refresh = () => {
     }
   })()
   return refreshInFlight
+}
+
+async function refreshInventory() {
+  if (!refreshInFlight) invalidatePages('inventory', 'surfaces')
+  await refresh()
+  return !refreshError.value
 }
 
 // Reuse the latest inventory snapshot on short navigation round trips.
@@ -473,12 +480,7 @@ watch(selectedProductId, (id) => {
       :uid="appUser.id"
       :products="products"
       :groups="groups"
-      @refresh="
-        () => {
-          invalidatePages('inventory')
-          refresh()
-        }
-      "
+      @refresh="refreshInventory"
     />
     <header
       v-if="!hub || fullDetail"
@@ -637,6 +639,21 @@ watch(selectedProductId, (id) => {
       </div>
       <span v-if="previewVisible" role="status" class="text-xs text-muted-foreground">{{ t('common.loading') }}</span>
     </header>
+    <CatalogPullRefresh
+      v-if="
+        narrow &&
+        route.path === '/catalog' &&
+        !hub &&
+        !fullDetail &&
+        !sheetOpen &&
+        !cartDetailOpen &&
+        !openingCart &&
+        !filtersOpen &&
+        fetched
+      "
+      :target="catalogRoot"
+      :refresh="refreshInventory"
+    />
     <CatalogStockFilter v-model="stockFilter" v-model:open="filtersOpen" />
 
     <p v-if="role === 'test_customer'" class="mb-3 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
@@ -683,11 +700,14 @@ watch(selectedProductId, (id) => {
         v-else-if="narrow"
         ref="listPanel"
         class="mobile-samples min-w-0"
-        :style="{ '--rail-top': 'calc(3.25rem + env(safe-area-inset-top) + ' + (toolbarHeight + 12) + 'px)' }"
+        :style="{
+          '--rail-top': 'calc(3.25rem + env(safe-area-inset-top) + ' + (toolbarHeight + 12) + 'px)',
+          '--rail-dock': (canOrder && cartHasItems ? dockHeight + 12 : 0) + 'px',
+        }"
       >
-        <div class="grid grid-cols-[clamp(4rem,19vw,5.5rem)_minmax(0,1fr)] items-start gap-2">
+        <div class="grid grid-cols-[clamp(3.25rem,15vw,4rem)_minmax(0,1fr)] items-start gap-1.5">
           <div
-            class="sample-rail sticky top-[var(--rail-top)] max-h-[calc(100dvh-var(--rail-top)-8rem)] overflow-y-auto overscroll-contain rounded-2xl bg-muted/80 p-1"
+            class="sample-rail sticky top-[var(--rail-top)] overflow-y-auto overscroll-contain rounded-xl bg-muted/80 p-0.5"
           >
             <button
               v-for="{ cat } in categoriesWithCount"
@@ -695,7 +715,7 @@ watch(selectedProductId, (id) => {
               type="button"
               :aria-label="catalogCategoryLabel(cat)"
               :aria-pressed="cat === mobileCategory?.cat"
-              class="block min-h-12 w-full rounded-xl py-2 text-[13px] font-medium text-muted-foreground [overflow-wrap:anywhere] aria-pressed:bg-primary aria-pressed:font-bold aria-pressed:text-primary-foreground"
+              class="block min-h-11 w-full rounded-lg py-1 text-[13px] leading-4 font-medium text-muted-foreground [overflow-wrap:anywhere] aria-pressed:bg-primary aria-pressed:font-bold aria-pressed:text-primary-foreground"
               @click="switchMobileCategory(cat)"
             >
               <span
@@ -1131,7 +1151,12 @@ watch(selectedProductId, (id) => {
 </template>
 
 <style scoped>
+.catalog:has(> .catalog-pull) {
+  /* A short or empty list still accepts a pull below the last item. */
+  min-height: calc(100dvh - 4rem - var(--safe-top) - var(--nav-clearance, 4rem));
+}
 .sample-rail {
+  max-height: max(44px, calc(100dvh - var(--rail-top) - var(--nav-clearance, 4rem) - var(--rail-dock) - 0.75rem));
   scrollbar-width: none;
 }
 @media (max-width: 639px) {
