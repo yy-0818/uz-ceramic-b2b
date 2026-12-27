@@ -344,7 +344,7 @@ test('customer searches across categories, reveals sold-out models and adds a co
   await expect(page.getByRole('button', { name: 'B60F002清仓', exact: true })).toBeVisible()
 
   await search.clear()
-  await page.getByText('12F', { exact: true }).click()
+  await page.getByRole('button', { name: /^12F/ }).first().click()
   await search.fill('B60F002')
   await page.getByRole('button', { name: 'B60F002', exact: true }).click()
   await expect(page.getByRole('combobox', { name: '色号' })).toContainText('D1')
@@ -570,7 +570,7 @@ test('catalog stock presets, custom ranges, cancel and reset work at 320px', asy
   await apply()
   await search.clear()
   await expect(page.getByText('60F', { exact: true })).toHaveCount(0)
-  await page.getByText('12F', { exact: true }).click()
+  await page.getByRole('button', { name: /^12F/ }).first().click()
   await expect(cards).toHaveCount(1)
   await expect(page.getByRole('button', { name: 'STOCK-0', exact: true })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
@@ -586,7 +586,7 @@ test('stock filters update category totals before opening a category', async ({ 
   await page.getByRole('dialog').getByRole('button', { name: '应用', exact: true }).click()
   await expect(page.getByText('12F', { exact: true })).toHaveCount(0)
   await expect(page.getByText('201 箱', { exact: true })).toBeVisible()
-  await page.getByText('60F', { exact: true }).click()
+  await page.getByRole('button', { name: /^60F/ }).first().click()
   await expect(page.getByRole('button', { name: 'STOCK-100', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'STOCK-101', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'STOCK-99', exact: true })).toHaveCount(0)
@@ -1816,6 +1816,50 @@ test('missing receipt variant blocks ordering until a stocked option is selected
   await expect(add).toHaveCount(0)
 })
 
+test('mobile category keeps its products across quick ordering and gallery modes', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: stockRangeMock.replace("'60F' : '12F'", "'60F' : '12S;处理;6.5'"),
+    }),
+  )
+  await page.goto('/catalog')
+  const category = page.getByRole('button', { name: '12S;处理', exact: true })
+  await expect(category).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: '快速采购', exact: true }).click()
+  await expect(page.locator('.quick-model')).toHaveCount(5)
+  await page.locator('.quick-model').first().click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.locator('body')).not.toContainText('12S;处理;6.5')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '商品图册', exact: true }).click()
+  await expect(category).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.tile-grid button')).toHaveCount(5)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('mobile catalog shows models immediately and remembers the category across searches', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: stockRangeMock }),
+  )
+  await page.goto('/catalog')
+  const grid = page.locator('.tile-grid')
+  await expect(grid.getByRole('button')).toHaveCount(5)
+  const second = page.getByRole('button', { name: '60F', exact: true })
+  await second.click()
+  await expect(second).toHaveAttribute('aria-pressed', 'true')
+  await expect(grid.getByRole('button')).toHaveCount(2)
+  const search = page.getByRole('searchbox')
+  await search.fill('STOCK-49')
+  await expect(page.getByRole('button', { name: 'STOCK-49', exact: true })).toBeVisible()
+  await search.clear()
+  await expect(second).toHaveAttribute('aria-pressed', 'true')
+  await grid.getByRole('button', { name: /^STOCK-100/ }).click()
+  await expect(page).toHaveURL(/product=stock-6/)
+})
+
 test('customer catalog places the first category directly under the compact tools', async ({ page }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({ contentType: 'application/javascript', body: stockRangeMock }),
@@ -1825,6 +1869,7 @@ test('customer catalog places the first category directly under the compact tool
   await expect(first).toBeVisible()
   for (const width of [1680, 1024, 320]) {
     await page.setViewportSize({ width, height: 800 })
+    await expect(page.locator('.tile-grid')).toHaveCount(width === 320 ? 1 : 0)
     const row = await first.boundingBox()
     const tools = await page.locator('.catalog-tools').boundingBox()
     expect(row!.y).toBeLessThanOrEqual(210)
@@ -2371,7 +2416,9 @@ test('wide tile sheets cover both category and product thumbnails', async ({ pag
   )
   await page.goto('/catalog')
   const category = page.getByRole('button', { name: /^12F/ }).first()
-  for (const frame of [category, page.locator('.tile-grid').first()]) {
+  const grid = page.locator('.tile-grid').first()
+  const mobile = page.viewportSize()!.width < 640
+  for (const frame of mobile ? [grid] : [category, grid]) {
     const photo = frame.locator('.sample-face img').first()
     await expect(photo).toBeVisible()
     await expect

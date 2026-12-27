@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { catalogCategoryLabel } from '@/lib/catalogCategoryLabel'
 import { Box } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import type { ProductWithColors } from '@/composables/useProducts'
@@ -29,7 +30,7 @@ const { t, numberLocale } = useI18n()
     >
       <template #badge>
         <Badge class="absolute left-1.5 top-1.5 bg-background/85 px-1.5 py-0.5 text-[10px] text-foreground">
-          {{ p.category }}
+          {{ catalogCategoryLabel(p.category) }}
         </Badge>
       </template>
       <template #caption>

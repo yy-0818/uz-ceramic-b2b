@@ -121,6 +121,10 @@ export function useCatalogInventory() {
     products.value.filter((p) => matchesCatalogStock(availableBoxes(p), stockFilter.value)),
   )
   const categoriesWithCount = computed(() => summarizeCategories(filtered.value))
+  const mobileSelection = ref<string>()
+  const mobileCategory = computed(
+    () => categoriesWithCount.value.find(({ cat }) => cat === mobileSelection.value) ?? categoriesWithCount.value[0],
+  )
   const matchingModels = computed(() => {
     const q = query.value
     return filtered.value
@@ -130,7 +134,7 @@ export function useCatalogInventory() {
             (p.remark ?? '').toLowerCase().includes(q) ||
             p.color_codes?.some((code) => code.toLowerCase().includes(q)) ||
             p.colors?.some((color) => color.color_code.toLowerCase().includes(q))
-          : p.category === selectedCategory.value,
+          : p.category === (selectedCategory.value ?? mobileCategory.value?.cat),
       )
       .sort(
         (a, b) =>
@@ -156,7 +160,7 @@ export function useCatalogInventory() {
     matchingModels.value.slice((modelPage.value - 1) * modelPageSize, modelPage.value * modelPageSize),
   )
   watch(
-    [selectedCategory, query, stockFilter],
+    [selectedCategory, mobileSelection, query, stockFilter],
     () => {
       modelPage.value = 1
     },
@@ -186,6 +190,8 @@ export function useCatalogInventory() {
     query,
     stockFilter,
     categoriesWithCount,
+    mobileSelection,
+    mobileCategory,
     matchingModels,
     relatedModels,
     modelPage,
