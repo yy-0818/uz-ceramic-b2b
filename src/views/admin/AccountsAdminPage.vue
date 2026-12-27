@@ -642,11 +642,12 @@ const pullEnabled = onPageRefresh(
         <template v-else>
           <section class="account-filter rounded-xl border bg-card px-3 py-2">
             <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-              <div class="flex min-w-0 items-center gap-2">
+              <div class="flex min-w-0 items-center gap-2 max-md:max-w-full max-md:flex-[1_0_11rem]">
                 <h2 class="truncate text-base font-semibold tracking-tight">
                   {{ selectedCategory ?? t('externalCustomers.allCustomers') }}
                 </h2>
-                <p v-if="loaded" class="mt-0.5 text-xs text-muted-foreground">
+                <Skeleton v-if="initialLoading" class="h-3 w-20 md:hidden" />
+                <p v-else-if="loaded" class="mt-0.5 text-xs text-muted-foreground">
                   {{ filtered.length }} {{ t('externalCustomers.customerGroupUnit') }}
                 </p>
               </div>
@@ -688,11 +689,13 @@ const pullEnabled = onPageRefresh(
             <div v-for="index in 6" :key="index" aria-hidden="true" class="account-row flex items-center gap-2">
               <Skeleton class="h-4 w-4 shrink-0 rounded" />
               <Skeleton class="size-4 shrink-0" />
-              <div class="flex min-h-10 flex-1 flex-col justify-center gap-1.5">
+              <div class="flex min-h-10 flex-1 flex-col justify-center gap-1">
                 <Skeleton class="h-4 w-2/5 max-w-44" />
                 <Skeleton class="h-3 w-1/4 max-w-24" />
+                <Skeleton v-if="!failed" class="my-0.5 h-3 w-3/5 lg:hidden" />
               </div>
-              <Skeleton class="h-6 w-12 rounded-full" />
+              <Skeleton class="h-6 w-14 rounded-full" />
+              <div class="grid size-11 place-items-center lg:hidden"><Skeleton class="h-2 w-5" /></div>
             </div>
           </div>
           <div
@@ -732,8 +735,11 @@ const pullEnabled = onPageRefresh(
                       </template>
                       {{ children(parent.id).length }} {{ t('admin.accounts.subsUnit') }}
                     </span>
+                    <span v-if="!ready && !failed && !parent.uzi_erp_archived" class="block py-0.5 lg:hidden">
+                      <Skeleton class="h-3 w-24 max-w-full" />
+                    </span>
                     <span
-                      v-if="ready && !failed && !parent.uzi_erp_archived"
+                      v-else-if="ready && !failed && !parent.uzi_erp_archived"
                       class="block text-xs text-primary lg:hidden"
                     >
                       {{ t('usage.online') }} {{ usageStats[parent.id].online }} · {{ t('usage.week') }}

@@ -528,7 +528,7 @@ const pullEnabled = onPageRefresh(
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div class="grid gap-2 bg-muted/40 p-2 lg:hidden">
           <div v-for="i in 3" :key="i" class="order-tile space-y-1.5 p-3">
-            <div class="flex items-center justify-between gap-2">
+            <div class="flex h-7 items-center justify-between gap-2">
               <Skeleton class="h-4 w-2/5" />
               <Skeleton class="h-5 w-16 rounded-full" />
             </div>
@@ -536,10 +536,13 @@ const pullEnabled = onPageRefresh(
               <Skeleton class="h-4 w-1/3" />
               <Skeleton class="h-3 w-2/3" />
             </div>
+            <Skeleton class="h-4 w-3/5" />
             <div class="flex h-5 items-center justify-between">
               <Skeleton class="h-3 w-1/3" />
               <Skeleton class="h-4 w-1/4" />
             </div>
+            <Skeleton class="h-4 w-1/2" />
+            <Skeleton v-if="login.isAdmin.value" class="h-4 w-1/3" />
             <div class="flex items-center justify-between border-t pt-2">
               <Skeleton class="h-4 w-20" />
               <Skeleton class="size-11 rounded-lg" />

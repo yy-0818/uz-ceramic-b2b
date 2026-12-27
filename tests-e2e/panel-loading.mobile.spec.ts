@@ -13,6 +13,7 @@ const client = uiSupabaseModule
       return {data:Array.from({length:6},(_,i)=>['id'+i,'MODEL-'+i,'12F',null,'',1,1,1,10,0,[]])}
     }
     if (name === 'managed_accounts') { ${gate} }
+    if (name === 'account_usage' && window.__directoryGate) { ${gate} }
     $&`,
   )
   .replace(
@@ -122,6 +123,32 @@ test('inventory reserves its summary, timestamp and sort row above the first res
   expect(await rect(page.locator('main input[type=search]'))).toEqual(input)
 })
 
+test('account totals and online status do not displace search or the first account', async ({ page }) => {
+  await page.addInitScript(() => {
+    const pending = new Promise<void>((resolve) => Reflect.set(window, 'finishDirectory', resolve))
+    Reflect.set(window, '__directoryGate', pending)
+  })
+  await page.goto('/admin/accounts')
+  await ready(page)
+  const search = page.locator('.account-filter input[type=search]')
+  const row = page.locator('main .account-row').first()
+  const input = await rect(search)
+  const before = await rect(row)
+  await page.evaluate(() => Reflect.get(window, 'finishDirectory')())
+  await expect(page.locator('.accounts-list .account-row .loading-placeholder').first()).toBeVisible()
+  const interim = await rect(row)
+  expect(await rect(search)).toEqual(input)
+  expect(interim.slice(0, 3)).toEqual(before.slice(0, 3))
+  // A long name can wrap on a narrow screen. Only its additional lines may increase the row height.
+  const wrapped = await row.getByText('Tashkent Ceramics', { exact: true }).evaluate((name) => {
+    return name.getBoundingClientRect().height - parseFloat(getComputedStyle(name).lineHeight)
+  })
+  expect(Math.abs(interim[3] - before[3] - wrapped)).toBeLessThanOrEqual(1)
+  await finish(page)
+  expect(await rect(search)).toEqual(input)
+  expect(await rect(row)).toEqual(interim)
+})
+
 test('currency summaries reserve space above balance details', async ({ page }) => {
   await page.goto('/finance')
   await ready(page)
@@ -153,6 +180,6 @@ for (const quick of [true, false]) {
     const actual = await rect(row)
     expect(await rect(page.locator('.catalog-tools'))).toEqual(toolbar)
     expect(actual.slice(0, 3)).toEqual(before.slice(0, 3))
-    if (quick) expect(actual[3]).toBe(before[3])
+    expect(Math.abs(actual[3] - before[3])).toBeLessThanOrEqual(quick ? 0 : 1)
   })
 }

@@ -213,7 +213,7 @@ onPageRefresh(
           >
             <div v-for="i in 4" :key="i" class="flex gap-3 px-3 py-3 md:px-4">
               <Skeleton class="size-9 shrink-0 rounded-xl" />
-              <div class="min-w-0 flex-1 space-y-2">
+              <div class="min-w-0 flex-1 space-y-2.5">
                 <div class="flex h-5 items-center justify-between gap-2">
                   <Skeleton class="h-4 w-2/5" />
                   <Skeleton class="h-3 w-1/4" />
