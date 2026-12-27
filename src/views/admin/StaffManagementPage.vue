@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import Select from '@/components/ui/Select.vue'
 import { ref, onMounted, computed } from 'vue'
@@ -25,7 +24,7 @@ import Label from '@/components/ui/Label.vue'
 import Card from '@/components/ui/Card.vue'
 import Badge from '@/components/ui/Badge.vue'
 import Dialog from '@/components/ui/Dialog.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import DirectorySkeleton from '@/views/settings/DirectorySkeleton.vue'
 import { notify } from '@/composables/useFeedback'
 import { reportIfInteresting } from '@/lib/sentry'
 
@@ -294,16 +293,8 @@ const pullEnabled = onPageRefresh(
           <h2 class="flex-1 text-sm font-semibold">{{ t(`staff.role.${role}`) }}</h2>
           <Badge variant="secondary" class="tabular-nums">{{ grouped[role].length }}</Badge>
         </div>
-        <div class="px-5">
-          <div v-loading-surface v-if="loading && members.length === 0" class="space-y-5 py-5">
-            <div v-for="n in 2" :key="n" class="flex items-center gap-3">
-              <Skeleton class="h-10 w-10 rounded-full" />
-              <div class="flex-1 space-y-2">
-                <Skeleton class="h-4 w-28" />
-                <Skeleton class="h-3 w-44" />
-              </div>
-            </div>
-          </div>
+        <div class="px-3 sm:px-5">
+          <DirectorySkeleton v-if="loading && members.length === 0" panel="staff" rows-only />
           <div v-else-if="grouped[role].length === 0" class="flex flex-col items-center gap-2 py-10 text-center">
             <Users class="h-7 w-7 text-muted-foreground/40" />
             <p class="text-sm text-muted-foreground">{{ search ? t('staff.noSearchResults') : t('staff.empty') }}</p>

@@ -12,7 +12,7 @@ import PagePullPanel from '@/components/ui/PagePullPanel.vue'
 import Select from '@/components/ui/Select.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import PushSettings from '@/components/chat/PushSettings.vue'
-import DataLoading from '@/components/ui/DataLoading.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Check, Bell, PackageCheck, MessageCircle, ClipboardList, Users } from 'lucide-vue-next'
@@ -205,7 +205,24 @@ onPageRefresh(
           </div>
 
           <PagePullPanel :target="inbox" />
-          <DataLoading v-if="notif.loading.value && notif.list.value.length === 0" class="overflow-hidden" />
+          <div
+            v-if="notif.loading.value && !notif.list.value.length"
+            class="max-h-[60dvh] divide-y overflow-hidden md:min-h-0 md:flex-1"
+            role="status"
+            :aria-label="t('common.loading')"
+          >
+            <div v-for="i in 4" :key="i" class="flex gap-3 px-3 py-3 md:px-4">
+              <Skeleton class="size-9 shrink-0 rounded-xl" />
+              <div class="min-w-0 flex-1 space-y-2">
+                <div class="flex h-5 items-center justify-between gap-2">
+                  <Skeleton class="h-4 w-2/5" />
+                  <Skeleton class="h-3 w-1/4" />
+                </div>
+                <Skeleton class="h-3 w-full" />
+                <Skeleton class="h-3 w-3/5" />
+              </div>
+            </div>
+          </div>
           <div v-else-if="filtered.length === 0" class="text-center text-sm text-muted-foreground py-12">
             {{ t('notif.empty') }}
           </div>

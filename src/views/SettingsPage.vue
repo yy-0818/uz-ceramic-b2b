@@ -2,7 +2,8 @@
 import { pageSection } from '@/components/ui/pageSection'
 import MemberPanel from '@/components/MemberPanel.vue'
 import StaffPermissionsSkeleton from './settings/StaffPermissionsSkeleton.vue'
-import { ref, computed, watch } from 'vue'
+import DirectorySkeleton from './settings/DirectorySkeleton.vue'
+import { h, ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Loader2, KeyRound, Eye, EyeOff, UserRound } from 'lucide-vue-next'
 
@@ -24,11 +25,20 @@ const route = useRoute()
 const StaffPermissions = pageSection(() => import('./settings/StaffPermissions.vue'), StaffPermissionsSkeleton)
 const passwordPanel = ref(false)
 const managesChildren = computed(() => appUser.value?.role === 'customer' && account.value && !account.value.parent_id)
-const CustomerChildren = pageSection(() => import('./settings/CustomerChildren.vue'))
+const CustomerChildren = pageSection(
+  () => import('./settings/CustomerChildren.vue'),
+  () => h(DirectorySkeleton, { panel: 'children' }),
+)
 const { account, appUser, authUser, isAdmin, canManageStaff } = useAuth()
 const canEditStaff = computed(() => canManageStaff.value || (isAdmin.value && appUser.value?.edit_staff))
-const StaffManagementPage = pageSection(() => import('@/views/admin/StaffManagementPage.vue'))
-const TestCustomerAccounts = pageSection(() => import('./settings/TestCustomerAccounts.vue'))
+const StaffManagementPage = pageSection(
+  () => import('@/views/admin/StaffManagementPage.vue'),
+  () => h(DirectorySkeleton, { panel: 'staff' }),
+)
+const TestCustomerAccounts = pageSection(
+  () => import('./settings/TestCustomerAccounts.vue'),
+  () => h(DirectorySkeleton, { panel: 'tests' }),
+)
 const ownCompany = computed(() =>
   account.value?.parent_id
     ? customerDirectory.value.find((row) => row.id === account.value?.id)?.contract_company
@@ -202,7 +212,7 @@ const onSubmit = async () => {
       </RouterLink>
     </nav>
 
-    <Transition name="settings-panel" mode="out-in" appear>
+    <Transition name="settings-panel" mode="out-in">
       <div :key="panel" :class="managesChildren ? 'min-w-0' : ['space-y-4', { 'max-w-2xl': panel === 'profile' }]">
         <StaffManagementPage v-if="panel === 'staff'" />
         <StaffPermissions v-else-if="panel === 'permissions'" />

@@ -2,7 +2,7 @@
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { pageRead, invalidatePages } from '@/lib/pageCache'
 
-import DataLoading from '@/components/ui/DataLoading.vue'
+import DirectorySkeleton from '@/views/settings/DirectorySkeleton.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { customerDirectory, readCustomerDirectory } from '@/lib/customerDirectory'
 import { supabase } from '@/lib/supabase'
@@ -304,7 +304,7 @@ const pullEnabled = onPageRefresh(
       </div>
       <p v-if="error && pullEnabled" role="alert" class="p-5 text-destructive">{{ error }}</p>
       <button v-else-if="error" class="p-5 text-destructive" @click="load(true)">{{ error }} ↻</button>
-      <DataLoading v-else-if="busy && !rows.length" />
+      <DirectorySkeleton v-else-if="busy && !rows.length" panel="children" rows-only />
       <p v-else-if="!filtered.length" class="p-8 text-center text-muted-foreground text-sm" role="status">
         {{ busy ? t('common.loading') : t('child.empty') }}
       </p>

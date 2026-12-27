@@ -7,7 +7,7 @@ defineProps<{ guest?: boolean }>()
 </script>
 
 <template>
-  <Card v-loading-surface class="overflow-hidden" aria-hidden="true">
+  <Card v-loading-surface.gallery class="overflow-hidden" aria-hidden="true">
     <div class="relative">
       <Skeleton class="aspect-square w-full rounded-none" />
       <Skeleton v-if="!guest" class="absolute left-1.5 top-1.5 h-5 w-9 rounded-full bg-background/70" />

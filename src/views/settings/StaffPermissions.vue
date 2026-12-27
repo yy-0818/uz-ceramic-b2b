@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import { clerk, clerkScope, grants, visitor, labels, type Grant } from '@/lib/staffPermissions'
+import { groups } from './permissionGroups'
 import StaffPermissionsSkeleton from './StaffPermissionsSkeleton.vue'
 import Select from '@/components/ui/Select.vue'
 import Button from '@/components/ui/Button.vue'
@@ -28,11 +29,6 @@ const guest = computed(() => member.value?.role === 'guest')
 const isClerk = computed(() => member.value?.role === 'clerk')
 const defaults = computed(() => (guest.value ? visitor : isClerk.value ? clerk : grants))
 const scope = computed(() => (isClerk.value ? clerkScope : defaults.value))
-const groups: { title: string; keys: Grant[] }[] = [
-  { title: 'staff.stockGroup', keys: ['products', 'images', 'catalog', 'inventory', 'receipts', 'prices'] },
-  { title: 'staff.orderGroup', keys: ['checkout', 'orders', 'finance', 'warehouse'] },
-  { title: 'staff.teamGroup', keys: ['assign', 'accounts', 'chat', 'notifications'] },
-]
 const visibleGroups = computed(() =>
   groups
     .map((group) => ({ ...group, keys: group.keys.filter((k) => scope.value.includes(k)) }))

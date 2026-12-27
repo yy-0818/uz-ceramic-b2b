@@ -20,9 +20,10 @@ import { Compass } from 'lucide-vue-next'
 const fw = useWords(),
   productMenu = ref<HTMLDialogElement>()
 import { invalidatePages } from '@/lib/pageCache'
+import FinderSkeleton from '@/components/finder/FinderSkeleton.vue'
 import ProductNav from '@/components/finder/ProductNav.vue'
 const loadFinder = () => import('@/components/finder/Finder.vue')
-const Finder = pageSection(loadFinder)
+const Finder = pageSection(loadFinder, FinderSkeleton)
 
 import { shadeLabel } from '@/lib/shadeLabel'
 
@@ -65,6 +66,7 @@ import Card from '@/components/ui/Card.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Input from '@/components/ui/Input.vue'
 import Skeleton from '@/components/ui/Skeleton.vue'
+import MobileModelsSkeleton from './catalog/MobileModelsSkeleton.vue'
 import CategoryCardSkeleton from '@/components/ui/CategoryCardSkeleton.vue'
 import ProductPagination from '@/components/product/ProductPagination.vue'
 import CatalogProductCard from '@/components/product/CatalogProductCard.vue'
@@ -627,8 +629,9 @@ const pullEnabled = onPageRefresh(refreshInventory, {
       </Button>
     </div>
 
+    <FinderSkeleton v-if="hub && appUser && !fetched && !showingFinderPage && !refreshError" :uid="appUser.id" busy />
     <Finder
-      v-if="hub && appUser && (fetched || showingFinderPage)"
+      v-else-if="hub && appUser && (fetched || showingFinderPage)"
       v-show="!fullDetail || finderSplit"
       :key="appUser.id"
       :uid="appUser.id"
@@ -830,7 +833,9 @@ const pullEnabled = onPageRefresh(refreshInventory, {
           {{ t('catalogUi.resetFilters') }}
         </button>
       </div>
-      <span v-if="previewVisible" role="status" class="text-xs text-muted-foreground">{{ t('common.loading') }}</span>
+      <span v-if="previewVisible" role="status" class="max-sm:sr-only text-xs text-muted-foreground">
+        {{ t('common.loading') }}
+      </span>
     </header>
     <CatalogStockFilter
       v-model="stockFilter"
@@ -844,53 +849,29 @@ const pullEnabled = onPageRefresh(refreshInventory, {
     <!-- First visit loads a skeleton; later visits retain UI state while refreshing. -->
     <div
       v-loading-surface
-      v-if="!fetched && !previewVisible && !showingFinderPage"
+      v-if="!hub && !fetched && !previewVisible && !refreshError"
       class="space-y-4"
-      :aria-busy="!refreshError"
+      aria-busy="true"
     >
-      <div v-if="!refreshError && hub" role="status" class="space-y-2">
-        <span class="sr-only">{{ t('common.loading') }}</span>
-        <Skeleton class="h-24 rounded-xl" />
-        <div class="grid grid-cols-2 gap-2 md:grid-cols-4">
-          <Skeleton v-for="i in 6" :key="i" class="aspect-square rounded-xl" />
-        </div>
-      </div>
       <div
-        v-else-if="!refreshError && narrow && !showModels"
+        v-if="narrow && !showModels"
         aria-hidden="true"
         class="grid grid-cols-[clamp(3.25rem,15vw,4rem)_minmax(0,1fr)] items-start gap-1.5"
       >
-        <div class="space-y-1 rounded-xl bg-muted/50 p-0.5">
-          <Skeleton v-for="i in 8" :key="i" class="h-11 rounded-lg" />
-        </div>
-        <div class="rounded-2xl border bg-card px-2 pb-2">
-          <div class="flex h-[54px] items-center justify-between border-b">
-            <Skeleton class="h-5 w-1/4" />
-            <Skeleton class="h-7 w-1/3" />
-          </div>
-          <div v-if="quick && canOrder" class="divide-y">
-            <div v-for="i in 7" :key="i" class="flex items-center gap-2 py-2">
-              <Skeleton class="size-11 rounded-lg" />
-              <Skeleton class="h-4 w-1/3" />
-              <Skeleton class="ml-auto h-11 w-16" />
-            </div>
-          </div>
-          <div v-else class="tile-grid grid grid-cols-2 gap-x-2 gap-y-4 pt-2">
-            <div v-for="i in 6" :key="i">
-              <Skeleton class="aspect-[6/5] rounded-xl" />
-              <Skeleton class="mt-1 h-4 w-2/3" />
-              <Skeleton class="mt-1 h-4 w-2/5" />
-            </div>
+        <div class="rounded-xl bg-muted/50 p-0.5">
+          <div v-for="i in 8" :key="i" class="grid h-11 place-items-center">
+            <Skeleton class="h-4 w-2/3" />
           </div>
         </div>
+        <MobileModelsSkeleton :quick="quick && canOrder" />
       </div>
-      <div v-else-if="!refreshError" class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <CategoryCardSkeleton v-for="i in 6" :key="i" />
       </div>
     </div>
 
     <!-- 第 1 级：分类网格 -->
-    <div v-else-if="!hub && view === 'categories' && !showModels">
+    <div v-else-if="!hub && (fetched || previewVisible) && view === 'categories' && !showModels">
       <div v-if="categoriesWithCount.length === 0" class="space-y-3 py-10">
         <div v-if="products.length > 0" class="text-center">
           <p class="mb-3 text-sm text-muted-foreground">{{ t('catalogUi.noStockMatch') }}</p>
@@ -1038,9 +1019,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
               </button>
             </div>
           </div>
-          <div v-loading-surface v-else class="grid grid-cols-2 gap-2 p-2" aria-busy="true">
-            <div v-for="i in 6" :key="i" class="aspect-square loading-placeholder rounded-md bg-muted" />
-          </div>
+          <MobileModelsSkeleton v-else :quick="quick && canOrder" aria-busy="true" />
         </div>
         <ProductPagination
           :page="modelPage"
@@ -1521,7 +1500,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
     scale: 0.96;
   }
   .sample-panel :is(.tile-grid, .quick-list) > :nth-child(-n + 8) {
-    animation: reveal-samples 320ms ease-out backwards;
+    animation: reveal-samples 180ms ease-out backwards;
   }
   .sample-panel :is(.tile-grid, .quick-list) > :nth-child(n + 3) {
     animation-delay: 60ms;
@@ -1534,9 +1513,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
   }
   @keyframes reveal-samples {
     from {
-      opacity: 0;
-      translate: 0 8px;
-      filter: blur(4px);
+      opacity: 0.45;
     }
   }
 }

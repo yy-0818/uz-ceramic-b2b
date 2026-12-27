@@ -3,7 +3,7 @@ import { useMediaQuery } from '@vueuse/core'
 import MobileActions from '@/components/ui/MobileActions.vue'
 import { productImageUrl } from '@/lib/productImages'
 import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
-import { vLoadingSurface } from '@/directives/loadingSurface'
+import Skeleton from '@/components/ui/Skeleton.vue'
 import SuggestionInput from '@/components/ui/SuggestionInput.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { take } from '@/lib/purchaseArchive'
@@ -760,7 +760,29 @@ const pullEnabled = onPageRefresh(
 </script>
 <template>
   <section ref="tradeRoot" class="trade" :class="{ sales: sell }">
-    <div v-loading-surface v-if="loading" class="card loading-state" role="status">
+    <div v-if="loading && mobile" role="status" :aria-label="w('loading')" class="min-w-0 space-y-3">
+      <div class="bar">
+        <Skeleton class="h-11 w-1/4 rounded-xl" />
+        <Skeleton v-if="!sell" class="ml-auto size-11 rounded-xl" />
+        <Skeleton class="size-11 rounded-xl" :class="sell ? 'ml-auto' : ''" />
+        <Skeleton class="h-11 w-1/5 rounded-xl" />
+      </div>
+      <div class="card space-y-2 p-2.5">
+        <div class="flex items-center gap-2">
+          <Skeleton class="h-9 min-w-0 flex-1" />
+          <Skeleton class="size-9 rounded-full" />
+        </div>
+        <Skeleton v-if="sell" class="h-11" />
+        <div class="flex gap-1.5"><Skeleton v-for="i in 3" :key="i" class="h-11 flex-1 rounded-xl" /></div>
+        <Skeleton class="h-20 rounded-xl" />
+        <div class="space-y-3 border-t py-3">
+          <Skeleton class="h-5 w-1/3" />
+          <Skeleton class="h-11 rounded-xl" />
+          <div class="grid grid-cols-2 gap-2"><Skeleton v-for="i in 2" :key="i" class="h-11 rounded-xl" /></div>
+        </div>
+      </div>
+    </div>
+    <div v-else-if="loading" class="card loading-state" role="status">
       <span class="sr-only">{{ w('loading') }}</span>
       <div aria-hidden="true" class="skeleton">
         <i class="loading-placeholder bg-muted" />

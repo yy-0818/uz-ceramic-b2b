@@ -2,7 +2,7 @@
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { pageRead } from '@/lib/pageCache'
 
-import DataLoading from '@/components/ui/DataLoading.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
 
 import { confirmAction, notify } from '@/composables/useFeedback'
 import { ref, computed } from 'vue'
@@ -284,7 +284,17 @@ const pullEnabled = onPageRefresh(
     <StockSharePage rules />
     <details class="space-y-4" @toggle="toggleManual">
       <summary class="cursor-pointer rounded-xl border bg-card px-4 py-3 font-medium">{{ t('share.extra') }}</summary>
-      <DataLoading v-if="manualState === 'loading'" />
+      <div v-if="manualState === 'loading'" role="status" :aria-label="t('common.loading')" class="space-y-4">
+        <div class="glass flex flex-wrap items-center gap-3 border px-5 py-4">
+          <Skeleton class="size-10 rounded-lg" />
+          <Skeleton class="h-5 w-1/2" />
+          <Skeleton class="h-11 w-4/5 max-w-60 rounded-xl" />
+        </div>
+        <Card class="space-y-4 p-4">
+          <Skeleton class="h-5 w-1/3" />
+          <Skeleton v-for="i in 4" :key="i" class="h-11 rounded-lg" />
+        </Card>
+      </div>
       <p v-else-if="manualState === 'error' && pullEnabled" role="alert">{{ t('share.failed') }}</p>
       <Button v-else-if="manualState === 'error'" @click="loadManual()">
         {{ t('share.failed') }} · {{ t('share.reload') }}

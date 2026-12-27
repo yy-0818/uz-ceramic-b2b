@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { vLoadingSurface } from '@/directives/loadingSurface'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import AccountActions from './AccountActions.vue'
 
@@ -13,7 +12,7 @@ import Card from '@/components/ui/Card.vue'
 import Dialog from '@/components/ui/Dialog.vue'
 import Input from '@/components/ui/Input.vue'
 import Label from '@/components/ui/Label.vue'
-import Skeleton from '@/components/ui/Skeleton.vue'
+import DirectorySkeleton from '@/views/settings/DirectorySkeleton.vue'
 import { notify } from '@/composables/useFeedback'
 
 const { t } = useI18n()
@@ -172,17 +171,9 @@ const pullEnabled = onPageRefresh(
           {{ t('common.refresh') }}
         </Button>
       </div>
-      <div class="px-5">
+      <div class="px-3 sm:px-5">
         <p v-if="accountsError" role="alert" class="form-error my-4">{{ accountsError }}</p>
-        <div v-loading-surface v-if="accountsLoading && accounts.length === 0" class="space-y-5 py-5">
-          <div v-for="n in 2" :key="n" class="flex items-center gap-3">
-            <Skeleton class="h-10 w-10 rounded-full" />
-            <div class="flex-1 space-y-2">
-              <Skeleton class="h-4 w-32" />
-              <Skeleton class="h-3 w-48" />
-            </div>
-          </div>
-        </div>
+        <DirectorySkeleton v-if="accountsLoading && accounts.length === 0" panel="tests" rows-only />
         <div
           v-else-if="accounts.length === 0 && !accountsError"
           class="flex flex-col items-center gap-2 py-10 text-center"

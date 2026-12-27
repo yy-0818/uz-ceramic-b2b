@@ -685,9 +685,10 @@ const pullEnabled = onPageRefresh(
           <PagePullPanel v-if="!analysis" :target="listEl ?? accountPanel" class="-mb-[6px]" />
           <div v-loading-surface v-if="initialLoading" role="status" class="divide-y rounded-xl border bg-card">
             <span class="sr-only">{{ t('common.loading') }}</span>
-            <div v-for="index in 6" :key="index" aria-hidden="true" class="flex items-center gap-3 p-4">
+            <div v-for="index in 6" :key="index" aria-hidden="true" class="account-row flex items-center gap-2">
               <Skeleton class="h-4 w-4 shrink-0 rounded" />
-              <div class="flex-1 space-y-2">
+              <Skeleton class="size-4 shrink-0" />
+              <div class="flex min-h-10 flex-1 flex-col justify-center gap-1.5">
                 <Skeleton class="h-4 w-2/5 max-w-44" />
                 <Skeleton class="h-3 w-1/4 max-w-24" />
               </div>

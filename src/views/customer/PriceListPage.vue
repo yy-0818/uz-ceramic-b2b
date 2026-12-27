@@ -12,7 +12,7 @@ import Dialog from '@/components/ui/Dialog.vue'
 import Input from '@/components/ui/Input.vue'
 import Select from '@/components/ui/Select.vue'
 import AccountPicker from '@/components/ui/AccountPicker.vue'
-import DataLoading from '@/components/ui/DataLoading.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
 
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RefreshCw, ChartLine, ChevronDown } from 'lucide-vue-next'
@@ -299,7 +299,12 @@ const pullEnabled = onPageRefresh(
       <div
         class="grid shrink-0 border-b p-2 sm:p-3 grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_auto] items-center gap-1.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:gap-2"
       >
-        <template v-if="data?.accounts.length">
+        <template v-if="busy && !data">
+          <Skeleton class="col-span-2 h-11 rounded-xl sm:col-span-1" />
+          <Skeleton class="h-11 rounded-xl" />
+          <Skeleton class="h-11 rounded-xl max-sm:col-span-2" />
+        </template>
+        <template v-else-if="data?.accounts.length">
           <div class="col-span-2 min-w-0 sm:col-span-1">
             <AccountPicker
               v-model="accountId"
@@ -325,7 +330,8 @@ const pullEnabled = onPageRefresh(
           />
         </template>
         <div class="flex gap-1 items-center justify-end max-sm:col-start-3 max-sm:row-start-1 sm:col-start-4">
-          <PopoverRoot v-if="sheet">
+          <Skeleton v-if="busy && !data" class="h-11 w-16 rounded-xl" />
+          <PopoverRoot v-else-if="sheet">
             <PopoverTrigger
               type="button"
               :aria-label="currency + ' · ' + fw('minimum') + ' / ' + fw('maximum')"
@@ -385,7 +391,24 @@ const pullEnabled = onPageRefresh(
           </Button>
         </div>
       </div>
-      <DataLoading v-if="busy && !data" class="overflow-hidden p-3" />
+      <div v-if="busy && !data" class="min-h-0 overflow-hidden" role="status" :aria-label="t('common.loading')">
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-1 border-b bg-muted/30 px-3 py-2.5">
+          <Skeleton class="h-[50px] w-28 rounded-lg md:h-9" />
+          <Skeleton class="h-6 w-24" />
+          <Skeleton class="h-4 w-1/3" />
+          <Skeleton class="h-4 w-2/5" />
+        </div>
+        <div class="flex h-8 items-center justify-between bg-muted px-3">
+          <Skeleton class="h-3 w-16" />
+          <Skeleton class="h-3 w-12" />
+        </div>
+        <div class="price-grid grid">
+          <div v-for="i in 12" :key="i" class="flex min-h-11 items-center justify-between gap-2 border-b border-r px-2">
+            <Skeleton class="h-4 w-1/3" />
+            <Skeleton class="h-4 w-2/5" />
+          </div>
+        </div>
+      </div>
       <p v-else-if="failed" role="alert" class="p-6 text-center text-destructive">
         {{ t('accountPricing.loadFailed') }}
       </p>

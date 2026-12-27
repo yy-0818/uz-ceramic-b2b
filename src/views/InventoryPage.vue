@@ -625,23 +625,30 @@ const pullEnabled = onPageRefresh(
           class="h-11 w-[34%] max-w-32 gap-1 px-2 text-xs sm:w-48 sm:max-w-none sm:gap-2 sm:px-3.5 sm:text-sm"
         />
       </div>
-      <div v-loading-surface v-if="loading" role="status" class="divide-y md:min-h-0 md:flex-1 md:overflow-hidden">
+      <div v-loading-surface v-if="loading" role="status" class="md:min-h-0 md:flex-1 md:overflow-hidden">
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div class="stock-summary" :class="{ 'stock-summary--reserved': reserved }">
           <div v-for="i in indicators.length + 1" :key="i">
-            <Skeleton class="h-3 w-10 max-w-full" />
-            <Skeleton class="h-4 w-14 max-w-full sm:h-5 sm:w-20" />
+            <Skeleton class="my-0.5 h-3 w-10 max-w-full" />
+            <Skeleton class="my-0.5 h-3 w-14 max-w-full sm:w-20" />
           </div>
         </div>
-        <div class="flex justify-between gap-3 border-b px-3 py-2">
-          <Skeleton class="h-4 w-1/2" />
-          <Skeleton class="h-4 w-1/3" />
+        <div class="stock-meta">
+          <Skeleton v-if="!reserved" class="h-4 w-2/3" />
+          <Skeleton class="h-4 w-1/2 max-w-44" />
         </div>
-        <div v-if="!desktop" class="divide-y">
-          <div v-for="i in 8" :key="i" class="stock-line h-12 items-center">
-            <Skeleton class="h-4 w-3/4" />
-            <Skeleton class="ml-auto h-4 w-2/3" />
-            <Skeleton class="ml-auto h-4 w-3/4" />
+        <div v-if="!desktop">
+          <div class="stock-line items-center border-b">
+            <Skeleton v-for="k in mobileColumns" :key="k" class="h-3 w-2/3 justify-self-end first:justify-self-start" />
+            <div class="grid h-11 place-items-center"><Skeleton class="size-4" /></div>
+          </div>
+          <div class="divide-y">
+            <div v-for="i in 8" :key="i" class="stock-line items-center">
+              <div class="flex h-12 items-center"><Skeleton class="h-4 w-3/4" /></div>
+              <Skeleton class="ml-auto h-4 w-2/3" />
+              <Skeleton class="ml-auto h-4 w-3/4" />
+              <Skeleton class="size-3 justify-self-center" />
+            </div>
           </div>
         </div>
         <template v-else>
@@ -672,9 +679,7 @@ const pullEnabled = onPageRefresh(
             </strong>
           </div>
         </div>
-        <div
-          class="flex flex-wrap justify-between gap-x-3 gap-y-1 border-b px-3 py-2 text-xs text-muted-foreground tabular-nums"
-        >
+        <div class="stock-meta">
           <span v-if="fullWarehouse && !reserved">{{ t('trade.formula') }}</span>
           <span v-if="!fullWarehouse && !reserved">
             {{ syncedAt ? t('trade.synced') + ' · ' + timestamp(syncedAt) : t('trade.unknown') }}
@@ -843,6 +848,9 @@ const pullEnabled = onPageRefresh(
   padding-left: 0.75rem;
   column-gap: 0.25rem;
   overflow-wrap: anywhere;
+}
+.stock-meta {
+  @apply flex flex-col gap-x-3 gap-y-1 border-b px-3 py-2 text-xs text-muted-foreground tabular-nums md:flex-row md:flex-wrap md:justify-between;
 }
 .stock-summary {
   @apply flex overflow-x-auto divide-x border-b bg-muted/30 py-1.5 text-center text-[11px] leading-4 text-muted-foreground sm:text-xs;

@@ -34,7 +34,8 @@ watch(
 
 import { shadeLabel } from '@/lib/shadeLabel'
 
-import DataLoading from '@/components/ui/DataLoading.vue'
+import TableSkeleton from '@/components/ui/TableSkeleton.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
 
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -214,7 +215,7 @@ const pullEnabled = onPageRefresh(
       </Button>
     </div>
     <p v-if="error" role="alert" class="p-4 text-destructive">{{ error }}</p>
-    <DataLoading v-else-if="loading" />
+    <TableSkeleton v-else-if="loading" />
     <p v-else-if="!rows.length" class="p-8 text-center text-muted-foreground">{{ t('share.empty') }}</p>
     <div v-else class="overflow-x-auto">
       <table class="w-full text-sm text-left">
@@ -264,8 +265,9 @@ const pullEnabled = onPageRefresh(
         {{ t('share.hint') }}
       </p>
       <div class="flex flex-wrap items-center gap-2">
+        <Skeleton v-if="loading" class="h-9 w-40 max-w-full rounded-full" />
         <div
-          v-if="day && !loading && !error"
+          v-else-if="day && !error"
           class="flex flex-wrap items-center gap-2 rounded-full bg-primary/10 px-3 py-2 text-sm font-semibold tabular-nums text-primary"
           aria-live="polite"
         >
@@ -303,7 +305,13 @@ const pullEnabled = onPageRefresh(
       </div>
     </Card>
     <p v-if="error" role="alert" class="p-4 text-destructive">{{ error }}</p>
-    <DataLoading v-else-if="loading" />
+    <div v-else-if="loading" role="status" :aria-label="t('common.loading')" class="space-y-2.5">
+      <Card v-for="i in 5" :key="i" class="flex h-[54px] items-center gap-2 rounded-xl px-3 sm:px-5">
+        <Skeleton class="size-4" />
+        <Skeleton class="h-4 w-2/5" />
+        <Skeleton class="ml-auto h-4 w-1/4" />
+      </Card>
+    </div>
     <p v-else-if="!visible.length" role="status" class="p-8 text-center text-muted-foreground">
       {{ !day ? t('share.pick') : rows.length ? t('chat.noResults') : t('share.empty') }}
     </p>

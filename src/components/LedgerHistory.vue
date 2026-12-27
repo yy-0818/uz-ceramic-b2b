@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { vLoadingSurface } from '@/directives/loadingSurface'
+import TableSkeleton from '@/components/ui/TableSkeleton.vue'
 import PagePullPanel from '@/components/ui/PagePullPanel.vue'
 import Select from '@/components/ui/Select.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
@@ -498,7 +499,8 @@ onPageRefresh(
       </form>
       <PagePullPanel v-if="inline" :target="top" class="-mb-2" />
       <p v-if="exportFailed" role="alert" class="text-destructive">{{ t('funds.exportFailed') }}</p>
-      <div v-loading-surface v-if="busy" role="status" class="space-y-2">
+      <TableSkeleton v-if="busy && inline" tall-rows class="min-h-24 flex-1 rounded-lg border" />
+      <div v-loading-surface v-else-if="busy" role="status" class="space-y-2">
         <span class="sr-only">{{ t('common.loading') }}</span>
         <div v-for="i in 5" :key="i" class="grid grid-cols-2 gap-3 rounded-xl border p-3" aria-hidden="true">
           <div class="h-4 rounded bg-muted loading-placeholder" />

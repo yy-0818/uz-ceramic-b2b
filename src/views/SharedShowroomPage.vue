@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import ShowroomLoading from '@/components/product/ShowroomLoading.vue'
 import { pageSection } from '@/components/ui/pageSection'
-import { computed } from 'vue'
+import { h, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { sharedShowroom } from '@/lib/sharedShowroom'
 import { useI18n } from '@/lib/i18n'
 import { roomSize } from '@/lib/roomPlan'
-const Facade = pageSection(() => import('@/components/product/FacadeShowroom.vue'))
-const Room = pageSection(() => import('@/components/product/ProductShowroom.vue'))
+const loadingScene = () => h(ShowroomLoading, { label: t('gallery.title') })
+const Facade = pageSection(() => import('@/components/product/FacadeShowroom.vue'), loadingScene)
+const Room = pageSection(() => import('@/components/product/ProductShowroom.vue'), loadingScene)
 const route = useRoute()
 const { t } = useI18n()
 const plan = computed(() => sharedShowroom(route.query.plan))

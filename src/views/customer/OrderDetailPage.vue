@@ -333,18 +333,27 @@ const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
     <Card v-loading-surface v-if="ordersApi.detailLoading.value && !order" class="overflow-hidden">
       <div role="status" data-testid="detail-loading" class="divide-y">
         <span class="sr-only">{{ t('common.loading') }}</span>
-        <div class="grid gap-3 bg-primary/5 p-5 sm:grid-cols-3">
-          <Skeleton v-for="i in 3" :key="i" class="h-12 rounded-xl" />
+        <div class="flex items-center gap-2 px-3 py-3 sm:px-5">
+          <Skeleton class="size-4" />
+          <Skeleton class="h-5 w-2/5 max-w-48" />
+          <Skeleton class="h-5 w-14 rounded-full" />
+          <Skeleton class="ml-auto size-11 rounded-lg" />
         </div>
-        <div class="space-y-4 p-5">
+        <div class="grid grid-cols-2 gap-2 px-3 py-3 sm:px-5 lg:grid-cols-4">
+          <Skeleton v-for="i in 4" :key="i" class="h-12 rounded-lg" />
+        </div>
+        <div class="space-y-4 px-3 py-3 sm:px-5">
           <Skeleton class="h-5 w-28" />
           <div v-for="i in 4" :key="i" class="flex items-center gap-4">
-            <Skeleton class="h-12 w-12" />
-            <Skeleton class="h-4 flex-1 max-w-48" />
-            <Skeleton class="ml-auto h-4 w-16" />
+            <div class="min-w-0 flex-1 space-y-2">
+              <Skeleton class="h-4 w-4/5 max-w-48" />
+              <Skeleton class="h-3 w-2/5 max-w-20" />
+            </div>
+            <Skeleton class="h-4 w-1/5 max-w-20" />
+            <Skeleton class="h-4 w-1/5 max-w-16" />
           </div>
         </div>
-        <div class="grid gap-4 p-5 md:grid-cols-2">
+        <div class="grid gap-4 px-3 py-3 sm:px-5 md:grid-cols-2">
           <Skeleton class="h-28" />
           <Skeleton class="h-28" />
         </div>

@@ -8,6 +8,7 @@ import ReviewPage from './ReviewPage.vue'
 import { useReviewLabels } from '@/lib/reviewLabels'
 import LedgerHistory from '@/components/LedgerHistory.vue'
 import Select from '@/components/ui/Select.vue'
+import Skeleton from '@/components/ui/Skeleton.vue'
 import DataLoading from '@/components/ui/DataLoading.vue'
 
 import { computed, nextTick, ref, watch, onBeforeUnmount, onMounted } from 'vue'
@@ -375,7 +376,26 @@ const pullEnabled = onPageRefresh(
           </Button>
         </div>
 
-        <div v-if="summaries.length" class="border-t bg-muted/30">
+        <div v-if="!desktop && busy && !rows.length" class="border-t bg-muted/30" aria-hidden="true">
+          <div
+            v-for="i in currency ? 1 : 2"
+            :key="i"
+            class="funds-currency grid min-w-0 items-center gap-x-3 px-3 py-2"
+          >
+            <div class="space-y-2">
+              <Skeleton class="h-4 w-4/5" />
+              <Skeleton class="h-3 w-2/3" />
+            </div>
+            <div class="funds-values grid gap-x-3 gap-y-1">
+              <div v-for="j in 2" :key="j" class="flex h-5 items-center justify-between">
+                <Skeleton class="h-3 w-1/5" />
+                <Skeleton class="h-4 w-1/2" />
+              </div>
+            </div>
+          </div>
+          <p class="px-3 pb-2 text-xs text-muted-foreground">{{ t('funds.note') }}</p>
+        </div>
+        <div v-else-if="summaries.length" class="border-t bg-muted/30">
           <div class="funds-summary grid tabular-nums">
             <article
               v-for="s in summaries"
@@ -412,7 +432,25 @@ const pullEnabled = onPageRefresh(
       </div>
       <div class="glass funds-details md:flex md:flex-col md:min-h-32 md:flex-1 md:overflow-hidden">
         <div ref="details" class="rounded-t-[inherit] md:overflow-auto md:min-h-0 md:flex-1">
-          <DataLoading v-if="busy && !rows.length" />
+          <div
+            v-if="!desktop && busy && !rows.length"
+            role="status"
+            :aria-label="t('common.loading')"
+            class="divide-y px-3"
+          >
+            <div v-for="i in 4" :key="i">
+              <div class="relative py-3">
+                <Skeleton v-if="canReconcile" class="absolute right-0 top-1 h-11 w-16 rounded-xl" />
+                <div class="flex h-7 items-center"><Skeleton class="h-4 w-2/5" /></div>
+                <div class="mt-1 flex h-6 items-center justify-between">
+                  <Skeleton class="h-3 w-1/5" />
+                  <Skeleton class="h-4 w-1/3" />
+                </div>
+              </div>
+              <Skeleton v-if="canReconcile" class="mb-2 h-11 rounded-lg" />
+            </div>
+          </div>
+          <DataLoading v-else-if="busy && !rows.length" />
           <p v-else-if="!shown.length" class="py-10 text-center text-muted-foreground">
             {{ busy ? t('common.loading') : failed ? '—' : t('externalCustomers.noResults') }}
           </p>

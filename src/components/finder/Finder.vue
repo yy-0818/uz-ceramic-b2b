@@ -7,7 +7,8 @@ import { onPageRefresh } from '@/composables/usePageRefresh'
 import { signal } from '@/lib/usageSignal'
 import { ref, computed, watch, shallowRef, onActivated, onDeactivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { createReusableTemplate, useLocalStorage, useWindowSize } from '@vueuse/core'
+import { useFinderLayout } from './useFinderLayout'
+import { createReusableTemplate, useLocalStorage } from '@vueuse/core'
 import MobileActions from '@/components/ui/MobileActions.vue'
 import { useSales } from '@/views/trade/access'
 import { useTradeWords } from '@/views/trade/words'
@@ -77,8 +78,7 @@ const fav = computed<boolean>(
   (previous) => customer.value && (route.path === '/catalog' ? route.query.hub === 'fav' : !!previous),
 )
 const showFilters = ref(false)
-const { width } = useWindowSize()
-const phone = computed(() => width.value < 768)
+const { width, phone, mode } = useFinderLayout(props.uid)
 const searchHint = computed(() =>
   phone.value ? t(width.value < 410 ? 'workspace.modelSearch' : 'modify.search') : t('common.search') + ' · 600×600',
 )
@@ -87,15 +87,6 @@ const [DefineModes, FinderModes] = createReusableTemplate()
 const viewNames = computed(() => ({ grid: t('catalogUi.gallery'), list: t('catalogUi.list'), table: w('table') }))
 const canBatch = computed(() => appUser.value && accessible(appUser.value, '/purchase'))
 const key = 'finder:' + props.uid + ':'
-const mobileMode = useLocalStorage(key + 'phone', appUser.value?.role === 'admin' ? 'list' : 'grid')
-const desktopMode = useLocalStorage(key + 'desktop', appUser.value?.role === 'admin' ? 'table' : 'grid')
-const mode = computed({
-  get: () => (phone.value ? mobileMode.value : desktopMode.value),
-  set: (v: string) => {
-    if (phone.value) mobileMode.value = v
-    else desktopMode.value = v
-  },
-})
 const recent = useLocalStorage<string[]>(key + 'recent', [])
 const saved = useLocalStorage(key + 'filter', '')
 const q = ref(''),

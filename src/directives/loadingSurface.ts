@@ -110,9 +110,12 @@ export const vLoadingSurface: ObjectDirective<HTMLElement> = {
   mounted(el) {
     el.dataset.loadingSurface = ''
   },
-  beforeUnmount(el) {
+  beforeUnmount(el, { modifiers }) {
     const host = el.parentElement
     if (
+      // Phone panels often resolve in stages. Never translate their controls or
+      // overlay a second skeleton. Only fixed-frame gallery cards crossfade.
+      (!modifiers.gallery && window.matchMedia('(max-width: 767px)').matches) ||
       !host ||
       leaving.has(host) ||
       !el.isConnected ||

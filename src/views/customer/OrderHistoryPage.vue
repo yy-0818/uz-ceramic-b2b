@@ -523,13 +523,33 @@ const pullEnabled = onPageRefresh(
         v-loading-surface
         v-if="!ordersApi.fetched.value && !ordersApi.error.value"
         role="status"
-        class="divide-y overflow-hidden"
+        class="overflow-hidden lg:divide-y"
       >
         <span class="sr-only">{{ t('common.loading') }}</span>
+        <div class="grid gap-2 bg-muted/40 p-2 lg:hidden">
+          <div v-for="i in 3" :key="i" class="order-tile space-y-1.5 p-3">
+            <div class="flex items-center justify-between gap-2">
+              <Skeleton class="h-4 w-2/5" />
+              <Skeleton class="h-5 w-16 rounded-full" />
+            </div>
+            <div class="flex h-9 flex-col justify-between">
+              <Skeleton class="h-4 w-1/3" />
+              <Skeleton class="h-3 w-2/3" />
+            </div>
+            <div class="flex h-5 items-center justify-between">
+              <Skeleton class="h-3 w-1/3" />
+              <Skeleton class="h-4 w-1/4" />
+            </div>
+            <div class="flex items-center justify-between border-t pt-2">
+              <Skeleton class="h-4 w-20" />
+              <Skeleton class="size-11 rounded-lg" />
+            </div>
+          </div>
+        </div>
         <div
           v-for="i in 8"
           :key="i"
-          class="grid grid-cols-[1fr_auto] items-center gap-3 p-4 lg:grid-cols-[1.3fr_1fr_1.5fr_.6fr_.8fr_.8fr_.4fr]"
+          class="hidden items-center gap-3 p-4 lg:grid lg:grid-cols-[1.3fr_1fr_1.5fr_.6fr_.8fr_.8fr_.4fr]"
         >
           <Skeleton class="h-4 w-32 max-w-full" />
           <Skeleton class="h-5 w-16 rounded-full lg:order-6" />

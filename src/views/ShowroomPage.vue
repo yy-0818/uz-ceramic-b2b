@@ -12,7 +12,7 @@ const inStock = ref(false),
   planArea = ref(0),
   planLoss = ref(5)
 
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { h, computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useAuth } from '@/composables/useAuth'
 import { roomSize, spaces, defaults, readPlan, areas, type Plan } from '@/lib/roomPlan'
 import { sharedShowroom, type Snapshot } from '@/lib/sharedShowroom'
@@ -56,8 +56,17 @@ import Select from '@/components/ui/Select.vue'
 import Card from '@/components/ui/Card.vue'
 import Button from '@/components/ui/Button.vue'
 import Input from '@/components/ui/Input.vue'
-const Facade = pageSection(() => import('@/components/product/FacadeShowroom.vue'))
-const Preview = pageSection(() => import('@/components/product/ProductMaterialPreview.vue'))
+const loadingScene = () => h(ShowroomLoading, { label: t('gallery.title') })
+const Facade = pageSection(() => import('@/components/product/FacadeShowroom.vue'), loadingScene)
+const Preview = pageSection(
+  () => import('@/components/product/ProductMaterialPreview.vue'),
+  () =>
+    h(
+      'span',
+      { role: 'status', class: 'absolute inset-x-0 top-1/2 text-center pointer-events-none' },
+      t('common.loading'),
+    ),
+)
 const { t } = useI18n()
 const route = useRoute()
 const { fetchCatalogSummary } = useProducts()

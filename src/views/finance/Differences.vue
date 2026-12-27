@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { vLoadingSurface } from '@/directives/loadingSurface'
+import TableSkeleton from '@/components/ui/TableSkeleton.vue'
 import { usePagePull } from '@/composables/usePageRefresh'
 import { ref, computed, watch } from 'vue'
 import { until } from '@vueuse/core'
@@ -183,7 +183,7 @@ const pullEnabled = usePagePull()
     <p class="text-xs text-muted-foreground">UZS · {{ l('note') }}</p>
     <p v-if="failed" role="alert">{{ t('funds.failed') }}</p>
     <p v-else-if="error" role="alert">{{ l(error) }}</p>
-    <div v-loading-surface v-if="busy || loading" class="h-48 rounded-xl bg-muted loading-placeholder" />
+    <TableSkeleton v-if="busy || loading" tall-header class="rounded-xl border max-md:max-h-[65dvh]" />
     <div v-else-if="groups.length" class="overflow-auto rounded-xl border bg-card max-md:max-h-[65dvh]">
       <table class="w-full whitespace-nowrap text-right tabular-nums">
         <thead class="sticky top-0 z-20 bg-card">
