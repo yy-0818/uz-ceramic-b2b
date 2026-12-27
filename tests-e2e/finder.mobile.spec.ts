@@ -145,7 +145,7 @@ window.__directoryCalls =`,
       await (await openTools()).getByRole('button', { name: '展示模式' }).click()
       await expect(page.locator('dialog[open]')).not.toContainText('L1')
       await shot('display')
-      await page.getByText('退出展示').click()
+      await page.getByRole('button', { name: '退出展示' }).click()
       await nav.getByRole('link', { name: '我的收藏' }).click()
       await expect(finder.locator('article')).toHaveCount(3)
       await shot('favorites')
@@ -285,4 +285,58 @@ test('finder wraps small phone filters and permits only authorized links in four
     await expect(menu).toBeHidden()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
   }
+})
+
+test('finder crops caption bands and appends lazy thumbnails while scrolling', async ({ page, isMobile, baseURL }) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
+  await page.setViewportSize({ width: isMobile ? 390 : 1080, height: 700 })
+  await page.addInitScript(() => {
+    localStorage.setItem('app:locale', 'zh')
+    localStorage.setItem('finder:admin-1:phone', 'grid')
+    localStorage.setItem('finder:admin-1:desktop', 'grid')
+  })
+  const mock = uiSupabaseModule.replace(
+    "if (name === 'catalog_compact')",
+    "if (name === 'catalog_compact') return {data:Array.from({length:55},(_,i)=>['item'+i,'A12F'+(100+i),'12F',i===1?null:'/sample.svg?'+i,'',1.44,null,i,35,0,['D1']])};$&",
+  )
+  await page.route(/\/src\/lib\/supabase\.ts.*/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.route('**/sample.svg?*', (r) =>
+    r.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="tan"/><rect y="276" width="400" height="24"/><text x="150" y="295" fill="white" font-size="18">010400001369</text></svg>',
+    }),
+  )
+  await page.goto('/catalog?hub=find')
+  const tiles = page.locator('.finder .tile')
+  await expect(tiles).toHaveCount(24)
+  const photo = tiles.first().locator('img')
+  await expect(photo).toHaveAttribute('loading', 'lazy')
+  await expect
+    .poll(() => photo.evaluate((el) => Number(el.style.getPropertyValue('--tile-visible'))))
+    .toBeCloseTo(0.92, 1)
+  for (const n of [48, 55]) {
+    await tiles.last().scrollIntoViewIfNeeded()
+    await expect(tiles).toHaveCount(n)
+  }
+
+  if (isMobile) await page.locator('.finder .mobile-more').click()
+  await page.getByRole('button', { name: '展示模式', exact: true }).click()
+  const dialog = page.locator('dialog.showcase')
+  await expect(dialog.getByRole('button', { name: /仅看有图.*54/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByText('A12F101')).toHaveCount(0)
+  await dialog.getByRole('button', { name: /全部.*55/ }).click()
+  await expect(dialog.getByRole('button', { name: /A12F101/ })).toBeDisabled()
+  await dialog.getByText('A12F100').click()
+  await expect(dialog.locator('section img').first()).toBeVisible()
+  await dialog.getByRole('button', { name: '下一款' }).click()
+  await expect(dialog.locator('header')).toContainText('A12F102')
+  await page.keyboard.press('Escape')
+  await expect(dialog.getByRole('button', { name: /A12F102/ })).toBeFocused()
+  await dialog.getByRole('button', { name: /仅看有图/ }).click()
+  await dialog.locator('.card').last().scrollIntoViewIfNeeded()
+  await expect(dialog.locator('.card')).toHaveCount(48)
+  await dialog.getByRole('button', { name: '退出展示' }).click()
+  await expect(dialog).not.toBeVisible()
 })

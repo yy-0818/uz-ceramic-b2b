@@ -221,7 +221,8 @@ test.describe('finder first page', () => {
     await page.evaluate(() => Reflect.get(window, 'releaseSummary')(true))
     await expect(page.locator('.phone-head .count')).toContainText('27')
     await page.evaluate(() => Reflect.get(window, 'releasePage')())
-    await page.getByRole('button', { name: '加载更多', exact: true }).click()
+    await expect(page.getByRole('button', { name: '加载更多', exact: true })).toHaveCount(0)
+    await page.locator('.finder .tile').nth(23).scrollIntoViewIfNeeded()
     await expect(page.locator('.finder .tile')).toHaveCount(27)
   })
   test('a failed summary keeps the first page and pull retry completes it', async ({ page }) => {

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { finderMark, finderTiming } from '@/lib/finderTiming'
-import { productImageUrl } from '@/lib/productImages'
-import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
+import ProductThumbnail from '@/components/product/ProductThumbnail.vue'
+import FinderShowcase from './FinderShowcase.vue'
 import Select from '@/components/ui/Select.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { signal } from '@/lib/usageSignal'
 import { ref, computed, watch, shallowRef, onActivated, onDeactivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useFinderLayout } from './useFinderLayout'
-import { createReusableTemplate, useLocalStorage } from '@vueuse/core'
+import { createReusableTemplate, useIntersectionObserver, useLocalStorage } from '@vueuse/core'
 import MobileActions from '@/components/ui/MobileActions.vue'
 import { useSales } from '@/views/trade/access'
 import { useTradeWords } from '@/views/trade/words'
@@ -96,13 +96,14 @@ const q = ref(''),
   group = ref(''),
   stock = ref(false),
   recentOnly = ref(false)
+const pageSize = 24
 const level = ref(1),
   area = ref(''),
   loss = ref('5'),
   minimum = ref(''),
   same = ref(true),
   advanced = ref(false),
-  limit = ref(24)
+  limit = ref(pageSize)
 const marks = ref<string[]>([]),
   busy = ref(false),
   failed = ref(false),
@@ -271,7 +272,7 @@ watch(
     generation++
     busy.value = false
     active.value = undefined
-    limit.value = 24
+    limit.value = pageSize
     failed.value = false
   },
   { flush: 'sync' },
@@ -310,6 +311,15 @@ const results = computed(() =>
     return !best || Math.min(quantity(p), same.value ? best.n : sum) < Math.max(n, 1) ? [] : [{ p, n, best, sum }]
   }),
 )
+const pageEnd = ref<HTMLElement>()
+// A new marker per batch keeps filling tall viewports even if the end never leaves view.
+useIntersectionObserver(
+  pageEnd,
+  (entries) => {
+    if (entries.some((entry) => entry.target === pageEnd.value && entry.isIntersecting)) limit.value += pageSize
+  },
+  { rootMargin: '0px 0px 500px 0px' },
+)
 function moveFocus(event: KeyboardEvent) {
   if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return
   const buttons = [...(event.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>('.tile')]
@@ -318,9 +328,7 @@ function moveFocus(event: KeyboardEvent) {
   event.preventDefault()
   buttons[i + (event.key === 'ArrowDown' ? 1 : -1)]?.focus()
 }
-const display = ref<HTMLDialogElement>(),
-  shown = ref<Product>(),
-  showing = ref(false)
+const display = ref<InstanceType<typeof FinderShowcase>>()
 function open(p: Product, color?: string) {
   const navigate = route.query.product ? router.replace : router.push
   void navigate({
@@ -366,9 +374,6 @@ onDeactivated(() => {
   display.value?.close()
   generation++
   busy.value = false
-})
-watch(shown, (product) => {
-  if (product) signal('view', [product.product_id])
 })
 watch(q, (value, _, cleanup) => {
   const timer = setTimeout(() => {
@@ -420,17 +425,7 @@ const pullEnabled = onPageRefresh(
           <Calculator :size="17" />
           <span>{{ w('find') }}</span>
         </button>
-        <button
-          :title="w('display')"
-          :aria-label="w('display')"
-          @click="
-            () => {
-              shown = undefined
-              showing = true
-              display?.showModal()
-            }
-          "
-        >
+        <button :title="w('display')" :aria-label="w('display')" @click="display?.open()">
           <Monitor :size="17" />
           <span>{{ w('display') }}</span>
         </button>
@@ -707,15 +702,7 @@ const pullEnabled = onPageRefresh(
           :disabled="picks.length >= 100 && !picks.includes(p.product_id)"
         />
         <button class="tile" @click="open(p, best?.code)">
-          <span v-if="p.image_url" class="photo relative block overflow-hidden">
-            <ProgressivePhoto
-              :src="productImageUrl(p.image_url, 'list') ?? undefined"
-              loading="lazy"
-              decoding="async"
-              alt=""
-              class="absolute inset-0 size-full object-cover"
-            />
-          </span>
+          <ProductThumbnail v-if="p.image_url" :url="p.image_url" class="photo border-0" />
           <span v-else class="blank"><Photo /></span>
           <span class="title">
             <strong>{{ p.model }}</strong>
@@ -767,41 +754,8 @@ const pullEnabled = onPageRefresh(
     <p v-if="preview && !loadFailed" role="status" class="py-3 text-center text-sm text-muted-foreground">
       {{ t('common.loading') }}
     </p>
-    <button v-if="results.length > limit" @click="limit += 24">{{ w('more') }}</button>
-    <dialog ref="display" class="showcase" @close="showing = false">
-      <button class="sticky top-0 bg-card" @click="display?.close()">{{ w('exit') }} ×</button>
-      <button v-if="shown" @click="shown = undefined">← {{ w('all') }}</button>
-      <div v-if="shown" class="text-center">
-        <h2>{{ shown.model }} · {{ sizeOf(shown) }}</h2>
-        <div
-          v-for="url in [...new Set([shown.image_url, ...(shown.image_urls || [])].filter(Boolean))]"
-          :key="url!"
-          class="relative mx-auto mt-3 aspect-[4/3] max-h-[75dvh] overflow-hidden"
-        >
-          <ProgressivePhoto
-            :src="url!"
-            alt=""
-            class="absolute inset-0 size-full object-contain"
-            loading="lazy"
-            decoding="async"
-          />
-        </div>
-      </div>
-      <div v-else-if="showing" class="tiles grid">
-        <button v-for="{ p } in results" :key="p.product_id" class="!block" @click="shown = p">
-          <span v-if="p.image_url" class="photo relative block overflow-hidden">
-            <ProgressivePhoto
-              :src="productImageUrl(p.image_url, 'list') ?? undefined"
-              loading="lazy"
-              decoding="async"
-              alt=""
-              class="absolute inset-0 size-full object-cover"
-            />
-          </span>
-          {{ p.model }} · {{ sizeOf(p) }}
-        </button>
-      </div>
-    </dialog>
+    <div v-if="results.length > limit" :key="limit" ref="pageEnd" class="h-px" aria-hidden="true" />
+    <FinderShowcase ref="display" :rows="results" />
   </section>
 </template>
 <style scoped>
@@ -914,17 +868,6 @@ small {
 .table .nums {
   @apply sm:flex-row sm:w-1/2 sm:justify-around sm:items-center;
 }
-.showcase {
-  width: 100vw;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
-  margin: 0;
-  @apply bg-background text-foreground p-4;
-}
-.showcase::backdrop {
-  background: var(--background);
-}
 @media (max-width: 640px) {
   .tiles.grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -972,9 +915,6 @@ button:disabled {
 }
 .table article.selected {
   @apply bg-primary/10;
-}
-.showcase > button {
-  @apply z-10 shadow-sm border;
 }
 @media (hover: hover) {
   article:hover {
