@@ -1046,27 +1046,6 @@ html.theme-transition::view-transition-new(root) {
 }
 
 @media (min-width: 768px) {
-  .studio .bounded-page ~ .chat-fab {
-    top: 8px;
-    bottom: auto;
-    right: calc(clamp(16px, 1.4vw, 24px) + 156px);
-    height: 40px;
-    width: 40px;
-    background: transparent;
-    color: hsl(var(--foreground));
-    box-shadow: none;
-    border-radius: 10px;
-  }
-  .studio .bounded-page ~ .chat-fab svg {
-    @apply size-5;
-  }
-  .studio .bounded-page ~ .chat-fab:is(:hover, :focus-visible) {
-    color: hsl(var(--primary));
-    background: hsl(var(--muted));
-  }
-  .studio .bounded-page:has(~ .chat-fab) .app-header > div:last-child {
-    padding-left: 48px;
-  }
   .studio .bounded-page .surface-card {
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;

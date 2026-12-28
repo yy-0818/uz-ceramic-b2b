@@ -56,6 +56,7 @@ import { pilotAccess } from '@/lib/pilotAccess'
 import ChatWindow from '@/components/chat/ChatWindow.vue'
 import AssistantHost from '@/components/chat/AssistantHost.vue'
 import PushWelcome from '@/components/chat/PushWelcome.vue'
+import LaunchNotice from '@/components/chat/LaunchNotice.vue'
 import NotificationBell from '@/components/chat/NotificationBell.vue'
 
 const { t } = useI18n()
@@ -174,7 +175,7 @@ const primaryItems = computed<NavItem[]>(() => {
   if (isTestCustomer.value) return navItems.value
   return picked
 })
-const chatInNav = computed(() => primaryItems.value.some((item) => item.to === '/chat'))
+
 const hasRowMenus = computed(
   () => route.path === '/admin/accounts' || route.name === 'settings.staff' || route.name === 'settings.testCustomers',
 )
@@ -426,8 +427,8 @@ const onBack = usePageBack()
     class="studio min-h-dvh flex flex-col md:flex-row"
     :class="{
       'product-detail': productDetail,
-      'daily-receipts': route.name === 'receipts',
-      'dock-chat': canChat && hasRowMenus && !chatInNav,
+
+      'dock-chat': canChat && hasRowMenus,
     }"
   >
     <!-- Desktop navigation uses the same role-aware destinations as mobile. -->
@@ -587,6 +588,7 @@ const onBack = usePageBack()
         <QuickSearch :items="navItems" :density="density" :test-user="isTestCustomer" @density="density = $event" />
         <div class="flex shrink-0 items-center md:gap-1">
           <NotificationBell v-if="appUser && allows(appUser, 'notifications') && !isGuest && !isTestCustomer" />
+          <LaunchNotice v-else-if="appUser" :key="appUser.id" />
           <LocaleMenu v-if="!isGuest" />
           <ThemeToggle v-if="!isGuest" />
         </div>
@@ -668,7 +670,7 @@ const onBack = usePageBack()
       :key="'push-' + appUser.id"
       :owner="appUser.id"
     />
-    <ChatWindow v-if="pilotUser && pilotUser === appUser?.id" :key="pilotUser" pilot />
+    <ChatWindow v-if="route.name !== 'chat' && pilotUser && pilotUser === appUser?.id" :key="pilotUser" pilot />
     <AssistantHost
       v-if="chatOwner && appUser"
       :key="
@@ -686,21 +688,6 @@ const onBack = usePageBack()
       v-if="appUser && canChat"
       :key="appUser.id"
       fab-size="sm"
-      :hide-mobile-trigger="
-        route.name === 'purchase' ||
-        route.name === 'sales' ||
-        route.name === 'showroom' ||
-        productDetail ||
-        route.path === '/notifications' ||
-        ((route.name === 'workspace' ||
-          hasRowMenus ||
-          route.name === 'inventory' ||
-          route.name === 'receipts' ||
-          route.path === '/catalog' ||
-          route.path === '/admin/products' ||
-          route.path.startsWith('/orders')) &&
-          chatInNav)
-      "
       :position="
         route.path === '/checkout'
           ? { bottom: 'var(--checkout-chat-bottom)' }
@@ -728,10 +715,6 @@ const onBack = usePageBack()
   .product-detail .workspace {
     --gutter: clamp(3rem, 3.65vw, 6rem);
   }
-}
-.daily-receipts :deep(.chat-fab:not(:hover, :focus-visible)) {
-  width: 1.75rem;
-  opacity: 0.65;
 }
 .product-detail :deep(.chat-fab) {
   width: 2.75rem;
@@ -897,7 +880,7 @@ const onBack = usePageBack()
 }
 
 @media (max-width: 767px) {
-  /* With a customized tab bar, keep chat reachable outside the scrolling rows. */
+  /* Keep chat reachable outside the scrolling rows. */
   .dock-chat .mobile-nav {
     right: 4rem;
   }

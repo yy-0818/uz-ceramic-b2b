@@ -50,7 +50,16 @@ async function send(j: Job) {
     )
   )
     return 410
-  const body = messages[j.kind]?.[['zh', 'ru', 'uz', 'en'].indexOf(j.lang)]
+  const localized =
+    j.kind === 'system' && j.link === '/chat?room=ai'
+      ? [
+          '📢 TilePort AI 客服已上线，点这里体验智能选砖和功能引导。',
+          '📢 ИИ-помощник TilePort уже здесь! Подберите плитку и найдите нужный раздел.',
+          '📢 TilePort AI yordamchisi ishga tushdi! Plitka tanlang va kerakli bo‘limni toping.',
+          '📢 Meet the TilePort AI assistant. Tap to choose tiles or find a feature.',
+        ]
+      : messages[j.kind]
+  const body = localized?.[['zh', 'ru', 'uz', 'en'].indexOf(j.lang)]
   if (!body) return 400
   const req = webpush.generateRequestDetails(
     { endpoint: j.endpoint, keys: { p256dh: j.p256dh, auth: j.auth_key } },

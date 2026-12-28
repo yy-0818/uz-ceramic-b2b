@@ -4,7 +4,6 @@ import { defineAsyncComponent, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { MessageCircleMore, X, Maximize2 } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
-import { isCartPanelOpen } from '@/composables/useFabState'
 import { useMessaging } from '@/composables/chat/messaging'
 import ChatDesk from './ChatDesk.vue'
 const PilotAssistant = defineAsyncComponent(() => import('./PilotAssistant.vue'))
@@ -12,7 +11,6 @@ excludePageRefresh()
 const props = defineProps<{
   pilot?: boolean
   position?: { bottom?: string; right?: string }
-  hideMobileTrigger?: boolean
   fabSize?: string
 }>()
 const { t } = useI18n()
@@ -29,11 +27,10 @@ watch(
 )
 </script>
 <template>
-  <Transition v-if="(pilot || owner) && !isCartPanelOpen" name="chat-window" mode="out-in">
+  <Transition v-if="pilot || owner" name="chat-window" mode="out-in">
     <button
       v-if="!open"
-      class="chat-fab fixed z-40 right-0 bottom-24 rounded-l-full rounded-r-none bg-primary text-primary-foreground shadow-lg w-12 h-12 place-items-center"
-      :class="hideMobileTrigger ? 'hidden md:grid' : 'grid'"
+      class="chat-fab fixed grid z-[45] right-0 bottom-24 rounded-l-full rounded-r-none bg-primary text-primary-foreground shadow-lg w-12 h-12 place-items-center"
       :style="position"
       :aria-label="t('chat.title')"
       @click="open = true"

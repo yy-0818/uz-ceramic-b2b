@@ -158,7 +158,10 @@ test.describe('touch actions in short viewports', () => {
   test('account row actions remain accessible in a nested scrolling panel', async ({ page }) => {
     await page.goto('/admin/accounts')
     await expect(page.locator('.mobile-nav a[href="/chat"]')).toBeVisible()
-    await expect(page.locator('.chat-fab')).toBeHidden()
+    await page.locator('.chat-fab').tap()
+    await expect(page.locator('#global-chat-panel')).toBeVisible()
+    await page.locator('#global-chat-panel header button').first().tap()
+    await expect(page.locator('.chat-fab')).toBeVisible()
     await page.locator('[data-row-menu]').first().tap()
     const menu = page.getByRole('menu')
     await expectTappable(menu)

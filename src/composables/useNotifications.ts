@@ -1,3 +1,4 @@
+import { aiCampaign, aiLaunchText } from '@/lib/aiLaunch'
 import { configurePush, pushEnabled, pushBusy, pushSupported, pushError } from '@/lib/webPush'
 import { invalidatePages } from '@/lib/pageCache'
 /**
@@ -305,6 +306,7 @@ function create() {
   const renderText = (n: Notification) => {
     const kind = n.payload?.kind_key || n.kind
     const payload = n.payload || {}
+    if (n.kind === 'system' && payload.campaign === aiCampaign) return aiLaunchText(locale.value, Boolean(n.link))
     if (kind === 'order_assigned') return { title: exceptionText('assigned'), body: n.body }
     if (kind === 'restocked') return { title: t('desk.ready'), body: n.body }
     if (kind === 'stock_receipt' || kind === 'chat_message' || kind === 'order_status') {
