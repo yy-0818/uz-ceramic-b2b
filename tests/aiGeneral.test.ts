@@ -144,3 +144,48 @@ it('rejects unknown roles, enforces quota before inference and rechecks access o
   expect((await frames(await ask())).at(-1)).toEqual({ type: 'done', mode: 'denied' })
   expect(changed.charges).toHaveLength(2)
 })
+
+it('lets Safari reuse a preflight without caching AI responses or authorizing a POST', async () => {
+  const { paths } = mockServices()
+  const opts = await handle(new Request('https://edge.invalid', { method: 'OPTIONS' }))
+  expect(opts.headers.get('Access-Control-Max-Age')).toBe('600')
+  expect(opts.headers.get('Access-Control-Allow-Methods')).toContain('POST')
+  expect(opts.headers.get('Access-Control-Allow-Headers')).toContain('x-region')
+  const anonymous = await handle(new Request('https://edge.invalid', { method: 'POST' }))
+  expect(anonymous.status).toBe(401)
+  expect(anonymous.headers.get('Cache-Control')).toContain('no-store')
+  expect(paths).toEqual([])
+})
+
+it('opens the stream after authorization and quota, before a slow stock read completes', async () => {
+  const calls: string[] = []
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  vi.stubGlobal('fetch', async (url: string) => {
+    const path = new URL(url).pathname
+    calls.push(path)
+    if (path === '/auth/v1/user') return Response.json({ id: 'staff' })
+    if (path.endsWith('/tp_ai_session')) return Response.json('admin')
+    if (path.endsWith('/tp_ai_charge')) return Response.json('reserved')
+    if (path.endsWith('/tp_admin_ai_catalog')) {
+      await held
+      return new Response(null, { status: 403 })
+    }
+    throw Error('no inference on catalog failure')
+  })
+  const response = await ask({ question: '全库多少箱？' })
+  const stream = events(response.body!)
+  expect((await stream.next()).value).toEqual({ type: 'start' })
+  expect(calls).toEqual([
+    '/auth/v1/user',
+    '/rest/v1/rpc/tp_ai_session',
+    '/rest/v1/rpc/tp_ai_charge',
+    '/rest/v1/rpc/tp_admin_ai_catalog',
+  ])
+  release()
+  expect((await stream.next()).value).toEqual({ type: 'done', mode: 'offline' })
+  expect((await stream.next()).done).toBe(true)
+  expect(calls).toHaveLength(4)
+})

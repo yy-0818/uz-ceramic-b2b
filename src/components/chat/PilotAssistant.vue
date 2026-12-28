@@ -13,7 +13,8 @@ import { supabase } from '@/lib/supabase'
 import { loadTestProducts, testProducts } from '@/lib/testCatalog'
 import { classify, matchStock, stockReply, type Filter } from '@/lib/aiPilot'
 import { pilotAccess } from '@/lib/pilotAccess'
-import { assistantLabels, labels, starters } from '@/lib/pilotLabels'
+import { assistantErrors, assistantLabels, labels, starters } from '@/lib/pilotLabels'
+import { AssistantTimeout, withAssistantDeadline } from '@/lib/assistantDeadline'
 const { locale } = useI18n()
 const l = computed(() => labels[locale.value])
 const question = ref(''),
@@ -121,39 +122,42 @@ function trackScroll() {
 async function parse(turn: Turn) {
   const controller = new AbortController()
   active = controller
-  const timer = setTimeout(() => controller.abort(), 40000)
   try {
-    const { data, error: err } = await supabase.functions.invoke('tileport-ai-chat', {
-      // Run near the inventory and quota database to avoid multiple cross-region round trips.
-      region: FunctionRegion.ApNortheast1,
-      body: {
-        question: turn.q,
-        requestId: turn.id,
-        stream: true,
-        answer: true,
-        locale: turn.lang,
-        previous: general.value ? undefined : context.value,
-      },
-      signal: controller.signal,
-    })
-    if (err) {
-      if (err.context?.status === 403 || err.context?.status === 401) throw err
-      return
-    }
-    if (!(data instanceof Response)) return data
-    if (!data.body) return
-    for await (const frame of events(data.body)) {
-      if (!alive) return
-      if (frame.type === 'delta' && typeof frame.delta === 'string') {
-        turn.answer += frame.delta
-        scroll()
+    return await withAssistantDeadline(controller, async (progress) => {
+      const { data, error: err } = await supabase.functions.invoke('tileport-ai-chat', {
+        // Run near the inventory and quota database to avoid multiple cross-region round trips.
+        region: FunctionRegion.ApNortheast1,
+        body: {
+          question: turn.q,
+          requestId: turn.id,
+          stream: true,
+          answer: true,
+          locale: turn.lang,
+          previous: general.value ? undefined : context.value,
+        },
+        signal: controller.signal,
+      })
+      if (controller.signal.aborted) return
+      if (err) {
+        if (err.context?.status === 403 || err.context?.status === 401) return { mode: 'denied' }
+        return
       }
-      if (frame.type === 'done') return frame
-    }
+      if (!(data instanceof Response)) return data
+      if (!data.body) return
+      progress('answer')
+      for await (const frame of events(data.body)) {
+        if (!alive || controller.signal.aborted) return
+        if (frame.type === 'delta' && typeof frame.delta === 'string' && frame.delta) {
+          progress('stream')
+          turn.answer += frame.delta
+          scroll()
+        }
+        if (frame.type === 'done') return frame
+      }
+    })
   } catch (e) {
-    if (e instanceof Error && 'context' in e) throw e
+    if (e instanceof AssistantTimeout && props.customer) throw e
   } finally {
-    clearTimeout(timer)
     active = undefined
   }
 }
@@ -212,9 +216,10 @@ async function drain() {
       full.value = false
       try {
         await respond(turn)
-      } catch {
+      } catch (e) {
         turn.failed = true
-        turn.answer = labels[turn.lang].failed
+        turn.mode = 'TilePort'
+        turn.answer = e instanceof AssistantTimeout ? assistantErrors[turn.lang][e.phase] : labels[turn.lang].failed
       } finally {
         turn.pending = false
         scroll()
@@ -261,6 +266,11 @@ async function respond(turn: Turn) {
   turn.mode = ''
   const result = await parse(turn)
   if (!alive) return
+  if (result?.mode === 'denied') {
+    turn.answer = assistantErrors[turn.lang].denied
+    turn.mode = 'TilePort'
+    return
+  }
   if (result?.mode === 'limit') {
     turn.answer = labels[turn.lang].limit
     turn.mode = 'TilePort'
@@ -302,10 +312,13 @@ async function respond(turn: Turn) {
     return
   }
   // Discard any partial answer on disconnect. Never concatenate the offline response.
+  const interrupted = !!turn.answer
   turn.answer = ''
   if (props.customer) {
     turn.mode = 'TilePort'
-    turn.answer = admin.value ? labels[turn.lang].failed : labels[turn.lang].failed + ' · ' + labels[turn.lang].human
+    turn.failed = result?.mode !== 'budget' && result?.mode !== 'duplicate'
+    const failure = interrupted ? assistantErrors[turn.lang].stream : labels[turn.lang].failed
+    turn.answer = admin.value ? failure : failure + ' · ' + labels[turn.lang].human
     return
   }
   const filter = local
@@ -383,7 +396,15 @@ if (!props.customer) void control('status')
             {{ m.answer ? '▍' : '•••' }}
           </span>
         </p>
-        <button v-if="m.failed" class="text-primary" @click="quick(m.q)">{{ l.send }} ↻</button>
+        <button
+          v-if="m.failed"
+          type="button"
+          class="py-2 text-primary disabled:opacity-50"
+          :disabled="busy || blocked"
+          @click="quick(m.q)"
+        >
+          {{ assistantErrors[m.lang].retry }} ↻
+        </button>
         <div v-if="m.choices.length" class="flex flex-wrap gap-2">
           <button
             v-for="name in m.choices"

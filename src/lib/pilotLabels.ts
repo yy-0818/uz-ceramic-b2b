@@ -216,3 +216,34 @@ export const assistantLabels = {
     ],
   },
 }
+
+export const assistantErrors = {
+  zh: {
+    connect: '连接超时，请检查网络后重试。',
+    answer: '等待回答超时，请稍后重试。',
+    stream: '回复中断，未能收到完整回答。',
+    denied: '当前登录已失效或没有 AI 客服权限，请重新登录或联系管理员。',
+    retry: '重试',
+  },
+  en: {
+    connect: 'Connection timed out. Check your network and try again.',
+    answer: 'The reply took too long. Please try again later.',
+    stream: 'The connection closed before the reply was complete.',
+    denied: 'Your session has expired or you lack access. Sign in again or contact an administrator.',
+    retry: 'Retry',
+  },
+  ru: {
+    connect: 'Время подключения истекло. Проверьте сеть и повторите попытку.',
+    answer: 'Время ожидания ответа истекло. Повторите попытку позже.',
+    stream: 'Соединение прервалось до получения полного ответа.',
+    denied: 'Сеанс истёк или нет доступа к помощнику. Войдите снова или обратитесь к администратору.',
+    retry: 'Повторить',
+  },
+  uz: {
+    connect: 'Ulanish vaqti tugadi. Tarmoqni tekshirib, qayta urinib ko‘ring.',
+    answer: 'Javob kutish vaqti tugadi. Keyinroq qayta urinib ko‘ring.',
+    stream: 'Javob to‘liq kelmasdan aloqa uzildi.',
+    denied: 'Seans tugagan yoki ruxsat yo‘q. Qayta kiring yoki administratorga murojaat qiling.',
+    retry: 'Qayta urinish',
+  },
+}

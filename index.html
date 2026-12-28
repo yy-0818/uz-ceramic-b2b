@@ -120,7 +120,14 @@
         function moduleError(event) {
           if (event.target instanceof HTMLScriptElement && event.target.type === 'module') retry()
         }
-        const deadline = setTimeout(retry, 15000)
+        let deadline = setTimeout(retry, 15000)
+        shell.addEventListener('startup-profile-read', () => {
+          // A verified session is progressing. Let each 25s profile read settle
+          // before recovering. A stuck module or getSession still has a 15s limit.
+          clearTimeout(deadline)
+          stalled = false
+          deadline = setTimeout(retry, 28000)
+        })
         window.addEventListener('error', moduleError, true)
         window.addEventListener('online', resume)
         document.addEventListener('visibilitychange', resume)

@@ -11,27 +11,55 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.route(client, (route) => route.fulfill({ contentType: 'application/javascript', body: uiSupabaseModule }))
 })
 
+test('slow administrator profile restoration keeps the first settings page and chat entry', async ({ page }) => {
+  await page.clock.install()
+  let loads = 0
+  const body =
+    uiSupabaseModule +
+    `
+    admin.is_super_admin = false
+    const rpc = supabase.rpc
+    supabase.rpc = async (name, args) => {
+      if (name !== 'catalog_startup_preview') return rpc(name, args)
+      await new Promise(resolve => window.releaseProfile = resolve)
+      return {data: { profile: admin }, error: null}
+    }
+  `
+  await page.route(client, (route) => {
+    loads++
+    return route.fulfill({ contentType: 'application/javascript', body })
+  })
+  await page.goto('/settings')
+  await page.waitForFunction(() => !!Reflect.get(window, 'releaseProfile'))
+  await page.clock.fastForward(16000)
+  await expect(page.locator('#startup')).toBeVisible()
+  await expect(page.locator('main, .chat-fab')).toHaveCount(0)
+  expect(await page.evaluate(() => sessionStorage.getItem('app:startup-retried'))).toBeNull()
+  await page.evaluate(() => Reflect.get(window, 'releaseProfile')())
+  await expect(page.locator('main')).toBeVisible()
+  await expect(page.locator('.chat-fab')).toBeVisible()
+  await expect(page.locator('#startup')).toHaveCount(0)
+  expect(loads).toBe(1)
+})
+
 for (const path of ['/catalog?hub=find', '/orders?tab=platform', '/workspace']) {
   test('restores the original destination once after a hung session at ' + path, async ({ page }) => {
     let loads = 0
-    await page.addInitScript(() => {
-      // Shorten only the startup watchdog. Navigation and mock data use real time.
-      const schedule = window.setTimeout
-      window.setTimeout = ((handler: TimerHandler, ms: number, ...args: unknown[]) =>
-        schedule(handler, ms === 15000 && document.getElementById('startup') ? 2500 : ms, ...args)) as typeof setTimeout
-    })
+    await page.clock.install()
     await page.route(client, (route) =>
       route.fulfill({
         contentType: 'application/javascript',
         body:
           ++loads === 1
-            ? uiSupabaseModule.replace('getSession: async () =>', 'getSession: async () => new Promise(() => {}) ||')
+            ? uiSupabaseModule + '\nsupabase.auth.getSession = () => new Promise(() => window.sessionHung = true)'
             : uiSupabaseModule,
       }),
     )
     await page.goto(path, { waitUntil: 'commit' })
+    await page.waitForFunction(() => Reflect.get(window, 'sessionHung'))
     await expect(page.locator('#startup')).toBeVisible()
     await expect(page.locator('main')).toHaveCount(0)
+    await page.clock.fastForward(16000)
     await expect(page.locator('main')).toBeVisible({ timeout: 12000 })
     await expect(page.locator('#startup')).toHaveCount(0)
     expect(loads).toBe(2)
@@ -39,6 +67,23 @@ for (const path of ['/catalog?hub=find', '/orders?tab=platform', '/workspace']) 
     expect(await page.evaluate(() => sessionStorage.getItem('app:startup-retried'))).toBeNull()
   })
 }
+
+test('an unstarted entry waits offline and retries when the connection returns', async ({ page }) => {
+  await page.clock.install()
+  let attempts = 0
+  await page.route(/\/src\/main\.ts(?:\?.*)?$/, (route) => {
+    if (++attempts === 1) return route.fulfill({ contentType: 'application/javascript', body: '' })
+    return route.continue()
+  })
+  await page.goto('/settings')
+  await page.context().setOffline(true)
+  await page.clock.fastForward(16000)
+  await expect(page.locator('#startup.failed a')).toBeVisible()
+  expect(await page.evaluate(() => sessionStorage.getItem('app:startup-retried'))).toBeNull()
+  await page.context().setOffline(false)
+  await expect(page.locator('main')).toBeVisible()
+  expect(attempts).toBe(2)
+})
 
 test('a permanently missing entry module retries once and leaves a manual way out', async ({ page }) => {
   let attempts = 0

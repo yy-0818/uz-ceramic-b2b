@@ -207,6 +207,10 @@ async function readLoginAccount() {
 }
 async function loadProfile(uid: string, revision: number) {
   try {
+    const profileRead = () => {
+      if (typeof document !== 'undefined' && revision === authRevision)
+        document.getElementById('startup')?.dispatchEvent(new Event('startup-profile-read'))
+    }
     const active = performance.now() < hintUntil ? hint : undefined
     const due = !!active && ready
     hint = undefined
@@ -222,6 +226,7 @@ async function loadProfile(uid: string, revision: number) {
       void active?.then((live) => {
         if (live && waiting && revision === authRevision) pending = startRead()
       })
+    profileRead()
     const { data } = await (supabase as any)
       .rpc('catalog_startup_preview', { p_require_live: due })
       .then((result: { data: unknown; error?: { code: string } }) =>
@@ -238,6 +243,7 @@ async function loadProfile(uid: string, revision: number) {
       rows?: unknown[][]
     } | null
     const matched = boot?.profile?.id === uid
+    if (!matched) profileRead()
     let userRow = matched
       ? boot.profile!
       : ((await supabase.from('users').select('*').eq('id', uid).single()).data as AppUser | null)
@@ -301,6 +307,7 @@ async function loadProfile(uid: string, revision: number) {
       if (matched && Array.isArray(boot.categories)) seedPreview(boot.categories)
       accountRow = live as unknown as Account
     } else if (!accountRow && !['guest', 'test_customer'].includes(userRow.role)) {
+      profileRead()
       const result = await supabase.from('accounts').select('*').eq('id', userRow.account_id).single()
       if (result.error) throw result.error
       accountRow = result.data as Account

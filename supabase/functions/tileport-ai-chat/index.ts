@@ -21,7 +21,11 @@ const properties = {
   language: { type: 'string', enum: ['zh', 'ru', 'en', 'uz'] },
 }
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response(null, { headers })
+  // Cache only the CORS permission, never a user session or an answer.
+  if (req.method === 'OPTIONS')
+    return new Response(null, {
+      headers: { ...headers, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Max-Age': '600' },
+    })
   if (req.method !== 'POST') return send({}, 405)
   const authorization = req.headers.get('authorization') ?? ''
   if (!/^Bearer \S+$/i.test(authorization)) return send({}, 401)
@@ -40,7 +44,10 @@ Deno.serve(async (req) => {
       if (role === 'test') return 'test'
       return false
     }
-    const [auth, access] = await Promise.all([fetch(base + '/auth/v1/user', { headers: userHeaders }), currentAccess()])
+    const [auth, access] = await Promise.all([
+      fetch(base + '/auth/v1/user', { headers: userHeaders, signal: AbortSignal.timeout(5000) }),
+      currentAccess(),
+    ])
     if (!auth.ok) return send({}, 401)
     const { id } = await auth.json()
     if (!id || !access) return send({}, 403)
@@ -68,6 +75,7 @@ Deno.serve(async (req) => {
         method: 'POST',
         headers: { apikey: service, authorization: 'Bearer ' + service, 'Content-Type': 'application/json' },
         body: JSON.stringify({ uid_: id, request_: requestId, ...extra }),
+        signal: AbortSignal.timeout(5000),
       })
       if (!response.ok) throw Error('meter')
       return response.json()
@@ -94,14 +102,15 @@ Deno.serve(async (req) => {
     // No expensive catalog lookup or inference after a budget or rate rejection.
     const result = await meter()
     if (result !== 'reserved') return send({ mode: result })
-    const [parsed, records] = styling
-      ? await Promise.all([interpret(question, previous, key), readCatalog()])
-      : [undefined, undefined]
-    const found =
-      streaming && scope !== 'general'
-        ? await lookup(question, lang, previous, records ? async () => records : readCatalog, parsed?.prefs, scope)
-        : null
     async function generate(push: (delta: string) => void) {
+      // The authenticated, metered stream is already open while inventory loads.
+      const [parsed, records] = styling
+        ? await Promise.all([interpret(question, previous, key), readCatalog()])
+        : [undefined, undefined]
+      const found =
+        streaming && scope !== 'general'
+          ? await lookup(question, lang, previous, records ? async () => records : readCatalog, parsed?.prefs, scope)
+          : null
       const payload =
         scope === 'general'
           ? { instructions: generalInstructions, input: question, max_output_tokens: 650 }
