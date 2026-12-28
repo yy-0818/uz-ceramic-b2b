@@ -17,6 +17,12 @@ watch(
 </script>
 <template>
   <Teleport v-if="started" :to="assistant?.el ?? standby">
-    <Assistant customer class="text-sm" :visible="!!assistant" @human="assistant?.human()" />
+    <Assistant
+      customer
+      class="text-sm"
+      :visible="!!assistant"
+      @human="assistant?.human()"
+      @dismiss="assistant?.dismiss()"
+    />
   </Teleport>
 </template>

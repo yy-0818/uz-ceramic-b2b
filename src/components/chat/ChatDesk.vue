@@ -4,6 +4,7 @@ import { onPageRefresh } from '@/composables/usePageRefresh'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Headphones, MessageCircle, Search, ChevronLeft, Users, LockKeyhole, Sparkles, Pin } from 'lucide-vue-next'
+import { guideLabels } from '@/lib/guideLabels'
 import { assistantLabels } from '@/lib/pilotLabels'
 import { hasAssistantStock } from '@/lib/staffPermissions'
 import { useI18n } from '@/lib/i18n'
@@ -18,16 +19,17 @@ import ThreadView from './ThreadView.vue'
 const props = defineProps<{ compact?: boolean }>()
 const desk = ref<HTMLElement>()
 useChatViewport(desk)
-const emit = defineEmits<{ selected: [room: string] }>()
+const emit = defineEmits<{ selected: [room: string]; dismiss: [] }>()
 const { t, locale } = useI18n()
 const { appUser } = useAuth()
 const wide = useMediaQuery('(min-width: 1280px)')
 const staff = computed(() => appUser.value?.role === 'admin')
 const { rooms, failed, busy, refresh, owner, assistant } = useMessaging()
 const ai = computed(() => assistantLabels[locale.value])
-const description = computed(() =>
-  !hasAssistantStock(appUser.value) ? ai.value.general : staff.value ? ai.value.staff : ai.value.summary,
-)
+const description = computed(() => {
+  const skills = !hasAssistantStock(appUser.value) ? ai.value.general : staff.value ? ai.value.staff : ai.value.summary
+  return guideLabels[locale.value].name + ' · ' + skills
+})
 const desktop = useMediaQuery('(min-width: 768px)')
 const route = useRoute(),
   router = useRouter()
@@ -85,7 +87,7 @@ watch(
   outlet,
   (el, _, cleanup) => {
     if (!el) return
-    assistant.value = { el, human }
+    assistant.value = { el, human, dismiss: () => emit('dismiss') }
     cleanup(() => {
       if (assistant.value?.el === el) assistant.value = undefined
     })

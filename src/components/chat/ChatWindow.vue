@@ -63,7 +63,7 @@ watch(
         <button class="p-3" :aria-label="t('common.close')" @click="open = false"><X class="size-5" /></button>
       </header>
       <PilotAssistant v-if="pilot" class="text-sm" />
-      <ChatDesk v-else compact class="flex-1 min-h-0" @selected="selected = $event" />
+      <ChatDesk v-else compact class="flex-1 min-h-0" @selected="selected = $event" @dismiss="open = false" />
     </section>
   </Transition>
 </template>

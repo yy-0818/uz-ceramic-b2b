@@ -4,7 +4,7 @@ import MemberPanel from '@/components/MemberPanel.vue'
 import StaffPermissionsSkeleton from './settings/StaffPermissionsSkeleton.vue'
 import DirectorySkeleton from './settings/DirectorySkeleton.vue'
 import { h, ref, computed, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Loader2, KeyRound, Eye, EyeOff, UserRound } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
@@ -22,8 +22,9 @@ import { useI18n } from '@/lib/i18n'
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const StaffPermissions = pageSection(() => import('./settings/StaffPermissions.vue'), StaffPermissionsSkeleton)
-const passwordPanel = ref(false)
+const passwordPanel = computed(() => route.query.tab === 'password')
 const managesChildren = computed(() => appUser.value?.role === 'customer' && account.value && !account.value.parent_id)
 const CustomerChildren = pageSection(
   () => import('./settings/CustomerChildren.vue'),
@@ -190,7 +191,7 @@ const onSubmit = async () => {
         :aria-pressed="passwordPanel === password"
         class="rounded-lg py-2 px-1 min-h-11 text-sm font-medium"
         :class="passwordPanel === password ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground'"
-        @click="passwordPanel = password"
+        @click="router.replace({ query: { ...route.query, tab: password ? 'password' : undefined } })"
       >
         {{ t(password ? 'child.password' : 'child.title') }}
       </button>

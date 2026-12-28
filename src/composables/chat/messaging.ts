@@ -71,7 +71,8 @@ export function mergeEntries(a: Entry[], b: Entry[]) {
 }
 export function createMessaging() {
   // The assistant has no IM room, remote participant, unread count or read receipts.
-  const assistant = shallowRef<{ el: HTMLElement; human: () => void }>()
+  const assistant = shallowRef<{ el: HTMLElement; human: () => void; dismiss: () => void }>()
+  const guideRequest = shallowRef<{ term: string }>()
   const rooms = ref<Room[]>([]),
     owner = ref(''),
     busy = ref(true),
@@ -128,6 +129,7 @@ export function createMessaging() {
   function connect(id: string) {
     generation++
     assistant.value = undefined
+    guideRequest.value = undefined
     owner.value = id
     rooms.value = []
     outbox.value = []
@@ -178,7 +180,7 @@ export function createMessaging() {
       void supabase.removeChannel(channel)
     }
   }
-  return { rooms, busy, failed, badge, owner, refresh, connect, submit, outbox, assistant }
+  return { rooms, busy, failed, badge, owner, refresh, connect, submit, outbox, assistant, guideRequest }
 }
 const key: InjectionKey<ReturnType<typeof createMessaging>> = Symbol('messaging')
 export function provideMessaging(user: () => string) {

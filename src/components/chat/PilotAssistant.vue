@@ -3,6 +3,13 @@ import { useAuth } from '@/composables/useAuth'
 import { financeQuestion, financeNotice, staffNotice } from '../../../supabase/functions/tileport-ai-chat/privacy'
 import { useCart } from '@/composables/useCart'
 import { allows, hasAssistantStock } from '@/lib/staffPermissions'
+import { ArrowRight, Compass, ChevronRight } from 'lucide-vue-next'
+import { useRoute } from 'vue-router'
+import { asksForNextStep } from '@/lib/guideIntent'
+import type { GuideTopic } from '@/lib/guideTopics'
+import { useAssistantGuide, type GuideIntent } from './useAssistantGuide'
+import GuideDirectory from './GuideDirectory.vue'
+import LocaleMenu from '@/components/ui/LocaleMenu.vue'
 import PilotCheckout from './PilotCheckout.vue'
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { events } from '../../../supabase/functions/tileport-ai-chat/events'
@@ -25,7 +32,42 @@ const question = ref(''),
 const checkout = ref<InstanceType<typeof PilotCheckout>>()
 const { appUser } = useAuth()
 const props = defineProps<{ customer?: boolean; visible?: boolean }>()
-const emit = defineEmits<{ human: [] }>()
+const emit = defineEmits<{ human: []; dismiss: [] }>()
+const route = useRoute()
+const {
+  entries,
+  popular,
+  show: guiding,
+  search,
+  open: openGuide,
+  copy: guide,
+  identify,
+  answer: guideAnswer,
+} = useAssistantGuide(() => !!props.visible)
+const nextSteps: Partial<Record<GuideTopic, GuideTopic>> = {
+  catalog: 'order',
+  showroom: 'catalog',
+  order: 'cart',
+  cart: 'orders',
+  purchase: 'cart',
+  settings: 'password',
+}
+function entry(intent: GuideIntent) {
+  if (intent !== 'start' && intent !== 'unknown') return entries.value.get(intent)
+}
+function nextStep(intent: GuideIntent) {
+  const current = entry(intent)
+  return current && nextSteps[current.topic] ? entries.value.get(nextSteps[current.topic]!) : undefined
+}
+function pick(topic: GuideTopic) {
+  const target = entries.value.get(topic)
+  if (!target) return
+  guiding.value = false
+  enqueue(target.title, true, topic)
+}
+function dismissSamePage(event: MouseEvent, to: string) {
+  if (to === route.fullPath && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) emit('dismiss')
+}
 const admin = computed(() => appUser.value?.role === 'admin')
 const general = computed(() => props.customer && !hasAssistantStock(appUser.value))
 const ai = computed(() => assistantLabels[locale.value])
@@ -93,6 +135,7 @@ const messages = ref<
     lang: Locale
     mode: string
     cards: Tile[]
+    guide?: GuideIntent
   }>
 >([])
 const state = ref<Awaited<ReturnType<typeof pilotAccess>>>({})
@@ -105,11 +148,12 @@ const full = ref(false)
 const follow = ref(true)
 function scroll() {
   void nextTick(() => {
-    if (pane.value && follow.value) pane.value.scrollTop = pane.value.scrollHeight
+    if (pane.value && follow.value && messages.value.length && !guiding.value)
+      pane.value.scrollTop = pane.value.scrollHeight
   })
 }
 watch(
-  () => props.visible,
+  () => props.visible && !guiding.value,
   (visible) => {
     if (visible) scroll()
   },
@@ -182,29 +226,36 @@ useIntervalFn(async () => {
 function quick(text: string) {
   enqueue(text, true)
 }
-function enqueue(text = question.value, quickAction = false) {
+function enqueue(text = question.value, quickAction = false, topic?: GuideTopic) {
   const q = text.trim()
-  if (!q || blocked.value || full.value || state.value.waiting || state.value.reply) return
+  if (!q || blocked.value || state.value.waiting || state.value.reply) return
+  const previous = messages.value.at(-1)?.guide
+  const followUp = previous && asksForNextStep(q) ? (nextStep(previous)?.topic ?? 'start') : undefined
+  const guide = props.customer ? (topic ?? followUp ?? identify(q)) : undefined
+  if (full.value && !guide) return
   if (!quickAction) question.value = ''
   error.value = ''
   const id = crypto.randomUUID()
   messages.value.push({
     id,
     q,
-    pending: true,
+    pending: !guide,
+    guide,
     failed: false,
     answer: '',
-    mode: '',
+    mode: guide ? 'TilePort' : '',
     cards: [],
     choices: [],
     lang: locale.value,
   })
   if (messages.value.length > 20) messages.value.shift()
   const turn = messages.value[messages.value.length - 1]
-  queue.push(turn)
-  full.value = queue.length >= 4
   follow.value = true
   scroll()
+  // Local instructions never wait for a model, change stock context or consume a request.
+  if (guide) return
+  queue.push(turn)
+  full.value = queue.length >= 4
   void drain()
 }
 async function drain() {
@@ -359,8 +410,42 @@ if (!props.customer) void control('status')
 </script>
 <template>
   <div class="flex flex-col min-h-0 flex-1">
-    <div ref="pane" @scroll.passive="trackScroll" class="flex-1 overflow-y-auto px-4 py-5 space-y-4" aria-live="polite">
+    <GuideDirectory v-if="guiding" v-model="search" :entries="entries" @back="guiding = false" @pick="pick" />
+    <div
+      v-show="!guiding"
+      ref="pane"
+      @scroll.passive="trackScroll"
+      class="flex-1 overflow-y-auto px-4 py-5 space-y-4"
+      aria-live="polite"
+    >
       <div v-if="!messages.length && !state.waiting && !state.reply" class="max-w-2xl mx-auto space-y-4">
+        <section v-if="entries.size" class="rounded-2xl border border-primary/20 bg-primary/5 p-3 max-[359px]:p-2.5">
+          <button
+            type="button"
+            data-guide-open
+            class="flex items-center gap-2.5 w-full min-h-10 text-left text-primary"
+            @click="openGuide()"
+          >
+            <span class="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shrink-0">
+              <Compass class="size-5" aria-hidden="true" />
+            </span>
+            <span class="min-w-0 flex-1 font-semibold">{{ guide.welcome }}</span>
+            <span class="text-xs max-[359px]:sr-only">{{ guide.all }}</span>
+            <ChevronRight class="size-4 shrink-0" aria-hidden="true" />
+          </button>
+          <div class="flex gap-1.5 flex-wrap mt-2">
+            <button
+              v-for="topic in popular"
+              :key="topic"
+              :data-guide-pick="topic"
+              type="button"
+              class="rounded-lg text-xs bg-background text-primary px-2.5 max-[359px]:px-1.5 min-h-10 py-1.5 font-medium border hover:border-primary"
+              @click="pick(topic)"
+            >
+              {{ entries.get(topic)?.title }}
+            </button>
+          </div>
+        </section>
         <strong class="text-primary block text-base">
           {{
             !customer
@@ -382,20 +467,60 @@ if (!props.customer) void control('status')
             @click="quick(prompt)"
           >
             <span class="block text-primary font-semibold">{{ title }}</span>
-            <span class="block mt-1 text-xs text-muted-foreground">{{ prompt }}</span>
+            <span class="block mt-1 text-xs text-muted-foreground max-md:[@media(max-height:740px)]:sr-only">
+              {{ prompt }}
+            </span>
           </button>
         </div>
         <p class="text-xs text-muted-foreground leading-relaxed">{{ general ? ai.generalNotice : l.notice }}</p>
       </div>
       <div v-for="m in messages" data-turn :key="m.id" class="space-y-2 break-words max-w-3xl mx-auto">
         <p class="ml-auto w-fit max-w-[90%] rounded-2xl bg-primary text-primary-foreground px-4 py-2">{{ m.q }}</p>
-        <small v-if="!m.pending" class="text-muted-foreground">{{ m.mode }}</small>
+        <small v-if="!m.pending" class="text-muted-foreground">{{ m.guide ? guide.name : m.mode }}</small>
         <p class="whitespace-pre-wrap leading-relaxed" data-answer>
-          {{ m.answer.replace(/\*\*/g, '') }}
+          {{ m.guide ? guideAnswer(m.guide) : m.answer.replace(/\*\*/g, '') }}
           <span v-if="m.pending" class="animate-pulse text-primary" aria-hidden="true">
             {{ m.answer ? '▍' : '•••' }}
           </span>
         </p>
+        <div v-if="m.guide" class="flex flex-wrap gap-2 items-center">
+          <template v-if="m.guide === 'start' || m.guide === 'unknown'">
+            <button
+              v-for="topic in popular"
+              :key="topic"
+              type="button"
+              :data-guide-pick="topic"
+              @click="pick(topic)"
+              class="px-3 py-2 min-h-10 rounded-xl bg-primary/10 text-primary"
+            >
+              {{ entries.get(topic)?.title }}
+            </button>
+          </template>
+          <template v-else-if="entry(m.guide)">
+            <LocaleMenu v-if="m.guide === 'language'" />
+            <RouterLink
+              v-else
+              data-guide-link
+              :to="entry(m.guide)!.to"
+              class="flex gap-2 items-center rounded-xl px-4 py-2.5 min-h-11 font-medium bg-primary text-primary-foreground"
+              @click="dismissSamePage($event, entry(m.guide)!.to)"
+            >
+              {{ route.fullPath === entry(m.guide)!.to ? guide.here : guide.open + ' ' + entry(m.guide)!.name }}
+              <ArrowRight class="size-4 shrink-0" aria-hidden="true" />
+            </RouterLink>
+            <button
+              v-if="nextStep(m.guide)"
+              type="button"
+              @click="pick(nextStep(m.guide)!.topic)"
+              class="min-h-10 rounded-xl bg-muted px-3 py-2 text-xs text-primary"
+            >
+              {{ guide.next }} · {{ nextStep(m.guide)?.title }}
+            </button>
+          </template>
+          <button v-if="!entry(m.guide)" type="button" @click="openGuide()" class="text-primary px-2 py-2 min-h-10">
+            {{ guide.all }} →
+          </button>
+        </div>
         <button
           v-if="m.failed"
           type="button"
@@ -467,7 +592,7 @@ if (!props.customer) void control('status')
       <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
     </div>
     <PilotCheckout v-if="!customer && canOrder && !state.waiting && !state.reply" ref="checkout" />
-    <div class="p-3 border-t space-y-2 pb-[max(12px,env(safe-area-inset-bottom))]">
+    <div v-show="!guiding" class="p-3 border-t space-y-2 pb-[max(12px,env(safe-area-inset-bottom))]">
       <button
         v-if="state.waiting || state.reply"
         class="text-primary p-2"
@@ -477,30 +602,42 @@ if (!props.customer) void control('status')
         {{ l.resume }}
       </button>
       <template v-else>
-        <div v-if="!general" class="flex flex-wrap gap-1 text-xs">
+        <div v-if="!general || messages.length" class="flex flex-wrap gap-1 text-xs">
           <button
-            v-for="k in shortcuts"
-            :key="k"
-            class="rounded-full bg-muted px-3 py-2"
-            :disabled="busy || blocked"
-            @click="quick(l[k])"
+            v-if="entries.size && messages.length"
+            type="button"
+            data-guide-open
+            class="inline-flex items-center gap-1 min-h-9 rounded-full px-2.5 bg-primary/10 text-primary font-medium"
+            @click="openGuide()"
           >
-            {{ l[k] }}
+            <Compass class="size-4" aria-hidden="true" />
+            {{ guide.find }}
           </button>
-          <button
-            v-if="!admin"
-            class="px-2 text-primary"
-            :disabled="busy || blocked"
-            @click="customer ? emit('human') : control('handoff')"
-          >
-            {{ l.human }}
-          </button>
+          <template v-if="!general">
+            <button
+              v-for="k in shortcuts"
+              :key="k"
+              class="rounded-full bg-muted px-3 py-2"
+              :disabled="busy || blocked"
+              @click="quick(l[k])"
+            >
+              {{ l[k] }}
+            </button>
+            <button
+              v-if="!admin"
+              class="px-2 text-primary"
+              :disabled="busy || blocked"
+              @click="customer ? emit('human') : control('handoff')"
+            >
+              {{ l.human }}
+            </button>
+          </template>
         </div>
         <form class="flex gap-2" @submit.prevent="enqueue()">
           <input
             v-model="question"
             class="min-w-0 flex-1 rounded-xl bg-muted p-3 text-base"
-            :placeholder="general ? ai.general : l.hint"
+            :placeholder="!customer ? l.hint : general ? guide.generalHint : guide.hint"
             :aria-label="ai.name"
             maxlength="1000"
             :disabled="blocked"

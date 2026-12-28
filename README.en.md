@@ -99,6 +99,12 @@ GitHub Actions also checks types, Vitest, lint, changed file formatting, image p
 
 Staff and customers can choose an accessible workspace or catalog as their login page on this device. Shared offers and showroom views open at `/offer` and `/showroom/view`. Both `/audit` and `/warehouse` redirect to `/orders`. See [routes](src/router/index.ts) and [staff permissions](src/lib/staffPermissions.ts).
 
+## Finding a feature
+
+Open the pinned AI assistant in the chat widget or workspace and choose All features. The global search also opens the guide. Ask “How do I place an order?” or “Where can I track my order?” The widget also understands “What can I do on this page?” Instructions and links reflect the current user's access. Customers still review and submit their own orders.
+
+Recognized guidance requests run in the browser without a model call or access to financial data. By default, subaccounts see regular stock within their authorized scope. Reserved stock needs a separate grant. Each shortcut checks its own permission.
+
 ## Business rules
 
 1. **Identity and inventory.** Ledger supplies customer records. Directory refresh preserves login bindings. Inventory sync reads `b2b_stock_snapshot` and applies StockShare rules and reservations. Check the customer's model and grade permissions when investigating missing stock.

@@ -2,14 +2,16 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useEventListener, useOnline } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
-import { Search, X, ArrowUpRight, WifiOff, Check } from 'lucide-vue-next'
+import { Search, X, ArrowUpRight, WifiOff, Check, Compass } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { useProducts } from '@/composables/useProducts'
 import { useAuth } from '@/composables/useAuth'
 import { useField } from './quick'
+import { guideLabels } from '@/lib/guideLabels'
+import { useMessaging } from '@/composables/chat/messaging'
 const props = defineProps<{ items: { name: string; to: string }[]; density: string; testUser: boolean }>()
 const emit = defineEmits<{ density: [value: string] }>()
-const { t } = useI18n(),
+const { t, locale } = useI18n(),
   router = useRouter(),
   route = useRoute(),
   online = useOnline()
@@ -102,6 +104,16 @@ async function go(i = index.value) {
     query: path === '/catalog' ? { hub: 'find', q } : path === '/prices' ? { code: q } : { q },
   })
 }
+// Hand off only to the local directory. Never put search text in URLs or send it as a chat message.
+const { guideRequest, owner } = useMessaging()
+async function findFeature() {
+  const query = term.value.trim()
+  const id = owner.value
+  dialog.value?.close()
+  await router.push({ path: '/chat', query: { room: 'ai' } })
+  if (id && owner.value === id && route.name === 'chat' && route.query.room === 'ai')
+    guideRequest.value = { term: query }
+}
 function onClose() {
   if (dialog.value?.open) return
   active.value = false
@@ -189,6 +201,17 @@ useEventListener('keydown', (e) => {
           {{ t('density' + v) }}
         </button>
       </div>
+      <button
+        v-if="owner && items.some((item) => item.to === '/chat')"
+        type="button"
+        data-search-guide
+        class="mb-1 flex min-h-11 w-full items-center gap-2 rounded-xl bg-primary/5 px-3 py-2 text-left text-sm font-medium text-primary hover:bg-primary/10"
+        @click="findFeature"
+      >
+        <Compass class="size-4 shrink-0" aria-hidden="true" />
+        {{ guideLabels[locale].launch }}
+        <ArrowUpRight class="ml-auto size-4 shrink-0" aria-hidden="true" />
+      </button>
       <div id="quick-list" role="listbox" :aria-label="t('quickSearch')" class="max-h-[48dvh] overflow-y-auto">
         <button
           v-for="(r, i) in results"
