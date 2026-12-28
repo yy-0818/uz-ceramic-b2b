@@ -6,7 +6,7 @@ import { MessageCircleMore, X, Maximize2 } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { isCartPanelOpen } from '@/composables/useFabState'
 import { useMessaging } from '@/composables/chat/messaging'
-import ChatDesk from './CustomerDesk.vue'
+import ChatDesk from './ChatDesk.vue'
 const PilotAssistant = defineAsyncComponent(() => import('./PilotAssistant.vue'))
 excludePageRefresh()
 const props = defineProps<{

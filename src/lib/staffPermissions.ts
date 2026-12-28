@@ -44,6 +44,11 @@ const paths: Record<string, Grant> = {
   '/chat': 'chat',
   '/notifications': 'notifications',
 }
+export function hasAssistantStock(user: Profile | null | undefined) {
+  if (!user || !allows(user, 'chat')) return false
+  if (user.role === 'admin') return !user.is_clerk && (allows(user, 'catalog') || allows(user, 'inventory'))
+  return ['customer', 'fin_customer'].includes(user.role) && allows(user, 'catalog')
+}
 export function accessible(user: Profile, path: string) {
   path = path.toLowerCase()
   if (path === '/purchase')

@@ -262,6 +262,7 @@ test('touch inputs use a focus-safe font size and page zoom gestures are disable
   await expect(password).toBeFocused()
 
   await page.locator('.chat-fab').tap()
+  await page.locator('#global-chat-panel [data-human-room]').first().tap()
   const composer = page.locator('[data-chat-composer]')
   await expect(composer).toHaveCSS('font-size', '16px')
   await expect(composer).toHaveCSS('touch-action', 'pan-x pan-y')

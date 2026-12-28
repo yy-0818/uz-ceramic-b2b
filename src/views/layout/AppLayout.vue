@@ -54,6 +54,7 @@ import LocaleMenu from '@/components/ui/LocaleMenu.vue'
 import { provideMessaging } from '@/composables/chat/messaging'
 import { pilotAccess } from '@/lib/pilotAccess'
 import ChatWindow from '@/components/chat/ChatWindow.vue'
+import AssistantHost from '@/components/chat/AssistantHost.vue'
 import PushWelcome from '@/components/chat/PushWelcome.vue'
 import NotificationBell from '@/components/chat/NotificationBell.vue'
 
@@ -83,7 +84,7 @@ const density = computed({
 useUsageTracking(() =>
   ['customer', 'fin_customer'].includes(appUser.value?.role ?? '') ? appUser.value?.id : undefined,
 )
-const { badge: chatUnread } = provideMessaging(() =>
+const { badge: chatUnread, owner: chatOwner } = provideMessaging(() =>
   allows(appUser.value, 'chat') && ['admin', 'customer', 'fin_customer'].includes(appUser.value?.role ?? '')
     ? appUser.value!.id
     : '',
@@ -668,6 +669,19 @@ const onBack = usePageBack()
       :owner="appUser.id"
     />
     <ChatWindow v-if="pilotUser && pilotUser === appUser?.id" :key="pilotUser" pilot />
+    <AssistantHost
+      v-if="chatOwner && appUser"
+      :key="
+        JSON.stringify([
+          chatOwner,
+          appUser.account_id,
+          appUser.role,
+          appUser.is_clerk,
+          appUser.is_super_admin,
+          appUser.staff_permissions,
+        ])
+      "
+    />
     <ChatWindow
       v-if="appUser && canChat"
       :key="appUser.id"

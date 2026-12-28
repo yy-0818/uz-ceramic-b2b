@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from '@/lib/i18n'
 import { pilotAccess } from '@/lib/pilotAccess'
-import { labels } from '@/lib/pilotLabels'
+import { assistantLabels, labels } from '@/lib/pilotLabels'
 const { locale } = useI18n()
 const l = computed(() => labels[locale.value])
 const state = ref<Awaited<ReturnType<typeof pilotAccess>>>({})
@@ -25,9 +25,19 @@ async function run(action = 'status', id?: string) {
 void run()
 </script>
 <template>
-  <details v-if="state.pilots?.length || failed" class="text-xs rounded-xl border p-2" @toggle="run()">
-    <summary class="cursor-pointer">
-      TilePort · {{ l.title }} · {{ state.pilots?.filter((p) => p.question).length }}
+  <details
+    v-if="state.pilots?.length || failed"
+    class="max-h-[38%] overflow-y-auto text-xs border-t px-4 py-3"
+    @toggle="run()"
+  >
+    <summary class="cursor-pointer text-muted-foreground font-medium">
+      {{ assistantLabels[locale].management }}
+      <span
+        v-if="state.pilots?.some((p) => p.question)"
+        class="ml-2 rounded-full bg-primary px-2 text-primary-foreground"
+      >
+        {{ state.pilots.filter((p) => p.question).length }}
+      </span>
     </summary>
     <button :disabled="busy" class="py-2" @click="run()">
       ↻ {{ l.budget }} · ${{ Number(state.spent || 0).toFixed(5) }} · {{ state.calls }}

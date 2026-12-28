@@ -3,7 +3,9 @@ import PagePullPanel from '@/components/ui/PagePullPanel.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Headphones, MessageCircle, Search, ChevronLeft, Users, LockKeyhole } from 'lucide-vue-next'
+import { Headphones, MessageCircle, Search, ChevronLeft, Users, LockKeyhole, Sparkles, Pin } from 'lucide-vue-next'
+import { assistantLabels } from '@/lib/pilotLabels'
+import { hasAssistantStock } from '@/lib/staffPermissions'
 import { useI18n } from '@/lib/i18n'
 import { useAuth } from '@/composables/useAuth'
 import { useMessaging, type Room } from '@/composables/chat/messaging'
@@ -21,16 +23,33 @@ const { t, locale } = useI18n()
 const { appUser } = useAuth()
 const wide = useMediaQuery('(min-width: 1280px)')
 const staff = computed(() => appUser.value?.role === 'admin')
-const { rooms, failed, busy, refresh, owner } = useMessaging()
+const { rooms, failed, busy, refresh, owner, assistant } = useMessaging()
+const ai = computed(() => assistantLabels[locale.value])
+const description = computed(() =>
+  !hasAssistantStock(appUser.value) ? ai.value.general : staff.value ? ai.value.staff : ai.value.summary,
+)
+const desktop = useMediaQuery('(min-width: 768px)')
 const route = useRoute(),
   router = useRouter()
-const selected = ref(''),
+const selected = ref(!props.compact && desktop.value ? 'ai' : ''),
   group = ref('support'),
   search = ref(''),
   filter = ref('filterAll')
-const active = computed(() => rooms.value.find((r) => r.room === selected.value))
+const isAI = computed(() => selected.value === 'ai')
+const active = computed(() => (isAI.value ? undefined : rooms.value.find((r) => r.room === selected.value)))
+const showAI = computed(
+  () =>
+    group.value === 'support' &&
+    filter.value === 'filterAll' &&
+    [ai.value.name, description.value, 'AI', 'TilePort']
+      .join(' ')
+      .toLowerCase()
+      .includes(search.value.toLowerCase().trim()),
+)
 const tabs = computed(() =>
-  ['support', 'family', 'audit', 'dm', 'archive'].filter((k) => rooms.value.some((r) => r.category === k)),
+  ['support', 'family', 'audit', 'dm', 'archive'].filter(
+    (k) => k === 'support' || rooms.value.some((r) => r.category === k),
+  ),
 )
 const label = (k: string) =>
   t('chat.' + (k === 'support' ? (staff.value ? 'participants' : 'team') : k === 'dm' ? 'internalIM' : k))
@@ -56,32 +75,44 @@ function choose(room: string) {
   selected.value = room
   if (!props.compact) void router.replace({ path: '/chat', query: room ? { room } : {} })
 }
-let initial = true
+function human() {
+  tab('support')
+  const support = rooms.value.filter((r) => r.category === 'support')
+  choose(support.length === 1 ? support[0].room : '')
+}
+const outlet = ref<HTMLElement>()
 watch(
-  [rooms, () => route.fullPath],
-  () => {
-    if (!rooms.value.length) return
-    const q = props.compact ? {} : route.query
-    const id = q.room || q.conversation
-    if (id) {
-      const match = rooms.value.find((r) => r.room === id || r.aliases.includes(String(id)))
-      selected.value = match?.room ?? String(id)
-      if (match && initial) tab(match.category)
-    } else if (initial) {
-      selected.value =
-        (props.compact && !staff.value) || rooms.value.length === 1
-          ? (rooms.value.find((r) => r.category === 'support')?.room ?? rooms.value[0].room)
-          : ''
+  outlet,
+  (el, _, cleanup) => {
+    if (!el) return
+    assistant.value = { el, human }
+    cleanup(() => {
+      if (assistant.value?.el === el) assistant.value = undefined
+    })
+  },
+  { flush: 'post' },
+)
+// Resolve incoming human/order links before showing a default. Inbox refreshes never
+// select a room by themselves, even for a user with only one human contact.
+const linkedRoom = computed(() => (props.compact ? '' : String(route.query.room || route.query.conversation || '')))
+watch(
+  [linkedRoom, rooms],
+  ([id], prev) => {
+    if (props.compact) return
+    if (!id) {
+      if (prev[0]) selected.value = ''
+      return
     }
-    initial = false
+    if (id === 'ai') {
+      selected.value = 'ai'
+      if (group.value !== 'support') tab('support')
+      return
+    }
+    const match = rooms.value.find((r) => r.room === id || r.aliases?.includes(id))
+    selected.value = match?.room ?? id
+    if (match && match.category !== group.value) tab(match.category)
   },
   { immediate: true },
-)
-watch(
-  () => route.query.room,
-  (id) => {
-    if (!props.compact && !id && !route.query.conversation) selected.value = ''
-  },
 )
 watch(selected, (id) => emit('selected', id), { immediate: true })
 
@@ -107,7 +138,6 @@ const pullEnabled = onPageRefresh(
       :class="[selected ? 'hidden' : 'flex', compact ? '' : 'md:flex md:w-[min(34%,350px)] md:min-w-60 md:border-r']"
     >
       <div class="p-3 space-y-3 border-b" :class="{ 'max-md:space-y-1 max-md:pb-1': !compact }">
-        <PilotAdmin v-if="staff && appUser?.is_super_admin" />
         <div class="flex flex-wrap gap-1" v-if="tabs.length > 1">
           <button
             v-for="k in tabs"
@@ -153,17 +183,36 @@ const pullEnabled = onPageRefresh(
       </div>
       <PagePullPanel v-if="!selected && !compact" :target="contacts" />
       <div ref="contacts" class="overflow-y-auto overscroll-contain flex-1 p-2 space-y-1">
+        <button
+          v-if="showAI"
+          type="button"
+          data-ai-room
+          :aria-current="isAI ? 'true' : undefined"
+          class="flex items-center gap-3 w-full px-2 py-3 rounded-xl text-left hover:bg-muted"
+          :class="{ 'bg-accent ring-1 ring-inset ring-primary/15': isAI }"
+          @click="choose('ai')"
+        >
+          <span class="size-10 shrink-0 rounded-full grid place-items-center bg-primary text-primary-foreground">
+            <Sparkles class="size-5" aria-hidden="true" />
+          </span>
+          <span class="min-w-0 flex-1">
+            <strong class="block truncate text-primary">{{ ai.name }}</strong>
+            <span class="block truncate pt-1 text-xs text-muted-foreground">{{ description }}</span>
+          </span>
+          <Pin class="size-3.5 shrink-0 text-primary/70" aria-hidden="true" />
+        </button>
         <p v-if="failed && pullEnabled" role="alert" class="p-3 text-destructive">{{ t('chat.connectError') }}</p>
         <button v-else-if="failed" class="p-3 text-destructive" @click="refresh()">
           {{ t('chat.connectError') }} {{ t('chat.retry') }}
         </button>
         <ChatSkeleton v-else-if="busy && !rooms.length" contacts />
-        <p v-else-if="!rows.length" class="p-5 text-center text-muted-foreground">
+        <p v-else-if="!rows.length && !showAI" class="p-5 text-center text-muted-foreground">
           {{ t('chat.empty') }}
         </p>
         <button
           v-for="r in rows"
           :key="r.room"
+          data-human-room
           class="flex items-center gap-3 w-full px-2 py-3 rounded-xl text-left hover:bg-muted"
           :class="{ 'bg-accent ring-1 ring-inset ring-primary/15': selected === r.room }"
           @click="choose(r.room)"
@@ -188,23 +237,25 @@ const pullEnabled = onPageRefresh(
           </span>
         </button>
       </div>
+      <PilotAdmin v-if="staff && appUser?.is_super_admin" />
     </aside>
     <div
       class="min-w-0 flex-1 flex-col bg-background"
       :class="selected ? 'flex' : compact ? 'hidden' : 'hidden md:flex'"
     >
-      <template v-if="active">
+      <template v-if="isAI || active">
         <header class="flex shrink-0 items-center gap-2 border-b px-3 py-2.5 bg-background">
-          <button
-            v-if="rooms.length > 1 || !compact"
-            class="p-2"
-            :class="{ 'md:hidden': !compact }"
-            :aria-label="t('common.back')"
-            @click="choose('')"
-          >
+          <button class="p-2" :class="{ 'md:hidden': !compact }" :aria-label="t('common.back')" @click="choose('')">
             <ChevronLeft class="size-5" />
           </button>
-          <div class="min-w-0 pr-10">
+          <template v-if="isAI">
+            <Sparkles class="size-5 shrink-0 text-primary" aria-hidden="true" />
+            <div class="min-w-0">
+              <strong class="truncate block">{{ ai.name }}</strong>
+              <p class="truncate text-xs text-muted-foreground">{{ description }}</p>
+            </div>
+          </template>
+          <div v-else-if="active" class="min-w-0 pr-10">
             <strong class="truncate block">{{ title(active) }}</strong>
             <p class="text-xs text-muted-foreground">
               {{
@@ -217,7 +268,9 @@ const pullEnabled = onPageRefresh(
             </p>
           </div>
         </header>
+        <div v-if="isAI" ref="outlet" class="flex flex-col min-h-0 flex-1" />
         <ThreadView
+          v-else-if="active"
           ref="thread"
           :key="owner + active.room"
           :room="active"

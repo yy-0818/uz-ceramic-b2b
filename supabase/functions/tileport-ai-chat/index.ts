@@ -1,7 +1,7 @@
 import { financeQuestion, financeNotice, staffNotice } from './privacy.ts'
 import { designRequest, interpret } from './design.ts'
 import { events } from './events.ts'
-import { lookup, instructions, type ChatScope } from './answer.ts'
+import { generalInstructions, generalNotice, lookup, instructions, type ChatScope } from './answer.ts'
 const env = (name: string) => Deno.env.get(name) ?? ''
 const base = env('SUPABASE_URL')
 const headers = {
@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
   if (!/^Bearer \S+$/i.test(authorization)) return send({}, 401)
   const userHeaders = { authorization, apikey: env('SUPABASE_ANON_KEY'), 'Content-Type': 'application/json' }
   try {
-    async function currentAccess(): Promise<ChatScope | false> {
+    async function currentAccess(): Promise<ChatScope | 'general' | false> {
       const response = await fetch(base + '/rest/v1/rpc/tp_ai_session', {
         method: 'POST',
         headers: userHeaders,
@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
       })
       if (!response.ok) return false
       const role = await response.json()
-      if (role === 'admin' || role === 'customer') return role
+      if (role === 'admin' || role === 'customer' || role === 'general') return role
       if (role === 'test') return 'test'
       return false
     }
@@ -52,9 +52,12 @@ Deno.serve(async (req) => {
       !/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i.test(requestId)
     )
       return send({}, 400)
-    if (financeQuestion(question)) return send({ mode: 'restricted', message: financeNotice(question, locale) })
-    if (access === 'admin') {
-      const message = staffNotice(question, locale)
+    const streaming = stream === true && answer === true
+    const lang = ['zh', 'ru', 'uz', 'en'].includes(locale) ? locale : 'zh'
+    if (access === 'general' && !streaming) return send({}, 400)
+    if (financeQuestion(question)) return send({ mode: 'restricted', message: financeNotice(question, lang) })
+    if (access === 'admin' || access === 'general') {
+      const message = access === 'general' ? generalNotice(question, lang) : staffNotice(question, lang)
       if (message) return send({ mode: 'staffScope', message })
     }
     const key = env('TILEPORT_OPENAI_API_KEY')
@@ -69,17 +72,16 @@ Deno.serve(async (req) => {
       if (!response.ok) throw Error('meter')
       return response.json()
     }
-    const streaming = stream === true && answer === true
-    const scope: ChatScope = access === 'test' && id !== '13674a05-5c1a-4f58-be17-727ee6afcd1d' ? 'basic' : access
+    const scope = access === 'test' && id !== '13674a05-5c1a-4f58-be17-727ee6afcd1d' ? 'basic' : access
     const catalogs = {
       admin: 'tp_admin_ai_catalog',
       customer: 'tp_customer_ai_catalog',
       test: 'tp_tile_catalog',
       basic: 'test_stock_catalog',
     }
-    const lang = ['zh', 'ru', 'uz', 'en'].includes(locale) ? locale : 'zh'
-    const styling = scope !== 'basic' && streaming && designRequest(question, lang, previous)
+    const styling = scope !== 'general' && scope !== 'basic' && streaming && designRequest(question, lang, previous)
     async function readCatalog() {
+      if (scope === 'general') throw Error('denied')
       const response = await fetch(base + '/rest/v1/rpc/' + catalogs[scope], {
         method: 'POST',
         headers: userHeaders,
@@ -95,30 +97,39 @@ Deno.serve(async (req) => {
     const [parsed, records] = styling
       ? await Promise.all([interpret(question, previous, key), readCatalog()])
       : [undefined, undefined]
-    const found = streaming
-      ? await lookup(question, lang, previous, records ? async () => records : readCatalog, parsed?.prefs, scope)
-      : null
+    const found =
+      streaming && scope !== 'general'
+        ? await lookup(question, lang, previous, records ? async () => records : readCatalog, parsed?.prefs, scope)
+        : null
     async function generate(push: (delta: string) => void) {
-      const payload = found
-        ? {
-            instructions: instructions(found.demo, !!found.facts.topModel, scope),
-            input: JSON.stringify({ question, ...found.facts }),
-            max_output_tokens: 650,
-          }
-        : {
-            instructions:
-              'Classify this tile shop question. Extract explicit model, size, shade, grade and area. Use empty strings or zero for missing values.',
-            input: question,
-            max_output_tokens: 240,
-            text: {
-              format: {
-                type: 'json_schema',
-                name: 'tile_search',
-                strict: true,
-                schema: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false },
-              },
-            },
-          }
+      const payload =
+        scope === 'general'
+          ? { instructions: generalInstructions, input: question, max_output_tokens: 650 }
+          : found
+            ? {
+                instructions: instructions(found.demo, !!found.facts.topModel, scope),
+                input: JSON.stringify({ question, ...found.facts }),
+                max_output_tokens: 650,
+              }
+            : {
+                instructions:
+                  'Classify this tile shop question. Extract explicit model, size, shade, grade and area. Use empty strings or zero for missing values.',
+                input: question,
+                max_output_tokens: 240,
+                text: {
+                  format: {
+                    type: 'json_schema',
+                    name: 'tile_search',
+                    strict: true,
+                    schema: {
+                      type: 'object',
+                      properties,
+                      required: Object.keys(properties),
+                      additionalProperties: false,
+                    },
+                  },
+                },
+              }
       const response = await fetch('https://api.openai.com/v1/responses', {
         method: 'POST',
         headers: { authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
@@ -159,19 +170,18 @@ Deno.serve(async (req) => {
       if (data.status !== 'completed') throw Error('incomplete')
       const item = data.output.find((o: { type: string }) => o.type === 'message')?.content?.[0]
       if (item?.type !== 'output_text') throw Error('refused')
-      if (!found) return { mode: 'ai', filter: JSON.parse(item.text) }
+      if (!streaming) return { mode: 'ai', filter: JSON.parse(item.text) }
       if (!received.trim() || received !== item.text) throw Error('partial')
-      const { cards, choices, context, language, demo } = found
       return {
         mode: 'ai',
         complete: true,
-        prepare: found.prepare,
+        prepare: found?.prepare ?? false,
         accessVerified: true,
-        cards,
-        choices,
-        context,
-        language,
-        demo,
+        cards: found?.cards ?? [],
+        choices: found?.choices ?? [],
+        context: found?.context,
+        language: found?.language ?? lang,
+        demo: found?.demo ?? false,
       }
     }
     if (!streaming) return send(await generate(() => {}))

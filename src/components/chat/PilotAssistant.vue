@@ -2,9 +2,9 @@
 import { useAuth } from '@/composables/useAuth'
 import { financeQuestion, financeNotice, staffNotice } from '../../../supabase/functions/tileport-ai-chat/privacy'
 import { useCart } from '@/composables/useCart'
-import { allows } from '@/lib/staffPermissions'
+import { allows, hasAssistantStock } from '@/lib/staffPermissions'
 import PilotCheckout from './PilotCheckout.vue'
-import { computed, nextTick, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { events } from '../../../supabase/functions/tileport-ai-chat/events'
 import { useIntervalFn } from '@vueuse/core'
 import { useI18n, type Locale } from '@/lib/i18n'
@@ -13,8 +13,8 @@ import { supabase } from '@/lib/supabase'
 import { loadTestProducts, testProducts } from '@/lib/testCatalog'
 import { classify, matchStock, stockReply, type Filter } from '@/lib/aiPilot'
 import { pilotAccess } from '@/lib/pilotAccess'
-import { labels, starters } from '@/lib/pilotLabels'
-const { locale, t } = useI18n()
+import { assistantLabels, labels, starters } from '@/lib/pilotLabels'
+const { locale } = useI18n()
 const l = computed(() => labels[locale.value])
 const question = ref(''),
   busy = ref(false),
@@ -23,12 +23,20 @@ const question = ref(''),
   context = ref<Filter>()
 const checkout = ref<InstanceType<typeof PilotCheckout>>()
 const { appUser } = useAuth()
-const props = defineProps<{ customer?: boolean }>()
+const props = defineProps<{ customer?: boolean; visible?: boolean }>()
 const emit = defineEmits<{ human: [] }>()
 const admin = computed(() => appUser.value?.role === 'admin')
+const general = computed(() => props.customer && !hasAssistantStock(appUser.value))
+const ai = computed(() => assistantLabels[locale.value])
+const suggestions = computed(() => {
+  if (general.value) return ai.value.ideas
+  const list = starters[locale.value]
+  return admin.value ? [ai.value.stockTotal, ai.value.top, list[1], list[2]] : list
+})
 const cartAllowed = computed(
   () =>
     props.customer &&
+    !general.value &&
     ['customer', 'fin_customer'].includes(appUser.value?.role ?? '') &&
     allows(appUser.value, 'checkout'),
 )
@@ -99,6 +107,13 @@ function scroll() {
     if (pane.value && follow.value) pane.value.scrollTop = pane.value.scrollHeight
   })
 }
+watch(
+  () => props.visible,
+  (visible) => {
+    if (visible) scroll()
+  },
+  { flush: 'post' },
+)
 function trackScroll() {
   const el = pane.value
   if (el) follow.value = el.scrollHeight - el.scrollTop - el.clientHeight < 70
@@ -117,7 +132,7 @@ async function parse(turn: Turn) {
         stream: true,
         answer: true,
         locale: turn.lang,
-        previous: context.value,
+        previous: general.value ? undefined : context.value,
       },
       signal: controller.signal,
     })
@@ -236,7 +251,7 @@ async function respond(turn: Turn) {
     turn.mode = 'TilePort'
     return
   }
-  const notice = admin.value && staffNotice(q, turn.lang)
+  const notice = admin.value && !general.value && staffNotice(q, turn.lang)
   if (notice) {
     turn.answer = notice
     turn.mode = 'TilePort'
@@ -264,7 +279,7 @@ async function respond(turn: Turn) {
   if (result?.complete === true && result.mode === 'ai' && turn.answer.trim()) {
     if (result.accessVerified !== true) await sync()
     if (!alive || state.value.waiting || state.value.reply) throw Error('paused')
-    turn.cards = result.cards
+    turn.cards = general.value ? [] : result.cards
     const chosen = turn.cards[0]
     if (
       result.prepare === true &&
@@ -279,10 +294,10 @@ async function respond(turn: Turn) {
         shade: chosen.shade,
         qty: chosen.quantity,
       })
-    turn.choices = result.choices
+    turn.choices = general.value ? [] : result.choices
     turn.lang = result.language
     turn.mode = 'GPT-6 Luna' + (result.demo ? ' · ' + labels[turn.lang].demo : '')
-    context.value = result.context
+    context.value = general.value ? undefined : result.context
     last.value = q
     return
   }
@@ -331,23 +346,25 @@ if (!props.customer) void control('status')
 </script>
 <template>
   <div class="flex flex-col min-h-0 flex-1">
-    <div ref="pane" @scroll.passive="trackScroll" class="flex-1 overflow-y-auto p-4 space-y-4" aria-live="polite">
-      <div v-if="!messages.length && !state.waiting && !state.reply" class="rounded-2xl bg-primary/5 p-4 space-y-3">
-        <strong class="text-primary">
-          TilePort ·
+    <div ref="pane" @scroll.passive="trackScroll" class="flex-1 overflow-y-auto px-4 py-5 space-y-4" aria-live="polite">
+      <div v-if="!messages.length && !state.waiting && !state.reply" class="max-w-2xl mx-auto space-y-4">
+        <strong class="text-primary block text-base">
           {{
-            customer
-              ? { zh: '智能选砖', en: 'Tile assistant', ru: 'Подбор плитки', uz: 'Plitka tanlash' }[locale]
-              : l.title
+            !customer
+              ? l.title
+              : general
+                ? ai.general
+                : admin
+                  ? ai.summary
+                  : { zh: '智能选砖', en: 'Tile assistant', ru: 'Подбор плитки', uz: 'Plitka tanlash' }[locale]
           }}
         </strong>
-        <p class="text-xs text-muted-foreground">{{ l.notice }}</p>
         <div class="grid grid-cols-2 gap-2">
           <button
-            v-for="[title, prompt] in starters[locale]"
+            v-for="[title, prompt] in suggestions"
             :key="title"
             type="button"
-            class="rounded-xl bg-background border px-3 py-3 text-left hover:border-primary active:bg-primary/10"
+            class="rounded-xl bg-primary/[0.035] border px-3 py-3 text-left hover:border-primary active:bg-primary/10"
             :disabled="blocked"
             @click="quick(prompt)"
           >
@@ -355,8 +372,9 @@ if (!props.customer) void control('status')
             <span class="block mt-1 text-xs text-muted-foreground">{{ prompt }}</span>
           </button>
         </div>
+        <p class="text-xs text-muted-foreground leading-relaxed">{{ general ? ai.generalNotice : l.notice }}</p>
       </div>
-      <div v-for="m in messages" data-turn :key="m.id" class="space-y-2 break-words">
+      <div v-for="m in messages" data-turn :key="m.id" class="space-y-2 break-words max-w-3xl mx-auto">
         <p class="ml-auto w-fit max-w-[90%] rounded-2xl bg-primary text-primary-foreground px-4 py-2">{{ m.q }}</p>
         <small v-if="!m.pending" class="text-muted-foreground">{{ m.mode }}</small>
         <p class="whitespace-pre-wrap leading-relaxed" data-answer>
@@ -438,7 +456,7 @@ if (!props.customer) void control('status')
         {{ l.resume }}
       </button>
       <template v-else>
-        <div class="flex flex-wrap gap-1 text-xs">
+        <div v-if="!general" class="flex flex-wrap gap-1 text-xs">
           <button
             v-for="k in shortcuts"
             :key="k"
@@ -449,18 +467,20 @@ if (!props.customer) void control('status')
             {{ l[k] }}
           </button>
           <button
+            v-if="!admin"
             class="px-2 text-primary"
             :disabled="busy || blocked"
             @click="customer ? emit('human') : control('handoff')"
           >
-            {{ admin ? '← ' + t('chat.title') : l.human }}
+            {{ l.human }}
           </button>
         </div>
         <form class="flex gap-2" @submit.prevent="enqueue()">
           <input
             v-model="question"
             class="min-w-0 flex-1 rounded-xl bg-muted p-3 text-base"
-            :placeholder="l.hint"
+            :placeholder="general ? ai.general : l.hint"
+            :aria-label="ai.name"
             maxlength="1000"
             :disabled="blocked"
           />

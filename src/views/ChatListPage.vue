@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ChatDesk from '@/components/chat/CustomerDesk.vue'
+import ChatDesk from '@/components/chat/ChatDesk.vue'
 import { useMessaging } from '@/composables/chat/messaging'
 const { owner } = useMessaging()
 </script>

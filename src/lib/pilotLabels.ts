@@ -154,3 +154,65 @@ export const starters = {
     ['Bitta rang', '100 m² uchun bitta rangda 1-nav plitka bormi?'],
   ],
 }
+
+export const assistantLabels = {
+  zh: {
+    name: 'AI 智能客服',
+    summary: '查库存、选瓷砖、算箱数',
+    staff: '库存汇总、色号查询、智能选砖',
+    general: '通用选砖与搭配建议',
+    management: 'AI 客服管理',
+    stockTotal: ['库存汇总', '全库有多少个型号、多少箱和多少平方米？'],
+    top: ['库存排行', '库存最多的型号是哪一款？'],
+    generalNotice: '可以咨询瓷砖搭配和用量估算。当前账号不能通过 AI 查询库存。问题会发送给 OpenAI，请勿输入敏感信息。',
+    ideas: [
+      ['选颜色', '小客厅采光一般，地砖怎么选颜色？'],
+      ['算用量', '35 平方米需要多少片 600×1200 的砖？'],
+    ],
+  },
+  en: {
+    name: 'AI assistant',
+    summary: 'Check stock, choose tiles and calculate boxes',
+    staff: 'Stock totals, shades and tile selection',
+    general: 'General tile and design advice',
+    management: 'AI assistant settings',
+    stockTotal: ['Stock totals', 'How many models, boxes and square meters are in the whole warehouse?'],
+    top: ['Most stock', 'Which model has the most stock?'],
+    generalNotice:
+      'Ask about tile styles and quantities. This account has no AI stock access. Questions go to OpenAI. Avoid sensitive information.',
+    ideas: [
+      ['Color advice', 'What tile color suits a small, dim living room?'],
+      ['Estimate quantity', 'How many 600×1200 tiles cover 35 m²?'],
+    ],
+  },
+  ru: {
+    name: 'ИИ-помощник',
+    summary: 'Остатки, подбор плитки и расчёт коробок',
+    staff: 'Сводка остатков, тона и подбор плитки',
+    general: 'Общие советы по выбору плитки',
+    management: 'Настройки ИИ-помощника',
+    stockTotal: ['Сводка остатков', 'Сколько всего на складе моделей, коробок и квадратных метров?'],
+    top: ['Больше всего', 'Какой модели больше всего на складе?'],
+    generalNotice:
+      'Спросите о стиле и количестве плитки. Данные склада недоступны. Вопросы передаются OpenAI. Не вводите конфиденциальные данные.',
+    ideas: [
+      ['Выбор цвета', 'Какой цвет плитки подойдёт для маленькой тёмной гостиной?'],
+      ['Расчёт', 'Сколько плиток 600×1200 нужно для 35 м²?'],
+    ],
+  },
+  uz: {
+    name: 'AI yordamchi',
+    summary: 'Qoldiqni tekshirish, plitka tanlash va quti hisobi',
+    staff: 'Ombor hisoboti, rang kodi va plitka tanlash',
+    general: 'Plitka tanlash bo‘yicha umumiy maslahat',
+    management: 'AI yordamchi sozlamalari',
+    stockTotal: ['Ombor hisoboti', 'Butun omborda jami nechta model, necha quti va necha kvadrat metr bor?'],
+    top: ['Eng ko‘p qoldiq', 'Omborda qaysi model eng ko‘p?'],
+    generalNotice:
+      'Uslub va miqdor haqida so‘rang. Ombor ma’lumotlari mavjud emas. Savollar OpenAI ga yuboriladi. Maxfiy ma’lumot kiritmang.',
+    ideas: [
+      ['Rang tanlash', 'Kichik va qorong‘i mehmonxona uchun qanday rang mos?'],
+      ['Miqdor hisobi', '35 m² uchun nechta 600×1200 plitka kerak?'],
+    ],
+  },
+}

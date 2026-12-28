@@ -18,9 +18,12 @@ it('allows eligible staff only, preserves management rights and enforces rolling
  insert into users(role,account_id)select unnest(array['customer','admin','test_customer','guest']),id from accounts;`)
     await db.exec(await readFile('supabase/migrations/20261227221600_ai_pilot.sql', 'utf8'))
     const dir = 'supabase/migrations/'
-    const migration = (await readdir(dir)).find((x) => x.endsWith('_admin_ai_limits.sql'))
-    if (!migration) throw Error('missing migration')
-    await db.exec(await readFile(dir + migration, 'utf8'))
+    const files = await readdir(dir)
+    for (const suffix of ['_admin_ai_limits.sql', '_general_ai_chat.sql']) {
+      const migration = files.find((x) => x.endsWith(suffix))
+      if (!migration) throw Error('missing migration ' + suffix)
+      await db.exec(await readFile(dir + migration, 'utf8'))
+    }
     await db.exec(`do $$
  declare a uuid:=(select id from users where role='admin');c uuid:=(select id from users where role='customer');t uuid:=(select id from users where role='test_customer');
  begin
@@ -29,17 +32,38 @@ it('allows eligible staff only, preserves management rights and enforces rolling
  if public.tp_ai_session() is distinct from 'admin' then raise exception 'staff access';end if;
  begin perform public.tp_ai_access('enable','',t);raise exception 'management privilege';exception when insufficient_privilege then null;end;
  update users set staff_permissions=array['chat'] where id=a;
- if public.tp_ai_session() is not null then raise exception 'chat only';end if;
+ if public.tp_ai_session() is distinct from 'general' then raise exception 'chat only';end if;
+ begin perform public.tp_admin_ai_catalog();raise exception 'chat-only stock access';exception when insufficient_privilege then null;end;
+ begin perform public.tp_ai_access('enable','',t);raise exception 'chat-only management access';exception when insufficient_privilege then null;end;
+ if public.tp_ai_charge(a,gen_random_uuid()) is distinct from 'reserved' then raise exception 'chat-only quota';end if;
+ update accounts set status='disabled';
+ if public.tp_ai_session() is not null then raise exception 'inactive account';end if;
+ update accounts set status='active',legacy_retired_at=now();
+ if public.tp_ai_charge(a,gen_random_uuid()) is distinct from 'denied' then raise exception 'retired account';end if;
+ update accounts set legacy_retired_at=null;
+ update users set staff_disabled=true where id=a;
+ if public.tp_ai_session() is not null then raise exception 'disabled chat only';end if;
+ update users set staff_disabled=false where id=a;
+ update users set staff_permissions=array['chat'] where role='guest';
+ if public.tp_ai_actor((select id from users where role='guest')) is not null then raise exception 'guest';end if;
  update users set staff_permissions=array['inventory'] where id=a;
  if public.tp_ai_session() is not null then raise exception 'inventory only';end if;
  update users set staff_permissions=array['chat','inventory'] where id=a;
  if public.tp_ai_session() is distinct from 'admin' then raise exception 'inventory and chat';end if;
  update users set is_clerk=true where id=a;
- if public.tp_ai_charge(a,gen_random_uuid())<>'denied' then raise exception 'clerk';end if;
+ if public.tp_ai_session() is distinct from 'general' then raise exception 'clerk with inventory';end if;
+ begin perform public.tp_admin_ai_catalog();raise exception 'clerk stock access';exception when insufficient_privilege then null;end;
+ update users set staff_permissions=array['chat'] where id=a;
+ if public.tp_ai_session() is distinct from 'general' then raise exception 'clerk with chat only';end if;
+ update users set staff_permissions=array['catalog','inventory'] where id=a;
+ if public.tp_ai_charge(a,gen_random_uuid()) is distinct from 'denied' then raise exception 'clerk without chat';end if;
+ update users set staff_permissions=null where id=a;
+ if public.tp_ai_session() is not null then raise exception 'clerk without explicit grant';end if;
  update users set is_clerk=false,is_super_admin=true,staff_disabled=true where id=a;
  if public.tp_ai_session() is not null then raise exception 'disabled';end if;
  update users set staff_disabled=false where id=a;
  if not(public.tp_ai_access() ? 'pilots') then raise exception 'dashboard';end if;
+ if public.tp_ai_actor(c) is distinct from 'customer' then raise exception 'customer access';end if;
  insert into tp_ai_pilot(user_id)values(t);
  if public.tp_ai_actor(t) is distinct from 'test' then raise exception 'test access';end if;
  update tp_ai_pilot set waiting_since=now() where user_id=t;

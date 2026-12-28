@@ -1,4 +1,4 @@
-import { computed, inject, onScopeDispose, provide, ref, watch, type InjectionKey } from 'vue'
+import { computed, inject, onScopeDispose, provide, ref, shallowRef, watch, type InjectionKey } from 'vue'
 import { supabase } from '@/lib/supabase'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -70,6 +70,8 @@ export function mergeEntries(a: Entry[], b: Entry[]) {
   return Array.from(new Map([...a, ...b].map((m) => [m.seq, m])).values()).sort((x, y) => x.seq - y.seq)
 }
 export function createMessaging() {
+  // The assistant has no IM room, remote participant, unread count or read receipts.
+  const assistant = shallowRef<{ el: HTMLElement; human: () => void }>()
   const rooms = ref<Room[]>([]),
     owner = ref(''),
     busy = ref(true),
@@ -125,6 +127,7 @@ export function createMessaging() {
   }
   function connect(id: string) {
     generation++
+    assistant.value = undefined
     owner.value = id
     rooms.value = []
     outbox.value = []
@@ -175,7 +178,7 @@ export function createMessaging() {
       void supabase.removeChannel(channel)
     }
   }
-  return { rooms, busy, failed, badge, owner, refresh, connect, submit, outbox }
+  return { rooms, busy, failed, badge, owner, refresh, connect, submit, outbox, assistant }
 }
 const key: InjectionKey<ReturnType<typeof createMessaging>> = Symbol('messaging')
 export function provideMessaging(user: () => string) {
