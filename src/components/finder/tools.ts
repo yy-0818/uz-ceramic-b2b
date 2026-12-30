@@ -98,3 +98,22 @@ export function demand(p: Product, level: number, area: number, loss: number) {
   const d = Math.round(rate * 1000) * 10000
   return Number.isSafeInteger(n) && d > 0 ? Math.ceil(n / d) : 0
 }
+
+export function suggestShades(
+  colors: readonly { color_code: string; available: number }[],
+  boxes: number,
+  shade?: string,
+) {
+  const lines: { code: string; boxes: number }[] = []
+  if (!Number.isSafeInteger(boxes) || boxes <= 0) return { lines, missing: 0 }
+  let missing = boxes
+  const options = colors.filter((color) => shade === undefined || color.color_code === shade)
+  for (const color of options.sort((first, second) => second.available - first.available)) {
+    if (!missing) break
+    if (!Number.isSafeInteger(color.available) || color.available <= 0) continue
+    const count = Math.min(missing, color.available)
+    lines.push({ code: color.color_code, boxes: count })
+    missing -= count
+  }
+  return { lines: missing ? [] : lines, missing }
+}

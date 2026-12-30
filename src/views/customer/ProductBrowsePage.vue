@@ -23,6 +23,7 @@ import { invalidatePages } from '@/lib/pageCache'
 import FinderSkeleton from '@/components/finder/FinderSkeleton.vue'
 import ProductNav from '@/components/finder/ProductNav.vue'
 const loadFinder = () => import('@/components/finder/Finder.vue')
+const sizing = ref<{ product: string; area: number; loss: number; boxes: number } | null>(null)
 const Finder = pageSection(loadFinder, FinderSkeleton)
 
 import { shadeLabel } from '@/lib/shadeLabel'
@@ -423,6 +424,7 @@ function setProductLink(product?: string, replace = true, preserveSpec = false) 
     model: undefined,
     color: preserveSpec ? route.query.color : undefined,
     level: preserveSpec ? route.query.level : undefined,
+    need: preserveSpec ? route.query.need : undefined,
   }
   const target = { path: '/catalog', query, hash: route.hash }
   void (replace ? router.replace(target) : router.push(target))
@@ -579,6 +581,12 @@ const pullEnabled = onPageRefresh(refreshInventory, {
     !materialPreviewOpen.value &&
     !isCartPanelOpen.value,
 })
+function stockArea(p: Parameters<typeof availableBoxes>[0]) {
+  const second = p.conversion_rate_level2 ?? p.conversion_rate
+  if ((p.total_boxes_level1 && !(p.conversion_rate > 0)) || (p.total_boxes_level2 && !(second > 0))) return ''
+  const area = p.total_boxes_level1 * p.conversion_rate + p.total_boxes_level2 * second
+  return area > 0 ? fmtM2(area) : ''
+}
 </script>
 
 <template>
@@ -637,6 +645,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
       :uid="appUser.id"
       :products="showingFinderPage ? finderPage : products"
       :preview="showingFinderPage"
+      @sizing="sizing = $event"
       :load-failed="!!refreshError"
       :groups="groups"
       @refresh="refreshInventory"
@@ -644,7 +653,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
     <header
       v-if="!hub || fullDetail"
       ref="toolbar"
-      class="catalog-tools glass sticky top-[calc(3.25rem+env(safe-area-inset-top))] md:top-14 z-20 rounded-[16px] border border-border/60 bg-card shadow-sm"
+      class="catalog-tools sticky top-[calc(3.25rem+env(safe-area-inset-top))] md:top-14 z-20 rounded-[16px] border border-border/60 bg-card"
       :class="fullDetail ? 'space-y-2 p-1.5 sm:px-3 sm:py-2' : ['browse-tools', { 'catalog-home': !showModels }]"
     >
       <div class="catalog-heading flex items-center gap-2">
@@ -727,7 +736,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
       </div>
       <div v-if="!fullDetail" class="catalog-search flex items-center gap-2">
         <div
-          class="flex min-w-0 flex-1 items-center rounded-full bg-card/80 ring-1 ring-inset ring-border focus-within:ring-2 focus-within:ring-primary/40"
+          class="flex min-w-0 flex-1 items-center rounded-xl bg-muted/80 ring-1 ring-inset ring-transparent focus-within:ring-2 focus-within:ring-primary/40"
         >
           <div class="search-field relative min-w-0 flex-1" @focusout="leaveSearch" @keydown.esc="searching = false">
             <Search
@@ -932,7 +941,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
           <div
             v-if="mobileCategory"
             :key="mobileCategory.cat"
-            class="sample-panel min-w-0 rounded-2xl border border-border/60 bg-card px-2 pb-2 shadow-sm"
+            class="sample-panel min-w-0 rounded-2xl border border-border/60 bg-card px-2 pb-2"
           >
             <div
               class="flex flex-wrap items-center justify-between gap-1 border-b py-2.5 text-xs text-muted-foreground"
@@ -994,7 +1003,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
                 </button>
               </div>
             </div>
-            <div v-else class="tile-grid grid grid-cols-2 gap-x-2 gap-y-4 pt-2">
+            <div v-else class="tile-grid grid grid-cols-2 gap-x-3 gap-y-5 pt-3">
               <button
                 v-for="p in pagedModels"
                 :key="p.product_id"
@@ -1010,11 +1019,14 @@ const pullEnabled = onPageRefresh(refreshInventory, {
                   aria-hidden="true"
                   variant="list"
                   catalog
-                  media-class="aspect-[6/5] !h-auto rounded-xl [&>img]:[scale:1.32]"
+                  media-class="aspect-square !h-auto rounded-xl [&>img]:[scale:1.32]"
                 />
-                <span class="mt-1 block text-sm font-semibold leading-tight tracking-tight">{{ p.model }}</span>
-                <span class="text-xs font-medium text-primary">
-                  {{ availableBoxes(p).toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }}
+                <span class="mt-2 block text-[15px] font-semibold leading-tight">{{ p.model }}</span>
+                <span class="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-xs tabular-nums">
+                  <strong :class="availableBoxes(p) ? 'text-primary' : 'text-muted-foreground'">
+                    {{ availableBoxes(p).toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }}
+                  </strong>
+                  <span class="text-muted-foreground">{{ stockArea(p) }}</span>
                 </span>
               </button>
             </div>
@@ -1138,6 +1150,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
           :key="p.product_id"
           :p="p"
           :available-boxes="availableBoxes(p)"
+          :area="stockArea(p)"
           @open="openModel(p)"
         />
       </div>
@@ -1173,7 +1186,9 @@ const pullEnabled = onPageRefresh(refreshInventory, {
         v-else-if="sheetModel && canOrder"
         :key="sheetModel.product_id"
         :product="sheetModel"
+        quick-order
         @added="added"
+        @checkout="goCheckout"
       />
     </Dialog>
 
@@ -1242,6 +1257,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
         <CatalogSpecificationSkeleton
           v-if="needsDetail"
           :product="selectedModel"
+          :quick-order="quickOrder"
           :read-only="!canOrder"
           :failed="detailError"
           @retry="loadSelection"
@@ -1257,11 +1273,15 @@ const pullEnabled = onPageRefresh(refreshInventory, {
         </div>
         <CatalogSpecification
           v-else
-          :key="JSON.stringify([selectedModel.product_id, route.query.level, route.query.color])"
+          :key="JSON.stringify([selectedModel.product_id, route.query.level, route.query.color, route.query.need])"
           :product="selectedModel"
+          :quick-order="quickOrder"
           :initial-level="Number(route.query.level) || undefined"
           :initial-color="typeof route.query.color === 'string' ? route.query.color : undefined"
+          :sizing="sizing?.product === selectedModel.product_id ? sizing : undefined"
+          :suggested-boxes="hub && typeof route.query.need === 'string' ? Number(route.query.need) : undefined"
           @added="added"
+          @checkout="goCheckout"
         />
       </Card>
 
@@ -1658,7 +1678,7 @@ const pullEnabled = onPageRefresh(refreshInventory, {
   display: grid;
   align-items: center;
   gap: 0.25rem 0.5rem;
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem 0.625rem;
 }
 @media (min-width: 640px) {
   .browse-tools {

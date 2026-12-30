@@ -19,6 +19,10 @@ export const vChange: ObjectDirective<HTMLElement, string | number | boolean | u
           ],
       { duration: value === true ? 650 : 190, easing: 'cubic-bezier(.2,.7,.25,1)' },
     )
+    // Replacing or unmounting a value cancels the previous animation.
+    void animation.finished?.catch((error) => {
+      if (error.name !== 'AbortError') throw error
+    })
     running.set(el, animation)
   },
   unmounted(el) {

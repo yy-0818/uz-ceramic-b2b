@@ -65,7 +65,11 @@ if (finderTiming) {
     { immediate: true, flush: 'post' },
   )
 }
-const emit = defineEmits<{ refresh: []; term: [string] }>()
+const emit = defineEmits<{
+  refresh: []
+  term: [string]
+  sizing: [{ product: string; area: number; loss: number; boxes: number } | null]
+}>()
 const route = useRoute(),
   router = useRouter(),
   { appUser } = useAuth(),
@@ -338,6 +342,12 @@ function moveFocus(event: KeyboardEvent) {
 }
 const display = ref<InstanceType<typeof FinderShowcase>>()
 function open(p: Product, color?: string) {
+  emit(
+    'sizing',
+    active.value && area.value && !invalid.value
+      ? { product: p.product_id, area: num(area.value), loss: num(loss.value), boxes: need(p) }
+      : null,
+  )
   const navigate = route.query.product ? router.replace : router.push
   void navigate({
     path: '/catalog',
@@ -346,6 +356,7 @@ function open(p: Product, color?: string) {
       product: p.product_id,
       level: active.value ? level.value : undefined,
       color: active.value && (same.value || requestedShade.value) ? color : undefined,
+      need: active.value ? need(p) || undefined : undefined,
     },
   })
 }

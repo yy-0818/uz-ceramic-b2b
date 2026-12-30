@@ -2,6 +2,8 @@
 import { vChange } from '@/directives/change'
 import PurchaseRecords from '@/components/PurchaseRecords.vue'
 import { shadeLabel } from '@/lib/shadeLabel'
+import { suggestShades } from '@/components/finder/tools'
+import { buyerText } from '@/lib/buyerText'
 
 import CustomerBookmarks from '@/views/CustomerBookmarks.vue'
 import { useAuth } from '@/composables/useAuth'
@@ -14,15 +16,22 @@ import Select from '@/components/ui/Select.vue'
 import { availableBoxes } from './useCatalogInventory'
 import { type CartAddition, type CartItem, useCart } from '@/composables/useCart'
 import type { ProductWithColors } from '@/composables/useProducts'
-import { fmtQuantity, fmtM2 } from '@/lib/formatters'
+import { fmtQuantity, fmtM2, fmtBoxes } from '@/lib/formatters'
 import { useI18n } from '@/lib/i18n'
 
 const { appUser } = useAuth()
 const customer = computed(() =>
   appUser.value && ['customer', 'fin_customer'].includes(appUser.value.role) ? appUser.value.id : '',
 )
-const props = defineProps<{ product: ProductWithColors; initialLevel?: number; initialColor?: string }>()
-const emit = defineEmits<{ added: [receipt: CartAddition] }>()
+const props = defineProps<{
+  product: ProductWithColors
+  initialLevel?: number
+  initialColor?: string
+  suggestedBoxes?: number
+  sizing?: { area: number; loss: number; boxes: number }
+  quickOrder?: boolean
+}>()
+const emit = defineEmits<{ added: [receipt: CartAddition]; checkout: [] }>()
 const { t, numberLocale, locale } = useI18n()
 const cart = useCart()
 
@@ -235,6 +244,36 @@ const rows = computed(() =>
 )
 const shadeList = ref<HTMLElement>()
 const linkedColor = computed(() => (props.initialLevel === grade.value ? props.initialColor : undefined))
+const demandAdded = ref(false)
+const targetBoxes = computed(() => {
+  const count = props.suggestedBoxes
+  if (demandAdded.value || !count || !Number.isSafeInteger(count) || count < 1 || grade.value !== props.initialLevel)
+    return 0
+  if (!multi.value && linkedColor.value !== undefined && linkedColor.value !== colorCode.value) return 0
+  return count
+})
+const suggestion = computed(() =>
+  suggestShades(gradeColors.value, targetBoxes.value, multi.value ? linkedColor.value : colorCode.value),
+)
+// Keep the original stock order for allocation and cart writes.
+const displayRows = computed(() => {
+  const need = targetBoxes.value
+  if (!need) return rows.value
+  const rank = (row: (typeof rows.value)[number]) =>
+    row.color_code === linkedColor.value ? 0 : row.available >= need ? 1 : 2
+  return [...rows.value].sort((a, b) => rank(a) - rank(b))
+})
+function fillSuggestion() {
+  const { lines } = suggestion.value
+  if (!lines.length) return
+  if (multi.value) {
+    if (drafts.value.size) return
+    for (const line of lines) editShade(line.code, 'boxes', String(line.boxes))
+  } else {
+    switchUnit(false)
+    quantity.value = targetBoxes.value
+  }
+}
 // Scroll only the shade list, without moving the page or opening the mobile keyboard.
 watch(
   [shadeList, linkedColor],
@@ -266,10 +305,21 @@ const selectionAvailable = computed(() =>
   multi.value ? gradeColors.value.reduce((sum, row) => sum + row.available, 0) : remaining.value,
 )
 const addBoxes = computed(() => (multi.value ? batchBoxes.value : enteredBoxes.value))
-const addSpecification = () => {
+const validSelection = computed(() => (multi.value ? validBatch.value : canAdd.value))
+const readyForCheckout = computed(() => {
+  if (!validSelection.value) return false
+  if (props.quickOrder) return true
+  if (!targetBoxes.value || targetBoxes.value !== addBoxes.value || suggestion.value.missing) return false
+  return (
+    !multi.value ||
+    linkedColor.value === undefined ||
+    rows.value.every((row) => !row.boxes || row.color_code === linkedColor.value)
+  )
+})
+const addSpecification = (checkout = false) => {
+  if (!validSelection.value || (checkout && !readyForCheckout.value)) return
   const model = props.product
   const boxes = addBoxes.value
-  if (multi.value ? !validBatch.value : !canAdd.value) return
   const lines: CartItem[] = []
   const selection = multi.value
     ? rows.value.filter((row) => row.boxes > 0)
@@ -290,7 +340,9 @@ const addSpecification = () => {
   if (multi.value) drafts.value.clear()
   boxDraft = undefined
   addedBoxes.value = boxes
-  emit('added', receipt)
+  demandAdded.value = true
+  if (checkout) emit('checkout')
+  else emit('added', receipt)
   clearTimeout(addFeedbackTimer)
   addFeedbackTimer = setTimeout(() => {
     addedBoxes.value = 0
@@ -317,7 +369,7 @@ const addSpecification = () => {
     id="catalog-specification"
     :class="{ 'single-spec': !multi }"
     class="flex min-w-0 flex-col justify-center gap-2 border-t border-border/70 p-3 min-[360px]:gap-3 sm:gap-4 sm:p-5 lg:border-l lg:border-t-0 xl:p-6"
-    @submit.prevent="addSpecification"
+    @submit.prevent="addSpecification()"
   >
     <div class="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
       <h2 class="font-semibold min-[360px]:text-sm sm:text-base">
@@ -339,6 +391,35 @@ const addSpecification = () => {
     <p v-if="!multi && !remaining" role="status" class="text-xs text-amber-700">
       {{ t(colorsInModel.length ? 'share.unavailable' : 'customer.catalog.noColors') }}
     </p>
+    <p
+      v-if="targetBoxes && sizing?.boxes === targetBoxes && conversionRate > 0"
+      class="flex flex-wrap items-baseline gap-x-2 rounded-xl bg-muted px-3 py-2 text-xs tabular-nums"
+    >
+      <span>
+        {{ fmtM2(sizing.area) }} + {{ sizing.loss.toLocaleString(numberLocale) }}% =
+        {{ fmtM2(sizing.area * (1 + sizing.loss / 100)) }}
+      </span>
+      <strong class="text-primary">{{ fmtBoxes(targetBoxes) }} · {{ fmtM2(targetBoxes * conversionRate) }}</strong>
+    </p>
+    <div
+      v-if="targetBoxes && (multi ? !drafts.size : !readyForCheckout)"
+      class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl bg-primary/5 px-3 py-1 text-sm"
+    >
+      <p v-if="suggestion.missing" role="alert" class="py-2 text-destructive">
+        <template v-if="linkedColor !== undefined">{{ shadeLabel(linkedColor, t) }} ·</template>
+        {{ fmtBoxes(targetBoxes) }} · {{ t('purchase.short') }} {{ fmtBoxes(suggestion.missing) }}
+      </p>
+      <template v-else>
+        <p class="flex flex-wrap gap-x-2 py-1 font-medium tabular-nums">
+          <span v-for="line of suggestion.lines" :key="line.code" class="break-all">
+            {{ shadeLabel(line.code, t) }} × {{ fmtQuantity(line.boxes) }}
+          </span>
+        </p>
+        <Button variant="link" size="sm" class="h-auto min-h-10 whitespace-normal p-0" @click="fillSuggestion">
+          {{ buyerText('fill') }} · {{ fmtBoxes(targetBoxes) }}
+        </Button>
+      </template>
+    </div>
     <div v-if="gradeOptions.length || multi" class="space-y-2">
       <div class="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 sm:gap-3">
         <label class="grid min-w-0 gap-1 text-xs font-medium sm:text-sm">
@@ -446,7 +527,7 @@ const addSpecification = () => {
           class="max-h-[var(--shade-list-limit,min(35dvh,20rem))] overflow-y-auto rounded-xl border divide-y"
         >
           <div
-            v-for="row in rows"
+            v-for="row in displayRows"
             :key="row.color_code"
             :aria-current="linkedColor === row.color_code ? 'true' : undefined"
             class="shade-grid px-2 py-1.5 aria-[current=true]:bg-primary/10 aria-[current=true]:shadow-[inset_3px_0_0_hsl(var(--primary))]"
@@ -458,6 +539,16 @@ const addSpecification = () => {
                   {{ t('orderingUi.available', { n: row.available.toLocaleString(numberLocale) }) }}
                 </span>
               </div>
+              <span
+                v-if="
+                  targetBoxes &&
+                  row.available >= targetBoxes &&
+                  (linkedColor === undefined || linkedColor === row.color_code)
+                "
+                class="block text-xs font-medium text-primary"
+              >
+                {{ buyerText('fits') }}
+              </span>
               <div class="flex flex-wrap gap-x-1 text-muted-foreground">
                 <span v-if="row.perPallet">
                   {{ row.perPallet }} {{ t('customer.catalog.box') }}/{{ t('orderingUi.pallet') }}
@@ -480,18 +571,36 @@ const addSpecification = () => {
               @focus="selectQuantity"
               @update:model-value="editShade(row.color_code, 'pallets', $event)"
             />
-            <Input
-              :model-value="row.draft.boxes"
-              inputmode="numeric"
-              placeholder="0"
-              autocomplete="off"
-              :aria-label="shadeLabel(row.color_code, t) + ' ' + t('customer.catalog.box')"
-              :aria-invalid="row.invalid"
-              :disabled="!row.available && !row.draft.boxes"
-              class="px-1 text-center font-semibold aria-[invalid=true]:border-destructive"
-              @focus="selectQuantity"
-              @update:model-value="editShade(row.color_code, 'boxes', $event)"
-            />
+            <div class="box-stepper">
+              <button
+                type="button"
+                :aria-label="buyerText('less') + ' · ' + shadeLabel(row.color_code, t)"
+                :disabled="row.invalid || !Number(row.draft.boxes)"
+                @click="editShade(row.color_code, 'boxes', String(Number(row.draft.boxes) - 1 || ''))"
+              >
+                <Minus :size="15" />
+              </button>
+              <Input
+                :model-value="row.draft.boxes"
+                inputmode="numeric"
+                placeholder="0"
+                autocomplete="off"
+                :aria-label="shadeLabel(row.color_code, t) + ' ' + t('customer.catalog.box')"
+                :aria-invalid="row.invalid"
+                :disabled="!row.available && !row.draft.boxes"
+                class="px-1 text-center font-semibold aria-[invalid=true]:border-destructive"
+                @focus="selectQuantity"
+                @update:model-value="editShade(row.color_code, 'boxes', $event)"
+              />
+              <button
+                type="button"
+                :aria-label="buyerText('more') + ' · ' + shadeLabel(row.color_code, t)"
+                :disabled="row.invalid || row.boxes >= row.available"
+                @click="editShade(row.color_code, 'boxes', String(Number(row.draft.boxes) + 1))"
+              >
+                <Plus :size="15" />
+              </button>
+            </div>
             <span v-if="row.invalid" class="col-span-full text-destructive">
               {{
                 !row.perPallet && Number(row.draft.pallets)
@@ -503,6 +612,13 @@ const addSpecification = () => {
             </span>
           </div>
         </div>
+        <p
+          v-if="rows.filter((row) => row.boxes > 0).length > 1"
+          role="status"
+          class="mt-2 text-xs text-amber-800 dark:text-amber-300"
+        >
+          {{ buyerText('mix') }}
+        </p>
         <button
           v-for="code in missingCodes"
           :key="code"
@@ -692,7 +808,7 @@ const addSpecification = () => {
       </div>
       <Button
         type="submit"
-        :disabled="multi ? !validBatch : !canAdd"
+        :disabled="!validSelection"
         class="h-auto min-h-11 w-full gap-2 whitespace-normal rounded-xl disabled:!bg-none disabled:!bg-muted disabled:!text-muted-foreground disabled:!opacity-100 disabled:shadow-none bg-[#095643] text-sm font-semibold text-white sm:min-h-12 max-md:scroll-mb-[calc(1rem+env(safe-area-inset-bottom))]"
       >
         <Check v-if="addedBoxes" class="h-4 w-4" aria-hidden="true" />
@@ -700,25 +816,58 @@ const addSpecification = () => {
         <span v-if="addedBoxes">{{ t('orderingUi.addedTotal', { n: cart.totalBoxes() }) }}</span>
         <span v-else>
           {{ t('orderingUi.add') }}
-          <span v-if="multi ? validBatch : canAdd" class="inline-block tabular-nums">
+          <span v-if="validSelection" class="inline-block tabular-nums">
             · {{ fmtQuantity(addBoxes) }} {{ t('customer.catalog.box') }}
           </span>
         </span>
       </Button>
       <p v-if="addedBoxes" role="status" class="sr-only">{{ t('orderingUi.added', { n: addedBoxes }) }}</p>
+      <Button
+        v-if="quickOrder || readyForCheckout"
+        :disabled="!readyForCheckout"
+        variant="outline"
+        class="col-span-full h-auto min-h-11 w-full whitespace-normal"
+        @click="addSpecification(true)"
+      >
+        {{ buyerText('checkout') }}
+        <span v-if="readyForCheckout">· {{ t('orderingUi.total') }} {{ fmtBoxes(cart.totalBoxes() + addBoxes) }}</span>
+      </Button>
     </div>
   </form>
 </template>
 
 <style scoped>
+@media (max-width: 767px) and (min-height: 640px) {
+  .order-summary {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: hsl(var(--card));
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+.box-stepper {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem;
+  align-items: center;
+}
+.box-stepper button {
+  display: grid;
+  place-items: center;
+  height: 2.75rem;
+  color: hsl(var(--primary));
+}
+.box-stepper button:disabled {
+  opacity: 0.35;
+}
 .shade-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(4rem, 26%);
+  grid-template-columns: minmax(0, 1fr) 9rem;
   align-items: center;
   gap: 0.375rem;
 }
 .with-pallets .shade-grid {
-  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(3rem, 22%));
+  grid-template-columns: minmax(0, 1fr) 4rem 9rem;
 }
 @media (prefers-reduced-motion: no-preference) {
   .shade-editor {
@@ -773,6 +922,20 @@ const addSpecification = () => {
     min-height: 2.75rem;
     white-space: normal;
     padding: 0.375rem;
+  }
+}
+.batch-editor {
+  container-type: inline-size;
+}
+@container (max-width: 355px) {
+  .with-pallets .shade-grid {
+    grid-template-columns: minmax(0, 1fr) 4rem 4.5rem;
+  }
+  .with-pallets .box-stepper {
+    display: block;
+  }
+  .with-pallets .box-stepper button {
+    display: none;
   }
 }
 </style>

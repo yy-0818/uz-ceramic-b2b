@@ -3,6 +3,7 @@ import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
 import { ref, computed, watch } from 'vue'
 import {
   AlertCircle,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ImagePlus,
@@ -70,8 +71,10 @@ const onFiles = (files: FileList | null) => {
 }
 </script>
 <template>
-  <section class="px-5 sm:px-6 py-5 border-b">
-    <div class="flex items-center gap-2 mb-3">
+  <details class="group px-5 sm:px-6 py-3 border-b" :open="!!(remark || attCount || attachmentError)">
+    <summary
+      class="flex min-h-11 cursor-pointer list-none items-center gap-2 group-open:mb-3 [&::-webkit-details-marker]:hidden"
+    >
       <span
         class="h-5 w-5 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-[10px] font-bold"
       >
@@ -80,7 +83,8 @@ const onFiles = (files: FileList | null) => {
       <Paperclip class="h-3.5 w-3.5 text-primary" />
       <h2 class="text-sm font-semibold text-foreground">{{ t('interfaceText.attachments') }}</h2>
       <Badge class="ml-auto text-[10px] tabular-nums">{{ attCount }} / {{ MAX_ATTACHMENTS }}</Badge>
-    </div>
+      <ChevronDown class="size-4 shrink-0 group-open:rotate-180" />
+    </summary>
 
     <!-- 上传区 -->
     <button
@@ -293,7 +297,7 @@ const onFiles = (files: FileList | null) => {
         class="min-h-20 resize-none text-sm bg-background"
       />
     </div>
-  </section>
+  </details>
 </template>
 <style scoped>
 /* 附件 carousel 切换动画 */

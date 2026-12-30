@@ -7,7 +7,13 @@ import Skeleton from '@/components/ui/Skeleton.vue'
 import { useI18n } from '@/lib/i18n'
 import type { CatalogRow } from './useCatalogInventory'
 
-const props = defineProps<{ product: CatalogRow; sheet?: boolean; readOnly?: boolean; failed?: boolean }>()
+const props = defineProps<{
+  product: CatalogRow
+  sheet?: boolean
+  quickOrder?: boolean
+  readOnly?: boolean
+  failed?: boolean
+}>()
 defineEmits<{ retry: [] }>()
 const { t } = useI18n()
 // The summary counts both grades. The order form displays only one grade at a time.
@@ -98,6 +104,7 @@ const pullEnabled = usePagePull()
           <Skeleton class="h-6 w-20" />
         </div>
         <Skeleton class="mt-2 h-11 rounded-xl bg-primary/10 sm:mt-0 sm:h-12" />
+        <Skeleton v-if="sheet || quickOrder" class="col-span-full mt-2 h-11 rounded-xl sm:mt-0" />
       </div>
     </template>
   </div>

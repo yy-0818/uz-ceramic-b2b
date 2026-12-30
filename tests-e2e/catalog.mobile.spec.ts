@@ -705,25 +705,12 @@ for (const [theme, locale, width] of [
       const layers = await page.locator('.studio').evaluate((el) =>
         ['::before', '::after'].map((layer) => {
           const style = getComputedStyle(el, layer)
-          return [style.animationName, style.backgroundImage, style.pointerEvents, style.position, style.backgroundSize]
+          return [style.animationName, style.backgroundImage]
         }),
       )
-      const motion = reducedMotion === 'no-preference'
       expect(layers).toEqual([
-        [
-          motion ? 'grid-drift' : 'none',
-          expect.stringContaining('linear-gradient'),
-          'none',
-          'fixed',
-          expect.stringContaining(width < 768 ? '40px' : '48px'),
-        ],
-        [
-          motion ? 'grid-drift, grid-breathe' : 'none',
-          expect.stringContaining('radial-gradient'),
-          'none',
-          'fixed',
-          expect.stringContaining(width < 768 ? '80px' : '96px'),
-        ],
+        ['none', 'none'],
+        ['none', 'none'],
       ])
     }
     await page.emulateMedia({ reducedMotion: 'no-preference' })

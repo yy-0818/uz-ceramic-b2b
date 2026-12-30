@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { buyerText } from '@/lib/buyerText'
 import { vChange } from '@/directives/change'
 import CheckoutBalance from './CheckoutBalance.vue'
 import { useAuth } from '@/composables/useAuth'
@@ -28,13 +29,21 @@ const props = defineProps<{
   isOnBehalf: boolean
   selectedParent?: PickupAccount
   selectedSub?: PickupAccount
+  needsPlate: boolean
   canSubmit: boolean
   submitting: boolean
   submitStatus?: string
 }>()
-const emit = defineEmits<{ submit: [] }>()
+const emit = defineEmits<{ submit: []; locate: [id: string] }>()
 const { t } = useI18n()
+const nextField = computed(() => {
+  if (props.isTestOrder || props.submitting) return null
+  if (!props.selectedSub) return { id: 'checkout-account', label: buyerText('choose') }
+  if (props.needsPlate) return { id: 'truck-no', label: buyerText('plate') }
+  return null
+})
 const priceLabel = computed(() => {
+  if (!props.selectedSub && !props.isTestOrder) return buyerText('choose')
   if (!props.selectedSub || (!props.isOnBehalf && props.selectedSub.can_view_prices === false)) return '—'
   if (props.scopeDenied) return t('pricing.notAssigned')
   if (props.pricingFailed) return t('pricing.pending')
@@ -108,7 +117,18 @@ const submitLabel = computed(() =>
             <span class="text-muted-foreground text-xs">
               {{ t('customer.checkout.totalAmount') }}
             </span>
-            <Badge class="trade-metric max-w-[65%] whitespace-normal rounded-lg bg-primary/10 text-sm text-primary">
+            <button
+              v-if="nextField && !selectedSub"
+              type="button"
+              class="text-sm text-primary underline"
+              @click="emit('locate', nextField.id)"
+            >
+              {{ nextField.label }}
+            </button>
+            <Badge
+              v-else
+              class="trade-metric max-w-[65%] whitespace-normal rounded-lg bg-primary/10 text-sm text-primary"
+            >
               {{ priceLabel }}
             </Badge>
           </div>
@@ -196,6 +216,14 @@ const submitLabel = computed(() =>
         </p>
         <!-- 提交按钮 -->
         <div class="hidden px-5 pb-5 lg:block">
+          <button
+            v-if="nextField && selectedSub"
+            type="button"
+            class="mb-2 min-h-10 text-sm font-medium text-primary underline underline-offset-4"
+            @click="emit('locate', nextField.id)"
+          >
+            {{ nextField.label }} →
+          </button>
           <Button
             class="w-full h-11 text-sm font-semibold shadow-sm"
             size="lg"
@@ -223,11 +251,23 @@ const submitLabel = computed(() =>
     class="checkout-actions fixed inset-x-2 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-3xl border border-border/70 bg-card px-2 py-1.5 md:left-[15rem] md:right-4 lg:hidden"
   >
     <div class="min-w-0 flex-1 pl-2">
-      <p v-if="selectedSub && !isTestOrder" class="truncate text-xs font-semibold" :title="selectedSub.account_name">
+      <button
+        v-if="nextField"
+        type="button"
+        class="relative block w-full text-left text-xs font-semibold text-primary underline underline-offset-2 after:absolute after:inset-x-0 after:top-0 after:h-11"
+        @click="emit('locate', nextField.id)"
+      >
+        <span class="block truncate">{{ nextField.label }} →</span>
+      </button>
+      <p
+        v-if="selectedSub && !isTestOrder && !nextField"
+        class="truncate text-xs font-semibold"
+        :title="selectedSub.account_name"
+      >
         {{ selectedSub.account_name }}
       </p>
       <p
-        v-if="!isTestOrder && (isOnBehalf || selectedSub?.can_view_prices !== false)"
+        v-if="selectedSub && !isTestOrder && (isOnBehalf || selectedSub.can_view_prices !== false)"
         class="truncate text-sm font-semibold tabular-nums"
         aria-live="polite"
         :title="priceLabel"

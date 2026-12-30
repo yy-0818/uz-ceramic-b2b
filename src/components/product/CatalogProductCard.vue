@@ -9,14 +9,14 @@ import CardContent from '@/components/ui/CardContent.vue'
 import CatalogBoxRates from './CatalogBoxRates.vue'
 import ProductImage from './ProductImage.vue'
 
-defineProps<{ p: ProductWithColors; availableBoxes: number }>()
+defineProps<{ p: ProductWithColors; availableBoxes: number; area?: string }>()
 const emit = defineEmits<{ open: [] }>()
 const { t, numberLocale } = useI18n()
 </script>
 
 <template>
   <Card
-    class="tile-card cursor-pointer overflow-hidden transition-all hover:border-primary/40 hover:shadow-md hover:shadow-primary/5 active:scale-[0.98]"
+    class="tile-card cursor-pointer overflow-hidden transition-colors hover:border-primary/40 active:scale-[0.98]"
     @click="emit('open')"
   >
     <ProductImage
@@ -66,6 +66,7 @@ const { t, numberLocale } = useI18n()
           }}
         </span>
       </div>
+      <p v-if="area" class="text-right text-sm font-medium tabular-nums text-muted-foreground">{{ area }}</p>
     </CardContent>
   </Card>
 </template>

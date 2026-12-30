@@ -67,6 +67,11 @@ const { productImageMap, checkingStock, stockCheckFailed, stockIssues, checkStoc
 )
 const stockNotice = ref<HTMLElement | null>(null)
 const simulated = ref(false)
+function locateField(id: string) {
+  const field = document.getElementById(id)
+  field?.focus({ preventScroll: true })
+  field?.scrollIntoView({ block: 'center' })
+}
 const truckNo = ref('')
 const remark = ref('')
 const submitting = ref(false)
@@ -664,7 +669,7 @@ const pullEnabled = onPageRefresh(
                       </strong>
                     </span>
                   </template>
-                  <template v-else-if="!selectedSub">—</template>
+                  <template v-else-if="!selectedSub">{{ buyerText('choose') }}</template>
                   <template v-else-if="quote?.price_snapshot?.reason === 'country_required'">
                     {{ t('pricing.needRegion') }}
                   </template>
@@ -696,6 +701,9 @@ const pullEnabled = onPageRefresh(
           </section>
 
           <CheckoutAccountPicker
+            id="checkout-account"
+            tabindex="-1"
+            class="scroll-mt-24"
             v-model:picked-parent-id="pickedParentId"
             v-model:sub-id="subId"
             :is-on-behalf="isOnBehalf"
@@ -812,6 +820,8 @@ const pullEnabled = onPageRefresh(
         </CardContent>
       </Card>
       <CheckoutSummary
+        :needs-plate="!isTestOrder && !truckNo.trim()"
+        @locate="locateField"
         v-model:site-price="sitePrice"
         :site-available="!!pricing.quote.value?.site_available"
         :total-boxes="totalBoxes"
