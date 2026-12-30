@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TaskState from '@/components/ui/TaskState.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { oc } from '@/lib/orderCenter'
 import { buyerText } from '@/lib/buyerText'
@@ -10,16 +11,7 @@ import { invalidatePages } from '@/lib/pageCache'
 
 import { orderRpc } from '@/lib/orderRpc'
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import {
-  AlertCircle,
-  ArrowLeft,
-  CheckCircle2,
-  ChevronRight,
-  Circle,
-  Package,
-  Receipt,
-  ShoppingCart,
-} from 'lucide-vue-next'
+import { AlertCircle, ArrowLeft, CheckCircle2, ChevronRight, Circle, Package, Receipt } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { usePageBack } from '@/composables/usePageBack'
 import { useCheckoutPricing } from '@/composables/useCheckoutPricing'
@@ -489,26 +481,17 @@ const pullEnabled = onPageRefresh(
       <Button class="mt-4" @click="router.push('/catalog')">{{ t('customer.checkout.emptyCartBack') }}</Button>
     </Card>
     <Card v-else-if="itemsCount === 0" class="overflow-hidden">
-      <CardContent class="py-10 px-6 text-center space-y-4">
-        <div class="mx-auto h-20 w-20 rounded-full bg-muted/50 flex items-center justify-center">
-          <ShoppingCart class="h-10 w-10 text-muted-foreground/40" />
-        </div>
-        <div class="space-y-1">
-          <p class="font-semibold text-sm">{{ t('customer.checkout.emptyCartTitle') }}</p>
-          <p class="text-xs text-muted-foreground max-w-sm mx-auto leading-relaxed">
-            {{ t('customer.checkout.emptyCartHint') }}
-          </p>
-        </div>
-        <div class="flex items-center justify-center gap-2 pt-0.5">
-          <Button v-if="!isTestOrder" size="sm" variant="outline" @click="router.push('/orders')">
-            {{ t('orders.title') }}
-          </Button>
-          <Button size="sm" @click="router.push('/catalog')">
-            {{ t('customer.checkout.emptyCartBack') }}
-            <ChevronRight class="ml-1 h-3.5 w-3.5" />
-          </Button>
-        </div>
-      </CardContent>
+      <TaskState
+        kind="cart"
+        :title="t('customer.checkout.emptyCartTitle')"
+        :hint="t('customer.checkout.emptyCartHint')"
+      >
+        <Button v-if="!isTestOrder" variant="outline" @click="router.push('/orders')">{{ t('orders.title') }}</Button>
+        <Button @click="router.push('/catalog')">
+          {{ t('customer.checkout.emptyCartBack') }}
+          <ChevronRight class="size-4" />
+        </Button>
+      </TaskState>
     </Card>
 
     <!-- ===================== 主区：左侧「订单表单」+ 右侧「结算面板」 ===================== -->

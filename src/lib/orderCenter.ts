@@ -4,6 +4,24 @@ import { gradeLabel } from './shadeLabel'
 import { useI18n } from './i18n'
 const { locale } = useI18n()
 const copy = {
+  stage: ['订单进度', 'Order progress', 'Ход заказа', 'Buyurtma jarayoni'],
+  recorded: ['已确认', 'Confirmed', 'Подтверждено', 'Tasdiqlangan'],
+  unconfirmed: ['尚未确认', 'Not yet confirmed', 'Пока не подтверждено', 'Hali tasdiqlanmagan'],
+  consult: ['咨询此订单', 'Ask about this order', 'Обсудить заказ', 'Buyurtma haqida so‘rash'],
+  model: ['咨询此型号', 'Ask about this model', 'Узнать о модели', 'Model haqida so‘rash'],
+  stockQuestion: [
+    '请帮我查一下 {model} 的可用库存。',
+    'How much stock is available for {model}?',
+    'Сколько плитки {model} есть в наличии?',
+    'Omborda {model} modelidan qancha bor?',
+  ],
+  savedHint: [
+    '收藏常用型号，方便下次选购。',
+    'Save models here for your next purchase.',
+    'Добавьте модели в избранное для следующей покупки.',
+    'Keyingi xarid uchun modellarni saqlang.',
+  ],
+  browse: ['浏览商品', 'Browse products', 'В каталог', 'Katalogga o‘tish'],
   batch: ['逐单审批', 'Review in sequence', 'Проверить по очереди', 'Navbat bilan tasdiqlash'],
   queue: ['处理队列', 'Work queue', 'Очередь задач', 'Vazifalar'],
   review: ['待主账号审批', 'Awaiting approval', 'На согласовании', 'Tasdiq kutilmoqda'],

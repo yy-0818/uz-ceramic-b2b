@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { oc } from '@/lib/orderCenter'
+import TaskState from '@/components/ui/TaskState.vue'
 import { finderMark, finderTiming } from '@/lib/finderTiming'
 import ProductThumbnail from '@/components/product/ProductThumbnail.vue'
 import FinderShowcase from './FinderShowcase.vue'
@@ -690,13 +692,23 @@ const pullEnabled = onPageRefresh(
       />
       <Alerts :uid="uid" :products="products" />
     </div>
-    <p v-if="failed || markError" role="alert" class="text-destructive">{{ w('fail') }}</p>
-    <p
-      v-if="!preview && !results.length && !busy && !failed && !markError"
-      class="rounded-2xl border border-dashed p-6 text-center text-muted-foreground"
+    <div
+      v-if="failed || markError"
+      role="alert"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-destructive/5 p-3 text-destructive"
     >
-      {{ w('empty') }}
-    </p>
+      {{ w('fail') }}
+      <button v-if="failed && !invalid" :disabled="busy" @click="apply">{{ t('common.refresh') }}</button>
+      <button v-else-if="markError" :disabled="saving" @click="loadMarks">{{ t('common.refresh') }}</button>
+    </div>
+    <TaskState
+      v-if="!preview && !loadFailed && !results.length && !busy && !failed && !markError"
+      :kind="fav && !marks.length ? 'saved' : 'search'"
+      :title="fav && !marks.length ? oc('savedHint') : w('empty')"
+    >
+      <button v-if="fav && !marks.length" class="on" @click="router.push('/catalog')">{{ oc('browse') }}</button>
+      <button v-else-if="q || filterCount || active || group" class="on" @click="reset">{{ t('common.clear') }}</button>
+    </TaskState>
     <div v-if="picks.length && canBatch" class="flex flex-wrap items-center gap-2">
       <template v-if="picks.length">
         <RouterLink

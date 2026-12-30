@@ -53,6 +53,7 @@ import ThemeToggle from '@/components/ui/ThemeToggle.vue'
 import LocaleMenu from '@/components/ui/LocaleMenu.vue'
 import { provideMessaging } from '@/composables/chat/messaging'
 import { pilotAccess } from '@/lib/pilotAccess'
+import { catalogContext, showroomChatDock } from '@/composables/chat/catalogContext'
 import ChatWindow from '@/components/chat/ChatWindow.vue'
 import AssistantHost from '@/components/chat/AssistantHost.vue'
 import PushWelcome from '@/components/chat/PushWelcome.vue'
@@ -66,6 +67,9 @@ const router = useRouter()
 const route = useRoute()
 const refreshTarget = ref<HTMLElement>()
 const pull = providePageRefresh()
+const chatModel = ref<{ owner: string; model: string; path: string } | null>(null)
+provide(catalogContext, chatModel)
+provide(showroomChatDock, ref<HTMLElement | null>(null))
 const productDetail = computed(() => route.path === '/catalog' && !!(route.query.product || route.query.model))
 const { account, appUser, authUser, isAdmin, signOut } = useAuth()
 const uiKey = computed(() => ['tp:ui3', appUser.value?.id, account.value?.id, account.value?.parent_id].join(':'))
@@ -555,6 +559,7 @@ const onBack = usePageBack()
           >
             <RouterLink
               :to="parentNavTo"
+              :title="parentTitle"
               class="truncate text-xs text-muted-foreground hover:text-foreground hover:underline sm:max-w-[45%] sm:text-sm"
             >
               {{ parentTitle }}
@@ -562,6 +567,7 @@ const onBack = usePageBack()
             <span aria-hidden="true" class="hidden text-muted-foreground/60 sm:inline">/</span>
             <span
               aria-current="page"
+              :title="pageTitle"
               class="line-clamp-2 text-sm font-semibold leading-4 tracking-tight sm:block sm:truncate sm:text-[15px] sm:leading-normal"
             >
               {{ pageTitle }}
@@ -591,6 +597,11 @@ const onBack = usePageBack()
           <LaunchNotice v-else-if="appUser" :key="appUser.id" />
           <LocaleMenu v-if="!isGuest" />
           <ThemeToggle v-if="!isGuest" />
+          <div
+            id="page-chat-slot"
+            class="empty:hidden"
+            :class="{ 'md:-mr-4': route.name === 'showroom' || route.name === 'orders' }"
+          />
         </div>
       </header>
 
@@ -689,13 +700,11 @@ const onBack = usePageBack()
       :key="appUser.id"
       fab-size="sm"
       :position="
-        route.path === '/checkout'
-          ? { bottom: 'var(--checkout-chat-bottom)' }
-          : productDetail
-            ? { bottom: 'var(--product-chat-bottom)' }
-            : route.path === '/catalog'
-              ? { bottom: 'calc(9rem + env(safe-area-inset-bottom))' }
-              : undefined
+        productDetail
+          ? { bottom: 'var(--product-chat-bottom)' }
+          : route.path === '/catalog'
+            ? { bottom: 'calc(9rem + env(safe-area-inset-bottom))' }
+            : undefined
       "
     />
   </div>
@@ -703,13 +712,11 @@ const onBack = usePageBack()
 
 <style scoped>
 :global(:root) {
-  --checkout-chat-bottom: calc(5.75rem + env(safe-area-inset-bottom));
-  --product-chat-bottom: calc(4.25rem + env(safe-area-inset-bottom));
+  --product-chat-bottom: calc(8.5rem + env(safe-area-inset-bottom));
 }
 
 @media (min-width: 768px) {
   :global(:root) {
-    --checkout-chat-bottom: calc(5.5rem + env(safe-area-inset-bottom));
     --product-chat-bottom: 1.5rem;
   }
   .product-detail .workspace {
@@ -721,12 +728,6 @@ const onBack = usePageBack()
 }
 .product-detail :deep(.chat-fab:not(:hover, :focus-visible)) {
   opacity: 0.72;
-}
-
-@media (min-width: 1024px) {
-  :global(:root) {
-    --checkout-chat-bottom: 1.5rem;
-  }
 }
 
 .app-header {

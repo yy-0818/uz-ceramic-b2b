@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { inject } from 'vue'
+import { showroomChatDock } from '@/composables/chat/catalogContext'
+import TaskState from '@/components/ui/TaskState.vue'
 import { pageSection } from '@/components/ui/pageSection'
 import MobileActions from '@/components/ui/MobileActions.vue'
 import { onPageRefresh } from '@/composables/usePageRefresh'
@@ -86,6 +89,11 @@ const legacyWall = ref('')
 const secondary = computed(() =>
   rows.value.find((p) => p.product_id === (facade.value ? wall.value : legacyWall.value)),
 )
+function clearGalleryFilters() {
+  query.value = ''
+  inStock.value = false
+  if (favorites.only.value) favorites.toggle()
+}
 const matches = computed(() =>
   rows.value.filter(
     (p) =>
@@ -129,6 +137,7 @@ const tools = [
   { id: 'photo', icon: Images },
 ] as const
 const tool = ref<(typeof tools)[number]['id']>('materials')
+const chatDock = inject(showroomChatDock, null)
 const mobile = useMediaQuery('(max-width: 767px)')
 const sceneBar = ref<InstanceType<typeof Card>>()
 const { height: barHeight } = useElementSize(sceneBar, { width: 0, height: 54 }, { box: 'border-box' })
@@ -417,7 +426,7 @@ function closePreview() {
 }
 onMounted(load)
 
-const pullEnabled = onPageRefresh(
+onPageRefresh(
   async () => {
     const products = (await fetchCatalogSummary(true)).filter((p) => image(p))
     rows.value = products
@@ -432,6 +441,11 @@ const pullEnabled = onPageRefresh(
 </script>
 <template>
   <div class="gallery relative grid flex-1 min-h-0 md:gap-y-2">
+    <div
+      v-if="mobile && (loading || failed || !primary || !floorSurface)"
+      ref="chatDock"
+      class="absolute right-2 top-2 z-10 empty:hidden"
+    />
     <Card v-if="loading" class="relative row-span-2 md:col-span-2 overflow-hidden flex-1" aria-busy="true">
       <ShowroomLoading :label="t('gallery.title')" />
       <Button
@@ -444,11 +458,14 @@ const pullEnabled = onPageRefresh(
         <X />
       </Button>
     </Card>
-    <Card v-else-if="failed || !primary || !floorSurface" class="p-8 text-center md:col-span-2">
-      <Button class="md:hidden" @click="leaveGallery">{{ t('studio.exit') }}</Button>
-      <p v-if="failed && pullEnabled" role="alert">{{ t('feedback.failed') }}</p>
-      <Button v-else-if="failed" @click="load">{{ t('feedback.failed') }} · {{ t('common.refresh') }}</Button>
-      <p v-else>{{ t('gallery.empty') }}</p>
+    <Card
+      v-else-if="failed || !primary || !floorSurface"
+      class="row-span-2 flex flex-1 items-center justify-center overflow-auto md:col-span-2"
+    >
+      <TaskState :kind="failed ? 'error' : 'gallery'" :title="t(failed ? 'feedback.failed' : 'gallery.empty')">
+        <Button :variant="failed ? 'outline' : 'default'" @click="leaveGallery">{{ t('studio.exit') }}</Button>
+        <Button v-if="failed" @click="load">{{ t('common.refresh') }}</Button>
+      </TaskState>
     </Card>
     <template v-else>
       <Card ref="sceneBar" class="scene-bar min-w-0 p-1 md:col-span-2">
@@ -541,6 +558,7 @@ const pullEnabled = onPageRefresh(
               </Button>
             </div>
           </details>
+          <div v-if="mobile" ref="chatDock" class="ml-auto empty:hidden" />
         </div>
         <p role="status" class="scene-feedback text-xs px-2">{{ message ? t(message) : '' }}</p>
         <input
@@ -816,7 +834,11 @@ const pullEnabled = onPageRefresh(
                   {{ p.model }}
                 </span>
               </button>
-              <p v-if="!matches.length" class="col-span-full p-4 text-sm">{{ t('gallery.empty') }}</p>
+              <TaskState v-if="!matches.length" class="col-span-full" kind="search" :title="t('gallery.empty')">
+                <Button v-if="query || inStock || favorites.only.value" variant="outline" @click="clearGalleryFilters">
+                  {{ t('common.clear') }}
+                </Button>
+              </TaskState>
             </div>
           </div>
           <div v-show="tool === 'estimate'" class="overflow-y-auto">

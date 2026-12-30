@@ -11,7 +11,9 @@ import { useAssistantGuide, type GuideIntent } from './useAssistantGuide'
 import GuideDirectory from './GuideDirectory.vue'
 import LocaleMenu from '@/components/ui/LocaleMenu.vue'
 import PilotCheckout from './PilotCheckout.vue'
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { oc } from '@/lib/orderCenter'
+import { catalogContext } from '@/composables/chat/catalogContext'
+import { inject, computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { events } from '../../../supabase/functions/tileport-ai-chat/events'
 import { useIntervalFn } from '@vueuse/core'
 import { useI18n, type Locale } from '@/lib/i18n'
@@ -84,6 +86,15 @@ const cartAllowed = computed(
     allows(appUser.value, 'checkout'),
 )
 const cart = cartAllowed.value ? useCart() : undefined
+const chatModel = inject(catalogContext, null)
+const suggestedModels = computed(() => {
+  if (general.value || !props.customer || question.value || blocked.value) return []
+  const model = chatModel?.value
+  if (model && model.owner === appUser.value?.id && model.path === route.fullPath) return [model.model]
+  if (route.path === '/checkout' && cartAllowed.value && cart)
+    return [...new Set(cart.items.value.map((i) => i.model).filter(Boolean))]
+  return []
+})
 const shortcuts = computed(() => (admin.value ? (['stock'] as const) : (['stock', 'price', 'order'] as const)))
 const canOrder = computed(() => appUser.value?.id === '13674a05-5c1a-4f58-be17-727ee6afcd1d')
 type Tile = ReturnType<typeof matchStock>[number] & {
@@ -632,6 +643,17 @@ if (!props.customer) void control('status')
               {{ l.human }}
             </button>
           </template>
+        </div>
+        <div v-if="suggestedModels.length" class="flex gap-2 overflow-x-auto py-1" data-model-questions>
+          <button
+            v-for="model in suggestedModels"
+            :key="model"
+            type="button"
+            class="shrink-0 rounded-xl bg-primary/10 px-3 py-2.5 text-sm text-primary"
+            @click="question = oc('stockQuestion').replace('{model}', () => model)"
+          >
+            {{ oc('model') }} · {{ model }}
+          </button>
         </div>
         <form class="flex gap-2" @submit.prevent="enqueue()">
           <input

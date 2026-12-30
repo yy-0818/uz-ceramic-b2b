@@ -9,7 +9,8 @@ const { appUser } = useAuth()
 import { shadeLabel } from '@/lib/shadeLabel'
 
 import { computed, reactive, watch } from 'vue'
-import { Minus, Plus, Trash2, ShoppingCart } from 'lucide-vue-next'
+import TaskState from '@/components/ui/TaskState.vue'
+import { Minus, Plus, Trash2 } from 'lucide-vue-next'
 import ProductImage from '@/components/product/ProductImage.vue'
 import Button from '@/components/ui/Button.vue'
 import Dialog from '@/components/ui/Dialog.vue'
@@ -98,10 +99,14 @@ watch(open, (value) => {
       {{ t('tradeBuy') }} ↗
     </RouterLink>
     <!-- 明细列表（可滚动） -->
-    <div v-if="!hasItems" class="trade-empty" role="status">
-      <ShoppingCart aria-hidden="true" />
-      <p>{{ t('customer.cart.empty') }}</p>
-    </div>
+    <TaskState
+      v-if="!hasItems"
+      kind="cart"
+      :title="t('customer.cart.empty')"
+      :hint="t('customer.checkout.emptyCartHint')"
+    >
+      <Button type="button" @click="open = false">{{ t('customer.checkout.emptyCartBack') }}</Button>
+    </TaskState>
     <div v-else>
       <ul class="space-y-2">
         <li

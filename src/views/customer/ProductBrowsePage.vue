@@ -7,10 +7,12 @@
   - 不显示单价；按"整箱"下单；每箱 = conversion_rate 平方米
 -->
 <script setup lang="ts">
+import TaskState from '@/components/ui/TaskState.vue'
 import { vChange } from '@/directives/change'
 import { interactionText as ui } from '@/lib/interactionText'
 import { notify } from '@/composables/useFeedback'
-import { shallowRef, onBeforeUnmount } from 'vue'
+import { catalogContext } from '@/composables/chat/catalogContext'
+import { inject, shallowRef, onBeforeUnmount } from 'vue'
 import { type CartAddition, cartRevision } from '@/composables/useCart'
 import { pageSection } from '@/components/ui/pageSection'
 import { vLoadingSurface } from '@/directives/loadingSurface'
@@ -173,6 +175,27 @@ function useSearch(term: string) {
   search.value = term
   searching.value = false
 }
+const chatModel = inject(catalogContext, null)
+watch(
+  [selectedModel, () => route.fullPath, () => appUser.value?.id],
+  ([product, path, user], _, cleanup) => {
+    if (
+      !chatModel ||
+      !product ||
+      !user ||
+      user !== owner ||
+      route.path !== '/catalog' ||
+      !(route.query.product === product.product_id || route.query.model === product.model)
+    )
+      return
+    chatModel.value = { model: product.model, owner: user, path }
+    const active = chatModel.value
+    cleanup(() => {
+      if (chatModel.value === active) chatModel.value = null
+    })
+  },
+  { immediate: true },
+)
 watch(selectedModel, (p) => {
   if (p && appUser.value && owner === appUser.value.id && role.value !== 'test_customer')
     recent.value = [
@@ -632,7 +655,7 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
     <div v-if="refreshError" role="alert" class="rounded-md border border-destructive/40 p-3 text-sm text-destructive">
       {{ refreshError }}
       <span v-if="pullEnabled" class="block mt-1 text-muted-foreground">{{ t('catalogUi.pullRefresh.pull') }}</span>
-      <Button v-else size="sm" variant="outline" class="ml-2" @click="refresh">
+      <Button size="sm" variant="outline" class="ml-2" @click="refreshInventory">
         {{ t('common.refresh') }}
       </Button>
     </div>
@@ -881,28 +904,23 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
 
     <!-- 第 1 级：分类网格 -->
     <div v-else-if="!hub && (fetched || previewVisible) && view === 'categories' && !showModels">
-      <div v-if="categoriesWithCount.length === 0" class="space-y-3 py-10">
-        <div v-if="products.length > 0" class="text-center">
-          <p class="mb-3 text-sm text-muted-foreground">{{ t('catalogUi.noStockMatch') }}</p>
+      <div v-if="categoriesWithCount.length === 0">
+        <TaskState v-if="products.length" kind="search" :title="t('catalogUi.noStockMatch')">
           <Button v-if="stockFilterActive" variant="outline" @click="resetStockFilter">
             {{ t('catalogUi.resetFilters') }}
           </Button>
           <Button v-else variant="outline" @click="stockFilter = { preset: 'all', min: null, max: null }">
             {{ t('catalogUi.stock.all') }}
           </Button>
-        </div>
-        <!-- admin：库里压根没商品 -->
-        <div v-else-if="isAdmin" class="text-center text-sm text-muted-foreground border border-dashed rounded-lg p-6">
-          <p class="font-medium text-foreground">{{ t('customer.catalog.emptyNoProducts') }}</p>
-          <p class="mt-1">
-            {{ t('customer.catalog.emptyNoProductsHint') }}
-          </p>
-        </div>
-        <!-- 客户：白名单为空 -->
-        <div v-else class="text-center text-sm text-muted-foreground border border-dashed rounded-lg p-6">
-          <p class="font-medium text-foreground">{{ t('customer.catalog.emptyNoAccess') }}</p>
-          <p class="mt-1">{{ t('customer.catalog.emptyNoAccessHint') }}</p>
-        </div>
+        </TaskState>
+        <TaskState
+          v-else-if="!refreshError"
+          kind="search"
+          :title="t(isAdmin ? 'customer.catalog.emptyNoProducts' : 'customer.catalog.emptyNoAccess')"
+          :hint="t(isAdmin ? 'customer.catalog.emptyNoProductsHint' : 'customer.catalog.emptyNoAccessHint')"
+        >
+          <Button variant="outline" @click="refreshInventory">{{ t('common.refresh') }}</Button>
+        </TaskState>
       </div>
       <div
         v-else-if="narrow"
@@ -1073,21 +1091,25 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
 
     <!-- 第 2 级：型号卡片网格（含图片） -->
     <div v-else-if="!hub && showModels" ref="listPanel" data-page-motion class="model-list min-w-0">
-      <div v-if="matchingModels.length === 0" class="py-12 text-center">
-        <div class="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-muted text-muted-foreground">
-          <Search class="h-5 w-5" />
-        </div>
-        <p class="text-sm text-muted-foreground">{{ t('catalogUi.noStockMatch') }}</p>
-        <p v-if="query" class="mt-1 break-words text-xs text-muted-foreground">
-          {{ t('customer.catalog.searchNotFound', { q: search.trim() }) }}
-        </p>
-        <Button v-if="stockFilterActive" variant="outline" class="mt-3" @click="resetStockFilter">
+      <TaskState
+        v-if="matchingModels.length === 0"
+        kind="search"
+        :title="t('catalogUi.noStockMatch')"
+        :hint="query ? t('customer.catalog.searchNotFound', { q: search.trim() }) : undefined"
+      >
+        <Button v-if="query" @click="search = ''">{{ t('common.clear') }}</Button>
+        <Button v-if="stockFilterActive" variant="outline" @click="resetStockFilter">
           {{ t('catalogUi.resetFilters') }}
         </Button>
-        <Button v-else variant="outline" class="mt-3" @click="stockFilter = { preset: 'all', min: null, max: null }">
+        <Button
+          v-else-if="stockFilter.preset !== 'all'"
+          variant="outline"
+          @click="stockFilter = { preset: 'all', min: null, max: null }"
+        >
           {{ t('catalogUi.stock.all') }}
         </Button>
-      </div>
+        <Button v-else-if="!query" variant="outline" @click="backFromToolbar">{{ t('common.back') }}</Button>
+      </TaskState>
       <Card v-else-if="quick && canOrder" class="quick-list divide-y overflow-hidden">
         <div
           v-for="p in pagedModels"

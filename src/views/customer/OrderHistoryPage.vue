@@ -3,6 +3,7 @@
   客户订单历史
 -->
 <script setup lang="ts">
+import TaskState from '@/components/ui/TaskState.vue'
 import MobileActions from '@/components/ui/MobileActions.vue'
 import { vChoiceRail } from '@/directives/choiceRail'
 import { vChange } from '@/directives/change'
@@ -22,6 +23,7 @@ import { historyStatus, historyLabel, salesDocument } from '@/lib/orderProgress'
 import { catalogUnit } from '@/lib/catalogUnit'
 
 import LedgerHistory from '@/components/LedgerHistory.vue'
+import { shadeLabel } from '@/lib/shadeLabel'
 import { orderCustomer } from '@/lib/orderCustomer'
 import { nextTick, ref, computed, onMounted } from 'vue'
 import { useInventoryAccess } from '@/composables/useInventoryAccess'
@@ -148,6 +150,7 @@ const canViewReservations = computed(() =>
   ),
 )
 const narrow = useMediaQuery('(max-width: 639px)')
+const buyerView = computed(() => ['customer', 'fin_customer'].includes(login.role.value ?? ''))
 const queues = ['review', 'follow', 'ship'] as const
 const reviewing = ref(false)
 const approvals = computed(() =>
@@ -317,6 +320,10 @@ function openRow(event: MouseEvent, id: string) {
   if ((event.target as HTMLElement).closest('button,a') || window.getSelection()?.toString()) return
   viewOrder(id)
 }
+const hasFilters = computed(
+  () => !!(keyword.value || focus.value || start.value || end.value || statusFilter.value !== 'all'),
+)
+const canBrowse = computed(() => !!login.appUser.value && accessible(login.appUser.value, '/catalog'))
 function clearFilters() {
   start.value = end.value = focus.value = ''
   keyword.value = ''
@@ -419,15 +426,32 @@ const pullEnabled = onPageRefresh(
           @keydown.esc="($event.currentTarget as HTMLDetailsElement).open = false"
         >
           <summary
+            :aria-controls="buyerView ? 'order-stages' : undefined"
             :title="oc('filters')"
             class="tool cursor-pointer"
-            :class="{ 'text-primary bg-primary/10': start || end || compact }"
+            :data-buyer="buyerView"
+            :class="{ 'text-primary bg-primary/10': start || end || compact || statusFilter !== 'all' }"
           >
             <SlidersHorizontal class="size-4" />
-            <span class="max-xl:sr-only">{{ oc('filters') }}</span>
+            <span :class="buyerView ? 'max-sm:sr-only' : 'max-xl:sr-only'">{{ oc('filters') }}</span>
           </summary>
           <div class="filter-fields flex flex-wrap items-end gap-3 rounded-xl bg-muted/50 p-3 mt-2">
-            <label class="grid min-w-0 gap-1 max-sm:flex-1">
+            <fieldset v-if="buyerView" id="order-stages" class="min-w-0 basis-full">
+              <legend class="mb-2 font-medium">{{ oc('stage') }}</legend>
+              <div class="grid grid-cols-3 gap-1.5 md:grid-cols-6">
+                <button
+                  v-for="s in STATUSES"
+                  :key="s"
+                  type="button"
+                  :aria-pressed="statusFilter === s"
+                  class="min-h-11 rounded-lg bg-card px-1 py-1.5 font-medium leading-tight [overflow-wrap:anywhere] aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+                  @click="selectStatus(s)"
+                >
+                  {{ t(s === 'issued' ? 'trade.issued' : 'orders.status.' + s) }}
+                </button>
+              </div>
+            </fieldset>
+            <label class="grid min-w-0 gap-1 max-sm:flex-[1_1_45%]">
               {{ oc('from') }}
               <input
                 type="date"
@@ -436,7 +460,7 @@ const pullEnabled = onPageRefresh(
                 class="min-w-0 w-full h-10 bg-background border rounded-lg p-2 focus:border-primary"
               />
             </label>
-            <label class="grid min-w-0 gap-1 max-sm:flex-1">
+            <label class="grid min-w-0 gap-1 max-sm:flex-[1_1_45%]">
               {{ oc('to') }}
               <input
                 type="date"
@@ -494,7 +518,14 @@ const pullEnabled = onPageRefresh(
           </button>
           <span aria-live="polite">{{ filteredOrders.length }} / {{ totalCount }}</span>
         </div>
-        <div v-choice-rail class="rails states" @click="revealChoice">
+        <div
+          v-if="!buyerView"
+          v-choice-rail
+          class="rails states"
+          role="group"
+          :aria-label="oc('stage')"
+          @click="revealChoice"
+        >
           <Button
             v-for="s in STATUSES"
             :key="s"
@@ -514,12 +545,22 @@ const pullEnabled = onPageRefresh(
             </Badge>
           </Button>
         </div>
-        <div v-choice-rail class="rails lanes text-xs" @click="revealChoice">
+        <div v-choice-rail class="rails lanes text-xs" role="group" :aria-label="oc('queue')" @click="revealChoice">
+          <button
+            v-if="buyerView"
+            type="button"
+            class="min-h-10 rounded-xl bg-muted/60 px-3 aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            :aria-pressed="!focus && statusFilter === 'all'"
+            @click="selectStatus('all')"
+          >
+            {{ t('orders.status.all') }}
+            <span v-if="!focus && statusFilter === 'all'" class="count">{{ totalCount }}</span>
+          </button>
           <button
             v-for="k in queues"
             :key="k"
             :aria-pressed="focus === k"
-            class="min-h-10 px-2 rounded-lg hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            class="min-h-10 px-2 rounded-xl bg-muted/60 hover:bg-muted aria-pressed:bg-primary aria-pressed:text-primary-foreground"
             @click="focus = focus === k ? '' : k"
           >
             {{ oc(k) }}
@@ -541,9 +582,17 @@ const pullEnabled = onPageRefresh(
         </div>
       </div>
 
-      <p v-if="delayed || ordersApi.error.value" role="alert" class="p-4 text-destructive">
+      <TaskState v-if="ordersApi.error.value && !filteredOrders.length" kind="error" :title="oc('failed')">
+        <Button :disabled="ordersApi.loading.value" @click="refresh()">{{ t('common.refresh') }}</Button>
+      </TaskState>
+      <div
+        v-else-if="delayed || ordersApi.error.value"
+        role="alert"
+        class="flex flex-wrap items-center justify-between gap-2 bg-destructive/5 px-4 py-2 text-sm text-destructive"
+      >
         {{ delayed ? t('orders.slow') : ordersApi.error.value }}
-      </p>
+        <Button v-if="!ordersApi.loading.value" variant="outline" @click="refresh()">{{ t('common.refresh') }}</Button>
+      </div>
       <div
         v-loading-surface
         v-if="!ordersApi.fetched.value && !ordersApi.error.value"
@@ -562,6 +611,7 @@ const pullEnabled = onPageRefresh(
               <Skeleton class="h-3 w-2/3" />
             </div>
             <Skeleton class="h-4 w-3/5" />
+            <Skeleton v-if="buyerView" class="h-8 w-full rounded-lg" />
             <div class="flex h-5 items-center justify-between">
               <Skeleton class="h-3 w-1/3" />
               <Skeleton class="h-4 w-1/4" />
@@ -587,17 +637,16 @@ const pullEnabled = onPageRefresh(
           <Skeleton class="hidden size-7 rounded-full lg:order-7 lg:block" />
         </div>
       </div>
-      <div v-else-if="!filteredOrders.length && !ordersApi.error.value" class="trade-empty" role="status">
-        <Search aria-hidden="true" />
-        <p>{{ t(keyword || focus || start || end || statusFilter !== 'all' ? 'orders.noResults' : 'orders.empty') }}</p>
-        <Button
-          v-if="keyword || focus || start || end || statusFilter !== 'all'"
-          variant="outline"
-          @click="clearFilters"
-        >
-          {{ t('ledgerHistory.clear') }}
+      <TaskState
+        v-else-if="!filteredOrders.length && !ordersApi.error.value"
+        :kind="hasFilters ? 'search' : 'orders'"
+        :title="t(hasFilters ? 'orders.noResults' : 'orders.empty')"
+      >
+        <Button v-if="hasFilters" variant="outline" @click="clearFilters">{{ t('ledgerHistory.clear') }}</Button>
+        <Button v-else-if="canBrowse" @click="router.push('/catalog')">
+          {{ t('customer.checkout.emptyCartBack') }}
         </Button>
-      </div>
+      </TaskState>
       <template v-else-if="filteredOrders.length">
         <div class="grid gap-2 bg-muted/40 p-2 md:min-h-0 md:flex-1 md:overflow-y-auto lg:hidden content-start">
           <article v-for="o in filteredOrders" :key="o.id" data-critical class="order-tile relative">
@@ -609,10 +658,14 @@ const pullEnabled = onPageRefresh(
               class="block p-3 space-y-1.5 active:bg-accent [overflow-wrap:anywhere]"
             >
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <strong class="text-sm tabular-nums">
+                <strong class="text-[15px] leading-5 tabular-nums">
                   {{ o.order_no }}
                 </strong>
-                <Badge v-change="historyStatus(o)" :data-order-status="historyStatus(o)">
+                <Badge
+                  v-change="historyStatus(o)"
+                  :data-order-status="historyStatus(o)"
+                  class="max-w-full whitespace-normal text-left leading-4"
+                >
                   {{ statusText(o) }}
                 </Badge>
               </div>
@@ -626,6 +679,18 @@ const pullEnabled = onPageRefresh(
               <p v-if="orderCustomer(o).company" class="break-words text-xs text-muted-foreground">
                 {{ orderCustomer(o).company }}
               </p>
+              <p
+                v-if="o.items?.[0]?.product?.model"
+                class="flex flex-wrap items-center gap-x-2 rounded-lg bg-muted/50 px-2 py-1.5 text-xs"
+              >
+                <strong class="text-sm text-foreground">{{ o.items[0].product.model }}</strong>
+                <span class="text-muted-foreground">
+                  {{ shadeLabel(o.items[0].color_code, t) }} · L{{ o.items[0].stock_level }}
+                </span>
+                <span v-if="o.items.length > 1" class="ml-auto font-medium text-primary">
+                  +{{ o.items.length - 1 }}
+                </span>
+              </p>
               <div class="flex flex-wrap gap-x-3 gap-y-1 justify-between text-sm tabular-nums">
                 <span>
                   {{ new Set(o.items?.map((i) => i.product_id)).size }}
@@ -638,11 +703,11 @@ const pullEnabled = onPageRefresh(
                 class="flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-sm"
                 :class="{ 'pr-12': chatTarget(o) && !canDraft(o) }"
               >
-                <span class="text-primary inline-flex items-center min-h-11">
+                <span class="text-primary inline-flex items-center min-h-11 font-medium">
                   {{ t('chat.viewOrder') }}
                   <ChevronRight class="size-4" />
                 </span>
-                <span v-if="showPrice" class="ml-auto text-right tabular-nums">
+                <span v-if="showPrice" class="ml-auto text-right tabular-nums [overflow-wrap:anywhere]">
                   <small class="block text-muted-foreground">{{ t('workspace.estimate') }}</small>
                   <strong>{{ estimate(o) }}</strong>
                 </span>
@@ -659,7 +724,7 @@ const pullEnabled = onPageRefresh(
               class="absolute bottom-3 right-2 grid size-11 place-items-center rounded-lg bg-primary/5 text-primary active:bg-primary/15"
             >
               <MessageCircle class="size-4" />
-              <span class="sr-only">{{ t('chat.openChat') }}</span>
+              <span class="sr-only">{{ chatTarget(o)?.query.order ? oc('consult') : t('chat.openChat') }}</span>
             </RouterLink>
           </article>
         </div>
@@ -782,6 +847,12 @@ const pullEnabled = onPageRefresh(
   font-weight: 600;
   font-size: 0.875rem;
 }
+@media (min-width: 640px) {
+  .filters summary[data-buyer='true'] {
+    width: auto;
+    padding-inline: 0.75rem;
+  }
+}
 .filters summary::-webkit-details-marker {
   display: none;
 }
@@ -813,6 +884,14 @@ const pullEnabled = onPageRefresh(
 }
 .rails > * {
   flex-shrink: 0;
+}
+.lanes {
+  gap: 0.5rem;
+}
+.lanes button[aria-pressed='false'] .count {
+  background: hsl(var(--card));
+  color: hsl(var(--primary));
+  font-weight: 600;
 }
 .states {
   border-bottom: 1px solid hsl(var(--border));
@@ -872,7 +951,7 @@ const pullEnabled = onPageRefresh(
 .order-tile {
   min-width: 0;
   border: 1px solid hsl(var(--border));
-  border-radius: 12px;
+  border-radius: 16px;
   background: hsl(var(--card));
 }
 .order-tile > a:first-child {

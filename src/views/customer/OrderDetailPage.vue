@@ -5,6 +5,7 @@
   - 财务/仓库：根据角色显示操作按钮
 -->
 <script setup lang="ts">
+import TaskState from '@/components/ui/TaskState.vue'
 import { vChange } from '@/directives/change'
 import ProgressivePhoto from '@/components/product/ProgressivePhoto.vue'
 import { vLoadingSurface } from '@/directives/loadingSurface'
@@ -29,7 +30,18 @@ import { ref, reactive, computed, watch, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { fixedNumber, useI18n } from '@/lib/i18n'
 import { fmtQuantity, fmtBoxes, fmtM2, formatFileSize } from '@/lib/formatters'
-import { CirclePlay, Loader2, User, Box, History, Image as ImageIcon, MessageSquare, Send } from 'lucide-vue-next'
+import { oc } from '@/lib/orderCenter'
+import {
+  Check,
+  CirclePlay,
+  Loader2,
+  User,
+  Box,
+  History,
+  Image as ImageIcon,
+  MessageSquare,
+  Send,
+} from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
 import Card from '@/components/ui/Card.vue'
@@ -226,10 +238,11 @@ const openChat = async (family = false, share = false) => {
   const target = family
     ? 'f:' + o.account_id + ':' + o.sub_account_id
     : 's:' + (isAdmin.value ? (o.sub_account_id ?? o.account_id) : login.account.value?.id)
+  const attach = family || (!share && ['approved', 'not_required'].includes(o.parent_review ?? ''))
   sharing.value = true
   try {
     if (share) await sendMessage({ target, nonce: crypto.randomUUID(), content: '', card: o.id }, appUser.value!.id)
-    await router.push({ path: '/chat', query: { room: target, ...(family ? { order: o.id, no: o.order_no } : {}) } })
+    await router.push({ path: '/chat', query: { room: target, ...(attach ? { order: o.id, no: o.order_no } : {}) } })
   } catch {
     notify.error(t('chat.sendFailed'))
   } finally {
@@ -339,8 +352,8 @@ const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
           <Skeleton class="h-5 w-14 rounded-full" />
           <Skeleton class="ml-auto size-11 rounded-lg" />
         </div>
-        <div class="grid grid-cols-2 gap-2 px-3 py-3 sm:px-5 lg:grid-cols-4">
-          <Skeleton v-for="i in 4" :key="i" class="h-12 rounded-lg" />
+        <div class="grid gap-1 px-3 py-3 sm:px-5 md:grid-cols-4">
+          <Skeleton v-for="i in 4" :key="i" class="h-11 rounded-lg" />
         </div>
         <div class="space-y-4 px-3 py-3 sm:px-5">
           <Skeleton class="h-5 w-28" />
@@ -360,12 +373,13 @@ const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
       </div>
     </Card>
     <Card v-else-if="!order" class="overflow-hidden">
-      <CardContent class="py-10 text-center text-sm text-muted-foreground space-y-2">
-        <p>{{ t('orders.detail.notFound') }}</p>
-        <p v-if="ordersApi.detailError.value" class="text-[11px] text-destructive max-w-md mx-auto leading-relaxed">
-          {{ ordersApi.detailError.value }}
-        </p>
-      </CardContent>
+      <TaskState
+        :kind="ordersApi.detailError.value ? 'error' : 'orders'"
+        :title="ordersApi.detailError.value ? oc('failed') : t('orders.detail.notFound')"
+      >
+        <Button variant="outline" @click="router.push('/orders')">{{ t('orders.title') }}</Button>
+        <Button v-if="ordersApi.detailError.value" @click="refresh">{{ t('common.refresh') }}</Button>
+      </TaskState>
     </Card>
 
     <!-- ===================== 主区 ===================== -->
@@ -480,21 +494,31 @@ const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
           :key="order.id + order.parent_review"
           :id="order.id"
         />
-        <ol v-if="progress.length" class="grid grid-cols-2 gap-2 border-b px-3 py-3 sm:px-5 lg:grid-cols-4">
+        <ol
+          v-if="progress.length"
+          :aria-label="oc('stage')"
+          class="order-timeline grid border-b px-4 py-3 sm:px-5 md:grid-cols-4"
+        >
           <li
             v-for="step in progress"
             :key="step.key"
             v-change="step.done"
             :aria-current="step === currentStep ? 'step' : undefined"
-            class="flex min-w-0 gap-2 items-center text-sm [overflow-wrap:anywhere] rounded-lg px-3 py-2"
-            :class="step.done ? 'text-primary bg-primary/[.07]' : 'text-muted-foreground bg-muted/50'"
+            class="relative flex min-h-12 min-w-0 items-start gap-3 py-2 text-sm [overflow-wrap:anywhere] md:flex-col md:gap-1 md:pr-3"
+            :class="step.done ? 'text-primary' : 'text-muted-foreground'"
           >
             <span
-              class="rounded-full border-2 border-current size-2 shrink-0"
-              :class="{ 'bg-primary ring-4 ring-primary/10': step.done }"
-            />
-            <div>
-              <strong>{{ t(step.key) }}</strong>
+              class="relative z-[1] grid size-5 shrink-0 place-items-center rounded-full border"
+              :class="
+                step.done ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/50 bg-card'
+              "
+              aria-hidden="true"
+            >
+              <Check v-if="step.done" class="size-3.5" :stroke-width="3" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <strong :class="step.done ? 'text-primary' : 'font-medium'">{{ t(step.key) }}</strong>
+              <span class="sr-only">· {{ oc(step.done ? 'recorded' : 'unconfirmed') }}</span>
               <p v-if="step.doc" class="text-xs break-all font-mono">{{ step.doc }}</p>
               <p
                 v-if="step.key === 'orders.status.accounted' && displayed?.ledger_progress?.invoice"
@@ -771,7 +795,7 @@ const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
           <div class="flex-1" />
           <Button v-if="allows(appUser, 'chat')" variant="outline" :disabled="sharing" @click="openChat()">
             <MessageSquare class="h-4 w-4 mr-1" />
-            {{ t('chat.openChat') }}
+            {{ ['approved', 'not_required'].includes(order.parent_review ?? '') ? oc('consult') : t('chat.openChat') }}
           </Button>
           <Button
             v-if="
@@ -791,3 +815,23 @@ const pullEnabled = onPageRefresh(async () => !!(await refresh()), {
     </Card>
   </div>
 </template>
+
+<style scoped>
+.order-timeline li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset: 1.125rem auto auto 0.6rem;
+  height: 100%;
+  width: 1px;
+  background: hsl(var(--border));
+}
+.order-timeline [aria-current='step'] > span:first-child {
+  box-shadow: 0 0 0 4px hsl(var(--primary) / 0.12);
+}
+@media (min-width: 768px) {
+  .order-timeline li:not(:last-child)::before {
+    width: 100%;
+    height: 1px;
+  }
+}
+</style>

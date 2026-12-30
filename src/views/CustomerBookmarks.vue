@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import TaskState from '@/components/ui/TaskState.vue'
+import { oc } from '@/lib/orderCenter'
 import { onDeskRefresh } from '@/composables/useDeskRefresh'
 import { signal } from '@/lib/usageSignal'
 import { shadeLabel } from '@/lib/shadeLabel'
@@ -183,9 +185,19 @@ async function change(row: Mark, remove = false) {
     class="text-sm"
     :class="{ 'rounded-2xl border bg-card': !embedded }"
   >
-    <p v-if="embedded && !list.length && !failed" class="text-muted-foreground text-xs px-3 pb-3">
-      {{ t(busy ? 'common.loading' : 'desk.gradeHint') }}
+    <p v-if="embedded && busy && !list.length" role="status" class="text-muted-foreground text-xs px-3 pb-3">
+      {{ t('common.loading') }}
     </p>
+    <TaskState
+      v-else-if="embedded && !list.length && !failed"
+      kind="saved"
+      :title="oc('savedHint')"
+      :hint="t('desk.gradeHint')"
+    >
+      <RouterLink to="/catalog" class="rounded-xl bg-primary px-4 text-primary-foreground">
+        {{ oc('browse') }}
+      </RouterLink>
+    </TaskState>
     <summary v-if="!embedded" class="cursor-pointer font-semibold p-3">
       {{ t('desk.saved') }} · {{ list.length }}
     </summary>
