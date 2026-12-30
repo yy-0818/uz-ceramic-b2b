@@ -38,6 +38,8 @@ const { appUser, account: identity } = useAuth()
 const canReconcile = computed(
   () => !identity.value?.parent_id || (identity.value.can_view_prices && identity.value.can_view_balance),
 )
+// Keep the optional mobile action and its loading placeholder in the same footprint.
+const mobileReviewAction = 'mb-2 block min-h-11 w-full rounded-lg'
 const route = useRoute()
 const l = useReviewLabels()
 const rows = ref<Row[]>([])
@@ -417,7 +419,7 @@ const pullEnabled = onPageRefresh(
                   <Skeleton class="h-4 w-1/3" />
                 </div>
               </div>
-              <Skeleton v-if="canReconcile" class="mb-2 h-11 rounded-lg" />
+              <Skeleton v-if="canReconcile" :class="mobileReviewAction" />
             </div>
           </div>
           <DataLoading v-else-if="busy && !rows.length" />
@@ -473,7 +475,8 @@ const pullEnabled = onPageRefresh(
               </details>
               <button
                 v-if="r.active && canReconcile"
-                class="block w-full rounded-lg bg-accent mb-2 min-h-11 text-sm text-primary font-medium"
+                :class="mobileReviewAction"
+                class="bg-accent text-sm text-primary font-medium"
                 @click="reviewing = r"
               >
                 {{ l('title') }}

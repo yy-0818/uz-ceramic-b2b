@@ -184,9 +184,11 @@ test('account totals and online status do not displace search or the first accou
 test('currency summaries reserve space above balance details', async ({ page }) => {
   await page.goto('/finance')
   await ready(page)
-  const start = await rect(page.locator('.funds-details [role=status] > :first-child'))
+  const placeholders = page.locator('.funds-details [role=status] > div')
+  const start = [await rect(placeholders.first()), await rect(placeholders.nth(1))]
   await finish(page)
-  expect(await rect(page.locator('.funds-details li').first())).toEqual(start)
+  const rows = page.locator('.funds-details li')
+  expect([await rect(rows.first()), await rect(rows.nth(1))]).toEqual(start)
 })
 
 test('price filters occupy the same rows during loading', async ({ page }) => {
