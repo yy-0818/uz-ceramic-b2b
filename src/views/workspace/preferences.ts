@@ -26,7 +26,7 @@ export function layoutFor(ids: Module[], mobile: boolean, raw?: Layout): Layout 
       id,
       right: item ? !!item.right : !['tasks', 'progress', 'recent', 'analysis'].includes(id),
       hidden: item ? !!item.hidden : id === 'finder',
-      fold: item ? !!item.fold : id === 'analysis',
+      fold: item ? !!item.fold : id === 'analysis' || (mobile && (id === 'tools' || id === 'favorites')),
     })
   }
   return {

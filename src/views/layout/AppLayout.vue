@@ -574,8 +574,22 @@ const onBack = usePageBack()
             </span>
           </nav>
           <template v-else>
-            <img :src="brandIcon" alt="TilePort" class="size-7 shrink-0 md:hidden" />
-            <span class="text-[15px] font-semibold tracking-tight truncate">{{ pageTitle }}</span>
+            <img
+              :src="brandIcon"
+              alt="TilePort"
+              class="size-7 shrink-0 md:hidden"
+              :class="{ 'max-[359px]:hidden': route.path === '/workspace' }"
+            />
+            <span
+              class="font-semibold tracking-tight"
+              :class="
+                route.path === '/workspace'
+                  ? 'workspace-title text-[15px] leading-4 max-[379px]:text-[14px]'
+                  : 'text-[15px] truncate'
+              "
+            >
+              {{ pageTitle }}
+            </span>
           </template>
           <Badge
             v-if="isTestCustomer || isGuest"
@@ -600,7 +614,7 @@ const onBack = usePageBack()
           <div
             id="page-chat-slot"
             class="empty:hidden"
-            :class="{ 'md:-mr-4': route.name === 'showroom' || route.name === 'orders' }"
+            :class="{ 'md:-mr-4': route.name === 'showroom' || route.name === 'orders' || route.path === '/workspace' }"
           />
         </div>
       </header>

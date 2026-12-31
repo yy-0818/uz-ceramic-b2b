@@ -32,7 +32,7 @@ const { t } = useI18n()
     v-else-if="panel === 'orders'"
     role="status"
     :aria-label="t('common.loading')"
-    class="flex items-center gap-3 px-3 py-2"
+    class="recent-placeholder flex items-center gap-3 px-3 py-2"
     :class="compact ? 'md:py-1.5' : 'md:py-3'"
   >
     <div class="flex h-10 min-w-0 flex-1 flex-col justify-center gap-2">
@@ -46,3 +46,16 @@ const { t } = useI18n()
     <Skeleton class="h-4 w-2/3" />
   </div>
 </template>
+<style scoped>
+@container recent-list (min-width: 36rem) {
+  .recent-placeholder {
+    min-height: 2.5rem;
+  }
+  .recent-placeholder > div:first-child {
+    height: 1.5rem;
+  }
+  .recent-placeholder > div:first-child > :last-child {
+    display: none;
+  }
+}
+</style>

@@ -384,23 +384,25 @@ function remember() {
           <CheckCheck class="size-4 text-primary" />
           {{ t(total ? 'desk.noMatch' : progress ? 'desk.emptyProgress' : 'desk.doneTasks') }}
         </div>
-        <div v-if="data" ref="list">
+        <div v-if="data" ref="list" :class="{ 'queue-preview': !full && !mobile }">
           <button
             v-for="(row, i) in data.rows"
             :key="row.id"
-            class="flex border-t w-full items-center gap-2 text-left px-3 hover:bg-accent focus-visible:bg-accent"
-            :class="compact ? 'py-1.5' : 'py-3'"
+            class="queue-row flex border-t w-full items-center gap-2 text-left px-3 hover:bg-accent focus-visible:bg-accent"
+            :class="compact ? 'compact-row py-1.5' : 'py-3'"
             @click="show(row)"
             @keydown="navigate($event, i)"
           >
-            <span class="flex-1 min-w-0">
-              <b class="block text-sm font-semibold tabular-nums">{{ row.order_no }}</b>
-              <span class="flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
-                <span class="max-w-full truncate" :title="row.customer">{{ row.customer || '—' }}</span>
-                <time class="whitespace-nowrap" :datetime="row.created_at">{{ stamp(row.created_at) }}</time>
+            <span class="queue-summary flex-1 min-w-0">
+              <b class="block text-sm font-semibold tabular-nums">{{ row.order_no || '—' }}</b>
+              <span class="queue-meta flex flex-wrap gap-x-1.5 text-xs text-muted-foreground">
+                <span class="queue-party max-w-full truncate" :title="row.customer">{{ row.customer || '—' }}</span>
+                <time class="whitespace-nowrap" :datetime="row.created_at">
+                  {{ row.created_at ? stamp(row.created_at) : '—' }}
+                </time>
               </span>
             </span>
-            <span class="grid justify-items-end gap-1 max-w-[43%] text-right">
+            <span class="queue-status grid justify-items-end gap-1 max-w-[43%] text-right">
               <span class="text-xs font-medium text-primary">{{ t('desk.' + row.kind) }}</span>
               <span
                 v-if="row.age_hours >= 24"
@@ -480,6 +482,36 @@ function remember() {
 <style scoped>
 .queue-header {
   container-type: inline-size;
+}
+.queue-preview {
+  container: queue-preview / inline-size;
+}
+@container queue-preview (min-width: 36rem) {
+  .queue-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 7.25rem minmax(0, 1.15fr) 1rem;
+    gap: 0.75rem;
+    min-height: 3rem;
+    padding-block: 0.25rem;
+  }
+  .queue-row.compact-row {
+    min-height: 2.5rem;
+    padding-block: 0.125rem;
+  }
+  .queue-summary,
+  .queue-meta {
+    display: contents;
+  }
+  .queue-party {
+    font-size: 0.875rem;
+  }
+  .queue-meta time {
+    font-variant-numeric: tabular-nums;
+  }
+  .queue-status {
+    max-width: 100%;
+    gap: 0.125rem;
+  }
 }
 @container (max-width: 22rem) {
   .sort-compact {

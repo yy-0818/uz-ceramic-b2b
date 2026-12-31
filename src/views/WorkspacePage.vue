@@ -22,9 +22,8 @@ import {
   Warehouse,
   ListChecks,
   Truck,
-  ArrowUp,
-  ArrowDown,
-  GripVertical,
+  Smartphone,
+  House,
 } from 'lucide-vue-next'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { provideDeskRefresh } from '@/composables/useDeskRefresh'
@@ -42,6 +41,7 @@ import QueuePanel from './workspace/QueuePanel.vue'
 import WorkspaceSkeleton from './workspace/WorkspaceSkeleton.vue'
 import WorkspaceOrders from './WorkspaceOrders.vue'
 import { labels, layoutFor, usePreferences, type Layout, type Module } from './workspace/preferences'
+const ShortcutPicker = defineAsyncComponent(() => import('./workspace/ShortcutPicker.vue'))
 const LayoutEditor = defineAsyncComponent(() => import('./workspace/LayoutEditor.vue'))
 const CustomerBookmarks = pageSection(
   () => import('./CustomerBookmarks.vue'),
@@ -88,7 +88,8 @@ const ids = computed<Module[]>(() => {
   const out: Module[] = []
   if (orders && (admin.value || parent.value)) out.push('tasks')
   if (appUser.value?.role === 'fin_customer' && has('/finance/balances')) out.push('balance')
-  out.push('pins')
+  if (narrow.value && parent.value) out.unshift('pins')
+  else out.push('pins')
   if (orders && customer.value) out.push('progress')
   if (orders) out.push('recent')
   if (customer.value && has('/catalog')) out.push('favorites')
@@ -143,8 +144,20 @@ const pins = computed(() =>
     .filter((i) => pinPaths.value.includes(i.to))
     .sort((a, b) => pinPaths.value.indexOf(a.to) - pinPaths.value.indexOf(b.to)),
 )
-const pinMore = ref(false),
-  dragPin = ref<number>()
+const pinMore = ref(false)
+const homes = computed(() => (appUser.value ? homeOptions(appUser.value) : []))
+const editPanels = computed(() => [
+  { id: 'pins', label: 'desk.pins', icon: Pin },
+  ...(narrow.value ? [{ id: 'nav', label: 'desk.bottomNav', icon: Smartphone }] : []),
+  { id: 'blocks', label: 'desk.layout', icon: LayoutGrid },
+  ...(homes.value.length ? [{ id: 'home', label: 'desk.startPage', icon: House }] : []),
+])
+const panel = ref('pins')
+const pinBlock = computed(() => work.value.blocks.find((b) => b.id === 'pins'))
+const navLinks = computed(() =>
+  navSelection.value.flatMap((path) => available.value.filter((item) => item.to === path)),
+)
+
 function toggle(path: string) {
   const paths = pinPaths.value
   draft.value = paths.includes(path) ? paths.filter((p) => p !== path) : [...paths, path]
@@ -157,26 +170,11 @@ function dropSide(event: DragEvent, right: boolean) {
     block.hidden = false
   }
 }
-function pinTouch(event: PointerEvent, i: number) {
-  if (event.pointerType === 'mouse') return
-  const handle = event.currentTarget as HTMLElement
-  handle.setPointerCapture(event.pointerId)
-  dragPin.value = i
-}
-function pinDrop(event: PointerEvent) {
-  if (event.pointerType === 'mouse' || dragPin.value === undefined) return
-  const row = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('[data-pin]')
-  if (row) movePin(dragPin.value, Number(row.dataset.pin))
-  dragPin.value = undefined
-}
 function movePin(i: number, j: number) {
   const paths = pins.value.map((p) => p.to)
   if (!paths[i] || !paths[j]) return
   paths.splice(j, 0, ...paths.splice(i, 1))
   draft.value = [...paths, ...pinPaths.value.filter((p) => !has(p))]
-}
-function jump(section: string) {
-  document.getElementById('desk-' + section)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
 }
 const directory = computed(() => {
   const links = [...available.value]
@@ -189,7 +187,7 @@ const directory = computed(() => {
     )
   const groups = [
     ['staff.stockGroup', ['/catalog', '/showroom', '/inventory', '/receipts', '/prices', '/admin/products']],
-    ['staff.orderGroup', ['/orders', '/finance', '/finance/balances']],
+    ['navTrade', ['/purchase', '/sales', '/orders', '/finance', '/finance/balances']],
     ['staff.teamGroup', ['/admin/accounts', '/admin/assign', '/chat', '/notifications']],
     ['nav.settings', []],
   ] as [string, string[]][]
@@ -237,7 +235,9 @@ const visible = computed(() =>
     (b) => !b.hidden && (b.id !== 'pins' || pins.value.length) && (b.id !== 'tools' || shownTools.value.length),
   ),
 )
-const groupTasks = computed(() => narrow.value && admin.value && visible.value.some((b) => b.id === 'tasks'))
+const groupTasks = computed(
+  () => admin.value && visible.value.some((b) => b.id === 'tasks' && (narrow.value || !b.right)),
+)
 const canFoldDirectory = computed(() => narrow.value && visible.value.length > 0)
 const columns = computed(() => {
   const blocks = visible.value
@@ -263,6 +263,7 @@ const initial = ref('')
 const snapshot = () => JSON.stringify([work.value, home.value, draft.value, navDraft.value])
 function edit() {
   if (!editing.value) {
+    panel.value = 'pins'
     work.value = layoutFor(ids.value, narrow.value, layout.value)
     home.value = appUser.value ? loginHome(appUser.value) : ''
     homeError.value = storageError.value = false
@@ -372,11 +373,19 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
         :key="identity"
         :path="admin ? '/finance' : '/finance/balances'"
       />
-      <div class="flex items-center gap-2 flex-wrap">
+      <div v-if="editing" class="edit-bar sticky z-20 bg-background py-1 flex items-center gap-2">
+        <h1 class="mr-auto font-semibold">{{ t('desk.customize') }}</h1>
+        <Button variant="ghost" class="px-2" @click="editing = false">{{ t('common.cancel') }}</Button>
+        <Button class="px-3" @click="edit">
+          <Check class="size-4" />
+          {{ t('common.done') }}
+        </Button>
+      </div>
+      <div v-else class="flex items-center gap-2 flex-wrap md:gap-3">
         <UserRound class="size-9 rounded-xl p-2 bg-accent text-primary max-[359px]:hidden" />
-        <div class="flex-1 min-w-20">
-          <h1 class="font-semibold">{{ name }}</h1>
-          <p v-if="updated && !editing" class="text-xs text-muted-foreground">
+        <div class="flex-1 min-w-20 md:flex md:items-baseline md:gap-3">
+          <h1 class="font-semibold md:text-lg">{{ name }}</h1>
+          <p v-if="updated" class="text-xs text-muted-foreground">
             {{ t('desk.updated') }}
             {{
               new Date(updated).toLocaleTimeString(locale, {
@@ -389,14 +398,14 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
           </p>
         </div>
         <RouterLink
-          v-if="!editing && ids.includes('tasks') && taskHidden"
+          v-if="ids.includes('tasks') && taskHidden"
           to="/workspace?view=tasks"
           class="text-primary bg-accent rounded-xl p-2 text-sm"
         >
           {{ t('desk.tasks') }} · {{ taskCount ?? '—' }}
         </RouterLink>
         <button
-          v-if="!editing && !narrow"
+          v-if="!narrow"
           class="text-muted-foreground p-3 max-[359px]:p-2"
           :aria-label="t('common.refresh')"
           @click="refresh"
@@ -404,7 +413,6 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
           <RefreshCw class="size-4" />
         </button>
         <Button
-          v-if="!editing"
           :variant="narrow ? 'ghost' : 'outline'"
           class="min-h-11 max-md:px-2 max-md:text-primary"
           :disabled="busy || pulling || !!(settings.pending && settings.pending !== device)"
@@ -429,28 +437,46 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
           </Button>
         </template>
       </div>
-      <div v-if="editing" class="flex flex-wrap gap-1 md:hidden">
-        <button
-          v-for="entry in [
-            ['blocks', 'desk.layout'],
-            ['pins', 'desk.pins'],
-            ['nav', 'interfaceText.mobileNav'],
-            ['home', 'gallery.home'],
-          ] as const"
-          :key="entry[0]"
-          class="text-xs font-medium rounded-xl bg-accent text-primary px-2 min-h-10"
-          @click="jump(entry[0])"
-        >
-          {{ t(entry[1]) }}
-        </button>
-      </div>
-      <div v-if="editing" class="edit grid gap-3 items-start xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div class="space-y-3 min-w-0">
-          <Card id="desk-blocks" class="p-3 space-y-3">
-            <h2 class="font-semibold flex items-center gap-2">
-              <LayoutGrid class="size-4 text-primary" />
-              {{ t('desk.layout') }} · {{ t(narrow ? 'desk.mobile' : 'desk.desktop') }}
-            </h2>
+      <div v-if="editing" class="edit grid gap-4 items-start lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div class="min-w-0 space-y-3">
+          <div class="edit-sections grid gap-1.5" role="group" :aria-label="t('desk.customize')">
+            <button
+              v-for="entry in editPanels"
+              :key="entry.id"
+              :data-editor="entry.id"
+              class="flex gap-2 items-center justify-center min-h-11 rounded-xl px-2 py-1.5 text-sm font-medium bg-card border text-muted-foreground hover:border-primary/50 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              :aria-pressed="panel === entry.id"
+              @click="panel = entry.id"
+            >
+              <component :is="entry.icon" class="size-4 shrink-0" />
+              <span class="min-w-0">{{ t(entry.label) }}</span>
+            </button>
+          </div>
+          <Card v-if="panel === 'pins'" class="px-3 pb-3 md:px-5 md:pb-5">
+            <div v-if="pinBlock?.hidden" class="flex items-center justify-between gap-2 text-sm pt-2">
+              {{ t('desk.pinHidden') }}
+              <Button variant="outline" size="sm" @click="pinBlock.hidden = false">{{ t('desk.show') }}</Button>
+            </div>
+            <ShortcutPicker
+              :available="available"
+              :selected="pins"
+              :navigation="false"
+              @toggle="toggle"
+              @move="movePin"
+              @reset="draft = undefined"
+            />
+          </Card>
+          <Card v-else-if="panel === 'nav' && narrow" class="px-3 pb-3">
+            <ShortcutPicker
+              :available="available"
+              :selected="navLinks"
+              navigation
+              @toggle="toggleNav"
+              @reset="navDraft = null"
+              @clear="navDraft = []"
+            />
+          </Card>
+          <Card v-else-if="panel === 'blocks'" id="desk-blocks" class="p-3 md:p-5">
             <LayoutEditor
               v-model:layout="work"
               :mobile="narrow"
@@ -458,151 +484,54 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
               @reset="work = layoutFor(ids, narrow)"
             />
           </Card>
-          <section id="desk-pins">
-            <Card class="p-3 space-y-3">
-              <div class="flex items-center justify-between flex-wrap">
-                <h2 class="font-semibold">{{ t('desk.pins') }}</h2>
-                <Button variant="outline" size="sm" @click="draft = undefined">{{ t('desk.reset') }}</Button>
-              </div>
-              <p class="text-xs text-muted-foreground">{{ t('desk.hint') }}</p>
-              <div
-                v-for="(item, i) in pins"
-                :key="item.to"
-                class="flex gap-1 items-center text-sm"
-                draggable="true"
-                :data-pin="i"
-                @dragstart="dragPin = i"
-                @dragover.prevent
-                @drop.prevent="dragPin !== undefined && movePin(dragPin, i)"
-                @dragend="dragPin = undefined"
-              >
-                <span
-                  class="touch-none cursor-grab p-2"
-                  @pointerdown="pinTouch($event, i)"
-                  @pointerup="pinDrop"
-                  @pointercancel="dragPin = undefined"
-                >
-                  <GripVertical class="size-4" />
-                </span>
-                <span class="flex-1">{{ item.name }}</span>
-                <button
-                  :aria-label="t('desk.up') + item.name"
-                  :disabled="!i"
-                  class="p-3 disabled:opacity-30"
-                  @click="movePin(i, i - 1)"
-                >
-                  <ArrowUp class="size-4" />
-                </button>
-                <button
-                  :aria-label="t('desk.down') + item.name"
-                  :disabled="i === pins.length - 1"
-                  class="p-3 disabled:opacity-30"
-                  @click="movePin(i, i + 1)"
-                >
-                  <ArrowDown class="size-4" />
-                </button>
-              </div>
-              <div class="grid grid-cols-2 gap-2">
-                <button
-                  v-for="item in available"
-                  :key="item.to"
-                  class="shortcut aria-pressed:bg-accent aria-pressed:border-primary/50"
-                  :aria-pressed="pins.includes(item)"
-                  @click="toggle(item.to)"
-                >
-                  <component :is="item.icon" class="size-4 shrink-0" />
-                  {{ item.name }}
-                  <Check v-if="pins.includes(item)" class="size-4 shrink-0 ml-auto" />
-                </button>
-              </div>
-            </Card>
-          </section>
-        </div>
-        <div class="space-y-3 min-w-0 xl:sticky xl:top-4">
-          <Card
-            id="desk-home"
-            v-if="appUser && homeOptions(appUser).length && editing"
-            class="p-2 space-y-1 md:p-3 md:space-y-2"
-          >
-            <h2 class="px-1 text-xs font-medium text-muted-foreground md:text-sm">{{ t('gallery.home') }}</h2>
-            <div class="flex gap-1 rounded-xl bg-muted/60 md:p-1" role="group" :aria-label="t('gallery.home')">
-              <Button
-                v-for="path in ['', ...homeOptions(appUser)]"
+          <Card v-else-if="panel === 'home' && homes.length" id="desk-home" class="p-3 md:p-5 space-y-3">
+            <h2 class="text-sm font-semibold">{{ t('gallery.home') }}</h2>
+            <div class="grid gap-2" role="group" :aria-label="t('gallery.home')">
+              <button
+                v-for="path in ['', ...homes]"
                 :key="path"
-                :variant="home === path ? 'default' : 'ghost'"
-                class="flex-1 min-w-0 h-auto min-h-11 whitespace-normal px-1 text-xs [overflow-wrap:anywhere]"
+                class="min-h-12 flex items-center gap-3 border rounded-xl p-3 text-sm text-left aria-pressed:bg-accent aria-pressed:text-primary aria-pressed:border-primary/40"
                 :aria-pressed="home === path"
                 @click="home = path"
               >
+                <component :is="items.find((item) => item.to === path)?.icon ?? House" class="size-5 shrink-0" />
                 {{ t(path === '/workspace' ? 'desk.title' : path ? 'nav.catalog' : 'gallery.default') }}
-              </Button>
-            </div>
-            <p v-if="homeError" role="alert">{{ t('feedback.failed') }}</p>
-          </Card>
-
-          <Card id="desk-nav" v-if="editing" class="md:hidden p-3 space-y-2">
-            <div class="flex flex-wrap items-center justify-between">
-              <h2 class="text-sm font-semibold">{{ t('interfaceText.mobileNav') }} · {{ navSelection.length }}/3</h2>
-              <Button variant="ghost" size="sm" @click="navDraft = null">{{ t('gallery.default') }}</Button>
-              <Button variant="ghost" size="sm" @click="navDraft = []">{{ t('common.clear') }}</Button>
-            </div>
-            <p class="text-xs text-muted-foreground">{{ t('desk.navHint') }}</p>
-            <div class="grid grid-cols-2 gap-2">
-              <button
-                v-for="item in available"
-                :key="item.to"
-                type="button"
-                class="flex items-center gap-2 rounded-xl border px-2 py-2 min-h-11 text-left text-sm disabled:opacity-50 aria-pressed:bg-accent aria-pressed:text-primary"
-                :aria-pressed="navSelection.includes(item.to)"
-                :disabled="navSelection.length >= 3 && !navSelection.includes(item.to)"
-                @click="toggleNav(item.to)"
-              >
-                <span class="shrink-0 text-center w-5 font-semibold">
-                  {{ navSelection.includes(item.to) ? navSelection.indexOf(item.to) + 1 : '+' }}
-                </span>
-                {{ item.name }}
+                <Check v-if="home === path" class="size-4 ml-auto" />
               </button>
             </div>
           </Card>
-          <Card class="hidden xl:block p-3">
-            <h2 class="text-sm font-semibold mb-2">{{ t('desk.preview') }}</h2>
+        </div>
+        <Card class="hidden lg:block p-4 lg:sticky lg:top-32">
+          <h2 class="text-sm font-semibold mb-3">{{ t('desk.preview') }} · {{ t('desk.desktop') }}</h2>
+          <div
+            class="grid gap-2"
+            :class="work.split === 2 ? 'grid-cols-[2fr_1fr]' : work.split === 3 ? 'grid-cols-[7fr_5fr]' : ''"
+          >
             <div
-              class="grid gap-2"
-              :class="work.split === 2 ? 'grid-cols-[2fr_1fr]' : work.split === 3 ? 'grid-cols-[7fr_5fr]' : ''"
+              v-for="side in work.split === 1 ? [false] : [false, true]"
+              :key="String(side)"
+              class="space-y-2 min-h-20 min-w-0"
+              @dragover.prevent
+              @drop.prevent="dropSide($event, side)"
             >
+              <span v-if="work.split !== 1" class="text-muted-foreground text-xs">
+                {{ t(side ? 'desk.right' : 'desk.left') }}
+              </span>
               <div
-                v-for="side in work.split === 1 ? [false] : [false, true]"
-                :key="String(side)"
-                class="space-y-2 min-h-20"
-                @dragover.prevent
-                @drop.prevent="dropSide($event, side)"
+                v-for="b in work.blocks.filter(
+                  (b) => !b.hidden && (b.id !== 'pins' || pins.length) && (work.split === 1 || b.right === side),
+                )"
+                :key="b.id"
+                class="rounded-xl bg-muted text-sm px-3 flex gap-2 items-center"
+                :class="b.fold || work.compact ? 'py-2' : 'py-4'"
               >
-                <span v-if="work.split !== 1" class="text-muted-foreground text-xs">
-                  {{ t(side ? 'desk.right' : 'desk.left') }}
-                </span>
-                <div
-                  v-for="b in work.blocks.filter((b) => !b.hidden && (work.split === 1 || b.right === side))"
-                  :key="b.id"
-                  class="rounded-xl bg-muted text-sm px-3 flex gap-2 items-center"
-                  :class="b.fold || work.compact ? 'py-2' : 'py-4'"
-                >
-                  <component :is="icons[b.id]" class="size-4 text-primary shrink-0" />
-                  {{ t(labels[b.id]) }}
-                  <ChevronDown v-if="b.fold" class="size-4" />
-                </div>
+                <component :is="icons[b.id]" class="size-4 text-primary shrink-0" />
+                {{ t(labels[b.id]) }}
+                <ChevronDown v-if="b.fold" class="size-4" />
               </div>
             </div>
-          </Card>
-        </div>
-        <div
-          class="sticky z-20 bottom-[var(--nav-clearance)] md:bottom-2 col-span-full rounded-xl bg-card border shadow-md p-2 flex gap-3 justify-end"
-        >
-          <Button variant="outline" @click="editing = false">{{ t('common.cancel') }}</Button>
-          <Button @click="edit">
-            <Check class="size-4" />
-            {{ t('common.done') }}
-          </Button>
-        </div>
+          </div>
+        </Card>
       </div>
       <template v-else>
         <OrderExceptions v-if="admin && has('/orders') && !groupTasks" :tick="tick" />
@@ -616,7 +545,7 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
         />
         <div
           v-if="visible.length"
-          class="grid gap-3 items-start"
+          class="grid gap-3 items-start md:gap-4"
           :class="
             columns.length === 1
               ? 'grid-cols-1'
@@ -625,8 +554,18 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
                 : 'grid-cols-[minmax(0,7fr)_minmax(0,5fr)]'
           "
         >
-          <div v-for="(column, index) in columns" :key="index" class="space-y-3 min-w-0">
-            <section v-for="b in column" :key="b.id" :class="[b.id, { 'task-pair': b.id === 'tasks' && groupTasks }]">
+          <div v-for="(column, index) in columns" :key="index" class="desk-column space-y-3 min-w-0 md:space-y-4">
+            <section
+              v-for="b in column"
+              :key="b.id"
+              :class="[
+                b.id,
+                {
+                  'task-pair': b.id === 'tasks' && groupTasks,
+                  secondary: !['tasks', 'pins', 'recent', 'progress'].includes(b.id),
+                },
+              ]"
+            >
               <OrderExceptions v-if="b.id === 'tasks' && groupTasks" :tick="tick" />
               <QueuePanel
                 v-if="b.id === 'tasks' || (b.id === 'progress' && !fold(b.id))"
@@ -646,7 +585,7 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
               <Card v-else class="overflow-hidden">
                 <div class="flex items-center gap-2 pr-3">
                   <button
-                    class="heading w-full flex items-center gap-2 px-3 py-3 text-left font-semibold text-sm"
+                    class="heading min-w-0 flex-1 flex items-center gap-2 px-3 py-3 text-left font-semibold text-sm"
                     :aria-expanded="!fold(b.id)"
                     @click="collapsed[b.id] = !fold(b.id)"
                   >
@@ -654,7 +593,7 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
                     {{ t(labels[b.id]) }}
                     <component
                       :is="fold(b.id) ? ChevronDown : ChevronUp"
-                      class="size-4 ml-auto text-muted-foreground"
+                      class="size-4 ml-auto shrink-0 text-muted-foreground"
                     />
                   </button>
                   <button
@@ -663,7 +602,7 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
                     :aria-expanded="pinMore"
                     @click="pinMore = !pinMore"
                   >
-                    {{ t(pinMore ? 'desk.fold' : 'desk.unfold') }} · {{ pins.length }}
+                    {{ pinMore ? t('desk.fold') : t('desk.morePins', { n: pins.length - 4 }) }}
                   </button>
                   <RouterLink
                     v-if="b.id === 'recent'"
@@ -674,11 +613,7 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
                   </RouterLink>
                 </div>
                 <template v-if="!fold(b.id)">
-                  <div
-                    v-if="b.id === 'pins' || b.id === 'tools'"
-                    class="links grid gap-2 p-2 pt-0"
-                    :class="{ wide: columns.length === 1 && width > 650 }"
-                  >
+                  <div v-if="b.id === 'pins' || b.id === 'tools'" class="links grid gap-2 p-2 pt-0">
                     <RouterLink
                       v-for="item in b.id === 'pins' ? shownPins : shownTools"
                       :key="item.to"
@@ -734,7 +669,7 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
             </section>
           </div>
         </div>
-        <Card class="px-3 md:pt-3">
+        <Card class="px-3 md:p-4">
           <component
             :is="canFoldDirectory ? 'button' : 'h2'"
             class="flex w-full items-center gap-2 text-sm font-semibold max-md:min-h-12"
@@ -749,9 +684,12 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
               :class="{ 'rotate-180': directoryOpen }"
             />
           </component>
-          <div v-if="!canFoldDirectory || directoryOpen" class="grid md:grid-cols-2 xl:grid-cols-4 gap-3 pb-3 md:pt-3">
-            <div v-for="g in directory" :key="g.title">
-              <h3 class="text-xs font-medium text-muted-foreground px-1 mb-1">{{ t(g.title) }}</h3>
+          <div
+            v-if="!canFoldDirectory || directoryOpen"
+            class="grid md:grid-cols-2 xl:grid-cols-4 gap-3 max-md:pb-3 md:pt-3"
+          >
+            <div v-for="g in directory" :key="g.title" class="md:bg-muted/40 md:rounded-xl md:p-2">
+              <h3 class="text-xs font-medium text-muted-foreground px-1 mb-1 md:px-2 md:mt-1">{{ t(g.title) }}</h3>
               <div class="grid grid-cols-2 md:grid-cols-1">
                 <RouterLink
                   v-for="item in g.links"
@@ -772,14 +710,49 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
   </div>
 </template>
 <style scoped>
-.edit [id^='desk-'] {
-  scroll-margin-top: 5rem;
+.edit-bar {
+  top: calc(52px + env(safe-area-inset-top));
+}
+.edit-sections {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 768px) {
+  .edit-bar {
+    top: 56px;
+  }
+  .edit-sections {
+    grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  }
+  .pins .links,
+  .tools .links {
+    @apply px-3 pb-3;
+  }
+  .pins .shortcut {
+    @apply bg-accent/50 border-transparent hover:border-primary/30 hover:bg-accent gap-2.5 min-h-14;
+  }
+  .pins .shortcut > svg {
+    @apply size-8 p-1.5 bg-card rounded-lg;
+  }
+  .tools .links {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  }
+  .tools .shortcut {
+    @apply min-w-0;
+  }
+  .favorites :deep(.task-state) {
+    @apply py-4 gap-2;
+  }
+  .desk-column {
+    container-type: inline-size;
+  }
+  @container (min-width: 570px) {
+    .pins .links {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
 }
 .links {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.links.wide {
-  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
 }
 .shortcut {
   @apply flex items-center gap-2 rounded-xl border bg-muted/30 px-2.5 min-h-12 py-2 text-left text-sm font-medium hover:bg-accent hover:border-primary/40;
@@ -806,6 +779,15 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
 @media (max-width: 767px) {
   .desk:not(.dense) .space-y-3 > section + section {
     margin-top: 0.625rem;
+  }
+  .secondary:has(+ .secondary) > .surface-card {
+    @apply rounded-b-none border-b-0;
+  }
+  .desk-column > .secondary + .secondary {
+    margin-top: 0 !important;
+  }
+  .secondary + .secondary > .surface-card {
+    @apply rounded-t-none;
   }
   .pins .links {
     grid-template-columns: repeat(4, minmax(0, 1fr));

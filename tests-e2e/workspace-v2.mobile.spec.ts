@@ -97,6 +97,7 @@ for (const role of ['admin', 'clerk', 'customer', 'child']) {
     await expect(desk.getByText('2026-12-22-002')).toHaveCount(0)
     await desk.getByRole('button', { name: '返回' }).click()
     await desk.getByRole('button', { name: '编辑', exact: true }).click()
+    await desk.getByRole('button', { name: '模块布局', exact: true }).click()
     await desk.getByText('紧凑模式').click()
     await desk.getByRole('button', { name: '隐藏最近订单' }).click()
     await page.evaluate(() => window.scrollTo(0, 0))
@@ -129,6 +130,7 @@ test('layout conflict, empty legacy pins, queue failure and revoked permissions'
   await expect(d.locator('.queue strong')).toHaveText('19')
   await expect(d.locator('section.pins')).toHaveCount(0)
   await d.getByRole('button', { name: '编辑', exact: true }).click()
+  await d.getByRole('button', { name: '模块布局', exact: true }).click()
   await d.getByRole('button', { name: '隐藏待办', exact: true }).click()
   await d.getByRole('button', { name: '完成' }).click()
   await expect(d.getByRole('link', { name: /待办 · 19/ })).toBeVisible()
@@ -163,10 +165,18 @@ test('small screens and dark mode in all languages', async ({ page, isMobile }) 
     await expect(d.locator('.queue strong')).toHaveText('19')
     await expect(d.locator('.queue strong')).toHaveCSS('white-space', 'nowrap')
     await expect(page.locator('html')).toHaveClass(/dark/)
+    await expect(page.locator('.app-header .chat-fab')).toBeVisible()
+    expect(
+      await page
+        .locator('.workspace-title')
+        .evaluate((el) => el.scrollWidth <= el.clientWidth && el.clientHeight <= 36),
+    ).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), lang).toBeTruthy()
     await expect(d.locator('.recent a[href^="/orders/"]').first()).toBeVisible()
     if (lang === 'ru' && isMobile) await page.screenshot({ path: '/tmp/tp2-dark-ru.png', scale: 'css' })
     await d.locator('h1').locator('../..').getByRole('button').last().click()
+    await expect(d.locator('#desk-pins')).toBeVisible()
+    await d.locator('[data-editor=blocks]').click()
     await expect(d.locator('[data-block]').first()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), lang).toBeTruthy()
   }
@@ -278,3 +288,71 @@ for (const lang of ['zh', 'ru', 'uz', 'en']) {
     await expect(customer).toContainText(longCustomer)
   })
 }
+
+test('workspace settings keep drafts across panels and cancel without changing the dashboard', async ({
+  page,
+  isMobile,
+}) => {
+  await page.setViewportSize({ width: isMobile ? 390 : 1440, height: isMobile ? 844 : 960 })
+  const body = demo
+    .replace("role: 'admin', is_super_admin: !window.__ordinaryAdmin", "role:'customer',is_super_admin:false")
+    .replace("full_name: '袁凯'", "full_name:'东方建材'")
+  await page.route(/\/src\/lib\/supabase\.ts.*/, (r) => r.fulfill({ contentType: 'application/javascript', body }))
+  await page.goto('/workspace')
+  const desk = page.locator('.desk')
+  const settings = (name: string) => desk.getByRole('button', { name, exact: true })
+  const shot = async (view: string) => {
+    if (process.env.DESK_SHOTS)
+      await page.screenshot({
+        path: process.env.DESK_SHOTS + '/' + view + (isMobile ? '-phone' : '-desktop') + '.png',
+        animations: 'disabled',
+        scale: 'css',
+      })
+  }
+  await expect(desk.locator('.pins a').first()).toHaveAttribute('href', '/catalog')
+  await expect(desk.locator('.tools .heading')).toHaveAttribute('aria-expanded', String(!isMobile))
+  await settings('编辑').click()
+  await expect(desk.locator('#desk-pins')).toBeVisible()
+  await expect(desk.locator('[data-block],#desk-nav,#desk-home,[data-pin]')).toHaveCount(0)
+  await shot('pins')
+  await settings('排序').click()
+  await settings('上移订单').click()
+  await expect(desk.locator('[data-pin]').first()).toContainText('订单')
+  await settings('模块布局').click()
+  await expect(settings('隐藏最近订单')).toBeVisible()
+  if (isMobile) {
+    await expect(settings('上移最近订单')).toHaveCount(0)
+    await shot('layout')
+    await settings('排序与折叠').click()
+    await expect(settings('上移最近订单')).toBeVisible()
+  }
+  await settings('隐藏最近订单').click()
+  if (isMobile) {
+    await settings('底部导航').click()
+    await expect(desk.locator('#desk-nav')).toBeVisible()
+    await shot('nav')
+    await settings('从底部导航移除商品').click()
+    await expect(desk.locator('#desk-nav h2')).toContainText('2/3')
+    await expect(
+      desk
+        .locator('#desk-nav')
+        .getByRole('button', { name: /\+.*商品/ })
+        .first(),
+    ).toBeEnabled()
+    await settings('清空').click()
+  }
+  await settings('登录首页').click()
+  await desk.locator('#desk-home').getByRole('button', { name: '商品', exact: true }).click()
+  await settings('常用入口').click()
+  await settings('排序').click()
+  await expect(desk.locator('[data-pin]').first()).toContainText('订单')
+  await settings('模块布局').click()
+  await expect(settings('显示最近订单')).toBeVisible()
+  await settings('取消').click()
+  await expect(desk.locator('.recent')).toBeVisible()
+  await expect(desk.locator('.pins a').first()).toHaveAttribute('href', '/catalog')
+  if (isMobile) await expect(page.locator('.mobile-nav a')).toHaveCount(4)
+  expect(
+    await page.evaluate(() => [sessionStorage.getItem('mock-layout'), localStorage.getItem('tileport:home:admin-1')]),
+  ).toEqual([null, null])
+})

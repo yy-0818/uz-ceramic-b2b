@@ -21,7 +21,7 @@ const open = ref(false),
 const route = useRoute()
 const galleryDock = inject(showroomChatDock, null)
 const inHeader = computed(
-  () => ['/checkout', '/showroom', '/orders'].includes(route.path) || route.name === 'order.detail',
+  () => ['/checkout', '/showroom', '/orders', '/workspace'].includes(route.path) || route.name === 'order.detail',
 )
 watch(
   () => (props.pilot ? route.path : route.fullPath),

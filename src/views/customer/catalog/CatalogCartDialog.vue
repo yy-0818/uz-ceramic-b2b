@@ -87,13 +87,13 @@ watch(open, (value) => {
     :swipe-to-close="phone"
     :title="t('customer.cart.title')"
     size="lg"
-    class="self-end md:self-auto"
+    class="self-end max-md:max-h-[94%] md:self-auto"
     focus-content
   >
     <RouterLink
       v-if="appUser && accessible(appUser, '/purchase')"
       to="/purchase"
-      class="inline-flex items-center min-h-11 text-primary text-sm font-semibold px-3 rounded-xl hover:bg-primary/10"
+      class="flex w-fit max-sm:-mt-3 items-center min-h-11 text-primary text-sm font-semibold px-3 rounded-xl hover:bg-primary/10"
       @click="open = false"
     >
       {{ t('tradeBuy') }} ↗
@@ -108,30 +108,29 @@ watch(open, (value) => {
       <Button type="button" @click="open = false">{{ t('customer.checkout.emptyCartBack') }}</Button>
     </TaskState>
     <div v-else>
-      <ul class="space-y-2">
+      <ul class="divide-y divide-border/70">
         <li
           v-for="{ item, image, stock, requested, short } in lines"
           :key="cart.keyOf(item)"
-          class="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 rounded-2xl border border-border/50 bg-card p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto] sm:p-4"
+          class="grid grid-cols-[minmax(0,1fr)_104px_44px] items-center gap-x-2 gap-y-1 py-[7px] sm:grid-cols-[minmax(0,1fr)_auto_auto_44px] sm:gap-x-3 sm:py-3"
         >
-          <div class="h-14 w-14 overflow-hidden rounded-xl bg-muted sm:h-16 sm:w-16">
-            <ProductImage :url="image" :model="item.model" compact catalog />
+          <div class="col-span-2 flex min-w-0 items-center gap-2.5 sm:col-span-1">
+            <div class="size-11 shrink-0 overflow-hidden rounded-lg bg-muted sm:size-12">
+              <ProductImage :url="image" :model="item.model" compact catalog />
+            </div>
+            <div class="min-w-0 [overflow-wrap:anywhere]">
+              <p class="font-mono text-sm font-semibold" :title="item.model">{{ item.model }}</p>
+              <p class="mt-0.5 flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                <span class="font-mono">L{{ item.stock_level }} · {{ shadeLabel(item.color_code, t) }}</span>
+                <span class="tabular-nums">{{ item.conversion_rate }} {{ t('customer.checkout.m2PerBox') }}</span>
+              </p>
+            </div>
           </div>
-          <div class="min-w-0">
-            <p class="font-mono text-sm font-semibold [overflow-wrap:anywhere]" :title="item.model">{{ item.model }}</p>
-            <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
-              <span class="font-mono">{{ shadeLabel(item.color_code, t) }}</span>
-              · L{{ item.stock_level }}
-              <span class="block tabular-nums">{{ item.conversion_rate }} {{ t('customer.checkout.m2PerBox') }}</span>
-              <strong v-change="requested" class="block text-primary tabular-nums">
-                ≈ {{ fmtM2(requested * item.conversion_rate) }}
-              </strong>
-            </p>
-          </div>
+          <strong v-change="requested" class="text-sm text-primary tabular-nums [overflow-wrap:anywhere] sm:text-right">
+            ≈ {{ fmtM2(requested * item.conversion_rate) }}
+          </strong>
           <!-- 步进器：[-] [input] [+]，中间是可直接键入的数量框 -->
-          <div
-            class="col-span-2 col-start-2 row-start-2 flex min-w-0 items-center justify-end gap-1 sm:col-span-1 sm:col-start-auto sm:row-start-auto"
-          >
+          <div class="col-span-2 flex min-w-0 items-center justify-end gap-1 sm:col-span-1">
             <button
               type="button"
               class="grid h-11 w-11 place-items-center rounded-md border bg-background hover:bg-muted transition active:scale-95 disabled:opacity-40 disabled:hover:bg-background"
@@ -148,7 +147,7 @@ watch(open, (value) => {
               :aria-invalid="short > 0 || malformed(item)"
               :value="draftOf(item)"
               :aria-label="t('customer.cart.qty')"
-              class="h-11 w-20 min-w-0 rounded-md border bg-background text-center font-mono text-base font-semibold tabular-nums aria-[invalid=true]:border-destructive [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-primary/40"
+              class="h-11 w-[60px] sm:w-20 min-w-0 rounded-md border bg-background text-center font-mono text-base font-semibold tabular-nums aria-[invalid=true]:border-destructive [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:outline-none focus:ring-2 focus:ring-primary/40"
               @input="drafts.set(cart.keyOf(item), ($event.target as HTMLInputElement).value)"
               @blur="setBoxes(item, requested)"
               @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
@@ -190,14 +189,16 @@ watch(open, (value) => {
 
     <!-- 底部汇总 + 去结算 -->
     <template v-if="hasItems" #footer>
-      <div class="space-y-3">
-        <div class="flex items-center justify-between text-sm">
-          <span class="text-muted-foreground">{{ t('customer.cart.totalBoxes') }}</span>
-          <span v-change="boxesTotal" class="font-mono font-semibold">{{ boxesTotal }}</span>
-        </div>
-        <div class="flex items-center justify-between text-sm">
-          <span class="text-muted-foreground">{{ t('customer.cart.totalM2') }}</span>
-          <span v-change="areaTotal" class="text-lg font-semibold tabular-nums">{{ fmtM2(areaTotal) }}</span>
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+          <div class="flex items-baseline gap-2">
+            <span class="text-muted-foreground">{{ t('customer.cart.totalBoxes') }}</span>
+            <span v-change="boxesTotal" class="font-mono font-semibold">{{ boxesTotal }}</span>
+          </div>
+          <div class="flex items-baseline gap-2">
+            <span class="text-muted-foreground">{{ t('customer.cart.totalM2') }}</span>
+            <span v-change="areaTotal" class="text-base font-semibold tabular-nums">{{ fmtM2(areaTotal) }}</span>
+          </div>
         </div>
         <p class="text-xs text-muted-foreground">
           {{ shortage ? buyerText('shortage') : t('customer.checkout.subAccountHint') }}

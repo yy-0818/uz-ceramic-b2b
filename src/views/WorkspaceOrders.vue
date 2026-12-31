@@ -73,7 +73,10 @@ function label(row: OrderRow) {
 }
 </script>
 <template>
-  <Card class="min-w-0 overflow-hidden shadow-none border-0 rounded-none">
+  <Card
+    class="min-w-0 overflow-hidden shadow-none border-0 rounded-none"
+    :class="!mobile && !analysis ? 'recent-list' : ''"
+  >
     <div
       v-if="analysis || (error && !mobile)"
       class="px-3 pb-2 flex justify-between gap-2 items-center flex-wrap text-xs text-muted-foreground"
@@ -111,19 +114,26 @@ function label(row: OrderRow) {
         :key="row.id"
         :to="'/orders/' + row.id"
         :class="compact ? 'py-1.5' : 'py-3'"
-        class="flex items-center gap-3 px-3 max-md:py-2 hover:bg-accent focus-visible:bg-accent text-sm"
+        class="recent-row flex items-center gap-3 px-3 max-md:py-2 hover:bg-accent focus-visible:bg-accent text-sm"
       >
-        <span class="flex-1 min-w-0">
-          <strong class="block [overflow-wrap:anywhere] tabular-nums">{{ row.order_no }}</strong>
-          <span class="block mt-1 text-muted-foreground text-xs truncate">
-            {{ admin && row.account?.account_name ? row.account.account_name + ' · ' : ''
-            }}{{
-              row.created_at ? new Date(row.created_at).toLocaleDateString(locale, { timeZone: 'Asia/Tashkent' }) : '—'
-            }}
+        <span class="recent-summary flex-1 min-w-0">
+          <strong class="block [overflow-wrap:anywhere] tabular-nums">{{ row.order_no || '—' }}</strong>
+          <span class="recent-meta block mt-1 text-muted-foreground text-xs truncate">
+            <span v-if="admin && row.account?.account_name" class="recent-party" :title="row.account.account_name">
+              {{ row.account.account_name }}
+              <span class="separator">·</span>
+            </span>
+            <time :datetime="row.created_at">
+              {{
+                row.created_at
+                  ? new Date(row.created_at).toLocaleDateString(locale, { timeZone: 'Asia/Tashkent' })
+                  : '—'
+              }}
+            </time>
           </span>
         </span>
         <span
-          class="rounded-full px-3 py-1 text-xs font-medium max-w-[48%] [overflow-wrap:anywhere]"
+          class="recent-status rounded-full px-3 py-1 text-xs font-medium max-w-[48%] [overflow-wrap:anywhere]"
           :class="badge(row)"
         >
           {{ label(row) }}
@@ -133,3 +143,32 @@ function label(row: OrderRow) {
     </div>
   </Card>
 </template>
+<style scoped>
+.recent-list {
+  container: recent-list / inline-size;
+}
+@container recent-list (min-width: 36rem) {
+  .recent-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 7.25rem minmax(0, 1.15fr) 1rem;
+    min-height: 2.5rem;
+  }
+  .recent-summary,
+  .recent-meta {
+    display: contents;
+  }
+  .recent-party {
+    @apply truncate text-sm;
+  }
+  .separator {
+    display: none;
+  }
+  .recent-meta time {
+    grid-column: 3;
+    font-variant-numeric: tabular-nums;
+  }
+  .recent-status {
+    @apply justify-self-end text-center max-w-full;
+  }
+}
+</style>
