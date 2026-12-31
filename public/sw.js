@@ -3,7 +3,8 @@
  *
  * 策略：
  *   - HTML（/）：network-first（让用户看到最新版本，离线时降级到 cache）
- *   - 静态资源（/assets/, 图标）：
+ *   - 安装清单、固定路径图标：校验线上版本，离线用上一次成功结果
+ *   - 静态资源（/assets/）：
  *       cache-first（命中即返回）
  *   - API（/rest/, /auth/, /functions/）：永远不缓存
  *
@@ -15,7 +16,7 @@ const SW_VERSION = 'v3'
 const STATIC_CACHE = `static-${SW_VERSION}`
 const HTML_CACHE = `html-${SW_VERSION}`
 
-const ALLOW_STATIC = /\/icon-.*\.png$|^\/favicon/
+const BRAND_ICON = /^\/icon-[\w-]+\.(png|svg)$/
 
 // 静态资源 → cache-first
 self.addEventListener('fetch', (event) => {
@@ -28,14 +29,18 @@ self.addEventListener('fetch', (event) => {
   // 不缓存 API
   if (url.pathname.includes('/rest/') || url.pathname.includes('/auth/') || url.pathname.includes('/functions/')) return
 
-  // Revalidate the stable manifest URL so the previous season cannot stick in cache.
+  // Branding uses stable URLs. Revalidate without deleting the offline shell or hashed bundles.
   if (url.pathname === '/manifest.webmanifest') {
-    event.respondWith(manifestFirst(event))
+    event.respondWith(revalidate(event, /application\/(manifest\+)?json/i))
+    return
+  }
+  if (BRAND_ICON.test(url.pathname)) {
+    event.respondWith(revalidate(event, /^image\/(png|svg\+xml)\b/i))
     return
   }
 
   // 静态资源
-  if (ALLOW_STATIC.test(url.pathname) || url.pathname.startsWith('/assets/')) {
+  if (url.pathname.startsWith('/favicon') || url.pathname.startsWith('/assets/')) {
     event.respondWith(cacheFirst(event))
     return
   }
@@ -67,11 +72,11 @@ function save(event, name, key, response) {
   )
 }
 
-async function manifestFirst(event) {
+async function revalidate(event, type) {
   const req = event.request
   try {
     const resp = await fetch(req, { cache: 'no-cache' })
-    if (resp.ok && /application\/(manifest\+)?json/i.test(resp.headers.get('content-type') ?? '')) {
+    if (resp.ok && type.test(resp.headers.get('content-type') ?? '')) {
       save(event, STATIC_CACHE, req, resp)
       return resp
     }

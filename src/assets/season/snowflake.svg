@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-24 -24 48 48" fill="none" stroke="#effeff" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round">
-  <path id="arm" d="M0 -22V22M-6 -16L0 -11 6 -16M-6 16L0 11 6 16"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-25 -25 50 50" fill="none" stroke="#edfcff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+  <path id="arm" d="M0 -22V22M-6 -17L0 -11 6 -17M-6 17L0 11 6 17"/>
   <use href="#arm" transform="rotate(60)"/>
   <use href="#arm" transform="rotate(120)"/>
-  <path d="M0 -7L6 -3.5V3.5L0 7 -6 3.5V-3.5Z" stroke-width="1.6"/>
 </svg>

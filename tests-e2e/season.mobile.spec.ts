@@ -39,7 +39,7 @@ test('winter decor follows the Tashkent date without resetting the form', async 
   await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
   await expect(page.locator('.snowfall, .trim, .snowy')).toHaveCount(0)
   await expect(icon).toHaveAttribute('href', '/icon-192.png')
-  await expect(touch).toHaveAttribute('href', '/icon-192.png')
+  await expect(touch).toHaveAttribute('href', '/icon-180.png')
   await expect(email).toHaveValue('tile@example.com')
 })
 

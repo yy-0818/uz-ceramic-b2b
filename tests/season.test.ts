@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { readFile } from 'node:fs/promises'
 import { afterEach, expect, it, vi } from 'vitest'
-import { seasonalIcon, seasonAt, type Season } from '@/lib/season'
+import { seasonalIcon, seasonAt, seasonToneAt, type Season } from '@/lib/season'
 import manifest from '../middleware'
 
 afterEach(() => vi.useRealTimers())
@@ -27,6 +27,17 @@ it.each([
   expect(seasonAt(new Date(date))).toBe(expected)
 })
 
+it.each([
+  ['2027-02-28T19:00:00Z', 'spring'],
+  ['2027-03-18T19:00:00Z', 'navruz'],
+  ['2027-03-23T19:00:00Z', 'spring'],
+  ['2027-05-31T19:00:00Z', 'summer'],
+  ['2027-08-31T19:00:00Z', 'autumn'],
+  ['2027-11-30T19:00:00Z', 'winter'],
+] as const)('changes the visual palette at Tashkent midnight on %s', (date, expected) => {
+  expect(seasonToneAt(new Date(date))).toBe(expected)
+})
+
 it.each(['2026-12-09', '2026-12-25', '2027-02-06', '2027-03-21', '2027-07-01'])(
   'keeps the installed app identity and serves matching PNGs for %s',
   async (day) => {
@@ -41,8 +52,7 @@ it.each(['2026-12-09', '2026-12-25', '2027-02-06', '2027-03-21', '2027-07-01'])(
     expect(data.icons.map((i: { src: string }) => i.src)).toEqual([seasonalIcon(theme), seasonalIcon(theme, 512)])
     for (const size of [180, 192, 512] as const) {
       const file = await readFile('public' + seasonalIcon(theme, size))
-      const pixels = theme === 'default' && size === 180 ? 192 : size
-      expect([file.readUInt32BE(16), file.readUInt32BE(20)]).toEqual([pixels, pixels])
+      expect([file.readUInt32BE(16), file.readUInt32BE(20)]).toEqual([size, size])
     }
   },
 )

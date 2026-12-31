@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref } from 'vue'
 import { useEventListener, useTimeoutFn } from '@vueuse/core'
-import { ArrowDown, Check, CircleAlert } from 'lucide-vue-next'
+import { ArrowDown } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
 import type { RefreshContext } from '@/composables/usePageRefresh'
-import TileJuggler from './TileJuggler.vue'
+import TileRefreshMark from './TileRefreshMark.vue'
 
 const props = defineProps<{
   target?: HTMLElement
@@ -89,7 +89,7 @@ async function release(event: TouchEvent) {
   if (!ready) return
   if (event.cancelable) event.preventDefault()
   result.value = 'refreshing'
-  // Start the read immediately. Keep a fast response visible for one short toss.
+  // Start the read immediately and keep the feedback visible even for a fast response.
   const [success] = await Promise.all([
     props.refresh().catch(() => false),
     new Promise((resolve) => setTimeout(resolve, 650)),
@@ -120,15 +120,13 @@ useEventListener(target, 'touchcancel', cancel)
   >
     <Transition name="retract">
       <div v-if="height" class="pull-stage" :style="{ opacity: result ? 1 : Math.min(progress * 2, 1) }">
-        <TileJuggler :state="state" :progress="result ? 1 : progress" />
+        <TileRefreshMark :state="state" :progress="result ? 1 : progress" />
         <span
-          class="inline-flex min-w-28 items-center justify-center gap-1.5 text-sm font-semibold [&>svg]:shrink-0"
+          class="inline-flex min-w-0 items-center justify-center gap-1.5 text-sm leading-tight font-semibold [&>svg]:shrink-0"
           :class="state === 'failed' ? 'text-destructive' : 'text-primary'"
         >
-          <Check v-if="state === 'done'" aria-hidden="true" class="size-4" />
-          <CircleAlert v-else-if="state === 'failed'" aria-hidden="true" class="size-4" />
           <ArrowDown
-            v-else-if="!result"
+            v-if="!result"
             aria-hidden="true"
             class="size-4 motion-safe:transition-transform"
             :class="{ 'rotate-180': state === 'release' }"
@@ -155,8 +153,10 @@ useEventListener(target, 'touchcancel', cancel)
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 0.5rem;
-  background: radial-gradient(ellipse closest-side, hsl(var(--primary) / 0.07), transparent);
+  gap: 0.75rem;
+  padding-inline: 0.75rem;
+  overflow-wrap: anywhere;
+  background: radial-gradient(ellipse closest-side, var(--season-wash), transparent);
 }
 @media (prefers-reduced-motion: no-preference) {
   .retract-leave-active {

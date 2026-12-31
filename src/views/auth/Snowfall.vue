@@ -22,19 +22,20 @@ const clipPath = computed(() => {
 const mobile = useMediaQuery('(max-width: 900px)')
 const visibility = useDocumentVisibility()
 const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
-// Stagger the fall from first paint. Larger flakes move faster than the distant powder.
-const flakes = Array.from({ length: 120 }, (_, i) => {
-  const depth = Math.random()
-  const crystal = i % 8 === 0
-  const size = crystal ? 10 + depth * 11 : 1.6 + depth * 4
-  const seconds = 23 - depth * 12
+// Stable, staggered positions keep the same snow field between auth screens.
+const flakes = Array.from({ length: 48 }, (_, i) => {
+  const depth = ((i * 17 + 5) % 23) / 23
+  const progress = ((i * 29 + 9) % 101) / 101
+  const size = i % 9 === 0 ? 11 + depth * 8 : 1.5 + depth * 3
+  const seconds = 32 - depth * 14
   return {
-    left: `${Math.random() * 104 - 2}%`,
+    left: `${(i * 37 + 31) % 101}%`,
     width: `${size}px`,
-    opacity: 0.28 + depth * 0.6,
-    '--drift': `${(Math.random() - 0.5) * 95}px`,
+    opacity: 0.24 + depth * 0.42,
+    '--drift': `${(depth - 0.5) * 54}px`,
+    '--rest': `${progress * 90 + 10}%`,
     animationDuration: `${seconds}s`,
-    animationDelay: `-${Math.random() * seconds}s`,
+    animationDelay: `-${progress * seconds}s`,
   }
 })
 </script>
@@ -47,7 +48,7 @@ const flakes = Array.from({ length: 120 }, (_, i) => {
     :class="{ still: saveData || visibility !== 'visible' }"
     aria-hidden="true"
   >
-    <i v-for="i in mobile ? 48 : flakes.length" :key="i" :style="flakes[i - 1]" />
+    <i v-for="i in mobile ? 20 : flakes.length" :key="i" :style="flakes[i - 1]" />
   </div>
 </template>
 
@@ -55,40 +56,28 @@ const flakes = Array.from({ length: 120 }, (_, i) => {
 .snowfall {
   position: fixed;
   inset: 0;
+  z-index: -1;
   pointer-events: none;
   overflow: hidden;
+  mask-image: linear-gradient(transparent 4rem, #000 9rem);
 }
 i {
   position: absolute;
   top: -24px;
   aspect-ratio: 1;
-  background: #f5ffff;
+  background: radial-gradient(circle, #fff 22%, #defffdb8 45%, transparent 72%);
   border-radius: 50%;
-  box-shadow: 0 0 5px #ddffffab;
   animation: fall linear infinite;
 }
-i:nth-child(8n + 1) {
+i:nth-child(9n + 1) {
   background: url('@/assets/season/snowflake.svg') center / contain no-repeat;
-  box-shadow: none;
-}
-i:nth-child(5n) {
-  filter: blur(1.2px);
 }
 @keyframes fall {
-  0% {
-    transform: translate(0, 0) rotate(0deg);
-  }
-  25% {
-    transform: translate(var(--drift), calc(25vh + 12px)) rotate(55deg);
-  }
-  50% {
-    transform: translate(-8px, calc(50vh + 24px)) rotate(120deg);
-  }
-  75% {
-    transform: translate(var(--drift), calc(75vh + 36px)) rotate(180deg);
+  45% {
+    transform: translate(var(--drift), calc(45vh + 21px)) rotate(105deg);
   }
   100% {
-    transform: translate(8px, calc(100vh + 48px)) rotate(255deg);
+    transform: translate(0, calc(100vh + 48px)) rotate(235deg);
   }
 }
 .still i {
@@ -96,6 +85,8 @@ i:nth-child(5n) {
 }
 @media (prefers-reduced-motion: reduce) {
   i {
+    top: var(--rest);
+    animation-name: none;
     animation-play-state: paused;
   }
 }

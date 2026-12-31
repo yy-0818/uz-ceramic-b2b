@@ -1,5 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <rect width="512" height="512" fill="#0f172a"/>
-  <text x="256" y="316" font-family="-apple-system, system-ui, sans-serif" font-size="220" font-weight="700"
-        fill="#fff" text-anchor="middle" dominant-baseline="middle">ZP</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="ground" x1=".2" y1="0" x2=".74" y2="1"><stop stop-color="#138875"/><stop offset="1" stop-color="#023a34"/></linearGradient>
+    <linearGradient id="ivory" x1=".2" y1="0" x2=".74" y2="1"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#d9f4e9"/></linearGradient>
+    <linearGradient id="foam" x1=".2" y1="0" x2=".74" y2="1"><stop stop-color="#d4fff5"/><stop offset="1" stop-color="#83dfc7"/></linearGradient>
+    <linearGradient id="jade" x1=".2" y1="0" x2=".74" y2="1"><stop stop-color="#a6f3dd"/><stop offset="1" stop-color="#53c5af"/></linearGradient>
+    <linearGradient id="honey" x1=".2" y1="0" x2=".74" y2="1"><stop stop-color="#ffe6aa"/><stop offset="1" stop-color="#eda84e"/></linearGradient>
+    <linearGradient id="edge" x2=".3" y2="1"><stop stop-color="white" stop-opacity=".78"/><stop offset=".55" stop-color="white" stop-opacity=".1"/><stop offset="1" stop-color="white" stop-opacity=".38"/></linearGradient>
+    <radialGradient id="light" cx="0" cy="0" r="1"><stop stop-color="#fff" stop-opacity=".14"/><stop offset=".75" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="128" fill="url(#ground)"/>
+  <rect width="512" height="512" rx="128" fill="url(#light)"/>
+  <rect x="3" y="3" width="506" height="506" rx="125" fill="none" stroke="url(#edge)" stroke-width="6" opacity=".45"/>
+  <path d="M68 173Q68 68 173 68H211Q239 68 239 96V136Q239 239 136 239H96Q68 239 68 211Z" fill="#001f22" opacity=".28" transform="translate(0 7)"/>
+  <path d="M68 173Q68 68 173 68H211Q239 68 239 96V136Q239 239 136 239H96Q68 239 68 211Z" fill="url(#ivory)" stroke="url(#edge)" stroke-width="4"/>
+  <path d="M273 96Q273 68 301 68H339Q444 68 444 173V211Q444 239 416 239H376Q273 239 273 136Z" fill="#001f22" opacity=".28" transform="translate(0 7)"/>
+  <path d="M273 96Q273 68 301 68H339Q444 68 444 173V211Q444 239 416 239H376Q273 239 273 136Z" fill="url(#foam)" stroke="url(#edge)" stroke-width="4"/>
+  <path d="M68 301Q68 273 96 273H136Q239 273 239 376V416Q239 444 211 444H173Q68 444 68 339Z" fill="#001f22" opacity=".28" transform="translate(0 7)"/>
+  <path d="M68 301Q68 273 96 273H136Q239 273 239 376V416Q239 444 211 444H173Q68 444 68 339Z" fill="url(#jade)" stroke="url(#edge)" stroke-width="4"/>
+  <path d="M273 376Q273 273 376 273H416Q444 273 444 301V339Q444 444 339 444H301Q273 444 273 416Z" fill="#001f22" opacity=".28" transform="translate(0 7)"/>
+  <path d="M273 376Q273 273 376 273H416Q444 273 444 301V339Q444 444 339 444H301Q273 444 273 416Z" fill="url(#honey)" stroke="url(#edge)" stroke-width="4"/>
+  <path fill="url(#honey)" d="M256 210Q262 250 302 256Q262 262 256 302Q250 262 210 256Q250 250 256 210"/>
 </svg>

@@ -3,6 +3,7 @@ import Select from '@/components/ui/Select.vue'
 import { useI18n, localeOptions, setLocale } from '@/lib/i18n'
 import { Globe2 } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import { brandIcon, season, snowy, year } from '@/composables/useSeason'
 import Snowfall from './Snowfall.vue'
 import FestiveTrim from './FestiveTrim.vue'
@@ -14,13 +15,16 @@ const language = computed({ get: () => locale.value, set: setLocale })
 const stage = ref<InstanceType<typeof CeramicStage>>()
 const panel = ref<HTMLElement>()
 const grid = ref<InstanceType<typeof WaterGrid>>()
+const desktop = useMediaQuery('(min-width: 901px)')
+const motion = useMediaQuery('(prefers-reduced-motion: no-preference)')
 function follow(event: PointerEvent) {
-  grid.value?.disturb(event)
   if (
-    event.pointerType !== 'mouse' ||
-    !matchMedia('(min-width:901px) and (prefers-reduced-motion:no-preference)').matches
+    !motion.value ||
+    (event.pointerType === 'touch' && event.target instanceof Element && event.target.closest('.auth-lens'))
   )
     return
+  grid.value?.disturb(event)
+  if (event.pointerType !== 'mouse' || !desktop.value) return
   const x = event.clientX / window.innerWidth - 0.5
   const y = event.clientY / window.innerHeight - 0.5
   stage.value?.tilt(x, y)
@@ -31,7 +35,7 @@ function leave() {
 </script>
 
 <template>
-  <main class="showroom" @pointermove="follow" @pointerleave="leave">
+  <main class="showroom" @pointermove.passive="follow" @pointerleave="leave">
     <svg class="absolute pointer-events-none" width="0" height="0" aria-hidden="true">
       <defs>
         <filter id="auth-glass-distortion" x="0%" y="0%" width="100%" height="100%">
@@ -87,17 +91,123 @@ function leave() {
 </template>
 
 <style scoped>
+.showroom {
+  --gilt: #f3d596;
+  --glaze: var(--season-accent, #70d0ad);
+  --glint: var(--season-highlight, #ffdf9c);
+  background:
+    radial-gradient(ellipse 62% 68% at 26% 41%, #208368, transparent 88%),
+    linear-gradient(132deg, #06433d, #073831 50%, #011d1b);
+}
+.showroom > canvas {
+  opacity: 0.44;
+}
+.showroom::before,
+.showroom::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+}
+.showroom::before {
+  background:
+    radial-gradient(ellipse 70% 66% at 26% 28%, color-mix(in srgb, var(--glaze) 18%, transparent), transparent 93%),
+    radial-gradient(ellipse 44% 88% at 102% 5%, color-mix(in srgb, var(--glint) 12%, transparent), transparent 82%),
+    linear-gradient(155deg, transparent 52%, #001e1b52);
+}
+/* Two 96px tile motifs line up with the underlying 48px water grid. */
+.showroom::after {
+  color: color-mix(in srgb, var(--glint) 52%, #b0eee2);
+  background: radial-gradient(ellipse at 47% 46%, transparent 32%, currentColor 88%);
+  mask: url('@/assets/season/inlay.svg') center / 192px 96px repeat;
+  opacity: 0.07;
+}
+.showroom header {
+  border-image: linear-gradient(90deg, #bfebd444, #fcdfab80 48%, #bfebd444) 1;
+}
+.showroom h1 {
+  letter-spacing: -0.04em;
+  text-shadow: 0 2px 10px #03231d38;
+}
+.showroom h1 img {
+  border-radius: 26%;
+  box-shadow: 0 3px 9px #001d192e;
+}
+.showroom :deep(.ceramic-title) {
+  position: relative;
+  color: #ffefd4;
+  font-weight: 400;
+  letter-spacing: 0.09em;
+  text-indent: 0.09em;
+  text-shadow: 0 2px 16px #00382f7a;
+}
+.showroom :deep(.ceramic-title::before),
+.showroom :deep(.ceramic-title::after) {
+  content: '';
+  position: absolute;
+  top: 47%;
+  width: min(8cqw, 0.9em);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gilt));
+}
+.showroom :deep(.ceramic-title::before) {
+  right: calc(100% + 0.21em);
+}
+.showroom :deep(.ceramic-title::after) {
+  left: calc(100% + 0.21em);
+  transform: scaleX(-1);
+}
+.showroom .auth-lens {
+  box-shadow:
+    0 12px 30px -8px #0017137a,
+    0 2px 5px #00171335;
+}
+.showroom .auth-lens::after {
+  background: linear-gradient(138deg, #d9fff51f, #caefdc08 38%, #01483821), #063e34a8;
+  box-shadow:
+    inset 0 0 0 1px #d1e9d844,
+    inset 0 1px 0 #fff1c78c,
+    inset 0 0 22px #b3fae015;
+}
+.showroom .language-buttons button[aria-pressed='true'] {
+  background: linear-gradient(135deg, #fff7de, #f7e4b9);
+  color: #073931;
+}
+.showroom .login-glass :deep(input:not(:focus)) {
+  border-color: #d9fae94d;
+}
+.showroom .login-panel > p {
+  color: #deefe8;
+}
 .snowy::after {
   content: '';
   position: absolute;
-  inset: 0 0 auto;
-  transform: translateY(-50%);
-  aspect-ratio: 440 / 34;
+  inset: 0 0.32rem auto;
+  transform: translateY(-44%);
+  aspect-ratio: 440 / 27;
   background: url('@/assets/season/snowcap.svg') center / 100% 100% no-repeat;
-  filter: drop-shadow(0 2px 2px #00393445);
+  filter: drop-shadow(0 2px 1px #0029394a);
   pointer-events: none;
 }
+@media (max-width: 900px), (prefers-reduced-motion: reduce) {
+  .showroom .auth-lens::before {
+    filter: none;
+  }
+}
+@media (max-width: 900px) {
+  .showroom {
+    background:
+      radial-gradient(ellipse 75% 50% at 48% 39%, #167963, transparent),
+      linear-gradient(145deg, #08443d, #052f29 64%, #011f1b);
+  }
+  .showroom .languages {
+    border-radius: 1.125rem;
+  }
+}
 @media (forced-colors: active) {
+  .showroom::before,
+  .showroom::after,
   .snowy::after {
     display: none;
   }

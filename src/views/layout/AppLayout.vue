@@ -443,10 +443,13 @@ const onBack = usePageBack()
       :class="{ compact }"
       class="app-sidebar glass hidden md:sticky top-0 md:flex w-64 shrink-0 border-r border-border/60 flex-col h-dvh self-start"
     >
-      <div class="flex h-16 shrink-0 items-center justify-between px-4">
-        <span class="rail-label inline-flex items-center gap-2 text-xl font-bold tracking-tight">
+      <div class="port-brand flex h-16 shrink-0 items-center justify-between px-4">
+        <span class="rail-label inline-flex items-center gap-2.5 text-xl font-bold">
           <img :src="brandIcon" width="36" height="36" alt="" />
-          TilePort
+          <span class="inline-flex">
+            Tile
+            <span class="wordmark">Port</span>
+          </span>
         </span>
         <Button
           variant="ghost"
@@ -580,7 +583,7 @@ const onBack = usePageBack()
             <img
               :src="brandIcon"
               alt="TilePort"
-              class="size-7 shrink-0 md:hidden"
+              class="port-mark size-7 shrink-0 min-[390px]:size-8 md:hidden"
               :class="{ 'max-[359px]:hidden': route.path === '/workspace' }"
             />
             <span

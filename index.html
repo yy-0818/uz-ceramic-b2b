@@ -12,7 +12,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="TilePort" />
-    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icon-180.png" sizes="180x180" />
     <!-- PWA manifest -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="description" content="TilePort 瓷港 · 陶瓷订货平台" />
@@ -50,24 +50,17 @@
         pointer-events: none;
       }
       #startup .tiles {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 4px;
-        padding: 12px;
-        background: #ffffff12;
-        border-radius: 24px;
-        box-shadow: inset 1px 1px 1px #ffffff88, inset -1px -1px 1px #ffffff44, 0 16px 32px #001c1833;
+        border-radius: 22px;
+        box-shadow: 0 0 0 1px #ffffff38, 0 16px 32px #001c1855;
       }
-      #startup i { width: 26px; height: 26px; border-radius: 4px; background: linear-gradient(135deg, #fff, #a1d3c1); }
-      #startup i:first-child { border-top-left-radius: 13px; }
-      #startup i:last-child { border-bottom-right-radius: 13px; background: linear-gradient(135deg, #eadcc1, #b6a27b); }
+      #startup strong { letter-spacing: -0.035em; }
       #startup .track { width: 160px; height: 4px; border-radius: 8px; background: #ffffff30; overflow: hidden; }
       #startup .track::after {
         content: '';
         display: block;
         width: 50%;
         height: 100%;
-        background: #dcfff0;
+        background: linear-gradient(90deg, #8bdfc6, #e5fff6 60%, #ffd88e);
         border-radius: inherit;
         animation: startup-slide 1.25s ease-in-out infinite alternate;
       }
@@ -90,7 +83,7 @@
       }
     </style>
     <div id="startup">
-      <div class="tiles" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <img class="tiles" src="/icon-192.png" width="88" height="88" alt="" />
       <strong>TilePort</strong>
       <div class="track" role="progressbar" aria-label="Loading"></div>
       <a href="">↻ Обновить</a>

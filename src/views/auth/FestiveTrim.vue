@@ -20,81 +20,112 @@ import tulip from '@/assets/season/navruz.svg'
   position: absolute;
   inset: auto 0 -1px;
   height: 1px;
-  background: linear-gradient(90deg, #f7d989b0, #ffde930e 50%, #f7d989b0);
-  font-size: clamp(22px, min(3vw, 4.6vh), 42px);
+  color: var(--gilt);
+  background: linear-gradient(90deg, #eed3a175, #ffdd9473 12%, #ffda861c 38%, #ffda861c 62%, #ffdd9473 88%, #eed3a175);
+  font-size: clamp(23px, min(3.2vw, 4.8vh), 42px);
 }
-.trim::before {
+.trim::before,
+.trim::after {
   content: '';
   position: absolute;
-  inset: -5px 0;
-  background: radial-gradient(circle, #fffeea 1px, #ffcf68 1.6px, #ffb43655 2.5px, transparent 6px) center / 64px 100%;
-  filter: drop-shadow(0 0 5px #ffba45ad);
+  left: 50%;
+  top: 50%;
+  width: 0.32em;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: #0a453b;
+  border: 1px solid currentColor;
+}
+.trim::after {
+  width: 0.13em;
+  background: currentColor;
+  box-shadow: 0 0 9px #ffe5b264;
 }
 .left,
 .right {
   position: absolute;
   top: 0;
-  width: 2.25em;
-  height: 2em;
+  width: 1.85em;
+  height: 1.92em;
   background:
-    linear-gradient(#eddba9, #c19453) 22% top / 1px 1em no-repeat,
-    linear-gradient(#eddba9, #c19453) 83% top / 1px 0.55em no-repeat;
+    linear-gradient(#f2d994, #ca9a4d) 27% top / 1px 0.79em no-repeat,
+    linear-gradient(#e1b965, #ffe9b6) 88% top / 1px 0.51em no-repeat;
 }
 .left {
-  left: 1.2%;
+  left: 1.4%;
 }
 .right {
-  right: 1.2%;
+  right: 1.4%;
   transform: scaleX(-1);
 }
 img,
 i {
   position: absolute;
-  filter: drop-shadow(0 4px 4px #00201755);
 }
 img {
   width: 1em;
-  top: 0.94em;
+  top: 0.74em;
   left: 0;
+  filter: drop-shadow(0 3px 3px #00221866);
+  transform-origin: 50% 0;
 }
 i {
-  top: 0.48em;
-  right: 0.05em;
-  width: 0.64em;
-  height: 0.68em;
-  background: linear-gradient(120deg, #e5ab41 20%, #fff8c5 44%, #ffdf8b 50%, #c68429 51%, #ffde78 80%);
-  clip-path: polygon(50% 0%, 64% 33%, 100% 38%, 74% 64%, 81% 100%, 50% 83%, 19% 100%, 26% 64%, 0% 38%, 36% 33%);
+  top: 0.54em;
+  right: 0.06em;
+  width: 0.35em;
+  aspect-ratio: 1;
+  transform: rotate(45deg);
+  border: 1px solid #efd498;
+  box-shadow: inset 0 0 0 0.06em #074238;
+  background: linear-gradient(90deg, #ffebae, #ca9a4d);
+}
+.spring-festival img {
+  width: 1.1em;
+  left: -0.05em;
 }
 .navruz :is(.left, .right) {
   background: none;
 }
 .navruz img {
-  transform: rotate(-16deg);
-  top: 0.05em;
+  transform: rotate(-15deg);
+  top: 0.21em;
 }
 .navruz i {
-  top: 0.38em;
-  right: 0.52em;
-  background: url('@/assets/season/navruz.svg') center/contain no-repeat;
-  clip-path: none;
+  top: 0.16em;
+  right: 0.34em;
+  width: 0.68em;
+  background: url('@/assets/season/navruz.svg') center / contain no-repeat;
+  border: 0;
+  box-shadow: none;
   transform: rotate(20deg);
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .trim:not(.navruz) img {
+    animation: settle 2.4s ease-in-out;
+  }
+  .trim:not(.navruz) .right img {
+    animation-delay: 120ms;
+  }
+  @keyframes settle {
+    0% {
+      transform: rotate(-9deg);
+    }
+    32% {
+      transform: rotate(6deg);
+    }
+    66% {
+      transform: rotate(-3deg);
+    }
+  }
 }
 @media (max-width: 900px) {
   .trim {
-    font-size: clamp(18px, 5.8vw, 28px);
-  }
-  .trim::before {
-    background-size: 36px 100%;
+    font-size: clamp(18px, 6.2vw, 28px);
   }
 }
-@media (min-width: 901px) and (max-height: 740px) {
+@media (max-height: 680px) {
   .trim {
-    font-size: 24px;
-  }
-}
-@media (min-width: 901px) and (max-height: 700px) {
-  .right {
-    display: none;
+    font-size: 18px;
   }
 }
 @media (forced-colors: active) {

@@ -1,0 +1,113 @@
+/* A ceramic glaze confined to the app chrome. Prices, images and status colors remain unchanged. */
+:root {
+  --season-accent: #29a188;
+  --season-highlight: #eeb053;
+  --season-wash: color-mix(in srgb, var(--season-accent) 12%, transparent);
+  --season-print: url('./season/inlay.svg');
+}
+:root[data-season='spring'] {
+  --season-accent: #45a16f;
+  --season-highlight: #e8947b;
+  --season-print: url('./season/petal.svg');
+}
+:root[data-season='summer'] {
+  --season-accent: #159aa5;
+  --season-highlight: #ecaf38;
+  --season-print: url('./season/water.svg');
+}
+:root[data-season='autumn'] {
+  --season-accent: #b96d32;
+  --season-highlight: #efaa42;
+  --season-print: url('./season/harvest.svg');
+}
+:root[data-season='winter'] {
+  --season-accent: #328caa;
+  --season-highlight: #78c8e6;
+  --season-print: url('./season/snowflake.svg');
+}
+:root[data-season='new-year'] {
+  --season-accent: #248f78;
+  --season-highlight: #f1b44b;
+  --season-print: url('./season/sparks.svg');
+}
+:root[data-season='spring-festival'] {
+  --season-accent: #cf4736;
+  --season-highlight: #f0ae47;
+}
+:root[data-season='navruz'] {
+  --season-accent: #549b51;
+  --season-highlight: #f27765;
+  --season-print: url('./season/navruz.svg');
+}
+
+.port-brand {
+  position: relative;
+  isolation: isolate;
+  letter-spacing: -0.045em;
+}
+.port-brand img,
+.app-header .port-mark {
+  border-radius: 25%;
+  box-shadow:
+    0 1px 2px rgb(0 45 37 / 0.14),
+    0 0 0 1px var(--glass-highlight);
+}
+.port-brand .wordmark {
+  color: hsl(var(--primary));
+}
+@media not (forced-colors: active) {
+  .port-brand::before,
+  .app-header::before,
+  .port-brand::after,
+  .app-header::after {
+    content: '';
+    pointer-events: none;
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+  }
+  .port-brand::before,
+  .app-header::before {
+    background:
+      linear-gradient(90deg, var(--season-wash), transparent 35%, transparent 68%, var(--season-wash)),
+      linear-gradient(90deg, var(--season-highlight), transparent 40%, transparent 55%, var(--season-highlight)) left
+        bottom / 100% 1px no-repeat;
+    opacity: 0.65;
+  }
+  .port-brand::after,
+  .app-header::after {
+    left: auto;
+    width: min(35%, 21rem);
+    background: linear-gradient(90deg, transparent, var(--season-accent) 46%, var(--season-highlight));
+    mask: var(--season-print) right bottom -19px / auto 38px repeat-x;
+    opacity: 0.21;
+  }
+  .port-brand::after {
+    width: 50%;
+    mask-position: right bottom -9px;
+    opacity: 0.15;
+  }
+  .app-sidebar:not(.compact) .port-brand::before {
+    background: linear-gradient(145deg, var(--season-wash), transparent 80%);
+    opacity: 1;
+  }
+  .studio .app-sidebar nav a[aria-current='page'],
+  .studio .mobile-nav-selection {
+    background-image: linear-gradient(
+      115deg,
+      transparent 18%,
+      color-mix(in srgb, var(--season-accent) 6%, transparent)
+    );
+  }
+  .studio .app-sidebar:not(.compact) nav a[aria-current='page']::before {
+    background: linear-gradient(currentColor, color-mix(in srgb, currentColor 45%, var(--season-accent)));
+  }
+}
+@media (max-width: 767px) {
+  .app-header::after {
+    width: 48%;
+    mask-size: auto 32px;
+    mask-position: right bottom -17px;
+    opacity: 0.17;
+  }
+}

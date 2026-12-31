@@ -25,6 +25,24 @@ function worker(fetch: typeof globalThis.fetch, open: () => Promise<unknown>) {
   }
 }
 
+it('revalidates the brand mark and keeps the last usable image when offline or served the HTML shell', async () => {
+  const put = vi.fn()
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(new Response('new logo', { headers: { 'Content-Type': 'image/png' } }))
+    .mockResolvedValueOnce(new Response('shell', { headers: { 'Content-Type': 'text/html' } }))
+    .mockRejectedValueOnce(new Error('offline'))
+  const request = worker(fetch, async () => ({ put, match: async () => new Response('cached logo') }))
+  const path = '/icon-new-year-192.png'
+  const first = request(path)
+  expect(await (await first.response)?.text()).toBe('new logo')
+  expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ url: origin + path }), { cache: 'no-cache' })
+  await Promise.all(first.writes)
+  expect(await (await request(path).response)?.text()).toBe('cached logo')
+  expect(await (await request(path).response)?.text()).toBe('cached logo')
+  expect(put).toHaveBeenCalledTimes(1)
+})
+
 it.each(['/assets/app.js', '/catalog?hub=find', '/manifest.webmanifest'])(
   'serves the network response before the cache finishes writing %s',
   async (path) => {

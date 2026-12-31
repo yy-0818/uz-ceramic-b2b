@@ -1,8 +1,9 @@
 import { computed, onUnmounted, shallowRef, watch } from 'vue'
-import { seasonAt, seasonalIcon } from '@/lib/season'
+import { seasonAt, seasonalIcon, seasonToneAt } from '@/lib/season'
 
 const currentTime = shallowRef(new Date())
 export const season = computed(() => seasonAt(currentTime.value))
+export const seasonTone = computed(() => seasonToneAt(currentTime.value))
 export const year = computed(() =>
   currentTime.value.toLocaleDateString('en', { timeZone: 'Asia/Tashkent', year: 'numeric' }),
 )
@@ -16,6 +17,7 @@ export function useSeason() {
     clearTimeout(timer)
     const now = new Date()
     currentTime.value = now
+    document.documentElement.dataset.season = seasonTone.value
     // Midnight in Tashkent is 19:00 UTC.
     const next = new Date(now)
     next.setUTCHours(19, 0, 0, 0)

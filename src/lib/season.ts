@@ -1,5 +1,6 @@
 // TilePort uses the same business day for visitors, staff and the install manifest.
 export type Season = 'default' | 'winter' | 'new-year' | 'spring-festival' | 'navruz'
+export type SeasonTone = Exclude<Season, 'default'> | 'spring' | 'summer' | 'autumn'
 
 const zone = 'Asia/Tashkent'
 const dateFormat = new Intl.DateTimeFormat('en', { timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric' })
@@ -29,18 +30,26 @@ function springFestival(year: number, month: number, day: number) {
   )
 }
 
-export function seasonAt(now: Date): Season {
+export function seasonToneAt(now: Date): SeasonTone {
   const parts = dateFormat.formatToParts(now)
   const value = (type: string) => Number(parts.find((p) => p.type === type)?.value)
   const month = value('month')
   const day = value('day')
   if (month === 3 && day >= 19 && day <= 23) return 'navruz'
-  if (month > 2 && month < 12) return 'default'
+  if (month >= 3 && month < 6) return 'spring'
+  if (month >= 6 && month < 9) return 'summer'
+  if (month >= 9 && month < 12) return 'autumn'
   if ((month === 12 && day >= 20) || (month === 1 && day <= 7)) return 'new-year'
   if (month <= 2 && springFestival(value('year'), month, day)) return 'spring-festival'
   return 'winter'
 }
 
+// Between festive and winter variants the installed app uses the original brand palette.
+export function seasonAt(now: Date): Season {
+  const tone = seasonToneAt(now)
+  return tone === 'spring' || tone === 'summer' || tone === 'autumn' ? 'default' : tone
+}
+
 export function seasonalIcon(season: Season, size: 180 | 192 | 512 = 192) {
-  return season === 'default' ? `/icon-${size === 180 ? 192 : size}.png` : `/icon-${season}-${size}.png`
+  return season === 'default' ? `/icon-${size}.png` : `/icon-${season}-${size}.png`
 }

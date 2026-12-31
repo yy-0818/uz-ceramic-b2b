@@ -7,6 +7,7 @@ import { initTheme } from './composables/useTheme'
 import { registerPermissionDirective } from './directives/permission'
 
 import './assets/main.css'
+import './assets/season.css'
 import './assets/loading.css'
 
 // Safari can ignore viewport scale limits for native pinch gestures.

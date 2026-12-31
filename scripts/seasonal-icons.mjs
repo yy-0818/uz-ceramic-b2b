@@ -1,57 +1,72 @@
-// Run with node scripts/seasonal-icons.mjs after changing the seasonal SVGs.
-// Render the four ceramic faces and the same ornaments used in the auth header.
-import { readFile } from 'node:fs/promises'
+// Run with node scripts/seasonal-icons.mjs. All entry points use this one master drawing.
+// A full-bleed touch icon lets iOS apply the device's own corner mask.
+import { readFile, writeFile } from 'node:fs/promises'
 import { chromium } from '@playwright/test'
 
-async function art(name, x, y, size) {
-  const svg = await readFile(`src/assets/season/${name}.svg`)
-  return `<image href="data:image/svg+xml;base64,${svg.toString('base64')}" x="${x}" y="${y}" width="${size}" height="${size}"/>`
+const themes = {
+  default: { rim: '#138875', base: '#023a34' },
+  winter: { rim: '#22899a', base: '#06384c', art: 'snowflake' },
+  'new-year': { rim: '#188270', base: '#072f2b', art: 'new-year' },
+  'spring-festival': { rim: '#bd4030', base: '#600f26', art: 'spring-festival' },
+  navruz: { rim: '#248959', base: '#074533', art: 'navruz' },
 }
 
+// The swept inner corners leave a four-point star in the grout.
+const faces = [
+  ['ivory', 'M68 173Q68 68 173 68H211Q239 68 239 96V136Q239 239 136 239H96Q68 239 68 211Z'],
+  ['foam', 'M273 96Q273 68 301 68H339Q444 68 444 173V211Q444 239 416 239H376Q273 239 273 136Z'],
+  ['jade', 'M68 301Q68 273 96 273H136Q239 273 239 376V416Q239 444 211 444H173Q68 444 68 339Z'],
+  ['honey', 'M273 376Q273 273 376 273H416Q444 273 444 301V339Q444 444 339 444H301Q273 444 273 416Z'],
+]
+const gradient = (id, light, dark) =>
+  `<linearGradient id="${id}" x1=".2" y1="0" x2=".74" y2="1"><stop stop-color="${light}"/><stop offset="1" stop-color="${dark}"/></linearGradient>`
+
 async function icon(theme, size) {
-  const snowy = theme !== 'navruz'
-  const ornament = theme === 'winter' ? '' : await art(theme, 297, 66, 166)
-  const flake = await art('snowflake', 42, 200, 51)
-  const snow = snowy
-    ? `
-    <g fill="#fff" opacity=".88">
-      <circle cx="88" cy="47" r="6"/><circle cx="250" cy="29" r="8"/>
-      <circle cx="470" cy="248" r="9"/><circle cx="45" cy="321" r="5"/><circle cx="450" cy="383" r="6"/>
-      <circle cx="147" cy="466" r="8"/><circle cx="257" cy="382" r="6"/>
-    </g>
-    ${flake}
-    <g transform="translate(311 154) scale(1.25)">${flake}</g>
-    <path fill="url(#ice)" filter="url(#shade)" d="M57 140Q56 95 89 75Q112 46 159 53C186 38 202 61 233 54Q267 51 283 69C308 65 311 95 287 98Q270 101 245 93Q226 87 222 109C217 135 188 130 187 107Q186 93 167 97Q121 90 104 119C95 133 100 164 76 165Q56 165 57 140Z"/>
-    <path fill="url(#ice)" filter="url(#shade)" d="M301 74Q319 51 344 57T388 56Q417 49 431 73Q441 92 423 98Q412 103 399 93Q388 83 362 88Q311 97 301 74Z"/>`
-    : ''
+  const { rim, base, art } = themes[theme]
+  const touch = size === 180
+  const background = `<rect width="512" height="512" rx="${touch ? 0 : 128}"`
+  let jewel = ''
+  if (art) {
+    const motif = await readFile(`src/assets/season/${art}.svg`, 'base64')
+    jewel = `<image href="data:image/svg+xml;base64,${motif}" x="270" y="45" width="192" height="192"/>`
+  }
+  const tiles = faces
+    .map(([glaze, d], index) =>
+      index === 1 && art
+        ? jewel
+        : `<path d="${d}" fill="#001f22" opacity=".28" transform="translate(0 7)"/>
+  <path d="${d}" fill="url(#${glaze})" stroke="url(#edge)" stroke-width="4"/>`,
+    )
+    .join('\n  ')
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="jade" x2=".6" y2="1"><stop stop-color="#226e5c"/><stop offset="1" stop-color="#194f44"/></linearGradient>
-    <linearGradient id="tile" x2=".8" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#a3d4c4"/></linearGradient>
-    <linearGradient id="sand" x2=".9" y2=".6"><stop stop-color="#f2e4c7"/><stop offset="1" stop-color="#c0ab86"/></linearGradient>
-    <linearGradient id="ice" x2=".12" y2="1"><stop offset=".2" stop-color="#fff"/><stop offset=".72" stop-color="#d4f4ff"/><stop offset="1" stop-color="#9acfe8"/></linearGradient>
-    <filter id="shade" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#042f38" flood-opacity=".42"/></filter>
+    ${gradient('ground', rim, base)}
+    ${gradient('ivory', '#ffffff', '#d9f4e9')}
+    ${gradient('foam', '#d4fff5', '#83dfc7')}
+    ${gradient('jade', '#a6f3dd', '#53c5af')}
+    ${gradient('honey', '#ffe6aa', '#eda84e')}
+    <linearGradient id="edge" x2=".3" y2="1"><stop stop-color="white" stop-opacity=".78"/><stop offset=".55" stop-color="white" stop-opacity=".1"/><stop offset="1" stop-color="white" stop-opacity=".38"/></linearGradient>
+    <radialGradient id="light" cx="0" cy="0" r="1"><stop stop-color="#fff" stop-opacity=".14"/><stop offset=".75" stop-color="#fff" stop-opacity="0"/></radialGradient>
   </defs>
-  <rect x="1" y="1" width="510" height="510" rx="${size === 180 ? 0 : 150}" fill="url(#jade)" stroke="#75ad99" stroke-width="3"/>
-  <g fill="url(#tile)">
-    <path d="M77 162Q77 77 162 77H217Q243 77 243 103V217Q243 243 217 243H103Q77 243 77 217Z"/>
-    <rect x="269" y="77" width="166" height="166" rx="26"/>
-    <rect x="77" y="269" width="166" height="166" rx="26"/>
-    <path fill="url(#sand)" d="M269 295Q269 269 295 269H409Q435 269 435 295V350Q435 435 350 435H295Q269 435 269 409Z"/>
-  </g>
-  ${snow}
-  <g filter="url(#shade)">${ornament}</g>
-  </svg>`
+  ${background} fill="url(#ground)"/>
+  ${background} fill="url(#light)"/>
+  ${touch ? '' : '<rect x="3" y="3" width="506" height="506" rx="125" fill="none" stroke="url(#edge)" stroke-width="6" opacity=".45"/>'}
+  ${tiles}
+  <path fill="url(#honey)" d="M256 210Q262 250 302 256Q262 262 256 302Q250 262 210 256Q250 250 256 210"/>
+</svg>\n`
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
 try {
   const page = await browser.newPage()
-  for (const theme of ['winter', 'new-year', 'spring-festival', 'navruz']) {
+  for (const theme of Object.keys(themes)) {
     for (const size of [180, 192, 512]) {
+      const file = `public/icon-${theme === 'default' ? '' : theme + '-'}${size}`
+      const svg = await icon(theme, size)
+      if (theme === 'default' && size !== 180) await writeFile(file + '.svg', svg)
       await page.setViewportSize({ width: size, height: size })
-      await page.setContent(`<style>body{margin:0}</style>${await icon(theme, size)}`)
-      await page.screenshot({ path: `public/icon-${theme}-${size}.png`, omitBackground: true })
+      await page.setContent(`<style>body{margin:0}</style>${svg}`)
+      await page.screenshot({ path: file + '.png', omitBackground: true })
     }
   }
 } finally {
