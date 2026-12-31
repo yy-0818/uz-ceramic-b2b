@@ -620,7 +620,7 @@ const onBack = usePageBack()
           <div
             id="page-chat-slot"
             class="empty:hidden"
-            :class="{ 'md:-mr-4': route.name === 'showroom' || route.name === 'orders' || route.path === '/workspace' }"
+            :class="{ 'md:-mr-4': route.name === 'showroom' || route.name === 'orders' }"
           />
         </div>
       </header>

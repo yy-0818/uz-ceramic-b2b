@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onBeforeUnmount, ref } from 'vue'
-import marble from '@/assets/auth/12J010400001372.webp'
-import graphite from '@/assets/auth/A12F097.webp'
-import sand from '@/assets/auth/A12F098.webp'
+import marble from '@/assets/auth/12J010400001372-1024.webp'
+import graphite from '@/assets/auth/A12F097-1024.webp'
+import sand from '@/assets/auth/A12F098-1024.webp'
+import marbleSmall from '@/assets/auth/12J010400001372-512.webp'
+import graphiteSmall from '@/assets/auth/A12F097-512.webp'
+import sandSmall from '@/assets/auth/A12F098-512.webp'
 
-// Public products.image_url snapshots. The marble sheet has three portrait faces.
-const products = [marble, graphite, sand]
+// Both sizes are prepared by scripts/login-textures.mjs. Pick one set per scene.
+const connection = (navigator as Navigator & { connection?: { effectiveType?: string; saveData?: boolean } }).connection
+const compact = matchMedia('(max-width: 900px)').matches || /2g|3g/.test(connection?.effectiveType ?? '')
+const products = compact ? [marbleSmall, graphiteSmall, sandSmall] : [marble, graphite, sand]
 const host = ref<HTMLElement>()
 const ready = ref(false)
 const pointer = { x: 0, y: 0 }
@@ -17,44 +22,44 @@ defineExpose({
 })
 let dispose: (() => void) | undefined
 const artwork = ref(false)
-let timer: number | undefined
+let cancelled = false
 let waiting: ResizeObserver | undefined
 function cancelPendingArt() {
-  window.clearTimeout(timer)
+  cancelled = true
   waiting?.disconnect()
 }
 onMounted(() => {
-  const connection = (navigator as Navigator & { connection?: { effectiveType?: string; saveData?: boolean } })
-    .connection
   if (connection?.saveData) return
-  if (matchMedia('(max-width: 900px)').matches || /2g|3g/.test(connection?.effectiveType ?? '')) {
-    window.addEventListener('submit', cancelPendingArt, true)
-    timer = window.setTimeout(loadArt, 5000)
-  } else void loadArt()
+  window.addEventListener('submit', cancelPendingArt, true)
+  void loadArt()
 })
+// The keyboard can collapse the scene even between decoding and the first WebGL frame.
+function drawableHost() {
+  if (cancelled || !host.value) return
+  if (host.value.clientWidth && host.value.clientHeight) return host.value
+  waiting ??= new ResizeObserver(() => {
+    if (!host.value?.clientWidth || !host.value.clientHeight) return
+    waiting?.disconnect()
+    void loadArt()
+  })
+  waiting.observe(host.value)
+}
 async function loadArt() {
-  // A keyboard or a short viewport can collapse the sample completely.
-  // Defer the dynamic import and texture allocation until it has a drawable size.
-  if (!host.value || artwork.value) return
-  if (!host.value.clientHeight || !host.value.clientWidth) {
-    waiting ??= new ResizeObserver(() => {
-      if (host.value?.clientWidth && host.value.clientHeight) void loadArt()
-    })
-    waiting.observe(host.value)
-    return
-  }
-  waiting?.disconnect()
+  const element = drawableHost()
+  if (!element) return
   artwork.value = true
   await nextTick()
-  if (!host.value) return
-  const images = Array.from(host.value!.querySelectorAll('img'))
+  if (cancelled) return
+  const images = Array.from(element.querySelectorAll('img'))
   try {
-    const [{ mountTiles }] = await Promise.all([import('./loginTiles'), ...images.map((image) => image.decode())])
-    if (!host.value) return
-    dispose = mountTiles(host.value, images, pointer, () => {
-      ready.value = false
+    // The image preview can paint independently of the 3D module.
+    await Promise.all(images.map((image) => image.decode()))
+    if (!drawableHost()) return
+    const { mountTiles } = await import('./loginTiles')
+    if (!drawableHost()) return
+    dispose = mountTiles(element, images, pointer, (visible) => {
+      ready.value = visible
     })
-    ready.value = true
   } catch {
     // Keep the same product faces visible without WebGL.
     ready.value = false
@@ -72,7 +77,7 @@ onBeforeUnmount(() => {
     <div ref="host" class="scene" aria-hidden="true">
       <div v-show="!ready" class="fallback">
         <div v-for="(src, i) in products" :key="src" :style="{ '--level': 1 - i }">
-          <img v-if="artwork" fetchpriority="low" :src="src" alt="" />
+          <img v-if="artwork" :fetchpriority="i === 0 ? 'high' : 'low'" decoding="async" :src="src" alt="" />
         </div>
       </div>
     </div>
@@ -107,32 +112,32 @@ onBeforeUnmount(() => {
 }
 .fallback {
   position: absolute;
-  inset: 23% 15%;
-  transform-style: preserve-3d;
-  transform: rotateX(54deg) rotateZ(28deg);
+  inset: 0;
+  isolation: isolate;
 }
 .fallback div {
   position: absolute;
-  inset: 0;
+  /* Match the initial orthographic projection and stagger in loginTiles. */
+  inset: 22.48% 14.29%;
   background: linear-gradient(125deg, #bbb4a7, #eeeae2 48%, #d6cfc3 50%, #faf7ef);
-  transform: translateZ(calc(var(--level) * 8cqw));
-  box-shadow:
-    0 3px #bbb4a7,
-    0 16px 32px #00191288;
+  transform: translateY(calc(var(--level) * -19.07% - 0.6%)) scaleY(0.6)
+    rotate(calc(28.075deg - var(--level) * 3.724deg));
+  z-index: var(--level);
+  box-shadow: 0.33cqw 0.63cqw #bbb4a7;
   overflow: hidden;
 }
 .fallback img {
   width: 100%;
-  height: 110%;
-  max-width: none;
+  height: 100%;
 }
-.fallback div:first-child img {
+.fallback div:first-child::after {
+  content: '';
   position: absolute;
-  width: 150%;
-  height: 220%;
-  left: -31%;
-  top: -60%;
-  transform: rotate(90deg);
+  inset: 0;
+  background: radial-gradient(ellipse, transparent, #94520b10);
+}
+.fallback div:not(:first-child) img {
+  filter: brightness(0.91);
 }
 @media (max-width: 900px) {
   .ceramic-title {

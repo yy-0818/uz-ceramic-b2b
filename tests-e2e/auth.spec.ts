@@ -115,6 +115,40 @@ test.describe('Password recovery callbacks', () => {
   }
 })
 
+for (const [network, width] of [
+  ['4g', 1024],
+  ['3g', 512],
+  ['saveData', 0],
+] as const) {
+  test(`desktop login selects one tile texture set on ${network}`, async ({ page, baseURL }) => {
+    test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local Vite only')
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.addInitScript((mode) => {
+      Object.defineProperty(navigator, 'connection', {
+        value: { effectiveType: mode === '3g' ? '3g' : '4g', saveData: mode === 'saveData' },
+      })
+    }, network)
+    const textures: string[] = []
+    page.on('request', (request) => {
+      if (request.resourceType() === 'image' && request.url().includes('/src/assets/auth/'))
+        textures.push(request.url())
+    })
+    await page.goto('/login')
+    await expect(page.locator('.scene')).toBeVisible()
+    if (!width) {
+      await expect(page.locator('.scene img, .scene canvas')).toHaveCount(0)
+      await expect(page.locator('#email')).toBeEditable()
+      expect(textures).toHaveLength(0)
+      return
+    }
+    const faces = page.locator('.scene img')
+    await expect(faces).toHaveCount(3)
+    for (const face of await faces.all()) await expect(face).toHaveJSProperty('naturalWidth', width)
+    expect(textures).toHaveLength(3)
+    for (const url of textures) expect(new URL(url).pathname).toMatch(new RegExp('-' + width + '\\.webp$'))
+  })
+}
+
 test('automatic tile stage stays still and keeps the form intact with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 320, height: 740 })
@@ -127,8 +161,9 @@ test('automatic tile stage stays still and keeps the form intact with reduced mo
   await expect(stage).toBeVisible()
   await expect(email).toBeEditable()
   const height = await stage.evaluate((element) => element.clientHeight)
-  // Mobile defers decorative assets for five seconds while the form is usable.
+  // The first WebGL frame replaces the image preview without changing the scene's footprint.
   await expect(stage.locator('canvas')).toBeVisible({ timeout: 10000 })
+  await expect(stage.locator('.fallback')).toBeHidden()
   expect(await stage.evaluate((element) => element.clientHeight)).toBe(height)
   const still = await stage.screenshot()
   await page.mouse.move(150, 200)

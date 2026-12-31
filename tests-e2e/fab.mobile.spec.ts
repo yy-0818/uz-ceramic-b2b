@@ -2,7 +2,7 @@ import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 
 for (const [role, paths] of Object.entries({
-  admin: ['/workspace', '/admin/products', '/inventory', '/receipts', '/purchase', '/showroom', '/notifications'],
+  admin: ['/admin/products', '/inventory', '/receipts', '/purchase', '/showroom', '/notifications'],
   customer: ['/catalog', '/sales', '/orders', '/settings'],
 })) {
   test(`${role} can open the side chat on business pages except the chat desk`, async ({ page, baseURL }) => {
@@ -29,6 +29,36 @@ for (const [role, paths] of Object.entries({
     await expect(fab).toHaveCount(0)
   })
 }
+
+test('workspace keeps chat in navigation and restores the order header button on return', async ({
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
+  await page.setViewportSize({ width: isMobile ? 320 : 1024, height: 720 })
+  const body = uiSupabaseModule + "\nadmin.role='customer';admin.is_super_admin=false"
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body }),
+  )
+  const nav = page.locator(isMobile ? '.mobile-nav' : '.app-sidebar')
+  const headerButton = page.locator('.app-header .chat-fab')
+  await page.goto('/orders')
+  await expect(headerButton).toBeVisible()
+  await nav.locator('a[href="/workspace"]').click()
+  await expect(page.locator('.desk')).toBeVisible()
+  await expect(page.locator('.chat-fab')).toHaveCount(0)
+  await expect(nav.locator('a[href="/chat"]')).toBeVisible()
+  for (const view of ['tasks', 'progress']) {
+    await page.locator(`.desk a[href*="view=${view}"]`).click()
+    await expect(page.locator('.desk .queue-filters')).toBeVisible()
+    await expect(page.locator('.chat-fab')).toHaveCount(0)
+    await page.goBack()
+  }
+  await nav.locator('a[href="/orders"]').click()
+  await headerButton.click()
+  await expect(page.locator('#global-chat-panel [data-ai-room]')).toBeVisible()
+})
 
 test('guest can dismiss the announcement without gaining chat access', async ({ page, baseURL }) => {
   test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))

@@ -1,4 +1,53 @@
 import { test, expect } from './fixtures'
+import type { Route } from '@playwright/test'
+
+test('mobile login paints real tile faces before the 3D module arrives, without waiting for a timer', async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local Vite only')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.install({ time: new Date('2027-07-01T12:00:00Z') })
+  await page.clock.pauseAt(new Date('2027-07-01T12:00:10Z'))
+  let moduleRequest: Route | undefined
+  await page.route(/\/src\/views\/auth\/loginTiles\.ts(?:\?.*)?$/, (route) => {
+    moduleRequest = route
+  })
+  await page.goto('/login', { waitUntil: 'domcontentloaded' })
+  const faces = page.locator('.scene img')
+  await expect.poll(() => !!moduleRequest).toBe(true)
+  await expect(faces).toHaveCount(3)
+  for (const face of await faces.all()) {
+    await expect(face).toBeVisible()
+    await expect(face).toHaveJSProperty('naturalWidth', 512)
+  }
+  await expect(page.locator('.scene canvas')).toHaveCount(0)
+  await expect(page.locator('#email')).toBeEditable()
+  await moduleRequest!.continue()
+})
+
+test('mobile login loads textures only after a collapsed scene reopens', async ({ page, baseURL }) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local Vite only')
+  const requested: string[] = []
+  page.on('request', (r) => {
+    if (r.resourceType() === 'image' && r.url().includes('/src/assets/auth/')) requested.push(r.url())
+  })
+  await page.setViewportSize({ width: 390, height: 420 })
+  await page.goto('/login')
+  await expect(page.locator('#email')).toBeEditable()
+  await expect(page.locator('.scene')).toBeHidden()
+  await expect(page.locator('.scene img, .scene canvas')).toHaveCount(0)
+  expect(requested).toHaveLength(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('.scene')).toBeVisible()
+  await expect
+    .poll(() =>
+      page.locator('.scene img').evaluateAll((imgs: HTMLImageElement[]) => imgs.map((img) => img.naturalWidth)),
+    )
+    .toEqual([512, 512, 512])
+  expect(requested).toHaveLength(3)
+  for (const url of requested) expect(new URL(url).pathname).toMatch(/-512\.webp$/)
+})
 
 test('auth pages share the mobile language picker and desktop buttons', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })

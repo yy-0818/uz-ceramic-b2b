@@ -12,25 +12,36 @@ const finished = computed(() => props.state === 'done' || props.state === 'faile
 
 <template>
   <span data-refresh-mark class="seal" :class="state" :data-progress="Math.round(progress * 100)" aria-hidden="true">
-    <svg class="orbit" viewBox="0 0 56 56" fill="none" stroke-width="2.75" stroke-linecap="round">
-      <circle cx="28" cy="28" r="25" stroke="currentColor" opacity=".13" />
-      <circle
-        class="arc"
-        cx="28"
-        cy="28"
-        r="25"
-        transform="rotate(-90 28 28)"
-        pathLength="100"
+    <svg v-if="state === 'pull' || state === 'release'" class="outline-track" viewBox="0 0 60 60" fill="none">
+      <rect x="4" y="4" width="52" height="52" rx="16" stroke="currentColor" opacity=".13" />
+      <rect
+        x="4"
+        y="4"
+        width="52"
+        height="52"
+        rx="16"
         stroke="currentColor"
-        :stroke-dasharray="state === 'refreshing' ? '30 20' : '100'"
+        stroke-width="2.5"
+        stroke-linecap="round"
+        pathLength="100"
+        stroke-dasharray="100"
         :stroke-dashoffset="100 * (1 - progress)"
       />
     </svg>
     <span v-if="finished" class="result">
-      <Check v-if="state === 'done'" :stroke-width="3" class="size-6" />
-      <CircleAlert v-else :stroke-width="2.5" class="size-6" />
+      <Check v-if="state === 'done'" :stroke-width="3" :size="25" />
+      <CircleAlert v-else :stroke-width="2.5" :size="25" />
     </span>
-    <img v-else :src="brandIcon" alt="" width="33" height="33" :style="{ '--lift': 0.72 + progress * 0.28 }" />
+    <template v-else>
+      <img class="stamp" :src="brandIcon" alt="" width="40" height="40" />
+      <!-- Share the seasonal artwork, including the festive corner, across all four moving tiles. -->
+      <span class="mosaic" :style="{ '--art': 'url(' + brandIcon + ')', '--spread': 1 - progress }">
+        <span v-for="n in 4" :key="n" class="tile" />
+        <svg class="spark" viewBox="0 0 24 24" fill="#ffca69">
+          <path d="M12 0Q13 11 24 12Q13 13 12 24Q11 13 0 12Q11 11 12 0Z" />
+        </svg>
+      </span>
+    </template>
     <svg v-if="state === 'release' || state === 'done'" viewBox="0 0 68 56" class="glints" fill="currentColor">
       <path d="M8 3Q9 10 15 11Q9 12 8 19Q7 12 1 11Q7 10 8 3ZM61 34Q62 40 67 41Q62 42 61 48Q60 42 55 41Q60 40 61 34Z" />
     </svg>
@@ -44,70 +55,150 @@ const finished = computed(() => props.state === 'done' || props.state === 'faile
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 54px;
-  height: min(100%, 54px);
+  width: 60px;
+  height: min(100%, 60px);
   color: hsl(var(--primary));
 }
-.orbit,
+.outline-track,
 .glints {
   position: absolute;
   height: 100%;
-  overflow: visible;
-}
-.orbit {
   width: 100%;
+  overflow: visible;
 }
 .glints {
   color: var(--season-highlight);
   width: 120%;
 }
-.seal img {
-  height: 60%;
-  max-height: 33px;
+.stamp,
+.mosaic,
+.result {
+  height: 66.6667%;
   width: auto;
   aspect-ratio: 1;
   border-radius: 25%;
-  box-shadow: 0 2px 5px #001c1821;
+}
+.stamp,
+.result {
+  box-shadow: 0 2px 5px #001c1826;
+}
+.mosaic {
+  display: none;
+  perspective: 110px;
+}
+.spark {
+  position: absolute;
+  inset: 38%;
+  width: 24%;
+  opacity: calc(1 - var(--spread) * 3);
 }
 .result {
   display: grid;
   place-items: center;
-  height: 65%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: hsl(var(--primary) / 0.12);
-}
-.failed {
-  color: hsl(var(--destructive));
+  color: hsl(var(--primary-foreground));
+  background: hsl(var(--primary));
 }
 .failed .result {
-  background: hsl(var(--destructive) / 0.1);
+  color: hsl(var(--destructive-foreground));
+  background: hsl(var(--destructive));
 }
-.refreshing .arc {
-  stroke: color-mix(in srgb, var(--season-accent) 68%, currentColor);
-}
+
 @media (prefers-reduced-motion: no-preference) {
-  .pull img {
-    transform: scale(var(--lift));
+  .pull .stamp,
+  .refreshing .stamp {
+    display: none;
   }
-  .refreshing .orbit {
-    animation: orbit 1.05s linear infinite;
+  .pull .mosaic,
+  .refreshing .mosaic {
+    display: grid;
+    grid-template: 1fr 1fr / 1fr 1fr;
   }
-  .release img,
+  .tile {
+    --x: -1;
+    --y: -1;
+    --beat: 0ms;
+    background: var(--art) left top / 200% 200% no-repeat;
+    border-radius: 50% 14% 36% 14%;
+    box-shadow: 0 1px 1px #003f372e;
+  }
+  .tile:nth-child(2) {
+    --x: 1;
+    --beat: 105ms;
+    background-position: right top;
+    border-radius: 14% 50% 14% 36%;
+  }
+  .tile:nth-child(3) {
+    --y: 1;
+    --beat: 315ms;
+    background-position: left bottom;
+    border-radius: 14% 36% 14% 50%;
+  }
+  .tile:nth-child(4) {
+    --x: 1;
+    --y: 1;
+    --beat: 210ms;
+    background-position: right bottom;
+    border-radius: 36% 14% 50% 14%;
+  }
+  /* The four corners follow the finger in both directions without a timed transition. */
+  .pull .tile {
+    transform: translate(calc(var(--spread) * var(--x) * 27%), calc(var(--spread) * var(--y) * 27%))
+      rotate(calc(var(--spread) * -75deg)) scale(calc(1 - var(--spread) * 0.54));
+  }
+  .refreshing .tile {
+    animation: ripple 840ms var(--beat) ease-in-out infinite;
+  }
+  .refreshing .spark {
+    animation: polish 840ms ease-in-out infinite;
+  }
+  .release .stamp,
   .result,
   .glints {
-    animation: settle 320ms cubic-bezier(0.22, 1.45, 0.4, 1);
+    animation: settle 340ms cubic-bezier(0.22, 1.55, 0.4, 1);
+  }
+  .done .result :deep(path) {
+    stroke-dasharray: 26;
+    animation: sign 300ms ease-out;
   }
 }
-@keyframes orbit {
+@keyframes ripple {
+  0%,
+  48%,
+  100% {
+    transform: none;
+  }
+  21% {
+    transform: translate3d(calc(var(--x) * 21%), calc(var(--y) * 21%), 9px)
+      rotate3d(var(--y), calc(-1 * var(--x)), 0, -56deg);
+    box-shadow:
+      0 3px 0 #095a50,
+      0 6px 6px #002d2938,
+      inset 0 5px 7px #ffffff6e;
+  }
+  39% {
+    transform: translate3d(0, 0, 2px) rotate3d(var(--y), calc(-1 * var(--x)), 0, 10deg);
+  }
+}
+@keyframes polish {
+  45% {
+    transform: rotate(45deg) scale(0.55);
+  }
+  80% {
+    transform: rotate(90deg) scale(1.25);
+  }
   to {
-    transform: rotate(360deg);
+    transform: rotate(90deg);
   }
 }
 @keyframes settle {
   from {
     opacity: 0.6;
-    transform: scale(0.72);
+    transform: scale(0.8);
+  }
+}
+@keyframes sign {
+  from {
+    stroke-dashoffset: 26;
   }
 }
 </style>

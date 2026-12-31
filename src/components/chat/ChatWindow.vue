@@ -21,7 +21,7 @@ const open = ref(false),
 const route = useRoute()
 const galleryDock = inject(showroomChatDock, null)
 const inHeader = computed(
-  () => ['/checkout', '/showroom', '/orders', '/workspace'].includes(route.path) || route.name === 'order.detail',
+  () => ['/checkout', '/showroom', '/orders'].includes(route.path) || route.name === 'order.detail',
 )
 watch(
   () => (props.pilot ? route.path : route.fullPath),
@@ -32,7 +32,7 @@ watch(
 )
 </script>
 <template>
-  <template v-if="pilot || owner">
+  <template v-if="route.name !== 'workspace' && (pilot || owner)">
     <Teleport
       defer
       v-if="!open && inHeader"

@@ -2,17 +2,9 @@ import * as T from 'three'
 import { tileGeometry } from '@/lib/tileGeometry'
 import { createTilePreviewLayout } from '@/lib/tilePreviewLayout'
 
-function faceTexture(image: HTMLImageElement, sheet: boolean) {
-  const canvas = document.createElement('canvas')
-  canvas.width = 1024
-  canvas.height = 512
-  const ctx = canvas.getContext('2d')!
-  if (sheet) {
-    ctx.translate(1024, 0)
-    ctx.rotate(Math.PI / 2)
-    ctx.drawImage(image, 540, 6, 520, 1030, 0, 0, 512, 1024)
-  } else ctx.drawImage(image, 8, 6, 1584, 782, 0, 0, 1024, 512)
-  const texture = new T.CanvasTexture(canvas)
+function faceTexture(image: HTMLImageElement) {
+  const texture = new T.Texture(image)
+  texture.needsUpdate = true
   texture.colorSpace = T.SRGBColorSpace
   texture.anisotropy = 4
   return texture
@@ -22,7 +14,7 @@ export function mountTiles(
   host: HTMLElement,
   images: HTMLImageElement[],
   pointer: { x: number; y: number },
-  fallback: () => void,
+  onReady: (ready: boolean) => void,
 ) {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true })
   const scene = new T.Scene()
@@ -42,7 +34,7 @@ export function mountTiles(
   scene.add(group, key, gloss, new T.HemisphereLight(0xffffff, 0xb6ae9e, 1.8))
   const tiles = images.map((image, i) => {
     const face = new T.MeshPhysicalMaterial({
-      map: faceTexture(image, i === 0),
+      map: faceTexture(image),
       roughness: i === 0 ? 0.46 : 0.36,
       clearcoat: i === 0 ? 0.5 : 0.85,
       clearcoatRoughness: i === 0 ? 0.31 : 0.25,
@@ -91,6 +83,7 @@ export function mountTiles(
     frame = requestAnimationFrame(tick)
   }
   let onScreen = false
+  let painted = false
   const intersection = new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting
     refresh()
@@ -102,6 +95,10 @@ export function mountTiles(
     const ratio = Math.min(devicePixelRatio, 2)
     renderer.setSize(host.clientWidth * ratio, host.clientHeight * ratio, false)
     render(performance.now())
+    if (!painted) {
+      painted = true
+      onReady(true)
+    }
     if (!motion.matches) frame = requestAnimationFrame(tick)
   }
   const observer = new ResizeObserver(refresh)
@@ -129,7 +126,7 @@ export function mountTiles(
   }
   function lost() {
     dispose()
-    fallback()
+    onReady(false)
   }
   renderer.domElement.addEventListener('webglcontextlost', lost)
   refresh()

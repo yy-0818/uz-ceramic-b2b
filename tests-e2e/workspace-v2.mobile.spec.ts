@@ -165,7 +165,7 @@ test('small screens and dark mode in all languages', async ({ page, isMobile }) 
     await expect(d.locator('.queue strong')).toHaveText('19')
     await expect(d.locator('.queue strong')).toHaveCSS('white-space', 'nowrap')
     await expect(page.locator('html')).toHaveClass(/dark/)
-    await expect(page.locator('.app-header .chat-fab')).toBeVisible()
+    await expect(page.locator('.chat-fab')).toHaveCount(0)
     expect(
       await page
         .locator('.workspace-title')
