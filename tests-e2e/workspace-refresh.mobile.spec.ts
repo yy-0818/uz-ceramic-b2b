@@ -1,6 +1,8 @@
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
 import { dragWorkspace, pullWorkspace } from './support/workspacePull'
+import { expectPullResult } from './support/pagePull'
+import zh from '../src/locales/zh'
 
 test('workspace pull waits for all panels, ignores duplicate gestures and recovers a failed exception count', async ({
   page,
@@ -63,9 +65,14 @@ test('workspace pull waits for all panels, ignores duplicate gestures and recove
   await dragWorkspace(page)
   await expect.poll(reads).toEqual(before.map((n) => n + 1))
   await expect(tray).toHaveCSS('height', '86px')
+  const icon = tray.locator('[data-refresh-mark]')
+  const activeBox = await icon.boundingBox()
+  await expect(tray).toContainText(zh.desk.refreshSlow)
+  expect(await icon.boundingBox()).toEqual(activeBox)
+  expect(await reads()).toEqual(before.map((n) => n + 1))
   await page.screenshot({ path: '/tmp/workspace-pull.png', scale: 'css', animations: 'disabled' })
   await page.evaluate(() => Reflect.get(window, 'finishRead')())
-  await expect(tray).toHaveAttribute('data-state', 'failed')
+  await expectPullResult(tray, 'failed', zh.desk.pullRefresh.failed)
   await expect(exceptionCount).toHaveText('—')
   await expect(desk.locator('.exceptions [role=alert]')).toBeVisible()
   await expect(tray).toHaveCSS('height', '0px')

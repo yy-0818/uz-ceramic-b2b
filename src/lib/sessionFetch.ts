@@ -54,6 +54,7 @@ const pageQueries = new Set([
   'managed_accounts',
   'workspace_queue',
   'workspace_exceptions',
+  'im_inbox',
   'list_chat_team',
   'reservation_ordering_enabled',
   'child_inventory_access',
@@ -84,7 +85,7 @@ function pageReadRequest(url: string, init?: RequestInit) {
   if (!rpc || method !== 'POST') return false
   if (rpc !== 'trade_book') return pageQueries.has(rpc)
   try {
-    return typeof init?.body === 'string' && ['read', 'access'].includes(JSON.parse(init.body).op)
+    return typeof init?.body === 'string' && ['read', 'access', 'summary'].includes(JSON.parse(init.body).op)
   } catch {
     return false
   }

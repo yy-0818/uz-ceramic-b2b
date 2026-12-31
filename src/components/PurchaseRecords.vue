@@ -55,12 +55,15 @@ function toggleRecord(e: Event, key: string) {
   if ((e.currentTarget as HTMLDetailsElement).open) shown.value.add(key)
   else shown.value.delete(key)
 }
-const deskMobile = onDeskRefresh(async () => {
-  if (!open.value) return true
-  if (busy.value) return false
-  await load(true)
-  return !failed.value
-})
+const deskMobile = onDeskRefresh(
+  async () => {
+    if (!open.value) return true
+    if (busy.value) return false
+    await load(true)
+    return !failed.value
+  },
+  { panel: 'purchaseHistory', ready: () => !open.value || (!busy.value && !failed.value) },
+)
 useLedgerRefresh(() => {
   if (open.value && !busy.value) void load(true)
 })

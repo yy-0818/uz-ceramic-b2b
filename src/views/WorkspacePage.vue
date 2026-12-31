@@ -2,7 +2,7 @@
 import { pageSection } from '@/components/ui/pageSection'
 import ReviewInbox from './finance/ReviewInbox.vue'
 import TradeSummary from './trade/TradeSummary.vue'
-import { computed, h, inject, ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { computed, h, inject, ref, watch, onBeforeUnmount } from 'vue'
 import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useMediaQuery, useElementSize, useTimeoutFn } from '@vueuse/core'
 import {
@@ -28,6 +28,7 @@ import {
 } from 'lucide-vue-next'
 import { onPageRefresh } from '@/composables/usePageRefresh'
 import { provideDeskRefresh } from '@/composables/useDeskRefresh'
+import { useDeskUpdates } from '@/composables/useDeskUpdates'
 import { confirmAction } from '@/composables/useFeedback'
 import { homeOptions, loginHome, saveLoginHome } from '@/lib/loginHome'
 import { saveMobilePaths } from '@/lib/mobileNav'
@@ -205,8 +206,8 @@ const directory = computed(() => {
 })
 const taskCount = ref<number | null>(null),
   updated = ref(''),
-  pulling = ref(false),
-  tick = ref(0)
+  pulling = ref(false)
+const { tick, cancel: cancelUpdates, orderChanged } = useDeskUpdates(pulling, editing)
 const updatedLabel = computed(() => {
   if (!updated.value) return ''
   const time = new Date(updated.value).toLocaleTimeString(locale.value, {
@@ -363,7 +364,7 @@ watch(full, () => {
   closeEditor()
   window.scrollTo(0, 0)
 })
-let interval: ReturnType<typeof setInterval>, debounce: ReturnType<typeof setTimeout>
+watch([identity, device, full], cancelUpdates, { flush: 'sync' })
 const { refreshPanels, hasPanelFailures } = provideDeskRefresh(narrow)
 async function manualRefresh() {
   if (pulling.value || editing.value) return false
@@ -383,6 +384,13 @@ async function manualRefresh() {
   }
 }
 const feedback = ref<'refreshing' | 'done' | 'failed'>()
+const slow = ref(false)
+const waiting = useTimeoutFn(() => (slow.value = true), 2500, { immediate: false })
+const feedbackText = computed(() => {
+  if (!feedback.value) return ''
+  if (feedback.value === 'refreshing' && slow.value) return t('desk.refreshSlow')
+  return t('desk.pullRefresh.' + feedback.value)
+})
 const refreshLabel = computed(() => t(feedback.value === 'failed' ? 'desk.retryRefresh' : 'common.refresh'))
 const incomplete = computed(() => hasPanelFailures.value || !!problem.value)
 watch(incomplete, (pending) => {
@@ -391,47 +399,38 @@ watch(incomplete, (pending) => {
 const dismiss = useTimeoutFn(() => (feedback.value = undefined), 1800, { immediate: false })
 function clearFeedback() {
   dismiss.stop()
+  waiting.stop()
+  slow.value = false
   feedback.value = undefined
 }
 watch([identity, device, editing, full], clearFeedback)
 onBeforeUnmount(clearFeedback)
 async function refreshDesktop() {
   if (busy.value || pulling.value) return
-  dismiss.stop()
+  clearFeedback()
   feedback.value = 'refreshing'
+  waiting.start()
   const success = await manualRefresh().catch(() => undefined)
+  waiting.stop()
   // The result belongs only to the desktop view that requested it.
   if (feedback.value !== 'refreshing') return
   // A panel can recover independently while a slower read is still in flight.
   feedback.value = success ? 'done' : incomplete.value || success === undefined ? 'failed' : undefined
   if (success) dismiss.start()
 }
-function refresh() {
-  if (!document.hidden && !editing.value && !pulling.value) tick.value++
-}
-onMounted(() => {
-  interval = setInterval(refresh, 60000)
-  document.addEventListener('visibilitychange', refresh)
-  window.addEventListener('online', refresh)
-})
-onBeforeUnmount(() => {
-  clearInterval(interval)
-  clearTimeout(debounce)
-  document.removeEventListener('visibilitychange', refresh)
-  window.removeEventListener('online', refresh)
-})
 watch(
   [identity, () => has('/orders')],
   (_, __, cleanup) => {
     if (!uid.value || !has('/orders')) return
+    let active = true
     const stream = supabase
       .channel('desk-orders-' + uid.value)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
-        clearTimeout(debounce)
-        debounce = setTimeout(refresh, 400)
+        if (active) orderChanged()
       })
       .subscribe()
     cleanup(() => {
+      active = false
       void stream.unsubscribe()
     })
   },
@@ -487,7 +486,7 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
             class="font-medium"
             :class="feedback === 'failed' ? 'text-destructive' : 'text-primary'"
           >
-            {{ feedback ? t('desk.pullRefresh.' + feedback) : '' }}
+            {{ feedbackText }}
           </span>
           <p v-if="updated && !feedback" class="text-muted-foreground tabular-nums">{{ updatedLabel }}</p>
         </div>

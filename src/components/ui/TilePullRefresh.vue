@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useEventListener, useTimeoutFn } from '@vueuse/core'
 import { ArrowDown } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
@@ -21,18 +21,34 @@ const startHeight = ref(0)
 const distance = ref(0)
 const armed = ref(false)
 const result = ref<'refreshing' | 'done' | 'failed'>()
-// Keep the tray under the finger even while the release indicator stays armed on a small reversal.
 const progress = computed(() => Math.min(1, distance.value / threshold))
 const state = computed(() => result.value ?? (armed.value ? 'release' : 'pull'))
+const slow = ref(false)
+watch([result, () => props.context], ([phase, context], _, onCleanup) => {
+  if (phase !== 'refreshing' || context !== 'desk') return
+  const timer = setTimeout(() => {
+    slow.value = true
+  }, 2500)
+  onCleanup(() => {
+    clearTimeout(timer)
+    slow.value = false
+  })
+})
 // Measure the translated captions together, without duplicating live-region text.
-const captions = computed(() =>
-  ['pull', 'release', 'refreshing', 'done', 'failed'].map((key) => t(props.context + '.pullRefresh.' + key)).join('\n'),
-)
+const captions = computed(() => {
+  const labels = ['pull', 'release', 'refreshing', 'done', 'failed'].map((key) =>
+    t(props.context + '.pullRefresh.' + key),
+  )
+  if (props.context === 'desk') labels.push(t('desk.refreshSlow'))
+  return labels.join('\n')
+})
 const height = computed(() => {
   if (result.value) return restHeight
   if (!distance.value) return 0
+  // The first touchmove may already span several pixels. Ease in, then track linearly through both thresholds.
+  const travel = progress.value * (1 - Math.max(0, 1 - distance.value / disarmBelow) ** 3)
   const extra = Math.min(24, Math.max(0, distance.value - threshold) * 0.2)
-  return startHeight.value + progress.value * (restHeight - startHeight.value) + extra
+  return startHeight.value + travel * (restHeight - startHeight.value) + extra
 })
 let origin: { x: number; y: number; element: Element } | undefined
 let disposed = false
@@ -40,7 +56,7 @@ const { start: dismiss } = useTimeoutFn(
   () => {
     result.value = undefined
   },
-  () => (result.value === 'failed' ? 1200 : 500),
+  () => (result.value === 'failed' ? 1200 : 380),
   { immediate: false },
 )
 
@@ -94,7 +110,7 @@ function move(event: TouchEvent) {
   event.preventDefault()
   // A second drag can interrupt retraction. Continue from the visible height,
   // while still requiring the full gesture to start a new read.
-  if (!distance.value) startHeight.value = tray.value?.offsetHeight ?? 0
+  if (!distance.value) startHeight.value = tray.value?.getBoundingClientRect().height ?? 0
   distance.value = Math.max(0, dy)
   // Small reversals at the threshold should not restart the mark's settle animation.
   armed.value = dy >= (armed.value ? disarmBelow : threshold)
@@ -150,7 +166,7 @@ useEventListener(target, 'touchcancel', cancel)
             class="size-4 motion-safe:transition-transform"
             :class="{ 'rotate-180': state === 'release', invisible: result }"
           />
-          <span>{{ t(context + '.pullRefresh.' + state) }}</span>
+          <span>{{ slow ? t('desk.refreshSlow') : t(context + '.pullRefresh.' + state) }}</span>
         </span>
       </div>
     </Transition>
@@ -198,17 +214,18 @@ useEventListener(target, 'touchcancel', cancel)
   visibility: hidden;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .tile-pull {
+    --retract-easing: cubic-bezier(0.4, 0, 0.25, 1);
+  }
   .retract-leave-active {
-    transition: opacity 100ms ease-out;
+    /* Vue applies the leave target after the height transition has already started. */
+    transition: opacity 220ms var(--retract-easing);
   }
   .pull-stage.retract-leave-to {
     opacity: 0 !important;
   }
   .tile-pull:not(.dragging) {
-    transition: height 260ms cubic-bezier(0.4, 0, 0.25, 1);
-  }
-  .tile-pull[data-state='idle'] {
-    transition-delay: 65ms;
+    transition: height 260ms var(--retract-easing);
   }
 }
 </style>

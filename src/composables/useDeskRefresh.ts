@@ -7,43 +7,54 @@ type DeskRefresh = { mobile: Readonly<Ref<boolean>>; reads: Set<Read>; failed: S
 type PanelOptions = { panel: string; ready?: () => boolean }
 const refreshKey: InjectionKey<DeskRefresh> = Symbol('desk-refresh')
 
+// Opt-in User Timing is local to this tab. Never include query values or account data.
+async function measure(panel: string, read: () => Promise<boolean>) {
+  const start = performance.now()
+  let ok = false
+  try {
+    ok = await read()
+    return ok
+  } finally {
+    const name = 'tileport.workspace.' + panel
+    try {
+      performance.clearMeasures(name)
+      performance.measure(name, { start, detail: { ok } })
+    } catch {
+      // Older browsers do not support User Timing Level 3.
+    }
+  }
+}
+
 // Only mounted panels participate. Each reports the result of its own read.
 export function provideDeskRefresh(mobile: DeskRefresh['mobile']) {
   const reads = new Set<Read>()
   const failed = shallowReactive(new Set<Read>())
-  const timing = typeof location !== 'undefined' && new URLSearchParams(location.search).get('timing') === '1'
+  const timing =
+    typeof location !== 'undefined' &&
+    typeof performance !== 'undefined' &&
+    new URLSearchParams(location.search).get('timing') === '1'
   provide(refreshKey, { mobile, reads, failed, timing })
   function refreshPanels() {
     // Share identical reads only inside this one gesture, never across users or retries.
     const batch: DeskRefreshBatch = new Map()
     failed.clear()
-    return refreshAll(Array.from(reads, (read) => () => read(batch)))
+    const refresh = () => refreshAll(Array.from(reads, (read) => () => read(batch)))
+    return timing ? measure('total', refresh) : refresh()
   }
   return { refreshPanels, hasPanelFailures: computed(() => failed.size > 0) }
 }
 
 // Shared sections can also be mounted in the catalog or a local dialog.
-export function onDeskRefresh(read: Read, { panel, ready }: PanelOptions = { panel: 'section' }) {
+export function onDeskRefresh(read: Read, { panel, ready }: PanelOptions) {
   const desk = inject(refreshKey, null)
   if (!desk) return onPageRefresh(read, { section: true })
   const run: Read = async (batch) => {
-    const start = desk.timing ? performance.now() : undefined
     let ok = false
     try {
-      ok = await read(batch)
+      ok = await (desk.timing ? measure(panel, () => read(batch)) : read(batch))
       return ok
     } finally {
       if (!ok && desk.reads.has(run)) desk.failed.add(run)
-      // Opt-in browser timings contain only fixed panel names, never account or request data.
-      if (start != null) {
-        const name = 'tileport.workspace.' + panel
-        try {
-          performance.clearMeasures(name)
-          performance.measure(name, { start })
-        } catch {
-          // Older browsers do not support User Timing Level 3.
-        }
-      }
     }
   }
   desk.reads.add(run)

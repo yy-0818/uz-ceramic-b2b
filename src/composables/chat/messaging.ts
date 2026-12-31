@@ -81,12 +81,27 @@ export function createMessaging() {
   const badge = computed(() => rooms.value.reduce((sum, r) => sum + r.unread, 0))
   let generation = 0
   let queue = Promise.resolve()
+  const waiting: { target?: string; done: Promise<void> }[] = []
   const delivered = new Map<string, number>()
   function refresh(target?: string) {
+    const pending = waiting.find((job) => job.target === undefined || job.target === target)
+    if (pending) return pending.done
+    if (target === undefined && waiting.length) {
+      // Promote the first unsent read. Later callers still settle after this full snapshot.
+      waiting[0].target = undefined
+      waiting.length = 1
+      return waiting[0].done
+    }
     const token = generation
+    const job = { target, done: queue }
+    waiting.push(job)
     queue = queue
       .then(async () => {
-        if (!owner.value || generation !== token) return
+        if (generation !== token || waiting[0] !== job) return
+        // New events after dispatch must schedule a fresh read, even for the same room.
+        waiting.shift()
+        if (!owner.value) return
+        const { target } = job
         const rows = await rpc<Room[]>('im_inbox', { target })
         if (token !== generation) return
         const previous = new Map(rooms.value.map((r) => [r.room, r]))
@@ -96,9 +111,9 @@ export function createMessaging() {
           next.push(old && JSON.stringify(old) === JSON.stringify(r) ? old : r)
           if (r.unread && r.latest && r.category !== 'audit' && (delivered.get(r.room) ?? 0) < r.latest) {
             delivered.set(r.room, r.latest)
-            void rpc('im_ack', { target: r.room, position_: r.latest, opened: false }).catch(() =>
-              delivered.delete(r.room),
-            )
+            void rpc('im_ack', { target: r.room, position_: r.latest, opened: false }).catch(() => {
+              if (token === generation && delivered.get(r.room) === r.latest) delivered.delete(r.room)
+            })
           }
         }
         rooms.value = next.sort((a, b) => b.latest - a.latest || (a.title ?? '').localeCompare(b.title ?? ''))
@@ -110,7 +125,8 @@ export function createMessaging() {
       .finally(() => {
         if (token === generation) busy.value = false
       })
-    return queue
+    job.done = queue
+    return job.done
   }
   async function submit(m: Outgoing) {
     if (!owner.value) return
@@ -122,6 +138,7 @@ export function createMessaging() {
       outbox.value = outbox.value.filter((x) => x.nonce !== m.nonce)
       await refresh(m.target)
     } catch {
+      if (token !== generation) return
       const pending = outbox.value.find((x) => x.nonce === m.nonce)
       if (pending) pending.failed = true
     }
@@ -137,6 +154,7 @@ export function createMessaging() {
     busy.value = !!id
     failed.value = false
     queue = Promise.resolve()
+    waiting.length = 0
     if (!id) return
     let connected = false
     const token = generation
@@ -155,6 +173,7 @@ export function createMessaging() {
         if (timer === undefined)
           timer = window.setTimeout(() => {
             timer = undefined
+            if (token !== generation) return
             if (pending.size > 5) sync()
             else pending.forEach((r) => void refresh(r))
             pending.clear()

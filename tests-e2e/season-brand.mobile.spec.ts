@@ -51,7 +51,7 @@ for (const locale of ['zh', 'ru', 'uz', 'en']) {
         [type, dy] as const,
       )
     const center = async (state: string) => {
-      await expect(tray).toHaveAttribute('data-state', state)
+      await expect.poll(() => tray.getAttribute('data-state'), { intervals: [50] }).toBe(state)
       return tray.evaluate((el) => {
         const rect = el.querySelector('[data-refresh-mark]')!.getBoundingClientRect()
         const text = el.querySelector('.pull-caption > span')!
@@ -60,23 +60,41 @@ for (const locale of ['zh', 'ru', 'uz', 'en']) {
         return rect.left + rect.width / 2
       })
     }
+    const deskTop = () => desk.evaluate((el) => el.getBoundingClientRect().top)
+    const initial = await deskTop()
     await touch('touchstart')
+    // Chrome can deliver the first move only after the finger has already travelled 19px.
+    await touch('touchmove', 19)
+    const firstStep = (await deskTop()) - initial
+    expect(firstStep).toBeGreaterThan(0)
+    expect(firstStep).toBeLessThan(10)
     await touch('touchmove', 98)
     const x = await center('pull')
     for (const dy of [104, 102, 108, 96]) {
       await touch('touchmove', dy)
       expect(Math.abs((await center('release')) - x)).toBeLessThan(1)
     }
-    const deskTop = () => desk.evaluate((el) => el.getBoundingClientRect().top)
     const beforeDisarm = await deskTop()
+    expect(beforeDisarm - initial).toBeCloseTo((86 * 96) / 104, 1)
     await touch('touchmove', 95)
     await expect(tray).toHaveAttribute('data-state', 'pull')
     // Disarming must not move the workspace farther than the one-pixel drag.
     expect(Math.abs(beforeDisarm - (await deskTop()))).toBeLessThanOrEqual(1)
-    await touch('touchmove', 120)
+    await touch('touchmove', 268)
+    expect((await deskTop()) - initial).toBeCloseTo(110, 1)
     await touch('touchend')
     expect(Math.abs((await center('refreshing')) - x)).toBeLessThan(1)
     expect(Math.abs((await center('done')) - x)).toBeLessThan(1)
+    // The caption and mark should remain visible until the panel is nearly closed.
+    const emptyHeight = await tray.evaluate(async (el) => {
+      while (el.getBoundingClientRect().height > 0) {
+        const stage = el.querySelector('.pull-stage')
+        if (!stage || Number(getComputedStyle(stage).opacity) < 0.05) return el.getBoundingClientRect().height
+        await new Promise(requestAnimationFrame)
+      }
+      return 0
+    })
+    expect(emptyHeight).toBeLessThan(12)
     await expect(tray).toHaveCSS('height', '0px')
   })
 }

@@ -582,6 +582,23 @@ Deno.serve(async (req) => {
     }
   }
   try {
+    // An empty scoped inbox needs no directory. Candidates still require live link and history checks below.
+    let inboxRows: { family: string; child: string; customer: number }[] | undefined
+    if (request.action === 'statement' && request.review?.op === 'inbox') {
+      const staff = profile.role === 'admin'
+      if (!authUserId || (!staff && !familyId)) return json({ error: 'Scope' }, 403)
+      let inbox = admin
+        .from('finance_review_pending')
+        .select('family,child,customer')
+        .eq('staff', !staff)
+        .order('created_at', { ascending: false })
+        .limit(100)
+      if (!staff) inbox = inbox.eq('family', familyId!)
+      const { data, error } = await inbox
+      if (error || !Array.isArray(data)) return json({ error: 'Inbox' }, 503)
+      if (!data.length) return json({ pending: [] })
+      inboxRows = data
+    }
     const liveLogin = loginRequest && !!familyId
     const cache = new Map<string, { payload: unknown; changed_at: string; observed_at: string }>()
     if (gridRequest && !authUserId) return json({ error: 'Forbidden' }, 403)
@@ -731,20 +748,9 @@ Deno.serve(async (req) => {
 
     if (request.action === 'history' || request.action === 'statement') {
       const finance = request.action === 'statement'
-      if (finance && request.review?.op === 'inbox') {
-        const staff = profile.role === 'admin'
-        if (!authUserId || (!staff && !familyId)) return json({ error: 'Scope' }, 403)
-        let inbox = admin
-          .from('finance_review_pending')
-          .select('family,child,customer')
-          .eq('staff', !staff)
-          .order('created_at', { ascending: false })
-          .limit(100)
-        if (!staff) inbox = inbox.eq('family', familyId!)
-        const { data, error } = await inbox
-        if (error) return json({ error: 'Inbox' }, 503)
+      if (inboxRows) {
         const pending = new Set<number>()
-        for (const e of data) {
+        for (const e of inboxRows) {
           const link = currentIdentities.find((a) => a.id === e.child && a.parent_id === e.family)
           if (!link || !customers.some((c) => c.id === link.uzi_erp_customer_id && c.ledger_customer_id === e.customer))
             continue

@@ -192,6 +192,55 @@ it('bounds slow screen reads without adding retries or touching writes', async (
   expect(send).toHaveBeenCalledTimes(8)
 })
 
+it.each(['im_send', 'im_ack', 'im_change', 'trade_book'])(
+  'does not time out or replay dropped %s writes',
+  async (name) => {
+    const send = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
+      throw new TypeError('offline')
+    })
+    const request = createSessionFetch(
+      () => {
+        throw Error('unexpected auth')
+      },
+      'anon',
+      send,
+    )
+    await expect(
+      request('https://app.example/rest/v1/rpc/' + name, {
+        method: 'POST',
+        body: JSON.stringify(name === 'trade_book' ? { k: 'buy', op: 'save' } : { target: 'A' }),
+      }),
+    ).rejects.toThrow('offline')
+    expect(send).toHaveBeenCalledOnce()
+    expect(send.mock.calls[0][1]?.signal).toBeUndefined()
+  },
+)
+
+it.each(['im_inbox', 'trade_book'])('bounds %s reads through the SDK without replay on timeout', async (name) => {
+  const controller = new AbortController()
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+  try {
+    const send = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      controller.abort(new DOMException('timeout', 'TimeoutError'))
+      init?.signal?.throwIfAborted()
+      return Response.json([])
+    })
+    const client: SupabaseClient = createClient('https://app.example', 'anon', {
+      auth: { storageKey: 'read-' + name, autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+      global: { fetch: createSessionFetch(() => client.auth, 'anon', send) },
+    })
+    const result = await client.rpc(
+      name,
+      name === 'im_inbox' ? { target: 'room' } : { k: 'buy', op: 'summary', arg: {} },
+    )
+    expect(result.error).toBeTruthy()
+    expect(timeout).toHaveBeenCalledWith(25000)
+    expect(send).toHaveBeenCalledOnce()
+  } finally {
+    timeout.mockRestore()
+  }
+})
+
 it('does not let the SDK replay a timed-out page request', async () => {
   const { invoke, send } = setup()
   const controller = new AbortController()

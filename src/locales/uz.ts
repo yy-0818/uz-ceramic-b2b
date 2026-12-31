@@ -1088,6 +1088,7 @@ export default {
     hours: '{n} soat oldin',
     since: 'Buyurtma vaqti',
     retryRefresh: 'Qayta urinish',
+    refreshSlow: 'Hali yangilanmoqda…',
     updated: 'Yangilandi',
     layout: 'Joylashuv',
     density: 'Ixcham ko‘rinish',

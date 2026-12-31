@@ -17,7 +17,7 @@ async function readInbox() {
   }
 }
 onMounted(readInbox)
-onDeskRefresh(readInbox)
+onDeskRefresh(readInbox, { panel: 'reviewInbox' })
 </script>
 <template>
   <div v-if="ids.length" class="flex flex-wrap items-center gap-2 bg-card border rounded-xl px-3 py-2 text-sm">

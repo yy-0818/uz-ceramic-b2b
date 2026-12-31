@@ -1087,6 +1087,7 @@ export default {
     hours: 'Создан {n} ч назад',
     since: 'С момента заказа',
     retryRefresh: 'Повторить',
+    refreshSlow: 'Обновление ещё идёт…',
     updated: 'Обновлено',
     layout: 'Размещение',
     density: 'Компактный вид',

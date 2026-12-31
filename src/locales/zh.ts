@@ -1079,6 +1079,7 @@ export default {
     hours: '下单已 {n} 小时',
     since: '下单时间',
     retryRefresh: '重试',
+    refreshSlow: '还在更新，请稍候',
     updated: '更新于',
     layout: '模块布局',
     density: '紧凑模式',

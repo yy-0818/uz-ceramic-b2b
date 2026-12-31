@@ -152,7 +152,12 @@ test('background recovery clears only the errors of panels that have recovered',
   await expect(page.locator('.exceptions strong')).toHaveText('—')
   const measures = await page.evaluate(() => performance.getEntriesByType('measure').map((entry) => entry.name))
   expect(measures).toEqual(
-    expect.arrayContaining(['tileport.workspace.tasks', 'tileport.workspace.exceptions', 'tileport.workspace.recent']),
+    expect.arrayContaining([
+      'tileport.workspace.tasks',
+      'tileport.workspace.exceptions',
+      'tileport.workspace.recent',
+      'tileport.workspace.total',
+    ]),
   )
   await reconnect()
   await expect(page.locator('.exceptions strong')).toHaveText('0')
@@ -170,4 +175,52 @@ test('background recovery clears only the errors of panels that have recovered',
     workspace_exceptions: 4,
     save_workspace: 0,
   })
+})
+
+test('a slow desk read keeps the header stable and coalesces reconnects without losing later orders', async ({
+  page,
+  baseURL,
+}) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
+  await page.setViewportSize({ width: 768, height: 870 })
+  await page.addInitScript(() => localStorage.setItem('app:locale', 'uz'))
+  const mock = body
+    .replace(
+      "if (topic === 'account-directory-revision')",
+      "if (topic.startsWith('desk-orders-')) window.orderChanged = callback; if (topic === 'account-directory-revision')",
+    )
+    .replace("return { error: { message: 'offline' } }", 'return read(name, args)')
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
+    r.fulfill({ contentType: 'application/javascript', body: mock }),
+  )
+  await page.goto('/workspace?timing=1')
+  const header = page.locator('.desk-header')
+  const button = header.locator('.desk-refresh')
+  const status = header.getByRole('status')
+  const calls = () => page.evaluate(() => Reflect.get(window, 'deskCalls'))
+  await expect(page.locator('.exceptions strong')).toHaveText('0')
+  await expect(page.locator('.queue strong')).toHaveText('0')
+  await page.evaluate(() => document.fonts.ready)
+  const box = await button.boundingBox()
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('online'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    document.querySelector<HTMLButtonElement>('.desk-refresh')!.click()
+  })
+  await expect(status).toHaveText(uz.desk.pullRefresh.refreshing)
+  await page.evaluate(() => {
+    Reflect.get(window, 'orderChanged')({})
+    Reflect.get(window, 'orderChanged')({})
+    window.dispatchEvent(new Event('online'))
+  })
+  await expect(status).toHaveText(uz.desk.refreshSlow)
+  await expect(button).toHaveAttribute('aria-busy', 'true')
+  expect(await button.boundingBox()).toEqual(box)
+  expect(await calls()).toEqual({ workspace_queue: 2, workspace_exceptions: 2, save_workspace: 0 })
+  await page.evaluate(() => Reflect.get(window, 'finishException')())
+  await expect(status).toHaveText(uz.desk.pullRefresh.done)
+  await expect.poll(calls).toEqual({ workspace_queue: 3, workspace_exceptions: 3, save_workspace: 0 })
+  await expect(status).toBeEmpty()
+  expect(await button.boundingBox()).toEqual(box)
+  expect(await calls()).toEqual({ workspace_queue: 3, workspace_exceptions: 3, save_workspace: 0 })
 })

@@ -1086,6 +1086,7 @@ export default {
     hours: 'Placed {n} h ago',
     since: 'Order age',
     retryRefresh: 'Retry',
+    refreshSlow: 'Still updating…',
     updated: 'Updated',
     layout: 'Layout',
     density: 'Compact mode',

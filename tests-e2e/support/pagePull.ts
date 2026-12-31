@@ -26,7 +26,7 @@ export async function startPull(page: Page, target = page.locator('main')) {
   return tray
 }
 
-// The success state lasts 500 ms. Default retry backoff may skip the entire state on a busy runner.
+// The success state is brief. Default retry backoff may skip the entire state on a busy runner.
 export async function expectPullResult(tray: Locator, state: 'done' | 'failed', text?: string) {
   await expect
     .poll(() => tray.evaluate((el) => ({ state: el.getAttribute('data-state'), text: el.textContent?.trim() })), {
