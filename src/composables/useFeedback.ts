@@ -10,6 +10,8 @@ interface ConfirmOptions {
   title: string
   description?: string
   confirmText?: string
+  cancelText?: string
+  hideHint?: boolean
   destructive?: boolean
   inputLabel?: string
   inputPlaceholder?: string

@@ -5,7 +5,7 @@ import { useNotifications } from '@/composables/useNotifications'
 import { useI18n } from '@/lib/i18n'
 import { Bell, Headphones, ChevronRight } from 'lucide-vue-next'
 import { ref } from 'vue'
-const props = defineProps<{ chat: boolean; notifications: boolean; unread: number }>()
+const props = defineProps<{ chat?: string; notifications: boolean; unread: number }>()
 const notif = props.notifications ? useNotifications() : undefined
 const count = notif?.unread ?? ref(0)
 const messages = useMessaging()
@@ -25,7 +25,7 @@ const { t } = useI18n()
   <div class="message-list">
     <RouterLink v-if="chat" class="link" to="/chat">
       <Headphones class="size-4" />
-      {{ t('chat.workspace') }}
+      {{ chat }}
       <b class="ml-auto">{{ unread }}</b>
       <ChevronRight class="size-4" />
     </RouterLink>

@@ -38,6 +38,7 @@ test('workspace pins respect current staff permissions after reload', async ({ p
   await desk.getByRole('button', { name: '编辑' }).click()
   await desk.getByRole('button', { name: '恢复默认' }).click()
   await desk.getByRole('button', { name: '取消' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '放弃修改' }).click()
   await expect(desk.locator('section.pins').locator('a[href="/catalog"]')).toBeVisible()
   await desk.getByRole('button', { name: '编辑' }).click()
   await desk.getByRole('button', { name: '恢复默认' }).click()

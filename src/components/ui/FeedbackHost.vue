@@ -60,6 +60,7 @@ const icons = { success: CheckCircle2, error: AlertCircle, info: Info }
     :open="Boolean(confirmation)"
     :title="confirmation?.title"
     :description="confirmation?.description"
+    :class="confirmation?.hideHint && !confirmation.inputLabel ? '[&_.dialog-body]:hidden' : undefined"
     size="sm"
     @update:open="
       (open) => {
@@ -72,7 +73,7 @@ const icons = { success: CheckCircle2, error: AlertCircle, info: Info }
       <Textarea id="feedback-input" v-model="input" :placeholder="confirmation.inputPlaceholder" />
     </div>
     <div
-      v-else
+      v-else-if="!confirmation?.hideHint"
       class="flex items-center gap-3 rounded-xl border p-4 text-sm text-muted-foreground"
       :class="confirmation?.destructive ? 'border-destructive/15 bg-destructive/5' : 'border-primary/15 bg-primary/5'"
     >
@@ -80,8 +81,10 @@ const icons = { success: CheckCircle2, error: AlertCircle, info: Info }
       <p>{{ t('feedback.confirmHint') }}</p>
     </div>
     <template #footer>
-      <div class="flex justify-end gap-2">
-        <Button variant="outline" @click="answerConfirmation(false)">{{ t('common.cancel') }}</Button>
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button variant="outline" @click="answerConfirmation(false)">
+          {{ confirmation?.cancelText || t('common.cancel') }}
+        </Button>
         <Button
           :variant="confirmation?.destructive ? 'destructive' : 'default'"
           :disabled="Boolean(confirmation?.inputLabel && !input.trim())"

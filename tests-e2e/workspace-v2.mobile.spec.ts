@@ -349,6 +349,7 @@ test('workspace settings keep drafts across panels and cancel without changing t
   await settings('模块布局').click()
   await expect(settings('显示最近订单')).toBeVisible()
   await settings('取消').click()
+  await page.getByRole('dialog').getByRole('button', { name: '放弃修改' }).click()
   await expect(desk.locator('.recent')).toBeVisible()
   await expect(desk.locator('.pins a').first()).toHaveAttribute('href', '/catalog')
   if (isMobile) await expect(page.locator('.mobile-nav a')).toHaveCount(4)

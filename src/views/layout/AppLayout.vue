@@ -136,7 +136,7 @@ const navItems = computed<NavItem[]>(() => {
   }
   if (appUser.value) {
     items.push({
-      name: t('chat.workspace'),
+      name: t(isAdmin.value ? 'chat.workspace' : 'chat.nav'),
       to: '/chat',
       icon: Headphones,
     })
@@ -416,7 +416,10 @@ const onLogout = async () => {
 // Route metadata defines the parent even for pages absent from the main nav.
 const parentNavTo = computed(() => route.meta.parent)
 const showBack = computed(() => Boolean(parentNavTo.value))
-const pageTitle = computed(() => (route.meta.title ? t(route.meta.title) : 'TilePort'))
+const pageTitle = computed(() => {
+  if (route.name === 'chat' && !isAdmin.value) return t('chat.nav')
+  return route.meta.title ? t(route.meta.title) : 'TilePort'
+})
 const parentTitle = computed(() => {
   if (!parentNavTo.value) return ''
   const title = router.resolve(parentNavTo.value).meta.title
@@ -895,6 +898,12 @@ const onBack = usePageBack()
 }
 
 @media (max-width: 767px) {
+  .workspace:has(.desk.is-editing) > .mobile-nav {
+    display: none;
+  }
+  .workspace:has(.desk.is-editing) {
+    --nav-clearance: calc(0.75rem + env(safe-area-inset-bottom));
+  }
   /* Keep chat reachable outside the scrolling rows. */
   .dock-chat .mobile-nav {
     right: 4rem;

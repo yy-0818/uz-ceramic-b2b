@@ -2,8 +2,8 @@
 import { pageSection } from '@/components/ui/pageSection'
 import ReviewInbox from './finance/ReviewInbox.vue'
 import TradeSummary from './trade/TradeSummary.vue'
-import { computed, h, inject, ref, watch, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
-import { useRoute, onBeforeRouteLeave } from 'vue-router'
+import { computed, h, inject, ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useMediaQuery, useElementSize } from '@vueuse/core'
 import {
   UserRound,
@@ -30,7 +30,8 @@ import { provideDeskRefresh } from '@/composables/useDeskRefresh'
 import { confirmAction } from '@/composables/useFeedback'
 import { homeOptions, loginHome, saveLoginHome } from '@/lib/loginHome'
 import { saveMobilePaths } from '@/lib/mobileNav'
-import { allows } from '@/lib/staffPermissions'
+import { allows, permittedHome } from '@/lib/staffPermissions'
+import { homeByRole } from '@/router/navigation'
 import { supabase } from '@/lib/supabase'
 import { deskKey } from '@/lib/desk'
 import { useAuth } from '@/composables/useAuth'
@@ -40,9 +41,11 @@ import Card from '@/components/ui/Card.vue'
 import QueuePanel from './workspace/QueuePanel.vue'
 import WorkspaceSkeleton from './workspace/WorkspaceSkeleton.vue'
 import WorkspaceOrders from './WorkspaceOrders.vue'
-import { labels, layoutFor, usePreferences, type Layout, type Module } from './workspace/preferences'
-const ShortcutPicker = defineAsyncComponent(() => import('./workspace/ShortcutPicker.vue'))
-const LayoutEditor = defineAsyncComponent(() => import('./workspace/LayoutEditor.vue'))
+import { labels, layoutFor, usePreferences, type Block, type Layout, type Module } from './workspace/preferences'
+import { effectiveSplit } from './workspace/layoutEditor'
+const LayoutPreview = pageSection(() => import('./workspace/LayoutPreview.vue'))
+const ShortcutPicker = pageSection(() => import('./workspace/ShortcutPicker.vue'))
+const LayoutEditor = pageSection(() => import('./workspace/LayoutEditor.vue'))
 const CustomerBookmarks = pageSection(
   () => import('./CustomerBookmarks.vue'),
   () => h(WorkspaceSkeleton, { panel: 'bookmarks' }),
@@ -72,6 +75,11 @@ const { appUser, account, canManageStaff } = useAuth()
 const { t, locale } = useI18n()
 const route = useRoute()
 const narrow = useMediaQuery('(max-width: 767px)')
+const device = computed(() => (narrow.value ? 'mobile' : 'desktop'))
+// The draft belongs to the layout that was opened, even if a rotation crosses the breakpoint.
+const editingDevice = ref<'mobile' | 'desktop' | null>(null)
+const editing = computed(() => editingDevice.value !== null)
+const editMobile = computed(() => (editingDevice.value ?? device.value) === 'mobile')
 const el = ref<HTMLElement>()
 const { width } = useElementSize(el)
 const uid = computed(() => appUser.value?.id ?? '')
@@ -88,7 +96,7 @@ const ids = computed<Module[]>(() => {
   const out: Module[] = []
   if (orders && (admin.value || parent.value)) out.push('tasks')
   if (appUser.value?.role === 'fin_customer' && has('/finance/balances')) out.push('balance')
-  if (narrow.value && parent.value) out.unshift('pins')
+  if (editMobile.value && parent.value) out.unshift('pins')
   else out.push('pins')
   if (orders && customer.value) out.push('progress')
   if (orders) out.push('recent')
@@ -113,10 +121,8 @@ const identity = computed(() =>
     account.value?.can_view_balance,
   ]),
 )
-const device = computed(() => (narrow.value ? 'mobile' : 'desktop'))
 const layout = computed(() => layoutFor(ids.value, narrow.value, settings.value[device.value]))
-const editing = ref(false),
-  home = ref(''),
+const home = ref(''),
   homeError = ref(false),
   storageError = ref(false)
 const draft = ref<string[]>(),
@@ -146,13 +152,19 @@ const pins = computed(() =>
 )
 const pinMore = ref(false)
 const homes = computed(() => (appUser.value ? homeOptions(appUser.value) : []))
+const defaultHome = computed(() => {
+  const user = appUser.value
+  const path = user ? permittedHome(user, homeByRole(user.role)) : ''
+  return items.value.find((item) => item.to === path)?.name
+})
 const editPanels = computed(() => [
   { id: 'pins', label: 'desk.pins', icon: Pin },
-  ...(narrow.value ? [{ id: 'nav', label: 'desk.bottomNav', icon: Smartphone }] : []),
+  ...(editMobile.value ? [{ id: 'nav', label: 'desk.bottomNav', icon: Smartphone }] : []),
   { id: 'blocks', label: 'desk.layout', icon: LayoutGrid },
   ...(homes.value.length ? [{ id: 'home', label: 'desk.startPage', icon: House }] : []),
 ])
 const panel = ref('pins')
+const showPreview = computed(() => !editMobile.value && !narrow.value)
 const pinBlock = computed(() => work.value.blocks.find((b) => b.id === 'pins'))
 const navLinks = computed(() =>
   navSelection.value.flatMap((path) => available.value.filter((item) => item.to === path)),
@@ -161,14 +173,6 @@ const navLinks = computed(() =>
 function toggle(path: string) {
   const paths = pinPaths.value
   draft.value = paths.includes(path) ? paths.filter((p) => p !== path) : [...paths, path]
-}
-function dropSide(event: DragEvent, right: boolean) {
-  const id = event.dataTransfer?.getData('application/x-tileport-block')
-  const block = work.value.blocks.find((b) => b.id === id)
-  if (block && work.value.split !== 1) {
-    block.right = right
-    block.hidden = false
-  }
 }
 function movePin(i: number, j: number) {
   const paths = pins.value.map((p) => p.to)
@@ -230,27 +234,26 @@ const shownTools = computed(() => {
   if (!narrow.value || fold('pins') || layout.value.blocks.find((b) => b.id === 'pins')?.hidden) return tools.value
   return tools.value.filter((item) => !shownPins.value.includes(item))
 })
-const visible = computed(() =>
-  layout.value.blocks.filter(
-    (b) => !b.hidden && (b.id !== 'pins' || pins.value.length) && (b.id !== 'tools' || shownTools.value.length),
-  ),
-)
+function visibleBlocks(blocks: Block[], hasTools: boolean) {
+  return blocks.filter((b) => !b.hidden && (b.id !== 'pins' || pins.value.length) && (b.id !== 'tools' || hasTools))
+}
+const visible = computed(() => visibleBlocks(layout.value.blocks, !!shownTools.value.length))
+const previewBlocks = computed(() => {
+  const compactTools = editMobile.value && !pinBlock.value?.hidden && !pinBlock.value?.fold
+  const firstRow = pins.value.slice(0, 4)
+  return visibleBlocks(
+    work.value.blocks,
+    tools.value.some((item) => !compactTools || !firstRow.includes(item)),
+  )
+})
 const groupTasks = computed(
   () => admin.value && visible.value.some((b) => b.id === 'tasks' && (narrow.value || !b.right)),
 )
 const canFoldDirectory = computed(() => narrow.value && visible.value.length > 0)
-const columns = computed(() => {
-  const blocks = visible.value
-  if (
-    width.value < 720 ||
-    narrow.value ||
-    layout.value.split === 1 ||
-    !blocks.some((b) => b.right) ||
-    !blocks.some((b) => !b.right)
-  )
-    return [blocks]
-  return [blocks.filter((b) => !b.right), blocks.filter((b) => b.right)]
-})
+const split = computed(() => (narrow.value ? 1 : effectiveSplit(layout.value.split, width.value, visible.value)))
+const columns = computed(() =>
+  split.value === 1 ? [visible.value] : [visible.value.filter((b) => !b.right), visible.value.filter((b) => b.right)],
+)
 const queueProps = computed(() => ({
   admin: admin.value,
   child: child.value,
@@ -259,51 +262,94 @@ const queueProps = computed(() => ({
   mobile: narrow.value,
   compact: layout.value.compact,
 }))
-const initial = ref('')
-const snapshot = () => JSON.stringify([work.value, home.value, draft.value, navDraft.value])
-function edit() {
-  if (!editing.value) {
-    panel.value = 'pins'
-    work.value = layoutFor(ids.value, narrow.value, layout.value)
-    home.value = appUser.value ? loginHome(appUser.value) : ''
-    homeError.value = storageError.value = false
-    draft.value = settings.value.pins?.slice()
-    navDraft.value = undefined
-    initial.value = snapshot()
-    editing.value = true
-    return
-  }
-  if (!appUser.value) return
-  homeError.value = !saveLoginHome(appUser.value, home.value)
+const snapshot = () => ({
+  layout: JSON.stringify(work.value),
+  pins: JSON.stringify(draft.value),
+  nav: JSON.stringify(navDraft.value),
+  home: home.value,
+})
+const initial = ref(snapshot())
+const dirty = computed(() => editing.value && JSON.stringify(snapshot()) !== JSON.stringify(initial.value))
+function startEditing() {
+  panel.value = 'pins'
+  work.value = layoutFor(ids.value, narrow.value, layout.value)
+  home.value = appUser.value ? loginHome(appUser.value) : ''
+  homeError.value = storageError.value = false
+  draft.value = settings.value.pins?.slice()
+  navDraft.value = undefined
+  initial.value = snapshot()
+  editingDevice.value = device.value
+}
+function closeEditor() {
+  editingDevice.value = null
+  draft.value = undefined
+  navDraft.value = undefined
+  home.value = ''
+  homeError.value = storageError.value = false
+  work.value = layoutFor(ids.value, narrow.value)
+  initial.value = snapshot()
+}
+function commitEditing() {
+  const target = editingDevice.value
+  if (!appUser.value || !target) return
+  const now = snapshot()
+  homeError.value = now.home !== initial.value.home && !saveLoginHome(appUser.value, home.value)
   if (homeError.value) return
   try {
-    if (navDraft.value !== undefined) saveMobilePaths(uid.value, navDraft.value ?? undefined)
+    if (target === 'mobile' && navDraft.value !== undefined) saveMobilePaths(uid.value, navDraft.value ?? undefined)
   } catch {
     storageError.value = true
     return
   }
-  if (
-    JSON.stringify(work.value) !== JSON.stringify(layout.value) ||
-    JSON.stringify(draft.value) !== JSON.stringify(settings.value.pins)
-  )
-    void save(device.value, work.value, draft.value)
-  editing.value = false
+  if (now.layout !== initial.value.layout || now.pins !== initial.value.pins) void save(target, work.value, draft.value)
+  closeEditor()
   collapsed.value = {}
   pinMore.value = false
 }
-onBeforeRouteLeave(() => !editing.value || snapshot() === initial.value || confirmAction({ title: t('desk.discard') }))
-watch(identity, () => {
-  teamNewest.value = false
+function mayDiscard() {
+  return (
+    !dirty.value ||
+    confirmAction({
+      title: t('desk.discard'),
+      description: t('desk.unsaved'),
+      confirmText: t('desk.dropChanges'),
+      cancelText: t('desk.continueEditing'),
+      hideHint: true,
+      destructive: true,
+    })
+  )
+}
+async function cancelEditing() {
+  const owner = identity.value
+  if ((await mayDiscard()) && owner === identity.value) closeEditor()
+}
+onBeforeRouteLeave(() => mayDiscard())
+onBeforeRouteUpdate((to, from) => to.query.view === from.query.view || mayDiscard())
+watch(dirty, (active, _, cleanup) => {
+  if (!active) return
+  function warn(event: BeforeUnloadEvent) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+  window.addEventListener('beforeunload', warn)
+  cleanup(() => window.removeEventListener('beforeunload', warn))
 })
+watch(
+  identity,
+  () => {
+    teamNewest.value = false
+    closeEditor()
+  },
+  { flush: 'sync' },
+)
 watch([identity, device], () => {
-  editing.value = false
   collapsed.value = {}
   pinMore.value = false
   directoryOpen.value = false
   summary(null, '')
 })
 watch(full, () => {
-  editing.value = false
+  closeEditor()
   window.scrollTo(0, 0)
 })
 let interval: ReturnType<typeof setInterval>, debounce: ReturnType<typeof setTimeout>
@@ -363,7 +409,7 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
   <div
     ref="el"
     class="desk mx-auto max-w-[1480px] space-y-3 pb-5 [overflow-wrap:anywhere]"
-    :class="{ dense: layout.compact }"
+    :class="{ dense: !editing && layout.compact, 'is-editing': editing }"
     :key="identity"
   >
     <QueuePanel v-if="full" :key="full" v-bind="queueProps" full :progress="full === 'progress'" />
@@ -374,9 +420,14 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
         :path="admin ? '/finance' : '/finance/balances'"
       />
       <div v-if="editing" class="edit-bar sticky z-20 bg-background py-1 flex items-center gap-2">
-        <h1 class="mr-auto font-semibold">{{ t('desk.customize') }}</h1>
-        <Button variant="ghost" class="px-2" @click="editing = false">{{ t('common.cancel') }}</Button>
-        <Button class="px-3" @click="edit">
+        <h1 class="mr-auto min-w-0 font-semibold leading-tight">
+          {{ t('desk.customize') }}
+          <span v-if="editingDevice !== device" class="block text-xs text-muted-foreground">
+            {{ t(editMobile ? 'desk.mobile' : 'desk.desktop') }}
+          </span>
+        </h1>
+        <Button variant="ghost" class="px-2" @click="cancelEditing">{{ t('common.cancel') }}</Button>
+        <Button class="px-3" @click="commitEditing">
           <Check class="size-4" />
           {{ t('common.done') }}
         </Button>
@@ -402,7 +453,7 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
           to="/workspace?view=tasks"
           class="text-primary bg-accent rounded-xl p-2 text-sm"
         >
-          {{ t('desk.tasks') }} · {{ taskCount ?? '—' }}
+          {{ t(parent ? 'desk.mine' : 'desk.tasks') }} · {{ taskCount ?? '—' }}
         </RouterLink>
         <button
           v-if="!narrow"
@@ -416,7 +467,7 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
           :variant="narrow ? 'ghost' : 'outline'"
           class="min-h-11 max-md:px-2 max-md:text-primary"
           :disabled="busy || pulling || !!(settings.pending && settings.pending !== device)"
-          @click="edit"
+          @click="startEditing"
         >
           <SlidersHorizontal class="size-4" />
           {{ t('common.edit') }}
@@ -437,9 +488,18 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
           </Button>
         </template>
       </div>
-      <div v-if="editing" class="edit grid gap-4 items-start lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div
+        v-if="editing"
+        class="edit grid gap-4 items-start"
+        :class="showPreview ? 'with-preview' : 'max-w-3xl mx-auto w-full'"
+      >
         <div class="min-w-0 space-y-3">
-          <div class="edit-sections grid gap-1.5" role="group" :aria-label="t('desk.customize')">
+          <div
+            class="edit-sections grid gap-1.5"
+            :class="{ 'phone-sections': editMobile }"
+            role="group"
+            :aria-label="t('desk.customize')"
+          >
             <button
               v-for="entry in editPanels"
               :key="entry.id"
@@ -466,25 +526,31 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
               @reset="draft = undefined"
             />
           </Card>
-          <Card v-else-if="panel === 'nav' && narrow" class="px-3 pb-3">
+          <Card v-else-if="panel === 'nav' && editMobile" class="px-3 pb-3">
             <ShortcutPicker
               :available="available"
               :selected="navLinks"
               navigation
               @toggle="toggleNav"
+              @set-navigation="navDraft = $event"
               @reset="navDraft = null"
               @clear="navDraft = []"
             />
           </Card>
-          <Card v-else-if="panel === 'blocks'" id="desk-blocks" class="p-3 md:p-5">
-            <LayoutEditor
-              v-model:layout="work"
-              :mobile="narrow"
-              :customer="customer"
-              @reset="work = layoutFor(ids, narrow)"
-            />
-          </Card>
-          <Card v-else-if="panel === 'home' && homes.length" id="desk-home" class="p-3 md:p-5 space-y-3">
+          <KeepAlive>
+            <Card v-if="panel === 'blocks'" id="desk-blocks" class="p-3 md:p-5">
+              <LayoutEditor
+                v-model:layout="work"
+                :mobile="editMobile"
+                :customer="customer"
+                :parent="parent"
+                :width="width"
+                :visible="previewBlocks"
+                @reset="work = layoutFor(ids, editMobile)"
+              />
+            </Card>
+          </KeepAlive>
+          <Card v-if="panel === 'home' && homes.length" id="desk-home" class="p-3 md:p-5 space-y-3">
             <h2 class="text-sm font-semibold">{{ t('gallery.home') }}</h2>
             <div class="grid gap-2" role="group" :aria-label="t('gallery.home')">
               <button
@@ -495,43 +561,24 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
                 @click="home = path"
               >
                 <component :is="items.find((item) => item.to === path)?.icon ?? House" class="size-5 shrink-0" />
-                {{ t(path === '/workspace' ? 'desk.title' : path ? 'nav.catalog' : 'gallery.default') }}
+                <span>
+                  {{ t(path === '/workspace' ? 'desk.title' : path ? 'nav.catalog' : 'gallery.default') }}
+                  <span v-if="!path && defaultHome" class="text-muted-foreground">· {{ defaultHome }}</span>
+                </span>
                 <Check v-if="home === path" class="size-4 ml-auto" />
               </button>
             </div>
           </Card>
         </div>
-        <Card class="hidden lg:block p-4 lg:sticky lg:top-32">
-          <h2 class="text-sm font-semibold mb-3">{{ t('desk.preview') }} · {{ t('desk.desktop') }}</h2>
-          <div
-            class="grid gap-2"
-            :class="work.split === 2 ? 'grid-cols-[2fr_1fr]' : work.split === 3 ? 'grid-cols-[7fr_5fr]' : ''"
-          >
-            <div
-              v-for="side in work.split === 1 ? [false] : [false, true]"
-              :key="String(side)"
-              class="space-y-2 min-h-20 min-w-0"
-              @dragover.prevent
-              @drop.prevent="dropSide($event, side)"
-            >
-              <span v-if="work.split !== 1" class="text-muted-foreground text-xs">
-                {{ t(side ? 'desk.right' : 'desk.left') }}
-              </span>
-              <div
-                v-for="b in work.blocks.filter(
-                  (b) => !b.hidden && (b.id !== 'pins' || pins.length) && (work.split === 1 || b.right === side),
-                )"
-                :key="b.id"
-                class="rounded-xl bg-muted text-sm px-3 flex gap-2 items-center"
-                :class="b.fold || work.compact ? 'py-2' : 'py-4'"
-              >
-                <component :is="icons[b.id]" class="size-4 text-primary shrink-0" />
-                {{ t(labels[b.id]) }}
-                <ChevronDown v-if="b.fold" class="size-4" />
-              </div>
-            </div>
-          </div>
-        </Card>
+        <LayoutPreview
+          v-if="showPreview && panel !== 'home'"
+          v-model:layout="work"
+          :visible="previewBlocks"
+          :width="width"
+          :parent="parent"
+          :icons="icons"
+          :pins="pins.slice(0, 4)"
+        />
       </div>
       <template v-else>
         <OrderExceptions v-if="admin && has('/orders') && !groupTasks" :tick="tick" />
@@ -547,9 +594,9 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
           v-if="visible.length"
           class="grid gap-3 items-start md:gap-4"
           :class="
-            columns.length === 1
+            split === 1
               ? 'grid-cols-1'
-              : layout.split === 2 && width >= 960
+              : split === 2
                 ? 'grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'
                 : 'grid-cols-[minmax(0,7fr)_minmax(0,5fr)]'
           "
@@ -653,7 +700,7 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
                   </div>
                   <MessageLinks
                     v-else-if="b.id === 'messages'"
-                    :chat="has('/chat')"
+                    :chat="available.find((item) => item.to === '/chat')?.name"
                     :notifications="has('/notifications')"
                     :unread="unread"
                   />
@@ -716,12 +763,25 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
 .edit-sections {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.desk.is-editing {
+  container-type: inline-size;
+}
+@container (min-width: 790px) {
+  .edit.with-preview {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+@container (max-width: 789px) {
+  .edit.with-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @media (min-width: 768px) {
   .edit-bar {
     top: 56px;
   }
-  .edit-sections {
-    grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  .edit-sections:not(.phone-sections) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .pins .links,
   .tools .links {
