@@ -37,10 +37,11 @@ test('order and inventory filters recover from no matches without horizontal ove
       path: '/tmp/tp2-' + (isMobile ? 'mobile' : 'desktop') + route!.slice(1) + '.png',
       scale: 'css',
     })
-    const input = main.locator('input:visible').first()
+    const input = main.getByRole('searchbox')
     await input.fill('no-match-998')
-    const reset = main.locator('.trade-empty button')
+    const reset = main.getByRole('status').getByRole('button')
     await expect(reset).toBeVisible()
+    await expect(result).not.toBeVisible()
     await reset.click()
     await expect(input).toHaveValue('')
     await expect(result).toBeVisible()
