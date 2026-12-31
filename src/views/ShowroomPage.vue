@@ -20,6 +20,7 @@ import { useAuth } from '@/composables/useAuth'
 import { roomSize, spaces, defaults, readPlan, areas, type Plan } from '@/lib/roomPlan'
 import { sharedShowroom, type Snapshot } from '@/lib/sharedShowroom'
 import RoomEstimate from '@/components/product/RoomEstimate.vue'
+import SampleBoard from '@/components/product/SampleBoard.vue'
 import RoomPhoto from '@/components/product/RoomPhoto.vue'
 import { recommend } from '@/lib/roomMatch'
 import { useMediaQuery, useTimeoutFn, useElementSize } from '@vueuse/core'
@@ -748,6 +749,7 @@ onPageRefresh(
               >
                 {{ favorites.only.value ? '★' : '☆' }} {{ fw('fav') }} {{ favorites.error.value ? fw('fail') : '' }}
               </button>
+              <SampleBoard :key="appUser?.id" :product="target === 'floor' ? primary : secondary" />
               <template v-for="material in [target === 'floor' ? primary : secondary]" :key="material?.product_id">
                 <button v-if="sales && material" @click="share(true)" class="text-primary py-2">
                   {{ t('tradeSell') }} ↗

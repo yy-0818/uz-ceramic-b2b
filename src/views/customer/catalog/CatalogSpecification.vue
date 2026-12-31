@@ -612,13 +612,6 @@ const addSpecification = (checkout = false) => {
             </span>
           </div>
         </div>
-        <p
-          v-if="rows.filter((row) => row.boxes > 0).length > 1"
-          role="status"
-          class="mt-2 text-xs text-amber-800 dark:text-amber-300"
-        >
-          {{ buyerText('mix') }}
-        </p>
         <button
           v-for="code in missingCodes"
           :key="code"

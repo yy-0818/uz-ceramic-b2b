@@ -91,8 +91,8 @@ for (const admin of [true, false]) {
       'function from(table) {',
       `
  let stockReads=0
- records.v_products_with_colors=[{product_id:'tile1',model:'A12F004',category:'12F',total_boxes_level1:12,total_boxes_level2:4,colors:[]}]
- records.orders=['pending','pending','shipped','shipped','cancelled','accounted'].map((status,i)=>({id:'tp'+i,order_no:'2026-12-21-00'+i,account_id:parent.id,account:parent,status,parent_review:i===0?'pending':'approved',created_at:i===3?'2026-11-12':now,items:[{product_id:'tile1',boxes:10,m2_total:14.4,product:{model:'A12F004'}}]}))
+ records.v_products_with_colors=[{product_id:'tile1',model:'A12F004',category:'12F',total_boxes_level1:12,total_boxes_level2:4,colors:[{stock_level:1,color_code:'D2',boxes:10},{stock_level:2,color_code:'D2',boxes:1}]}]
+ records.orders=['pending','pending','shipped','shipped','cancelled','accounted'].map((status,i)=>({id:'tp'+i,order_no:'2026-12-21-00'+i,account_id:parent.id,account:parent,status,parent_review:i===0?'pending':'approved',created_at:i===3?'2026-11-12':now,items:[{product_id:'tile1',stock_level:1,color_code:'D2',boxes:10,m2_total:14.4,product:{model:'A12F004'}}]}))
  function from(table) {
  if(table==='v_products_with_colors'){
  stockReads++
@@ -115,7 +115,22 @@ for (const admin of [true, false]) {
     await expect(desk.locator('a[href="/warehouse"]')).toHaveCount(0)
     if (admin) await expect(desk.getByText('采购分析')).toHaveCount(0)
     else {
+      const quick = desk.locator('.recent summary').filter({ hasText: '常购与补货' })
+      await quick.click()
+      await desk.getByRole('button', { name: '置顶 A12F004', exact: true }).click()
+      await expect(desk.getByRole('button', { name: '取消置顶 A12F004' })).toHaveAttribute('aria-pressed', 'true')
+      if (process.env.SHOT_DIR) {
+        await quick.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        await desk
+          .locator('.recent details')
+          .filter({ hasText: '常购与补货' })
+          .screenshot({ path: process.env.SHOT_DIR + '/quick-' + isMobile + '.png' })
+      }
       await desk.getByText('采购分析').click()
+      await expect(desk.getByRole('link', { name: /核对原色号/ })).toHaveAttribute(
+        'href',
+        '/catalog?product=tile1&level=1&color=D2',
+      )
       await expect(desk.locator('.purchases')).toContainText('28.80')
       await expect(desk.locator('.purchases')).toContainText('2 笔')
       await expect(desk.getByRole('link', { name: /型号总库存 16 箱/ })).toHaveAttribute(
@@ -131,9 +146,15 @@ for (const admin of [true, false]) {
     })
     if (!admin) {
       const purchases = desk.locator('.purchases')
+      if (process.env.SHOT_DIR) {
+        const models = purchases.locator('div.space-y-3').filter({ hasText: '常购型号' }).last()
+        await models.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+        await models.screenshot({ path: process.env.SHOT_DIR + '/purchase-' + isMobile + '.png' })
+      }
       const refresh = () => (isMobile ? pullWorkspace(page) : purchases.getByRole('button', { name: '刷新' }).click())
       await refresh()
       await expect(purchases.getByText('无货', { exact: true })).toBeVisible()
+      await expect(purchases).toContainText('原色号不足')
       await expect(purchases.getByRole('link')).toHaveCount(0)
       await refresh()
       await expect(purchases.getByText('库存暂不可用')).toBeVisible()

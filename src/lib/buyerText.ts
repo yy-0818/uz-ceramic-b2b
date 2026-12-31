@@ -2,12 +2,6 @@ import { useI18n } from './i18n'
 
 const labels = {
   fits: ['单色号可配齐', 'One shade covers demand', 'Хватит одного тона', 'Bir ton yetarli'],
-  mix: [
-    '已选多个色号，铺贴时可能有色差。',
-    'Different shades may vary in tone.',
-    'При укладке разных тонов возможны отличия в цвете.',
-    'Turli tonlar yotqizilganda rang farqi sezilishi mumkin.',
-  ],
   choose: ['选择账号后核价', 'Choose account for pricing', 'Выберите счёт для расчёта', 'Narx uchun hisobni tanlang'],
   plate: ['填写车牌号', 'Enter plate number', 'Укажите госномер', 'Avtoraqamni kiriting'],
   more: ['增加一箱', 'Add one box', 'Добавить коробку', 'Bir quti qo‘shish'],

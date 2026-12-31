@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BuyAgain from './workspace/BuyAgain.vue'
 import { onDeskRefresh } from '@/composables/useDeskRefresh'
 import { pageSection } from '@/components/ui/pageSection'
 import WorkspaceSkeleton from './workspace/WorkspaceSkeleton.vue'
@@ -104,6 +105,7 @@ function label(row: OrderRow) {
     </p>
     <WorkspacePurchases ref="purchases" v-else-if="analysis && !admin" :rows="items" :mobile="mobile" />
     <div v-else class="divide-y overflow-hidden" :aria-busy="loading">
+      <BuyAgain v-if="!admin && !analysis" :rows="items" />
       <RouterLink
         v-for="row in items.slice(0, count)"
         :key="row.id"

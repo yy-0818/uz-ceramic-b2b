@@ -108,3 +108,33 @@ export function monthlyChange(rows: OrderRow[], month: string, offset: number) {
   const pct = (total(month) / prior - 1) * 100
   return (pct > 0 ? '+' : '') + pct.toFixed(1) + '%'
 }
+
+// Keep the precise lot on the most recent eligible order. Never infer a shade from model totals.
+export function lastLots(rows: OrderRow[], productId: string, model: string) {
+  const latest = rows
+    .filter(
+      (o) =>
+        active(o) &&
+        shipped(o) &&
+        orderDay(o) &&
+        o.items?.some((i) => i.product_id === productId && i.product?.model?.trim() === model),
+    )
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]
+  const lots = new Map<string, { level: number; color: string; boxes: number }>()
+  for (const line of latest?.items ?? []) {
+    if (
+      line.product_id !== productId ||
+      line.product?.model?.trim() !== model ||
+      !line.color_code?.trim() ||
+      line.color_code.trim() === '无色号' ||
+      ![1, 2].includes(line.stock_level) ||
+      !(Number(line.boxes) > 0 && Number.isFinite(Number(line.boxes)))
+    )
+      continue
+    const key = JSON.stringify([line.stock_level, line.color_code])
+    const lot = lots.get(key) ?? { level: line.stock_level, color: line.color_code, boxes: 0 }
+    lot.boxes += Number(line.boxes)
+    lots.set(key, lot)
+  }
+  return [...lots.values()]
+}

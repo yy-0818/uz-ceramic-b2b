@@ -459,3 +459,36 @@ test('compare two floor finishes at one camera position and save a thumbnail', a
   await gallery.getByRole('button', { name: '显示工具' }).click()
   await expect(gallery.getByRole('button', { name: '对比型号' })).toBeVisible()
 })
+
+test('showroom selection exports product samples without internal fields', async ({ page, isMobile }) => {
+  await page.goto('/showroom')
+  const gallery = page.locator('.gallery')
+  const board = page.locator('dialog.sample-board')
+  const open = async () => {
+    if (isMobile) await gallery.locator('.floor-only button').click()
+    await gallery.getByRole('button', { name: /^选品册/ }).click()
+  }
+  await open()
+  const img = board.getByAltText('铺贴预览')
+  await expect(img).toBeVisible()
+  await board.getByRole('button', { name: '错缝' }).click()
+  await board.getByRole('button', { name: '加入选品册' }).click()
+  await expect(board.getByRole('link', { name: '保存图片' })).toHaveAttribute('href', /^data:image\/jpeg/)
+  await board.getByRole('button', { name: '关闭' }).click()
+  await gallery.getByRole('button', { name: 'B12G002', exact: true }).click()
+  await open()
+  await board.getByRole('button', { name: '加入选品册' }).click()
+  if (process.env.SHOT_DIR) {
+    await board.screenshot({ path: process.env.SHOT_DIR + '/board-' + isMobile + '.png' })
+    const download = page.waitForEvent('download')
+    await board.getByRole('link', { name: '保存图片' }).click()
+    await (await download).saveAs(process.env.SHOT_DIR + '/selection-' + isMobile + '.jpg')
+  }
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }))
+  await board.getByRole('button', { name: '复制清单' }).click()
+  await expect(board.locator('textarea')).toHaveValue(/A60F001.*错缝[\s\S]*B12G002.*对缝/)
+  await expect(board.locator('textarea')).not.toHaveValue(/库存|价格|https:|D2|USD|L1/)
+
+  await board.getByRole('button', { name: '移除 A60F001' }).click()
+  await expect(board).not.toContainText('A60F001')
+})

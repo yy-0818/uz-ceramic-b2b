@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { useSelectionWords } from '@/lib/selectionWords'
+import { lastLots } from '@/lib/workspaceInsights'
+const w = useSelectionWords()
 import PurchaseRecords from '@/components/PurchaseRecords.vue'
 import { useArchiveWords } from '@/lib/archiveWords'
 const archiveWords = useArchiveWords()
@@ -75,6 +78,24 @@ async function readStock(summary: typeof data.value, allowed: boolean, onCleanup
     if (current) busy.value = false
   }
 }
+const lots = computed(
+  () =>
+    new Map(
+      data.value.models.map((m) => {
+        const product = stock.value.get(m.model)
+        const lines = product
+          ? lastLots(filtered.value, product.product_id, m.model).map((lot) => {
+              const matches = product.colors?.filter((c) => c.stock_level === lot.level && c.color_code === lot.color)
+              const boxes = matches?.length === 1 ? Number(matches[0].boxes) : NaN
+              const total = lot.level === 1 ? product.total_boxes_level1 : product.total_boxes_level2
+              const enough = Number.isFinite(boxes) && boxes >= lot.boxes && total >= lot.boxes
+              return { ...lot, enough, known: Number.isFinite(boxes) }
+            })
+          : []
+        return [m.model, lines]
+      }),
+    ),
+)
 </script>
 <template>
   <div class="purchases border-t p-4 space-y-5 text-sm tabular-nums">
@@ -165,6 +186,23 @@ async function readStock(summary: typeof data.value, allowed: boolean, onCleanup
             <span v-else class="text-xs text-muted-foreground">
               {{ t(stock.has(item.model) ? 'catalogUi.unavailable' : 'desk.noStockData') }}
             </span>
+            <div
+              v-for="lot in lots.get(item.model)"
+              :key="lot.level + ':' + lot.color"
+              class="basis-full flex items-center flex-wrap gap-2 p-2 bg-muted/60 rounded-xl text-xs [overflow-wrap:anywhere]"
+            >
+              <span class="flex-1 min-w-24">
+                {{ w('last') }} · L{{ lot.level }} · {{ lot.color }} · {{ fmtBoxes(lot.boxes) }}
+              </span>
+              <RouterLink
+                v-if="lot.enough"
+                class="text-primary font-semibold py-3"
+                :to="{ path: '/catalog', query: { product: item.productId, level: lot.level, color: lot.color } }"
+              >
+                {{ w('check') }} ›
+              </RouterLink>
+              <span v-else class="text-muted-foreground">{{ w(lot.known ? 'short' : 'unknown') }}</span>
+            </div>
           </template>
         </div>
       </div>

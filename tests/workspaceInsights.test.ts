@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { OrderRow } from '../src/composables/useOrders'
-import { replenishment, monthlyChange, purchaseSummary, workspaceTasks } from '../src/lib/workspaceInsights'
+import { lastLots, replenishment, monthlyChange, purchaseSummary, workspaceTasks } from '../src/lib/workspaceInsights'
 const order = (fields: Partial<OrderRow>) =>
   ({ status: 'pending', account_id: 'parent', created_at: '2026-11-30T20:00:00Z', ...fields }) as OrderRow
 const signed = order({ ledger_progress: { revision: 1, status: 'accounted', invoice: 'signed' } })
@@ -58,4 +58,23 @@ it('estimates repeat demand and compares month totals without treating a missing
   expect(replenishment([shipped], 'ABC')).toBeUndefined()
   expect(monthlyChange(rows, '2026-12', 1)).toBe('0.0%')
   expect(monthlyChange(rows, '2026-12', 12)).toBe('—')
+})
+
+it('keeps the latest shipped shade separate by grade and never fills missing shades from older orders', () => {
+  const line = { product_id: 'p', product: { model: 'ABC' }, stock_level: 1, color_code: 'D', boxes: 3 }
+  const row = order({
+    status: 'shipped',
+    items: [line, line, { ...line, stock_level: 2 }, { ...line, product_id: 'other' }] as OrderRow['items'],
+  })
+  expect(lastLots([row, { ...row, status: 'cancelled', created_at: '2026-12-04', items: [] }], 'p', 'ABC')).toEqual([
+    { level: 1, color: 'D', boxes: 6 },
+    { level: 2, color: 'D', boxes: 3 },
+  ])
+  expect(
+    lastLots(
+      [row, { ...row, created_at: '2026-12-04', items: [{ ...line, color_code: null }] as OrderRow['items'] }],
+      'p',
+      'ABC',
+    ),
+  ).toEqual([])
 })
