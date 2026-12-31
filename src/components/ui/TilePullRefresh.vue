@@ -21,7 +21,8 @@ const startHeight = ref(0)
 const distance = ref(0)
 const armed = ref(false)
 const result = ref<'refreshing' | 'done' | 'failed'>()
-const progress = computed(() => (armed.value ? 1 : distance.value / threshold))
+// Keep the tray under the finger even while the release indicator stays armed on a small reversal.
+const progress = computed(() => Math.min(1, distance.value / threshold))
 const state = computed(() => result.value ?? (armed.value ? 'release' : 'pull'))
 // Measure the translated captions together, without duplicating live-region text.
 const captions = computed(() =>
@@ -138,7 +139,7 @@ useEventListener(target, 'touchcancel', cancel)
   >
     <Transition name="retract">
       <div v-if="height" class="pull-stage" :style="{ opacity: result ? 1 : Math.min(progress * 2, 1) }">
-        <TileRefreshMark :state="state" :progress="result ? 1 : progress" />
+        <TileRefreshMark :state="state" :progress="result || armed ? 1 : progress" />
         <span
           class="pull-caption text-sm leading-tight font-semibold"
           :data-captions="captions"

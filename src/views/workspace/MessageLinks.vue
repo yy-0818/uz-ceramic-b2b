@@ -10,15 +10,21 @@ const notif = props.notifications ? useNotifications() : undefined
 const count = notif?.unread ?? ref(0)
 const messages = useMessaging()
 if (props.chat)
-  onDeskRefresh(async () => {
-    await messages.refresh()
-    return !messages.failed.value
-  })
+  onDeskRefresh(
+    async () => {
+      await messages.refresh()
+      return !messages.failed.value
+    },
+    { panel: 'chat', ready: () => !messages.failed.value },
+  )
 if (notif)
-  onDeskRefresh(async () => {
-    await notif.fetchUnreadCount(true)
-    return true
-  })
+  onDeskRefresh(
+    async () => {
+      await notif.fetchUnreadCount(true)
+      return true
+    },
+    { panel: 'notifications', ready: () => notif.unreadReady.value },
+  )
 const { t } = useI18n()
 </script>
 <template>

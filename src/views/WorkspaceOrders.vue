@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import BuyAgain from './workspace/BuyAgain.vue'
-import { onDeskRefresh } from '@/composables/useDeskRefresh'
+import { onDeskRefresh, type DeskRefreshBatch } from '@/composables/useDeskRefresh'
 import { pageSection } from '@/components/ui/pageSection'
 import WorkspaceSkeleton from './workspace/WorkspaceSkeleton.vue'
 import { h, ref, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
@@ -26,18 +26,30 @@ const WorkspacePurchases = pageSection(
 )
 const { items, hasMore, loading, error, fetchByStatus } = useOrders(() => props.child)
 const purchases = ref<InstanceType<typeof WorkspacePurchases>>()
-const mobile = onDeskRefresh(async () => {
-  await fetchByStatus(undefined, 'first', false, true)
-  if (error.value || loading.value) return false
-  // A new set of rows starts a stock read in the expanded analysis panel.
-  await nextTick()
-  return purchases.value ? purchases.value.stockUpdated() : true
-})
-onMounted(() => fetchByStatus(undefined, 'first', false, true))
+function firstPage(batch?: DeskRefreshBatch) {
+  return fetchByStatus(undefined, 'first', false, true, {
+    batch,
+    adminRecent: props.admin && !props.analysis && !props.child,
+  })
+}
+const mobile = onDeskRefresh(
+  async (batch) => {
+    await firstPage(batch)
+    if (error.value || loading.value) return false
+    // A new set of rows starts a stock read in the expanded analysis panel.
+    await nextTick()
+    return purchases.value ? purchases.value.stockUpdated() : true
+  },
+  {
+    panel: props.analysis ? 'analysis' : 'recent',
+    ready: () => !loading.value && !error.value && (!purchases.value || purchases.value.stockReady),
+  },
+)
+onMounted(() => firstPage())
 watch(
   () => props.tick,
   () => {
-    if (!props.analysis) void fetchByStatus(undefined, 'first', false, true)
+    if (!props.analysis) void firstPage()
   },
 )
 let disposed = false
@@ -93,7 +105,7 @@ function label(row: OrderRow) {
         size="icon"
         :aria-label="t('common.refresh')"
         :disabled="loading"
-        @click="fetchByStatus(undefined, 'first', false, true)"
+        @click="firstPage()"
       >
         <RefreshCw class="size-4" />
       </Button>

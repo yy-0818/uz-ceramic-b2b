@@ -16,6 +16,7 @@ import { useI18n } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import { quotedTotal, type PriceSnapshot } from '@/lib/orderPricing'
 import { invokeCustomerService } from '@/lib/customerDirectory'
+import type { DeskRefreshBatch } from './useDeskRefresh'
 
 /** audited 仅用于读取历史订单，新流程不再生成。 */
 export type OrderStatus = 'pending' | 'audited' | 'accounted' | 'shipped' | 'cancelled'
@@ -136,39 +137,63 @@ export function useOrders(childSession: () => boolean = () => false) {
     page?: 'first' | 'more',
     reviewedOnly = false,
     force = false,
+    workspace?: { batch?: DeskRefreshBatch; adminRecent: boolean },
   ) => {
     const session = epoch.value
     const revision = ++requestRevision
     loading.value = true
     error.value = null
-    let q = readOrders().order('created_at', { ascending: false })
-    if (reviewedOnly) q = q.neq('parent_review', 'pending')
-    if (page) {
-      if (page === 'first' && !force) {
-        items.value = []
-        fetched.value = false
-        hasMore.value = false
-      }
-      const cursor = page === 'more' ? items.value.at(-1) : undefined
-      if (cursor)
-        q = q.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`)
-      q = q.order('id', { ascending: false }).limit(51)
+    if (page === 'first' && !force) {
+      items.value = []
+      fetched.value = false
+      hasMore.value = false
     }
-    if (status) {
-      const values = (typeof status === 'string' ? [status] : status).join(',')
-      q = q.or(
-        page
-          ? historyFilter(values)
-          : `ledger_progress->>status.in.(${values}),and(ledger_progress.is.null,status.in.(${values}))`,
-      )
-    }
-    const key = 'orders:' + JSON.stringify([childSession(), status, page, reviewedOnly])
+    const child = childSession()
+    const summary = workspace?.adminRecent && !child && force && page === 'first' && !status && !reviewedOnly
+    const key = 'orders:' + JSON.stringify([child, status, page, reviewedOnly])
     const read = async () => {
+      // The admin card displays at most ten orders. Keep snapshots and ledger overrides for its labels.
+      const source = summary
+        ? supabase
+            .from('orders')
+            .select(
+              'id, order_no, created_at, status, parent_review, ledger_progress, accounted_at, shipped_at, customer_snapshot, account:accounts!orders_account_id_fkey(account_name)',
+            )
+        : readOrders()
+      let q = source.order('created_at', { ascending: false })
+      if (reviewedOnly) q = q.neq('parent_review', 'pending')
+      if (page) {
+        const cursor = page === 'more' ? items.value.at(-1) : undefined
+        if (cursor)
+          q = q.or(`created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`)
+        q = q.order('id', { ascending: false }).limit(summary ? 10 : 51)
+      }
+      if (status) {
+        const values = (typeof status === 'string' ? [status] : status).join(',')
+        q = q.or(
+          page
+            ? historyFilter(values)
+            : `ledger_progress->>status.in.(${values}),and(ledger_progress.is.null,status.in.(${values}))`,
+        )
+      }
       const result = await q
       if (result.error) throw result.error
       return result.data
     }
-    const { data, error: e } = await (page === 'more' ? read() : pageRead(key, 30000, read, force))
+    const request = () => {
+      if (page === 'more') return read()
+      const scope = key + (summary ? ':admin-recent' : ':full')
+      const batch = force && page === 'first' ? workspace?.batch : undefined
+      const batchKey = session + ':' + scope
+      const shared = batch?.get(batchKey)
+      if (shared) return shared as ReturnType<typeof read>
+      // A refreshed summary cannot satisfy a later full list read or leave its old page cached.
+      if (summary) invalidatePages(key)
+      const pending = pageRead(scope, 30000, read, force)
+      batch?.set(batchKey, pending)
+      return pending
+    }
+    const { data, error: e } = await request()
       .then((data) => ({ data, error: null }))
       .catch((error: Error) => ({ data: null, error }))
     if (session !== epoch.value || revision !== requestRevision) return []

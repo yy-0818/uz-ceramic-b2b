@@ -40,6 +40,7 @@ const failed = ref(false)
 const refresh = ref(0)
 let stockRead: Promise<void>
 defineExpose({
+  stockReady: computed(() => !busy.value && !failed.value),
   async stockUpdated() {
     await stockRead
     return !failed.value

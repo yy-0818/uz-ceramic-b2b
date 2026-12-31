@@ -67,8 +67,12 @@ for (const locale of ['zh', 'ru', 'uz', 'en']) {
       await touch('touchmove', dy)
       expect(Math.abs((await center('release')) - x)).toBeLessThan(1)
     }
+    const deskTop = () => desk.evaluate((el) => el.getBoundingClientRect().top)
+    const beforeDisarm = await deskTop()
     await touch('touchmove', 95)
     await expect(tray).toHaveAttribute('data-state', 'pull')
+    // Disarming must not move the workspace farther than the one-pixel drag.
+    expect(Math.abs(beforeDisarm - (await deskTop()))).toBeLessThanOrEqual(1)
     await touch('touchmove', 120)
     await touch('touchend')
     expect(Math.abs((await center('refreshing')) - x)).toBeLessThan(1)

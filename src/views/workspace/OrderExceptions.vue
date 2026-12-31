@@ -51,11 +51,14 @@ onBeforeUnmount(() => {
   requestId++
 })
 
-const mobile = onDeskRefresh(async () => {
-  if (saving.value || editing.value) return false
-  await load()
-  return !failed.value && !loading.value
-})
+const mobile = onDeskRefresh(
+  async () => {
+    if (saving.value || editing.value) return false
+    await load()
+    return !failed.value && !loading.value
+  },
+  { panel: 'exceptions', ready: () => !!result.value && !failed.value && !loading.value },
+)
 
 async function load() {
   if (saving.value || disposed) return
@@ -162,6 +165,9 @@ async function assign(row: ExceptionRow, owner?: string) {
           :class="{ 'rotate-180': expanded, 'ml-auto': !result?.mine }"
         />
       </button>
+      <span v-if="failed && !mobile" role="alert" class="max-w-[44%] text-xs text-destructive">
+        {{ word('error') }}
+      </span>
       <Button
         v-if="!mobile && (expanded || failed)"
         size="icon"
@@ -173,9 +179,9 @@ async function assign(row: ExceptionRow, owner?: string) {
         <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" />
       </Button>
     </div>
-    <p v-if="failed" role="alert" class="px-4 pb-3 text-sm text-destructive">
+    <p v-if="failed && mobile" role="alert" class="px-4 pb-3 text-sm text-destructive">
       {{ word('error') }}
-      <span v-if="mobile" class="text-xs text-muted-foreground">· {{ t('desk.pullRefresh.pull') }}</span>
+      <span class="text-xs text-muted-foreground">· {{ t('desk.pullRefresh.pull') }}</span>
     </p>
     <template v-if="expanded && result">
       <p class="px-4 pb-2 text-xs text-muted-foreground">{{ word('note') }}</p>

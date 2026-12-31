@@ -21,7 +21,7 @@ async function read() {
   }
 }
 onScopeDispose(() => revision++)
-onDeskRefresh(read)
+onDeskRefresh(read, { panel: props.kind, ready: () => !!counts.value })
 watch(
   () => [appUser.value?.id, account.value?.id, account.value?.parent_id, props.kind],
   () => {

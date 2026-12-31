@@ -185,10 +185,13 @@ watch(
   { immediate: true },
 )
 watch(() => props.tick, refresh)
-onDeskRefresh(async () => {
-  await refresh()
-  return !failed.value && !busy.value
-})
+onDeskRefresh(
+  async () => {
+    await refresh()
+    return !failed.value && !busy.value
+  },
+  { panel: props.progress ? 'progress' : 'tasks', ready: () => !!data.value && !failed.value && !busy.value },
+)
 onBeforeUnmount(() => {
   seq++
   detailSeq++

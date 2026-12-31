@@ -33,12 +33,15 @@ function subscribed(grade: number) {
   return alerts.value.some((r) => r.grade === grade && !r.shade)
 }
 let revision = 0
-const deskMobile = onDeskRefresh(async () => {
-  if (busy.value) return false
-  await load()
-  return !failed.value
-})
-async function load() {
+const deskMobile = onDeskRefresh(
+  async (batch) => {
+    if (busy.value) return false
+    await load(batch ? 2 : 1)
+    return !failed.value
+  },
+  { panel: 'bookmarks', ready: () => !busy.value && !failed.value },
+)
+async function load(concurrency: 1 | 2 = 1) {
   const id = ++revision
   busy.value = true
   failed.value = false
@@ -51,7 +54,7 @@ async function load() {
     const rows: Mark[] = data
     const products = props.product
       ? [props.product]
-      : await fetchCatalogDetails([...new Set(rows.map((r) => r.product_id))])
+      : await fetchCatalogDetails([...new Set(rows.map((r) => r.product_id))], concurrency)
     if (id !== revision) return
     models.value = new Map(products.map((p) => [p.product_id, p.model]))
     const byId = new Map(products.map((p) => [p.product_id, p]))
@@ -133,7 +136,7 @@ async function change(row: Mark, remove = false) {
       L{{ level }}
     </Button>
     <span v-if="failed && deskMobile" role="alert" class="text-destructive">{{ t('feedback.failed') }}</span>
-    <button v-else-if="failed" type="button" class="text-destructive" @click="load">{{ t('common.refresh') }}</button>
+    <button v-else-if="failed" type="button" class="text-destructive" @click="load()">{{ t('common.refresh') }}</button>
   </div>
   <div v-else-if="product" class="bookmark-actions space-y-2 text-sm">
     <div class="flex flex-wrap gap-2 items-center">
@@ -175,7 +178,7 @@ async function change(row: Mark, remove = false) {
       <p class="text-xs text-muted-foreground mt-2 px-1">{{ t('desk.gradeHint') }}</p>
     </div>
     <p v-if="failed && deskMobile" role="alert" class="text-destructive">{{ t('feedback.failed') }}</p>
-    <Button v-else-if="failed" type="button" variant="outline" @click="load">
+    <Button v-else-if="failed" type="button" variant="outline" @click="load()">
       {{ t('feedback.failed') }} · {{ t('common.refresh') }}
     </Button>
   </div>
@@ -238,7 +241,7 @@ async function change(row: Mark, remove = false) {
       </template>
     </div>
     <p v-if="deskMobile && failed" class="text-sm px-3 text-destructive" role="alert">{{ t('feedback.failed') }}</p>
-    <Button v-else-if="failed" variant="outline" @click="load">
+    <Button v-else-if="failed" variant="outline" @click="load()">
       {{ t('feedback.failed') }} · {{ t('common.refresh') }}
     </Button>
   </component>

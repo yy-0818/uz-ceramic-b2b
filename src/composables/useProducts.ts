@@ -184,17 +184,25 @@ export function useProducts() {
       force,
     )
 
-  const fetchCatalogDetails = async (ids: string[]) => {
+  const fetchCatalogDetails = async (ids: string[], concurrency: 1 | 2 = 1) => {
     const revision = requestRevision
     const rows: ProductWithColors[] = []
-    for (let offset = 0; offset < ids.length; offset += 80) {
-      const { data, error } = await supabase
+    const read = (offset: number) =>
+      supabase
         .from('v_products_with_colors')
         .select('*')
         .in('product_id', ids.slice(offset, offset + 80))
+    for (let offset = 0; offset < ids.length; offset += 80 * concurrency) {
+      // Only the workspace's manual bookmark refresh opts into two independent pages.
+      const pages = [read(offset)]
+      if (concurrency === 2 && offset + 80 < ids.length) pages.push(read(offset + 80))
+      const results = await Promise.allSettled(pages)
       if (revision !== requestRevision) throw new Error('Inventory session changed')
-      if (error) throw error
-      rows.push(...((data ?? []) as unknown as ProductWithColors[]))
+      for (const result of results) {
+        if (result.status === 'rejected') throw result.reason
+        if (result.value.error) throw result.value.error
+        rows.push(...((result.value.data ?? []) as unknown as ProductWithColors[]))
+      }
     }
     return rows
   }

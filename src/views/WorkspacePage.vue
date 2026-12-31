@@ -7,6 +7,7 @@ import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useMediaQuery, useElementSize, useTimeoutFn } from '@vueuse/core'
 import {
   UserRound,
+  Loader2,
   Pin,
   LayoutGrid,
   Check,
@@ -206,6 +207,16 @@ const taskCount = ref<number | null>(null),
   updated = ref(''),
   pulling = ref(false),
   tick = ref(0)
+const updatedLabel = computed(() => {
+  if (!updated.value) return ''
+  const time = new Date(updated.value).toLocaleTimeString(locale.value, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Tashkent',
+  })
+  return t('desk.updated') + ' ' + time
+})
 function summary(n: number | null, at: string) {
   taskCount.value = n
   if (!pulling.value || !at) updated.value = at
@@ -353,7 +364,7 @@ watch(full, () => {
   window.scrollTo(0, 0)
 })
 let interval: ReturnType<typeof setInterval>, debounce: ReturnType<typeof setTimeout>
-const refreshPanels = provideDeskRefresh(narrow)
+const { refreshPanels, hasPanelFailures } = provideDeskRefresh(narrow)
 async function manualRefresh() {
   if (pulling.value || editing.value) return false
   const user = identity.value
@@ -372,6 +383,11 @@ async function manualRefresh() {
   }
 }
 const feedback = ref<'refreshing' | 'done' | 'failed'>()
+const refreshLabel = computed(() => t(feedback.value === 'failed' ? 'desk.retryRefresh' : 'common.refresh'))
+const incomplete = computed(() => hasPanelFailures.value || !!problem.value)
+watch(incomplete, (pending) => {
+  if (!pending && feedback.value === 'failed') clearFeedback()
+})
 const dismiss = useTimeoutFn(() => (feedback.value = undefined), 1800, { immediate: false })
 function clearFeedback() {
   dismiss.stop()
@@ -383,10 +399,11 @@ async function refreshDesktop() {
   if (busy.value || pulling.value) return
   dismiss.stop()
   feedback.value = 'refreshing'
-  const success = await manualRefresh().catch(() => false)
+  const success = await manualRefresh().catch(() => undefined)
   // The result belongs only to the desktop view that requested it.
   if (feedback.value !== 'refreshing') return
-  feedback.value = success ? 'done' : 'failed'
+  // A panel can recover independently while a slower read is still in flight.
+  feedback.value = success ? 'done' : incomplete.value || success === undefined ? 'failed' : undefined
   if (success) dismiss.start()
 }
 function refresh() {
@@ -450,54 +467,52 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
           {{ t('common.done') }}
         </Button>
       </div>
-      <div v-else class="flex items-center gap-2 flex-wrap md:gap-3">
-        <UserRound class="size-9 rounded-xl p-2 bg-accent text-primary max-[359px]:hidden" />
-        <div class="flex-1 min-w-20 lg:flex lg:items-baseline lg:gap-3">
+      <div v-else class="desk-header flex items-center gap-2 max-md:flex-wrap md:gap-3">
+        <UserRound class="size-9 shrink-0 rounded-xl p-2 bg-accent text-primary max-[359px]:hidden" />
+        <div class="flex-1 min-w-20 md:min-w-0">
           <h1 class="font-semibold md:text-lg md:leading-6">{{ name }}</h1>
-          <span
-            v-if="!narrow"
-            role="status"
-            aria-atomic="true"
-            class="block text-xs font-medium"
-            :class="[feedback === 'failed' ? 'text-destructive' : 'text-primary', { 'sr-only': !feedback }]"
-          >
-            {{ feedback ? t('desk.pullRefresh.' + feedback) : '' }}
-          </span>
-          <p v-if="updated && !feedback" class="text-xs text-muted-foreground">
-            {{ t('desk.updated') }}
-            {{
-              new Date(updated).toLocaleTimeString(locale, {
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: false,
-                timeZone: 'Asia/Tashkent',
-              })
-            }}
-          </p>
+          <p v-if="narrow && updated" class="text-xs text-muted-foreground">{{ updatedLabel }}</p>
         </div>
         <RouterLink
           v-if="ids.includes('tasks') && taskHidden"
           to="/workspace?view=tasks"
-          class="text-primary bg-accent rounded-xl p-2 text-sm"
+          class="desk-tasks text-primary bg-accent rounded-xl p-2 text-sm"
         >
           {{ t(parent ? 'desk.mine' : 'desk.tasks') }} · {{ taskCount ?? '—' }}
         </RouterLink>
+        <div v-if="!narrow" class="desk-feedback text-xs lg:w-56 lg:shrink-0 lg:text-right">
+          <span
+            role="status"
+            aria-atomic="true"
+            class="font-medium"
+            :class="feedback === 'failed' ? 'text-destructive' : 'text-primary'"
+          >
+            {{ feedback ? t('desk.pullRefresh.' + feedback) : '' }}
+          </span>
+          <p v-if="updated && !feedback" class="text-muted-foreground tabular-nums">{{ updatedLabel }}</p>
+        </div>
         <Button
           v-if="!narrow"
           variant="ghost"
           size="icon"
-          class="desk-refresh"
+          class="desk-refresh shrink-0 aria-busy:cursor-wait"
           :class="
-            feedback === 'failed' ? 'text-primary sm:w-auto px-2' : feedback ? 'text-primary' : 'text-muted-foreground'
+            feedback === 'failed'
+              ? 'text-destructive bg-destructive/10'
+              : feedback
+                ? 'text-primary'
+                : 'text-muted-foreground'
           "
-          :aria-label="feedback === 'failed' ? t('desk.retryRefresh') : t('common.refresh')"
-          :loading="feedback === 'refreshing'"
-          :disabled="busy || pulling"
+          :aria-label="refreshLabel"
+          :title="refreshLabel"
+          :aria-busy="pulling || undefined"
+          :aria-disabled="pulling || undefined"
+          :disabled="busy && !pulling"
           @click="refreshDesktop"
         >
-          <Check v-if="feedback === 'done'" class="size-4" aria-hidden="true" />
-          <RefreshCw v-else-if="feedback !== 'refreshing'" class="size-4" aria-hidden="true" />
-          <template v-if="feedback === 'failed'">{{ t('desk.retryRefresh') }}</template>
+          <Loader2 v-if="pulling" class="size-4 motion-safe:animate-spin" aria-hidden="true" />
+          <Check v-else-if="feedback === 'done'" class="size-4" aria-hidden="true" />
+          <RefreshCw v-else class="size-4" aria-hidden="true" />
         </Button>
         <Button
           :variant="narrow ? 'ghost' : 'outline'"
@@ -793,6 +808,38 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
   </div>
 </template>
 <style scoped>
+/* The name, optional task shortcut and feedback keep the same slots during a retry. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .desk-header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+    row-gap: 0;
+  }
+  .desk-header > svg,
+  .desk-header > button {
+    grid-row: 1 / 3;
+  }
+  .desk-header > svg {
+    grid-column: 1;
+  }
+  .desk-tasks {
+    grid-column: 3;
+  }
+  .desk-feedback {
+    grid-area: 2 / 2 / 3 / 4;
+    min-height: 1rem;
+  }
+  .desk-refresh {
+    grid-column: 4;
+  }
+  .desk-header > button:last-child {
+    grid-column: 5;
+  }
+}
+.desk-header .desk-refresh:enabled:is(:hover, :active) {
+  translate: none;
+  scale: none;
+}
 .edit-bar {
   top: calc(52px + env(safe-area-inset-top));
 }

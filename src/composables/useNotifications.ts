@@ -47,6 +47,7 @@ function create() {
 
   const list = ref<Notification[]>([])
   const unread = ref(0)
+  const unreadReady = ref(false)
   const loading = ref(false)
   const duringRead = new Map<string, Notification>()
   function remember(notification: Notification) {
@@ -130,6 +131,7 @@ function create() {
     if (!appUser.value?.id) return 0
     const uid = appUser.value.id
     const version = ++countVersion
+    unreadReady.value = false
     const { data, error } = await (supabase as any).rpc('rpc_notifications_unread_count')
     if (uid !== appUser.value?.id || version !== countVersion) return unread.value
     if (error) {
@@ -138,6 +140,7 @@ function create() {
       return unread.value
     }
     unread.value = (data ?? 0) as number
+    unreadReady.value = true
     return unread.value
   }
 
@@ -290,6 +293,7 @@ function create() {
   const stop = async () => {
     listVersion++
     countVersion++
+    unreadReady.value = false
     loading.value = false
     await runLifecycle(async () => {
       await removeActiveChannel()
@@ -318,6 +322,7 @@ function create() {
   return {
     list,
     unread,
+    unreadReady,
     loading,
     pushEnabled,
     pushBusy,
