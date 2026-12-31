@@ -1,4 +1,4 @@
-import { drag } from './support/pagePull'
+import { drag, expectPullResult } from './support/pagePull'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import { uiSupabaseModule } from './support/ui-supabase.mock'
@@ -158,7 +158,7 @@ test('global pull respects nested scrolling, touch cancellation, retries and the
   await expect(tray).toHaveCSS('height', '0px')
   await page.evaluate(() => Reflect.set(window, 'failList', false))
   await drag(first)
-  await expect(tray).toHaveText('已更新')
+  await expectPullResult(tray, 'done', '已更新')
   await expect(first).toContainText('库存更新 ' + (before + 2) + '-0')
   await page.setViewportSize({ width: 768, height: 844 })
   await expect(tray).toHaveCount(0)
@@ -201,7 +201,7 @@ test('global pull bypasses price cache, preserves search and leaves real dialogs
   if (browserName === 'chromium')
     await page.screenshot({ path: '/tmp/tileport-global-pull.png', scale: 'css', animations: 'disabled' })
   await page.evaluate(() => Reflect.get(window, 'releasePrices')())
-  await expect(tray).toHaveText('已更新')
+  await expectPullResult(tray, 'done', '已更新')
   await expect(search).toHaveValue('12J')
   await expect(page.getByText('12B', { exact: true })).toHaveCount(0)
 })
@@ -217,7 +217,7 @@ test('global pull runs only the active route even with a cached catalog', async 
   const stock = await reads(page, 'catalogReads')
   await page.evaluate(() => window.scrollTo(0, 0))
   await drag(page.locator('main'))
-  await expect(tray).toHaveText('已更新')
+  await expectPullResult(tray, 'done', '已更新')
   expect(await reads(page, 'platformReads')).toBe(before + 1)
   expect(await reads(page, 'catalogReads')).toBe(stock)
   await navigate(page, '/settings')
@@ -226,7 +226,7 @@ test('global pull runs only the active route even with a cached catalog', async 
   await expect(tray).toHaveCount(1)
   await page.evaluate(() => window.scrollTo(0, 0))
   await drag(page.locator('main'))
-  await expect(tray).toHaveText('库存已更新')
+  await expectPullResult(tray, 'done', '库存已更新')
   expect(await reads(page, 'catalogReads')).toBe(stock + 1)
 })
 
@@ -247,7 +247,7 @@ test('global pull updates model shades without resetting the entered quantity', 
   await page.evaluate(() => window.scrollTo(0, 0))
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
   await drag(page.locator('main'))
-  await expect(page.locator('main > .tile-pull')).toHaveText('库存已更新')
+  await expectPullResult(page.locator('main > .tile-pull'), 'done', '库存已更新')
   await expect(quantity).toHaveValue('7')
   await expect(page.locator('#catalog-specification')).toContainText('34')
 })
@@ -260,7 +260,7 @@ test('global pull reads the directory without running sync or writing a purchase
   await expect(main.locator('.accounts-main .tile-pull')).toHaveCount(1)
   const before = await reads(page, '__directoryCalls')
   expect(await drag(main.locator('.accounts-list'))).toBe(true)
-  await expect(tray).toHaveText('已更新')
+  await expectPullResult(tray, 'done', '已更新')
   expect(await reads(page, '__directoryCalls')).toBe(before + 1)
   expect(await page.evaluate(() => Reflect.get(window, '__directoryActions').at(-1))).toBe('list')
   await page.evaluate(() => localStorage.setItem('tp:purchase-tour:v1:admin-1', 'seen'))
@@ -274,7 +274,7 @@ test('global pull reads the directory without running sync or writing a purchase
   const ops = () => page.evaluate(() => Reflect.get(window, 'tradeOps'))
   const prev = await ops()
   await drag(main)
-  await expect(tray).toHaveText('已更新')
+  await expectPullResult(tray, 'done', '已更新')
   await expect(title).toHaveValue('展厅补货草稿')
   expect(await ops()).toEqual([...prev, 'read'])
 })

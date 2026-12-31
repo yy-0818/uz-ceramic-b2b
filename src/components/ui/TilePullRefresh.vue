@@ -14,21 +14,32 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const threshold = 104
+const disarmBelow = 96
 const restHeight = 86
+const tray = ref<HTMLElement>()
+const startHeight = ref(0)
 const distance = ref(0)
+const armed = ref(false)
 const result = ref<'refreshing' | 'done' | 'failed'>()
-const progress = computed(() => Math.min(1, distance.value / threshold))
-const state = computed(() => result.value ?? (progress.value === 1 ? 'release' : 'pull'))
-const height = computed(() =>
-  result.value ? restHeight : progress.value * restHeight + Math.min(24, Math.max(0, distance.value - threshold) * 0.2),
+const progress = computed(() => (armed.value ? 1 : distance.value / threshold))
+const state = computed(() => result.value ?? (armed.value ? 'release' : 'pull'))
+// Measure the translated captions together, without duplicating live-region text.
+const captions = computed(() =>
+  ['pull', 'release', 'refreshing', 'done', 'failed'].map((key) => t(props.context + '.pullRefresh.' + key)).join('\n'),
 )
+const height = computed(() => {
+  if (result.value) return restHeight
+  if (!distance.value) return 0
+  const extra = Math.min(24, Math.max(0, distance.value - threshold) * 0.2)
+  return startHeight.value + progress.value * (restHeight - startHeight.value) + extra
+})
 let origin: { x: number; y: number; element: Element } | undefined
 let disposed = false
 const { start: dismiss } = useTimeoutFn(
   () => {
     result.value = undefined
   },
-  720,
+  () => (result.value === 'failed' ? 1200 : 500),
   { immediate: false },
 )
 
@@ -36,6 +47,7 @@ function cancel() {
   props.target?.removeEventListener('touchmove', move)
   origin = undefined
   distance.value = 0
+  armed.value = false
 }
 
 function canPull(element: Element) {
@@ -79,7 +91,12 @@ function move(event: TouchEvent) {
   // Decide on the first move. Never take over a scroll that started lower on the page.
   if (!distance.value && (dy <= Math.abs(touch.clientX - origin.x) || !canPull(origin.element))) return cancel()
   event.preventDefault()
+  // A second drag can interrupt retraction. Continue from the visible height,
+  // while still requiring the full gesture to start a new read.
+  if (!distance.value) startHeight.value = tray.value?.offsetHeight ?? 0
   distance.value = Math.max(0, dy)
+  // Small reversals at the threshold should not restart the mark's settle animation.
+  armed.value = dy >= (armed.value ? disarmBelow : threshold)
 }
 
 async function release(event: TouchEvent) {
@@ -92,7 +109,7 @@ async function release(event: TouchEvent) {
   // Start the read immediately and keep the feedback visible even for a fast response.
   const [success] = await Promise.all([
     props.refresh().catch(() => false),
-    new Promise((resolve) => setTimeout(resolve, 650)),
+    new Promise((resolve) => setTimeout(resolve, 480)),
   ])
   if (disposed || !props.target?.isConnected) return
   result.value = success ? 'done' : 'failed'
@@ -111,6 +128,7 @@ useEventListener(target, 'touchcancel', cancel)
 
 <template>
   <div
+    ref="tray"
     class="tile-pull shrink-0"
     :class="{ dragging: distance > 0 }"
     :style="{ height: height + 'px' }"
@@ -122,16 +140,16 @@ useEventListener(target, 'touchcancel', cancel)
       <div v-if="height" class="pull-stage" :style="{ opacity: result ? 1 : Math.min(progress * 2, 1) }">
         <TileRefreshMark :state="state" :progress="result ? 1 : progress" />
         <span
-          class="inline-flex min-w-0 items-center justify-center gap-1.5 text-sm leading-tight font-semibold [&>svg]:shrink-0"
+          class="pull-caption text-sm leading-tight font-semibold"
+          :data-captions="captions"
           :class="state === 'failed' ? 'text-destructive' : 'text-primary'"
         >
           <ArrowDown
-            v-if="!result"
             aria-hidden="true"
             class="size-4 motion-safe:transition-transform"
-            :class="{ 'rotate-180': state === 'release' }"
+            :class="{ 'rotate-180': state === 'release', invisible: result }"
           />
-          {{ t(context + '.pullRefresh.' + state) }}
+          <span>{{ t(context + '.pullRefresh.' + state) }}</span>
         </span>
       </div>
     </Transition>
@@ -158,15 +176,38 @@ useEventListener(target, 'touchcancel', cancel)
   overflow-wrap: anywhere;
   background: radial-gradient(ellipse closest-side, var(--season-wash), transparent);
 }
+.pull-caption {
+  display: grid;
+  min-width: 0;
+  min-height: 2.5em;
+  align-items: center;
+  grid-template-columns: 1rem minmax(0, auto);
+  column-gap: 0.375rem;
+}
+.pull-caption > span,
+.pull-caption::before {
+  grid-area: 1 / 2;
+}
+/* Reserve the widest translation and the arrow slot, even when the visible message wraps. */
+.pull-caption::before {
+  content: attr(data-captions);
+  white-space: pre;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
 @media (prefers-reduced-motion: no-preference) {
   .retract-leave-active {
-    transition: opacity 150ms ease-out;
+    transition: opacity 100ms ease-out;
   }
   .pull-stage.retract-leave-to {
     opacity: 0 !important;
   }
   .tile-pull:not(.dragging) {
-    transition: height 230ms cubic-bezier(0.22, 0.8, 0.22, 1);
+    transition: height 260ms cubic-bezier(0.4, 0, 0.25, 1);
+  }
+  .tile-pull[data-state='idle'] {
+    transition-delay: 65ms;
   }
 }
 </style>

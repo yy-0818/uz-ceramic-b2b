@@ -28,20 +28,18 @@ const finished = computed(() => props.state === 'done' || props.state === 'faile
         :stroke-dashoffset="100 * (1 - progress)"
       />
     </svg>
+    <img class="stamp" :src="brandIcon" alt="" width="40" height="40" />
+    <!-- Keep the four tiles mounted while they settle under the result. -->
+    <span class="mosaic" :style="{ '--art': 'url(' + brandIcon + ')', '--spread': 1 - progress }">
+      <span v-for="n in 4" :key="n" class="tile" />
+      <svg class="spark" viewBox="0 0 24 24" fill="#ffca69">
+        <path d="M12 0Q13 11 24 12Q13 13 12 24Q11 13 0 12Q11 11 12 0Z" />
+      </svg>
+    </span>
     <span v-if="finished" class="result">
       <Check v-if="state === 'done'" :stroke-width="3" :size="25" />
       <CircleAlert v-else :stroke-width="2.5" :size="25" />
     </span>
-    <template v-else>
-      <img class="stamp" :src="brandIcon" alt="" width="40" height="40" />
-      <!-- Share the seasonal artwork, including the festive corner, across all four moving tiles. -->
-      <span class="mosaic" :style="{ '--art': 'url(' + brandIcon + ')', '--spread': 1 - progress }">
-        <span v-for="n in 4" :key="n" class="tile" />
-        <svg class="spark" viewBox="0 0 24 24" fill="#ffca69">
-          <path d="M12 0Q13 11 24 12Q13 13 12 24Q11 13 0 12Q11 11 12 0Z" />
-        </svg>
-      </span>
-    </template>
     <svg v-if="state === 'release' || state === 'done'" viewBox="0 0 68 56" class="glints" fill="currentColor">
       <path d="M8 3Q9 10 15 11Q9 12 8 19Q7 12 1 11Q7 10 8 3ZM61 34Q62 40 67 41Q62 42 61 48Q60 42 55 41Q60 40 61 34Z" />
     </svg>
@@ -93,10 +91,15 @@ const finished = computed(() => props.state === 'done' || props.state === 'faile
   opacity: calc(1 - var(--spread) * 3);
 }
 .result {
+  position: absolute;
   display: grid;
   place-items: center;
   color: hsl(var(--primary-foreground));
   background: hsl(var(--primary));
+}
+.done .stamp,
+.failed .stamp {
+  display: none;
 }
 .failed .result {
   color: hsl(var(--destructive-foreground));
@@ -108,10 +111,14 @@ const finished = computed(() => props.state === 'done' || props.state === 'faile
   .refreshing .stamp {
     display: none;
   }
-  .pull .mosaic,
-  .refreshing .mosaic {
+  .seal:not(.release) .mosaic {
     display: grid;
     grid-template: 1fr 1fr / 1fr 1fr;
+  }
+  .done .mosaic,
+  .failed .mosaic {
+    opacity: 0;
+    transition: opacity 120ms ease-out;
   }
   .tile {
     --x: -1;
@@ -123,20 +130,20 @@ const finished = computed(() => props.state === 'done' || props.state === 'faile
   }
   .tile:nth-child(2) {
     --x: 1;
-    --beat: 105ms;
+    --beat: 75ms;
     background-position: right top;
     border-radius: 14% 50% 14% 36%;
   }
   .tile:nth-child(3) {
     --y: 1;
-    --beat: 315ms;
+    --beat: 225ms;
     background-position: left bottom;
     border-radius: 14% 36% 14% 50%;
   }
   .tile:nth-child(4) {
     --x: 1;
     --y: 1;
-    --beat: 210ms;
+    --beat: 150ms;
     background-position: right bottom;
     border-radius: 36% 14% 50% 14%;
   }
@@ -146,15 +153,21 @@ const finished = computed(() => props.state === 'done' || props.state === 'faile
       rotate(calc(var(--spread) * -75deg)) scale(calc(1 - var(--spread) * 0.54));
   }
   .refreshing .tile {
-    animation: ripple 840ms var(--beat) ease-in-out infinite;
+    /* Each corner is back in place before the 480ms fast-response handoff. */
+    animation: ripple 640ms var(--beat) ease-in-out infinite;
+    box-shadow:
+      0 2px 3px #002d2938,
+      inset 0 1px 2px #ffffff6e;
   }
   .refreshing .spark {
-    animation: polish 840ms ease-in-out infinite;
+    animation: polish 640ms ease-in-out infinite;
   }
   .release .stamp,
-  .result,
   .glints {
-    animation: settle 340ms cubic-bezier(0.22, 1.55, 0.4, 1);
+    animation: settle 260ms cubic-bezier(0.22, 1.35, 0.4, 1);
+  }
+  .result {
+    animation: confirm 200ms ease-out;
   }
   .done .result :deep(path) {
     stroke-dasharray: 26;
@@ -163,19 +176,15 @@ const finished = computed(() => props.state === 'done' || props.state === 'faile
 }
 @keyframes ripple {
   0%,
-  48%,
+  38%,
   100% {
     transform: none;
   }
-  21% {
+  17% {
     transform: translate3d(calc(var(--x) * 21%), calc(var(--y) * 21%), 9px)
       rotate3d(var(--y), calc(-1 * var(--x)), 0, -56deg);
-    box-shadow:
-      0 3px 0 #095a50,
-      0 6px 6px #002d2938,
-      inset 0 5px 7px #ffffff6e;
   }
-  39% {
+  31% {
     transform: translate3d(0, 0, 2px) rotate3d(var(--y), calc(-1 * var(--x)), 0, 10deg);
   }
 }
@@ -194,6 +203,12 @@ const finished = computed(() => props.state === 'done' || props.state === 'faile
   from {
     opacity: 0.6;
     transform: scale(0.8);
+  }
+}
+@keyframes confirm {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
   }
 }
 @keyframes sign {

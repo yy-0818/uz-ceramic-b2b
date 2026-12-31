@@ -1,28 +1,38 @@
 import { test, expect } from './fixtures'
 import type { Route } from '@playwright/test'
 
-test('mobile login paints real tile faces before the 3D module arrives, without waiting for a timer', async ({
+test('mobile login starts 3D alongside the textures and paints the preview independently', async ({
   page,
   baseURL,
 }) => {
   test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local Vite only')
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'connection', { value: { effectiveType: '4g' } })
+  })
   await page.clock.install({ time: new Date('2027-07-01T12:00:00Z') })
   await page.clock.pauseAt(new Date('2027-07-01T12:00:10Z'))
   let moduleRequest: Route | undefined
+  let lastFace: Route | undefined
+  await page.route('**/A12F098-512.webp', (route) => {
+    lastFace = route
+  })
   await page.route(/\/src\/views\/auth\/loginTiles\.ts(?:\?.*)?$/, (route) => {
     moduleRequest = route
   })
   await page.goto('/login', { waitUntil: 'domcontentloaded' })
   const faces = page.locator('.scene img')
-  await expect.poll(() => !!moduleRequest).toBe(true)
+  // Neither asset can finish until both requests have started.
+  await expect.poll(() => !!lastFace && !!moduleRequest).toBe(true)
+  await expect(page.locator('#email')).toBeEditable()
+  await expect(faces.first()).toHaveJSProperty('naturalWidth', 512)
+  await lastFace!.continue()
   await expect(faces).toHaveCount(3)
   for (const face of await faces.all()) {
     await expect(face).toBeVisible()
     await expect(face).toHaveJSProperty('naturalWidth', 512)
   }
   await expect(page.locator('.scene canvas')).toHaveCount(0)
-  await expect(page.locator('#email')).toBeEditable()
   await moduleRequest!.continue()
 })
 

@@ -17,6 +17,34 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="description" content="TilePort 瓷港 · 陶瓷订货平台" />
     <title>TilePort</title>
+    <script>
+      ;(() => {
+        if (!/^\/login\/?$/.test(location.pathname) ||
+          /[?#&](?:token_hash|access_token|refresh_token|code|token|type=recovery)\b/i.test(location.search + location.hash)) return
+        const assets = /* login-assets */ {}
+        if (!assets.modules) return
+        function preload(href, as) {
+          const link = document.createElement('link')
+          link.rel = as === 'script' ? 'modulepreload' : 'preload'
+          link.as = as
+          link.href = href
+          if (as === 'image') {
+            link.fetchPriority = 'high'
+            link.dataset.loginFace = ''
+          } else link.crossOrigin = ''
+          document.head.appendChild(link)
+        }
+        for (const href of assets.modules) preload(href, 'script')
+        for (const href of assets.styles) preload(href, 'style')
+        const connection = navigator.connection
+        if (connection?.saveData || /2g|3g/.test(connection?.effectiveType || '')) return
+        const mobile = matchMedia('(max-width: 900px)').matches
+        // On short screens the keyboard or a wrapped alert may hide the entire sample.
+        if (mobile && (window.visualViewport?.height || innerHeight) < 640) return
+        const face = assets.hero[mobile ? 512 : 1024]
+        if (face) preload(face, 'image')
+      })()
+    </script>
   </head>
   <body>
     <style>

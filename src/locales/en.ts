@@ -1085,6 +1085,7 @@ export default {
     newest: 'Newest first',
     hours: 'Placed {n} h ago',
     since: 'Order age',
+    retryRefresh: 'Retry',
     updated: 'Updated',
     layout: 'Layout',
     density: 'Compact mode',

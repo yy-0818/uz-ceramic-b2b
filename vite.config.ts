@@ -1,4 +1,4 @@
-import { defineConfig, type Connect } from 'vite'
+import { defineConfig, type Connect, type IndexHtmlTransformContext } from 'vite'
 import manifestResponse, { config as manifestRoute } from './middleware'
 import vue from '@vitejs/plugin-vue'
 import path from 'node:path'
@@ -11,6 +11,43 @@ function serveManifest({ middlewares }: { middlewares: Connect.Server }) {
     response.headers.forEach((value, key) => res.setHeader(key, value))
     res.end(await response.text())
   })
+}
+
+// Follow static imports only. The HTML entry already preloads its own dependencies.
+function loginAssets(bundle: NonNullable<IndexHtmlTransformContext['bundle']>) {
+  const visited = new Set<string>()
+  const modules: string[] = []
+  const styles = new Set<string>()
+  const hero: Record<string, string> = {}
+  function visit(file: string, preload: boolean) {
+    const chunk = bundle[file]
+    if (chunk?.type !== 'chunk' || visited.has(file)) return
+    visited.add(file)
+    if (preload) {
+      modules.push('/' + file)
+      chunk.viteMetadata?.importedCss.forEach((css) => styles.add('/' + css))
+    }
+    for (const dependency of chunk.imports) visit(dependency, preload)
+  }
+  let login: string | undefined
+  for (const item of Object.values(bundle)) {
+    if (item.type === 'chunk') {
+      if (item.isEntry) {
+        // Vite's dynamic-import helper looks for a link, not the entry script.
+        // Mark it up front so WebKit doesn't fetch it a second time with the tile module.
+        if (item.facadeModuleId?.endsWith('/index.html')) modules.push('/' + item.fileName)
+        visit(item.fileName, false)
+      }
+      if (item.facadeModuleId?.endsWith('/src/views/auth/LoginPage.vue')) login = item.fileName
+    } else {
+      for (const name of item.originalFileNames) {
+        const width = name.match(/(?:^|\/)src\/assets\/auth\/12J010400001372-(512|1024)\.webp$/)?.[1]
+        if (width) hero[width] = '/' + item.fileName
+      }
+    }
+  }
+  if (login) visit(login, true)
+  return { modules, styles: [...styles], hero }
 }
 
 let authUrl: string | undefined
@@ -59,6 +96,7 @@ export default defineConfig({
             if (lang) dictionaries[lang] = '/' + chunk.fileName
           }
           html = html.replace('/* locale-assets */ {}', JSON.stringify(dictionaries))
+          if (bundle) html = html.replace('/* login-assets */ {}', JSON.stringify(loginAssets(bundle)))
           // Vite places entry CSS in the head, blocking even the inline startup screen.
           const styles = html.match(/<link rel="stylesheet"[^>]*>/g)
           const mount = '<div id="app">'

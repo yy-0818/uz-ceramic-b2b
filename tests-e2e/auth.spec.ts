@@ -7,6 +7,7 @@
  *   3. 通过 UI 切换语言
  */
 import { test, expect } from './fixtures'
+import type { Route } from '@playwright/test'
 
 test.describe('Login page', () => {
   test('shows login form with email/password', async ({ page }) => {
@@ -128,24 +129,60 @@ for (const [network, width] of [
         value: { effectiveType: mode === '3g' ? '3g' : '4g', saveData: mode === 'saveData' },
       })
     }, network)
-    const textures: string[] = []
-    page.on('request', (request) => {
-      if (request.resourceType() === 'image' && request.url().includes('/src/assets/auth/'))
-        textures.push(request.url())
+    // Vite injects the asset manifest only in production. Use the same HTML with dev URLs here.
+    const hero = {
+      512: '/src/assets/auth/12J010400001372-512.webp',
+      1024: '/src/assets/auth/12J010400001372-1024.webp',
+    }
+    await page.route('**/login', async (route) => {
+      const response = await route.fetch()
+      const manifest = JSON.stringify({ modules: [], styles: [], hero })
+      await route.fulfill({ response, body: (await response.text()).replace('/* login-assets */ {}', manifest) })
     })
-    await page.goto('/login')
+    let entry: Route | undefined
+    await page.route(/\/src\/main\.ts(?:\?.*)?$/, (route) => {
+      entry = route
+    })
+    let lastFace: Route | undefined
+    if (network === '3g') {
+      await page.route('**/A12F098-512.webp', (route) => {
+        lastFace = route
+      })
+    }
+    const textures: string[] = []
+    let loading3D = false
+    page.on('request', (request) => {
+      if (request.url().includes('/src/views/auth/loginTiles.ts')) loading3D = true
+      if (request.resourceType() === 'image' && request.url().includes('/src/assets/auth/'))
+        textures.push(new URL(request.url()).pathname)
+    })
+    await page.goto('/login', { waitUntil: 'commit' })
+    await expect(page.locator('#startup')).toBeAttached()
+    await expect.poll(() => !!entry).toBe(true)
+    if (network === '4g') await expect.poll(() => textures).toEqual([hero[1024]])
+    else await expect(page.locator('link[as="image"]')).toHaveCount(0)
+    await entry!.continue()
     await expect(page.locator('.scene')).toBeVisible()
     if (!width) {
       await expect(page.locator('.scene img, .scene canvas')).toHaveCount(0)
       await expect(page.locator('#email')).toBeEditable()
       expect(textures).toHaveLength(0)
+      expect(loading3D).toBe(false)
       return
     }
     const faces = page.locator('.scene img')
     await expect(faces).toHaveCount(3)
+    if (network === '3g') {
+      await expect.poll(() => !!lastFace).toBe(true)
+      await expect(faces.first()).toHaveJSProperty('naturalWidth', width)
+      expect(loading3D).toBe(false)
+      await lastFace!.continue()
+    }
     for (const face of await faces.all()) await expect(face).toHaveJSProperty('naturalWidth', width)
+    await expect.poll(() => loading3D).toBe(true)
     expect(textures).toHaveLength(3)
-    for (const url of textures) expect(new URL(url).pathname).toMatch(new RegExp('-' + width + '\\.webp$'))
+    expect(new Set(textures).size).toBe(3)
+    for (const path of textures) expect(path).toMatch(new RegExp('-' + width + '\\.webp$'))
   })
 }
 

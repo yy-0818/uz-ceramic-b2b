@@ -1086,6 +1086,7 @@ export default {
     newest: 'Сначала новые',
     hours: 'Создан {n} ч назад',
     since: 'С момента заказа',
+    retryRefresh: 'Повторить',
     updated: 'Обновлено',
     layout: 'Размещение',
     density: 'Компактный вид',

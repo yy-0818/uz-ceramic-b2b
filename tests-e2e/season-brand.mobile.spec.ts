@@ -24,8 +24,58 @@ test.beforeEach(async ({ page, baseURL }) => {
       return route.fulfill({ contentType: 'application/javascript', body: customer })
     return route.continue()
   })
-  await page.addInitScript(() => localStorage.setItem('app:locale', 'zh'))
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('app:locale')) localStorage.setItem('app:locale', 'zh')
+  })
 })
+
+for (const locale of ['zh', 'ru', 'uz', 'en']) {
+  test(`pull mark stays anchored across translated states and small reversals (${locale})`, async ({ page }) => {
+    await page.setViewportSize({ width: locale === 'zh' ? 390 : 320, height: 740 })
+    await page.addInitScript((lang) => localStorage.setItem('app:locale', lang), locale)
+    await page.goto('/workspace')
+    const desk = page.locator('.desk')
+    const tray = page.locator('main > .tile-pull')
+    await expect(desk.locator('.tasks .queue strong')).toHaveText('0')
+    await expect(page.locator('html')).toHaveAttribute('lang', new RegExp('^' + locale))
+    await page.evaluate(() => window.scrollTo(0, 0))
+    const touch = (type: string, dy = 0) =>
+      desk.evaluate(
+        (el, [type, dy]) => {
+          const e = new Event(type, { bubbles: true, cancelable: true })
+          Object.defineProperty(e, 'touches', {
+            value: type === 'touchend' ? [] : [{ clientX: 150, clientY: 120 + dy }],
+          })
+          el.dispatchEvent(e)
+        },
+        [type, dy] as const,
+      )
+    const center = async (state: string) => {
+      await expect(tray).toHaveAttribute('data-state', state)
+      return tray.evaluate((el) => {
+        const rect = el.querySelector('[data-refresh-mark]')!.getBoundingClientRect()
+        const text = el.querySelector('.pull-caption > span')!
+        if (text.scrollWidth > text.clientWidth + 1 || text.scrollHeight > el.clientHeight)
+          throw Error('clipped caption')
+        return rect.left + rect.width / 2
+      })
+    }
+    await touch('touchstart')
+    await touch('touchmove', 98)
+    const x = await center('pull')
+    for (const dy of [104, 102, 108, 96]) {
+      await touch('touchmove', dy)
+      expect(Math.abs((await center('release')) - x)).toBeLessThan(1)
+    }
+    await touch('touchmove', 95)
+    await expect(tray).toHaveAttribute('data-state', 'pull')
+    await touch('touchmove', 120)
+    await touch('touchend')
+    expect(Math.abs((await center('refreshing')) - x)).toBeLessThan(1)
+    expect(Math.abs((await center('done')) - x)).toBeLessThan(1)
+    await expect(tray).toHaveCSS('height', '0px')
+  })
+}
 
 test('season changes at Tashkent midnight preserve the open customer workspace draft', async ({ page, isMobile }) => {
   const width = isMobile ? 390 : 1440

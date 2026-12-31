@@ -4,7 +4,7 @@ import ReviewInbox from './finance/ReviewInbox.vue'
 import TradeSummary from './trade/TradeSummary.vue'
 import { computed, h, inject, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
-import { useMediaQuery, useElementSize } from '@vueuse/core'
+import { useMediaQuery, useElementSize, useTimeoutFn } from '@vueuse/core'
 import {
   UserRound,
   Pin,
@@ -371,6 +371,24 @@ async function manualRefresh() {
     pulling.value = false
   }
 }
+const feedback = ref<'refreshing' | 'done' | 'failed'>()
+const dismiss = useTimeoutFn(() => (feedback.value = undefined), 1800, { immediate: false })
+function clearFeedback() {
+  dismiss.stop()
+  feedback.value = undefined
+}
+watch([identity, device, editing, full], clearFeedback)
+onBeforeUnmount(clearFeedback)
+async function refreshDesktop() {
+  if (busy.value || pulling.value) return
+  dismiss.stop()
+  feedback.value = 'refreshing'
+  const success = await manualRefresh().catch(() => false)
+  // The result belongs only to the desktop view that requested it.
+  if (feedback.value !== 'refreshing') return
+  feedback.value = success ? 'done' : 'failed'
+  if (success) dismiss.start()
+}
 function refresh() {
   if (!document.hidden && !editing.value && !pulling.value) tick.value++
 }
@@ -434,9 +452,18 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
       </div>
       <div v-else class="flex items-center gap-2 flex-wrap md:gap-3">
         <UserRound class="size-9 rounded-xl p-2 bg-accent text-primary max-[359px]:hidden" />
-        <div class="flex-1 min-w-20 md:flex md:items-baseline md:gap-3">
-          <h1 class="font-semibold md:text-lg">{{ name }}</h1>
-          <p v-if="updated" class="text-xs text-muted-foreground">
+        <div class="flex-1 min-w-20 lg:flex lg:items-baseline lg:gap-3">
+          <h1 class="font-semibold md:text-lg md:leading-6">{{ name }}</h1>
+          <span
+            v-if="!narrow"
+            role="status"
+            aria-atomic="true"
+            class="block text-xs font-medium"
+            :class="[feedback === 'failed' ? 'text-destructive' : 'text-primary', { 'sr-only': !feedback }]"
+          >
+            {{ feedback ? t('desk.pullRefresh.' + feedback) : '' }}
+          </span>
+          <p v-if="updated && !feedback" class="text-xs text-muted-foreground">
             {{ t('desk.updated') }}
             {{
               new Date(updated).toLocaleTimeString(locale, {
@@ -455,14 +482,23 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
         >
           {{ t(parent ? 'desk.mine' : 'desk.tasks') }} · {{ taskCount ?? '—' }}
         </RouterLink>
-        <button
+        <Button
           v-if="!narrow"
-          class="text-muted-foreground p-3 max-[359px]:p-2"
-          :aria-label="t('common.refresh')"
-          @click="refresh"
+          variant="ghost"
+          size="icon"
+          class="desk-refresh"
+          :class="
+            feedback === 'failed' ? 'text-primary sm:w-auto px-2' : feedback ? 'text-primary' : 'text-muted-foreground'
+          "
+          :aria-label="feedback === 'failed' ? t('desk.retryRefresh') : t('common.refresh')"
+          :loading="feedback === 'refreshing'"
+          :disabled="busy || pulling"
+          @click="refreshDesktop"
         >
-          <RefreshCw class="size-4" />
-        </button>
+          <Check v-if="feedback === 'done'" class="size-4" aria-hidden="true" />
+          <RefreshCw v-else-if="feedback !== 'refreshing'" class="size-4" aria-hidden="true" />
+          <template v-if="feedback === 'failed'">{{ t('desk.retryRefresh') }}</template>
+        </Button>
         <Button
           :variant="narrow ? 'ghost' : 'outline'"
           class="min-h-11 max-md:px-2 max-md:text-primary"

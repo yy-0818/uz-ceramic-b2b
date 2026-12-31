@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { expectPullResult } from './pagePull'
 
 export async function dragWorkspace(page: Page, distance = 140) {
   await page.locator('.desk').evaluate((el, dy) => {
@@ -22,6 +23,6 @@ export async function pullWorkspace(page: Page) {
   await page.evaluate(() => window.scrollTo(0, 0))
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
   await dragWorkspace(page)
-  await expect(tray).toHaveAttribute('data-state', 'done')
+  await expectPullResult(tray, 'done')
   await expect(tray).toHaveCSS('height', '0px')
 }

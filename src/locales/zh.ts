@@ -1078,6 +1078,7 @@ export default {
     newest: '最近下单',
     hours: '下单已 {n} 小时',
     since: '下单时间',
+    retryRefresh: '重试',
     updated: '更新于',
     layout: '模块布局',
     density: '紧凑模式',

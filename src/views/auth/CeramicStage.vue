@@ -9,7 +9,12 @@ import sandSmall from '@/assets/auth/A12F098-512.webp'
 
 // Both sizes are prepared by scripts/login-textures.mjs. Pick one set per scene.
 const connection = (navigator as Navigator & { connection?: { effectiveType?: string; saveData?: boolean } }).connection
-const compact = matchMedia('(max-width: 900px)').matches || /2g|3g/.test(connection?.effectiveType ?? '')
+const slow = /2g|3g/.test(connection?.effectiveType ?? '')
+// The network estimate can change while the entry modules load. Reuse the face already requested.
+const hint = document.querySelector('link[data-login-face]')
+const prepared = hint?.getAttribute('href')
+const compact = prepared === marbleSmall || (prepared !== marble && (matchMedia('(max-width: 900px)').matches || slow))
+hint?.removeAttribute('data-login-face')
 const products = compact ? [marbleSmall, graphiteSmall, sandSmall] : [marble, graphite, sand]
 const host = ref<HTMLElement>()
 const ready = ref(false)
@@ -52,10 +57,13 @@ async function loadArt() {
   if (cancelled) return
   const images = Array.from(element.querySelectorAll('img'))
   try {
-    // The image preview can paint independently of the 3D module.
-    await Promise.all(images.map((image) => image.decode()))
-    if (!drawableHost()) return
-    const { mountTiles } = await import('./loginTiles')
+    // On constrained links give the image preview the full connection first.
+    const decoded = Promise.all(images.map((image) => image.decode()))
+    if (slow) {
+      await decoded
+      if (!drawableHost()) return
+    }
+    const [, { mountTiles }] = await Promise.all([decoded, import('./loginTiles')])
     if (!drawableHost()) return
     dispose = mountTiles(element, images, pointer, (visible) => {
       ready.value = visible

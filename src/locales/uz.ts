@@ -1087,6 +1087,7 @@ export default {
     newest: 'Avval yangilari',
     hours: '{n} soat oldin',
     since: 'Buyurtma vaqti',
+    retryRefresh: 'Qayta urinish',
     updated: 'Yangilandi',
     layout: 'Joylashuv',
     density: 'Ixcham ko‘rinish',
