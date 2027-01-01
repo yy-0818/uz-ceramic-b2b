@@ -1816,7 +1816,9 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
     inset: 0 0 calc(var(--nav-bottom) - var(--nav-clearance));
     border: 1px solid hsl(var(--border) / 0.8);
     border-radius: 1.375rem;
-    background: hsl(var(--card));
+    background: var(--dock-surface, hsl(var(--card)));
+    -webkit-backdrop-filter: var(--dock-blur, none);
+    backdrop-filter: var(--dock-blur, none);
     box-shadow: var(--shadow-float);
   }
   .cart-dock::after {

@@ -61,10 +61,11 @@ for (const [theme, width] of [
     await page.addStyleTag({ content: ':root { --safe-bottom: 34px; }' })
     const nav = (await page.locator('.mobile-nav').boundingBox())!
     const dock = (await page.locator('.cart-dock').boundingBox())!
-    expect(nav.width).toBeLessThanOrEqual(width - 32)
+    expect(nav.x).toBeGreaterThanOrEqual(12)
+    expect(nav.x).toBeLessThanOrEqual(16)
     expect(nav.width).toBeCloseTo(dock.width)
     expect(nav.x).toBeCloseTo(dock.x)
-    expect(nav.x + nav.width / 2).toBeCloseTo(width / 2)
+    expect(nav.x + nav.width / 2).toBeCloseTo(width / 2, 1)
     expect(844 - nav.y - nav.height).toBeGreaterThanOrEqual(24)
     expect(844 - nav.y - nav.height).toBeLessThan(34)
     expect(nav.y - dock.y - dock.height).toBeCloseTo(6)
@@ -91,6 +92,21 @@ for (const [theme, width] of [
     const stockBox = (await stock.boundingBox())!
     const chat = (await page.locator('.chat-fab').boundingBox())!
     expect(stockBox.x + stockBox.width).toBeLessThan(chat.x)
+    expect(chat.y + chat.height).toBeLessThan(dock.y)
+    const surface = () =>
+      summary.evaluate((el) => {
+        const style = getComputedStyle(el, '::before')
+        return [style.backgroundImage, style.backgroundSize, style.backdropFilter]
+      })
+    // A single glass surface covers both rows only when products pass underneath.
+    await expect.poll(surface).toEqual(['none', 'auto', 'none'])
+    await page.locator('.mobile-samples').evaluate((list) => (list.style.minHeight = '140vh'))
+    await expect
+      .poll(surface)
+      .toEqual([expect.stringMatching(/radial-gradient/), '3px 3px', expect.stringMatching(/blur/)])
+    await expect(page.locator('.mobile-nav')).toHaveCSS('backdrop-filter', 'none')
+    await page.locator('.mobile-samples').evaluate((list) => list.style.removeProperty('min-height'))
+    await expect.poll(surface).toEqual(['none', 'auto', 'none'])
     await cart.click()
     const quantity = page.getByRole('dialog').getByRole('spinbutton')
     await expect(quantity).toHaveValue('58')

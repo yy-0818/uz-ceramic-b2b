@@ -196,6 +196,10 @@ test('mobile navigation reveals dot openings only over page content', async ({ p
   })
   await expect(header).toHaveCSS('background-image', /linear-gradient/)
   await expect(toolbar).toHaveCSS('background-image', 'none')
+  const box = (await toolbar.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(12)
+  expect(box.x).toBeLessThanOrEqual(16)
+  expect(box.x + box.width / 2).toBeCloseTo(page.viewportSize()!.width / 2, 0)
 
   await content.evaluate((element) => {
     element.style.display = ''
@@ -277,6 +281,29 @@ test('touch inputs use a focus-safe font size and page zoom gestures are disable
   expect(gestureAllowed).toBe(false)
 })
 
+test('both product stock columns stay clear of the floating chat button', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body:
+        uiSupabaseModule +
+        `
+        records.v_products_with_colors = [{
+          product_id: 'stock', category: '12F', model: 'A12F003', image_url: null,
+          total_boxes_level1: 736, total_boxes_level2: 157, colors: []
+        }]
+      `,
+    }),
+  )
+  await page.goto('/admin/products')
+  const cells = page.locator('button.catalog-list-cells > .tabular-nums')
+  await expect(cells).toHaveCount(2)
+  const stock = (await cells.last().boundingBox())!
+  const chat = (await page.locator('.chat-fab').boundingBox())!
+  expect(stock.x + stock.width).toBeLessThan(chat.x)
+})
+
 test('mobile accounts scroll from a row through the last account', async ({ page, browserName }) => {
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({
@@ -290,6 +317,8 @@ test('mobile accounts scroll from a row through the last account', async ({ page
   const rows = page.locator('[data-row-menu]')
   await expect(rows).toHaveCount(21)
   const list = page.locator('.accounts-list')
+  const nav = page.locator('.mobile-nav')
+  await expect(nav).toHaveCSS('background-image', /radial-gradient/)
   await expect(list).toHaveCSS('overscroll-behavior-y', 'auto')
   await expect(list).toHaveCSS('overflow-y', 'clip')
   if (browserName === 'chromium') {
@@ -305,13 +334,22 @@ test('mobile accounts scroll from a row through the last account', async ({ page
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await expect.poll(() => page.locator('.accounts-admin-page').evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
   }
+  const chat = page.locator('.chat-fab')
+  await expect(chat).toBeInViewport({ ratio: 1 })
   const tail = await page.locator('.accounts-admin-page').evaluate((el) => {
     el.scrollTop = el.scrollHeight
-    return el.getBoundingClientRect().bottom - el.querySelector('.accounts-list')!.getBoundingClientRect().bottom
+    const bottom = document.querySelector('.mobile-nav')!.getBoundingClientRect().top
+    return bottom - el.querySelector('.accounts-list')!.getBoundingClientRect().bottom
   })
-  expect(tail).toBeLessThanOrEqual(12)
-  await rows.last().scrollIntoViewIfNeeded()
+  expect(tail).toBeGreaterThanOrEqual(0)
+  expect(tail).toBeLessThanOrEqual(16)
+  await expect(nav).toHaveCSS('background-image', 'none')
   await expect(rows.last()).toBeInViewport({ ratio: 1 })
+  const last = (await rows.last().boundingBox())!
+  const fab = (await chat.boundingBox())!
+  expect(last.y + last.height <= fab.y || last.x + last.width <= fab.x).toBe(true)
+  await rows.last().tap()
+  await expect(page.getByRole('menu')).toBeVisible()
 })
 
 test('staff access updates remove a protected page without a new session', async ({ page }) => {

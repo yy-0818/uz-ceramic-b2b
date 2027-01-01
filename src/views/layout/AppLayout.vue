@@ -331,16 +331,26 @@ watch(
       return
     }
 
+    // The account directory scrolls inside the page. Its viewport stays fixed even
+    // when the last row has moved clear of the navigation.
+    const directory = content.querySelector('.accounts-workspace')
     let frame = 0
     const update = () => {
       frame = 0
       const tools = content.querySelector<HTMLElement>('.catalog-tools')
       // Measure sections, never individual product cards.
-      const sections = tools?.parentElement
-        ? Array.from(tools.parentElement.children)
-            .filter((el) => el !== tools && !el.classList.contains('cart-dock'))
-            .map((el) => el.getBoundingClientRect())
-        : [content.getBoundingClientRect()]
+      const siblings = tools?.parentElement?.children
+      const sections: DOMRect[] = []
+      let cart: DOMRect | undefined
+      if (siblings) {
+        for (const el of siblings) {
+          if (el === tools) continue
+          if (el.classList.contains('cart-dock')) cart = el.getBoundingClientRect()
+          else sections.push(el.getBoundingClientRect())
+        }
+      } else {
+        sections.push(content.getBoundingClientRect())
+      }
       const overlaps = (surface: DOMRect, behind: DOMRect) =>
         surface.height > 0 &&
         behind.height > 0 &&
@@ -352,8 +362,12 @@ watch(
       const bar = tools?.getBoundingClientRect()
       headerScrolled.value = sections.some((rect) => overlaps(top, rect))
       toolsCovered.value = !!bar && sections.some((rect) => overlaps(bar, rect))
+      const dock = toolbar?.getBoundingClientRect()
       mobileNavOverContent.value =
-        !!toolbar && overlaps(toolbar.getBoundingClientRect(), content.getBoundingClientRect())
+        !!dock?.height &&
+        (directory
+          ? overlaps(dock, directory.getBoundingClientRect())
+          : sections.some((rect) => overlaps(dock, rect) || (cart && overlaps(cart, rect))))
     }
     const scheduleUpdate = () => {
       if (!frame) frame = requestAnimationFrame(update)
@@ -363,6 +377,10 @@ watch(
     observer.observe(content)
     observer.observe(header)
     if (toolbar) observer.observe(toolbar)
+    if (directory) {
+      observer.observe(directory)
+      content.addEventListener('scroll', scheduleUpdate, { passive: true, capture: true })
+    }
     window.addEventListener('scroll', scheduleUpdate, { passive: true })
     window.addEventListener('resize', scheduleUpdate)
     scheduleUpdate()
@@ -370,6 +388,7 @@ watch(
     onCleanup(() => {
       observer.disconnect()
       cancelAnimationFrame(frame)
+      content.removeEventListener('scroll', scheduleUpdate, true)
       window.removeEventListener('scroll', scheduleUpdate)
       window.removeEventListener('resize', scheduleUpdate)
     })
@@ -434,8 +453,7 @@ const onBack = usePageBack()
     class="studio min-h-dvh flex flex-col md:flex-row"
     :class="{
       'product-detail': productDetail,
-
-      'dock-chat': canChat && hasRowMenus,
+      'chat-by-rows': canChat && hasRowMenus,
     }"
   >
     <!-- Desktop navigation uses the same role-aware destinations as mobile. -->
@@ -533,6 +551,7 @@ const onBack = usePageBack()
       class="workspace flex-1 flex flex-col min-w-0"
       :class="{
         'tools-covered': toolsCovered,
+        'nav-over-content': mobileNavOverContent,
         'gallery-page': route.name === 'showroom',
         'chat-page': route.path === '/chat',
         'stock-page': route.name === 'inventory',
@@ -664,8 +683,8 @@ const onBack = usePageBack()
         v-if="!productDetail && route.path !== '/checkout' && route.name !== 'showroom'"
         ref="mobileNav"
         :aria-label="t('interfaceText.mobileNav')"
-        class="mobile-nav md:hidden fixed inset-x-2 mx-auto z-40"
-        :class="{ 'mobile-nav--over-content': mobileNavOverContent, 'mobile-nav--labels': mobile.showLabels }"
+        class="mobile-nav md:hidden fixed inset-x-0 mx-auto z-40"
+        :class="{ 'mobile-nav--labels': mobile.showLabels }"
         :style="{ '--tab-count': primaryItems.length, '--tab-index': Math.max(0, activeMobileIndex) }"
       >
         <div class="mobile-nav-tabs relative grid items-center h-[var(--nav-height)] px-1">
@@ -724,7 +743,7 @@ const onBack = usePageBack()
         productDetail
           ? { bottom: 'var(--product-chat-bottom)' }
           : route.path === '/catalog'
-            ? { bottom: 'calc(9rem + env(safe-area-inset-bottom))' }
+            ? { bottom: 'var(--chat-bottom, calc(9rem + env(safe-area-inset-bottom)))' }
             : undefined
       "
     />
@@ -903,8 +922,31 @@ const onBack = usePageBack()
 
 @media (max-width: 767px) {
   .studio {
-    /* Keep the icon above the gesture area and share the inset with the adjacent chat button. */
     --nav-bottom: max(2px, calc(var(--safe-bottom) * 0.75));
+    --nav-height: 46px;
+    /* Two border pixels and a six-pixel gap above the navigation. */
+    --nav-clearance: calc(var(--nav-height) + var(--nav-bottom) + 8px);
+    --chat-bottom: calc(var(--nav-clearance) + 0.875rem);
+  }
+  .studio:has(.cart-dock) {
+    --chat-bottom: calc(var(--nav-clearance) + 4.75rem);
+  }
+  .studio :deep(.chat-fab.fixed) {
+    bottom: var(--chat-bottom);
+  }
+  .chat-by-rows :deep(main :is([data-row-menu], .mobile-more)) {
+    margin-inline-end: 2rem;
+  }
+  .workspace {
+    --dock-width: min(30rem, calc(100% - 2 * var(--gutter)));
+  }
+  .workspace:has(.cart-dock) {
+    --dock-tint: 0.4;
+  }
+  .accounts-page :deep(.accounts-admin-page) {
+    margin-bottom: calc(-1 * var(--nav-clearance));
+    padding-bottom: calc(var(--nav-clearance) + 0.5rem);
+    scroll-padding-bottom: var(--nav-clearance);
   }
   .workspace:has(.desk.is-editing) > .mobile-nav {
     display: none;
@@ -912,36 +954,11 @@ const onBack = usePageBack()
   .workspace:has(.desk.is-editing) {
     --nav-clearance: calc(0.75rem + env(safe-area-inset-bottom));
   }
-  /* Keep chat reachable outside the scrolling rows. */
-  .dock-chat .mobile-nav {
-    right: 4rem;
-  }
-  .dock-chat :deep(.chat-fab) {
-    bottom: var(--nav-bottom);
-    right: 0.5rem;
-    border-radius: 50%;
-  }
-  .workspace {
-    --nav-height: 46px;
-    --cart-dock-width: min(21rem, calc(100% - 2rem));
-    /* Two border pixels and a six-pixel gap above the navigation. */
-    --nav-clearance: calc(var(--nav-height) + var(--nav-bottom) + 8px);
-  }
-  /* The cart supplies one continuous surface for the summary and the navigation. */
-  .workspace:has(.cart-dock)::after {
-    content: '';
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 29;
-    height: calc(var(--nav-clearance) + 4rem);
-    pointer-events: none;
-    background: linear-gradient(transparent, hsl(var(--background) / 0.94) 75%, hsl(var(--background)));
-  }
+  /* With a cart, one glass layer behind both rows avoids double blurring. */
   .workspace:has(.cart-dock) > .mobile-nav {
-    max-width: var(--cart-dock-width);
     border-color: transparent;
     border-radius: 0 0 1.375rem 1.375rem;
-    background-color: transparent;
+    background: transparent;
     box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -964,23 +981,22 @@ const onBack = usePageBack()
 }
 
 .mobile-nav {
-  max-width: calc(0.5rem + var(--tab-count) * 4.125rem);
+  max-width: var(--dock-width);
   bottom: var(--nav-bottom);
   border: 1px solid hsl(var(--border) / 0.7);
   border-radius: 1.5rem;
-  background-color: hsl(var(--card));
+  background: var(--dock-surface, hsl(var(--card)));
+  -webkit-backdrop-filter: var(--dock-blur, none);
+  backdrop-filter: var(--dock-blur, none);
   box-shadow:
     inset 0 1px 0 var(--glass-highlight),
     var(--shadow-float);
-}
-.mobile-nav--labels {
-  max-width: min(22rem, calc(0.5rem + var(--tab-count) * 5rem));
 }
 
 .mobile-nav-tabs {
   --tab-gap: 0.125rem;
   margin-inline: auto;
-  max-width: calc(0.5rem + var(--tab-count) * 5.25rem);
+  max-width: calc(0.5rem + var(--tab-count) * 7.5rem);
   gap: var(--tab-gap);
   grid-template-columns: repeat(var(--tab-count), minmax(0, 1fr));
 }
@@ -1080,19 +1096,22 @@ const onBack = usePageBack()
     -webkit-backdrop-filter: blur(24px) saturate(140%);
     backdrop-filter: blur(24px) saturate(140%);
   }
-  .mobile-nav--over-content {
-    background-color: hsl(var(--card) / 0.6);
-    background-image: var(--glass-dots);
-    background-size: 3px 3px;
-    -webkit-backdrop-filter: blur(18px) saturate(130%);
-    backdrop-filter: blur(18px) saturate(130%);
+  .workspace.nav-over-content {
+    --dock-surface: var(--glass-dots) 0 0 / 3px 3px hsl(var(--card) / var(--dock-tint, 0.14));
+    --dock-blur: blur(18px) saturate(145%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .workspace.nav-over-content {
+    --dock-surface: hsl(var(--card));
+    --dock-blur: none;
   }
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .app-header.glass.app-header--scrolled,
-  .workspace.tools-covered :deep(.catalog-tools.glass),
-  .mobile-nav {
+  .workspace.tools-covered :deep(.catalog-tools.glass) {
     background: hsl(var(--card));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;

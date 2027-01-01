@@ -685,6 +685,12 @@ const pullEnabled = onPageRefresh(
   gap: 0.5rem;
 }
 
+@media (max-width: 767px) {
+  .catalog-list-cells {
+    /* Keep the stock column clear of the edge-mounted chat button. */
+    padding-inline-end: 1.125rem;
+  }
+}
 @media (min-width: 1024px) {
   .catalog-list-row {
     display: grid;

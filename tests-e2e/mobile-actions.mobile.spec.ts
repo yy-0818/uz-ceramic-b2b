@@ -171,23 +171,30 @@ test.describe('touch actions in short viewports', () => {
     await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none')
   })
 
-  test('custom navigation keeps chat accessible beside the tabs and clear of row actions', async ({ page }) => {
+  test('custom navigation keeps chat on the right edge above the tabs and clear of row actions', async ({ page }) => {
     await page.addInitScript(() =>
       localStorage.setItem(
         'tileport:nav:admin-1',
         JSON.stringify(['/admin/products', '/admin/accounts', '/inventory']),
       ),
     )
-    await page.setViewportSize({ width: 320, height: 568 })
+    const width = 320
+    await page.setViewportSize({ width, height: 568 })
     for (const path of ['/admin/accounts', '/settings/staff', '/settings/test-customers']) {
       await page.goto(path)
       const chat = page.locator('.chat-fab')
       await expect(chat).toBeInViewport({ ratio: 1 })
       const fab = (await chat.boundingBox())!
       const nav = (await page.locator('.mobile-nav').boundingBox())!
-      expect(fab.x).toBeGreaterThanOrEqual(nav.x + nav.width)
-      expect(fab.y).toBeGreaterThanOrEqual(nav.y)
-      await page.locator('[data-row-menu], main .mobile-more').last().tap()
+      expect(nav.x).toBeGreaterThanOrEqual(12)
+      expect(nav.x).toBeLessThanOrEqual(16)
+      expect(nav.x + nav.width / 2).toBeCloseTo(width / 2, 0)
+      expect(fab.x + fab.width).toBeCloseTo(width, 0)
+      expect(fab.y + fab.height).toBeLessThan(nav.y)
+      const trigger = page.locator('[data-row-menu], main .mobile-more').last()
+      const button = (await trigger.boundingBox())!
+      expect(button.x + button.width).toBeLessThanOrEqual(fab.x)
+      await trigger.tap()
       await expect(page.locator('.menu-surface')).toBeVisible()
       await page.keyboard.press('Escape')
     }
