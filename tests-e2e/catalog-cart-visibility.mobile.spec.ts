@@ -33,6 +33,12 @@ for (const [theme, width] of [
         localStorage.setItem('app:theme', theme)
         localStorage.setItem('catalog:quick', 'true')
         localStorage.setItem('cart:current:admin-1', JSON.stringify([line]))
+        if (theme === 'dark') {
+          localStorage.setItem(
+            'tileport:nav:admin-1',
+            JSON.stringify({ paths: ['/catalog', '/inventory', '/finance/balances', '/orders'], showLabels: true }),
+          )
+        }
       },
       { theme, line },
     )
@@ -51,16 +57,35 @@ for (const [theme, width] of [
     await expect(cart).toHaveCSS('background-image', /linear-gradient/)
     await expect(cart).toHaveCSS('background-color', /^rgb\(/)
     await expect(cart).toHaveCSS('color', 'rgb(255, 255, 255)')
-    // Simulate a phone with a home indicator and check both floating bars together.
+    // Simulate a phone with a home indicator and check both rows of the shared panel.
     await page.addStyleTag({ content: ':root { --safe-bottom: 34px; }' })
     const nav = (await page.locator('.mobile-nav').boundingBox())!
     const dock = (await page.locator('.cart-dock').boundingBox())!
-    expect(nav.width).toBeLessThan(width - 32)
+    expect(nav.width).toBeLessThanOrEqual(width - 32)
+    expect(nav.width).toBeCloseTo(dock.width)
+    expect(nav.x).toBeCloseTo(dock.x)
     expect(nav.x + nav.width / 2).toBeCloseTo(width / 2)
     expect(844 - nav.y - nav.height).toBeGreaterThanOrEqual(24)
     expect(844 - nav.y - nav.height).toBeLessThan(34)
     expect(nav.y - dock.y - dock.height).toBeCloseTo(6)
-    await expect(page.locator('.cart-dock')).toContainText('83.52 ㎡')
+    const summary = page.locator('.cart-dock')
+    await expect(summary).toContainText('83.52 ㎡')
+    const panelHeight = await summary.evaluate((el) => parseFloat(getComputedStyle(el, '::before').height))
+    expect(panelHeight).toBeCloseTo(nav.y + nav.height - dock.y)
+    const tabs = page.locator('.mobile-nav a')
+    await expect(tabs).toHaveCount(theme === 'dark' ? 5 : 4)
+    expect(await tabs.evaluateAll((links) => links.every((a) => a.clientWidth >= 44 && a.clientHeight >= 44))).toBe(
+      true,
+    )
+    if (theme === 'dark') {
+      await expect(tabs.last()).toHaveText('我的工作台')
+      expect(
+        await tabs
+          .last()
+          .locator('span')
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true)
+    }
     const stock = page.locator('.mobile-samples .quick-model').getByText('73 箱', { exact: true })
     await expect(stock).toBeVisible()
     const stockBox = (await stock.boundingBox())!
@@ -79,5 +104,37 @@ for (const [theme, width] of [
     await expect(quantity).toHaveValue('58')
     await page.locator('.dialog-overlay').click({ position: { x: 10, y: 10 } })
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    await summary.getByRole('button', { name: /58 箱/ }).click()
+    await expect(quantity).toHaveValue('58')
+    await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click()
+    await tabs.last().click()
+    await expect(page.locator('.desk')).toBeVisible()
+    await expect(summary).toHaveCount(0)
+    await tabs.first().click()
+    await expect(summary).toContainText('83.52 ㎡')
   })
 }
+
+test('on a narrow phone large order totals wrap before the checkout label', async ({ page, baseURL }) => {
+  test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local mocked UI only')
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.addInitScript(
+    (item) => {
+      localStorage.setItem('app:locale', 'zh')
+      localStorage.setItem('cart:current:admin-1', JSON.stringify([item]))
+    },
+    { ...line, boxes: 1538 },
+  )
+  await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: customer }),
+  )
+  await page.goto('/catalog')
+  const dock = page.locator('.cart-dock')
+  await expect(dock).toContainText('2214.72 ㎡')
+  const boxes = (await dock.getByText('1538 箱').boundingBox())!
+  const area = (await dock.getByText('2214.72 ㎡').boundingBox())!
+  expect(area.x).toBeCloseTo(boxes.x)
+  expect(area.y).toBeGreaterThan(boxes.y)
+  const checkout = dock.getByRole('button', { name: '去下单' })
+  await expect(checkout).toHaveCSS('height', '44px')
+})

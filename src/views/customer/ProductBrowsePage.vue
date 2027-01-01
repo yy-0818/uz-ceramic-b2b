@@ -1354,15 +1354,20 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
     >
       <button
         type="button"
-        class="flex min-w-0 flex-wrap items-center gap-x-3 px-2 text-sm font-semibold min-h-11 [overflow-wrap:anywhere]"
+        class="flex min-w-0 items-center gap-x-2 md:gap-x-3 px-2 text-sm font-semibold min-h-11 [overflow-wrap:anywhere]"
         :disabled="openingCart || showingFinderPage"
         @click="openCart"
       >
-        <ShoppingCart class="hidden sm:block w-5 h-5" />
-        <span v-change="cartTotalBoxes">{{ fmtQuantity(cartTotalBoxes) }} {{ t('customer.catalog.box') }}</span>
-        <span v-change="cartTotalM2" class="text-emerald-100">{{ fmtM2(cartTotalM2) }}</span>
+        <ShoppingCart class="size-5 shrink-0 text-primary md:text-white" aria-hidden="true" />
+        <span class="flex min-w-0 flex-wrap items-center gap-x-2 md:gap-x-3 text-start">
+          <span v-change="cartTotalBoxes">{{ fmtQuantity(cartTotalBoxes) }} {{ t('customer.catalog.box') }}</span>
+          <span v-change="cartTotalM2" class="text-muted-foreground md:text-emerald-100">{{ fmtM2(cartTotalM2) }}</span>
+        </span>
       </button>
-      <Button class="min-h-11 h-auto whitespace-normal max-w-[55%] gap-2 px-4 sm:px-6 font-bold" @click="goCheckout">
+      <Button
+        class="min-h-11 h-auto max-md:shrink-0 whitespace-normal max-w-[55%] gap-2 px-4 sm:px-6 font-bold"
+        @click="goCheckout"
+      >
         {{ t('customer.cart.checkoutBtn') }}
         <ArrowRight class="size-4 shrink-0" aria-hidden="true" />
       </Button>
@@ -1796,6 +1801,37 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
   box-shadow: none;
   background: #f1faf6;
   color: #104d3e;
+}
+@media (max-width: 767px) {
+  .cart-dock {
+    background: transparent;
+    color: hsl(var(--foreground));
+    box-shadow: none;
+  }
+  /* Extend only the background, keeping the measured checkout row and tab hit areas independent. */
+  .cart-dock::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 calc(var(--nav-bottom) - var(--nav-clearance));
+    border: 1px solid hsl(var(--border) / 0.8);
+    border-radius: 1.375rem;
+    background: hsl(var(--card));
+    box-shadow: var(--shadow-float);
+  }
+  .cart-dock::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0.875rem;
+    bottom: -3px;
+    height: 1px;
+    background: hsl(var(--border) / 0.7);
+  }
+  .cart-dock .pressable {
+    border-radius: 0.9375rem;
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+  }
 }
 .cart-receipt {
   max-width: min(24rem, calc(100vw - 2rem));

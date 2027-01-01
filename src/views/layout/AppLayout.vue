@@ -690,7 +690,7 @@ const onBack = usePageBack()
             >
               {{ chatUnread }}
             </span>
-            <span v-if="mobile.showLabels" class="max-w-full truncate px-1">{{ it.name }}</span>
+            <span v-if="mobile.showLabels" class="max-w-full truncate">{{ it.name }}</span>
           </RouterLink>
         </div>
       </nav>
@@ -923,8 +923,28 @@ const onBack = usePageBack()
   }
   .workspace {
     --nav-height: 46px;
+    --cart-dock-width: min(21rem, calc(100% - 2rem));
     /* Two border pixels and a six-pixel gap above the navigation. */
     --nav-clearance: calc(var(--nav-height) + var(--nav-bottom) + 8px);
+  }
+  /* The cart supplies one continuous surface for the summary and the navigation. */
+  .workspace:has(.cart-dock)::after {
+    content: '';
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 29;
+    height: calc(var(--nav-clearance) + 4rem);
+    pointer-events: none;
+    background: linear-gradient(transparent, hsl(var(--background) / 0.94) 75%, hsl(var(--background)));
+  }
+  .workspace:has(.cart-dock) > .mobile-nav {
+    max-width: var(--cart-dock-width);
+    border-color: transparent;
+    border-radius: 0 0 1.375rem 1.375rem;
+    background-color: transparent;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .workspace > main:has(> .fill-page),
   .fill-page {
@@ -959,8 +979,15 @@ const onBack = usePageBack()
 
 .mobile-nav-tabs {
   --tab-gap: 0.125rem;
+  margin-inline: auto;
+  max-width: calc(0.5rem + var(--tab-count) * 5.25rem);
   gap: var(--tab-gap);
   grid-template-columns: repeat(var(--tab-count), minmax(0, 1fr));
+}
+@media (max-width: 359px) {
+  .mobile-nav--labels .mobile-nav-item {
+    font-size: 10px;
+  }
 }
 
 .mobile-nav-item {

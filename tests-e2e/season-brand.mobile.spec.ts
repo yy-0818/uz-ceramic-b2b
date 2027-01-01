@@ -218,7 +218,9 @@ test('seasonal pull mark tracks the gesture and finishes the customer refresh wi
   await expect(tile).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
   await page.evaluate(() => Reflect.get(window, 'finishBrandRead')())
-  await expect(page.locator('main > .tile-pull[data-state="done"] [data-refresh-mark]')).toBeVisible()
+  // The success mark lasts 380ms, shorter than the default visibility retry interval.
+  const doneMark = page.locator('main > .tile-pull[data-state="done"] [data-refresh-mark]')
+  await expect.poll(() => doneMark.isVisible(), { intervals: [50] }).toBe(true)
   await expect(tray).toHaveAttribute('data-state', 'idle')
   await expect(tray).toHaveCSS('height', '0px')
 })
