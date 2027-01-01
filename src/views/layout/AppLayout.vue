@@ -8,7 +8,7 @@ import { brandIcon } from '@/composables/useSeason'
 import TilePullRefresh from '@/components/ui/TilePullRefresh.vue'
 import QuickSearch from './QuickSearch.vue'
 import { provideFields } from './quick'
-import { useLocalStorage } from '@vueuse/core'
+import { isIOS, refAutoReset, useLocalStorage } from '@vueuse/core'
 provideFields()
 import { provideSales } from '@/views/trade/access'
 import { ShoppingBag, Store, ChevronDown } from 'lucide-vue-next'
@@ -71,6 +71,16 @@ const chatModel = ref<{ owner: string; model: string; path: string } | null>(nul
 provide(catalogContext, chatModel)
 provide(showroomChatDock, ref<HTMLElement | null>(null))
 const productDetail = computed(() => route.path === '/catalog' && !!(route.query.product || route.query.model))
+const catalogPage = computed(() => route.path === '/catalog' && !productDetail.value)
+const catalogScrolling = ref(false)
+const cartRowHeight = ref(0)
+// Only hold the raised dock when a tap on it would blur search before the click fires.
+const holdDock = refAutoReset(false, 350)
+function onDockPress(event: PointerEvent) {
+  if (!isIOS || !catalogPage.value || !document.activeElement?.matches('.catalog-search input')) return
+  if (event.target instanceof Element && event.target.closest('.cart-dock, .mobile-nav, .chat-fab, .cart-receipt'))
+    holdDock.value = true
+}
 const { account, appUser, authUser, isAdmin, signOut } = useAuth()
 const uiKey = computed(() => ['tp:ui3', appUser.value?.id, account.value?.id, account.value?.parent_id].join(':'))
 const preferences = useLocalStorage<Record<string, { compact?: boolean; density?: string }>>('tp:ui3:preferences', {})
@@ -334,6 +344,15 @@ watch(
     // The account directory scrolls inside the page. Its viewport stays fixed even
     // when the last row has moved clear of the navigation.
     const directory = content.querySelector('.accounts-workspace')
+    const slidingChat = window.matchMedia('(max-width: 767px) and (prefers-reduced-motion: no-preference)')
+    let scrollEnd: ReturnType<typeof setTimeout>
+    const onScroll = () => {
+      scheduleUpdate()
+      if (!catalogPage.value || !slidingChat.matches) return
+      catalogScrolling.value = true
+      clearTimeout(scrollEnd)
+      scrollEnd = setTimeout(() => (catalogScrolling.value = false), 550)
+    }
     let frame = 0
     const update = () => {
       frame = 0
@@ -344,13 +363,15 @@ watch(
       let cart: DOMRect | undefined
       if (siblings) {
         for (const el of siblings) {
-          if (el === tools) continue
+          if (el === tools || el.classList.contains('cart-receipt')) continue
           if (el.classList.contains('cart-dock')) cart = el.getBoundingClientRect()
           else sections.push(el.getBoundingClientRect())
         }
       } else {
         sections.push(content.getBoundingClientRect())
+        if (catalogPage.value) cart = content.querySelector('.cart-dock')?.getBoundingClientRect()
       }
+      cartRowHeight.value = cart?.height ?? 0
       const overlaps = (surface: DOMRect, behind: DOMRect) =>
         surface.height > 0 &&
         behind.height > 0 &&
@@ -381,7 +402,7 @@ watch(
       observer.observe(directory)
       content.addEventListener('scroll', scheduleUpdate, { passive: true, capture: true })
     }
-    window.addEventListener('scroll', scheduleUpdate, { passive: true })
+    window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', scheduleUpdate)
     scheduleUpdate()
 
@@ -389,7 +410,9 @@ watch(
       observer.disconnect()
       cancelAnimationFrame(frame)
       content.removeEventListener('scroll', scheduleUpdate, true)
-      window.removeEventListener('scroll', scheduleUpdate)
+      window.removeEventListener('scroll', onScroll)
+      clearTimeout(scrollEnd)
+      catalogScrolling.value = false
       window.removeEventListener('resize', scheduleUpdate)
     })
   },
@@ -453,8 +476,15 @@ const onBack = usePageBack()
     class="studio min-h-dvh flex flex-col md:flex-row"
     :class="{
       'product-detail': productDetail,
+      'catalog-page': catalogPage,
+      'catalog-chat': catalogPage && (canChat || (pilotUser && pilotUser === appUser?.id)),
+      'catalog-scrolling': catalogScrolling,
+      'catalog-ios': catalogPage && isIOS,
+      'hold-dock': holdDock,
       'chat-by-rows': canChat && hasRowMenus,
     }"
+    :style="catalogPage && cartRowHeight ? { '--cart-row-height': cartRowHeight + 'px' } : undefined"
+    @pointerdown.capture="onDockPress"
   >
     <!-- Desktop navigation uses the same role-aware destinations as mobile. -->
     <aside
@@ -929,10 +959,52 @@ const onBack = usePageBack()
     --chat-bottom: calc(var(--nav-clearance) + 0.875rem);
   }
   .studio:has(.cart-dock) {
-    --chat-bottom: calc(var(--nav-clearance) + 4.75rem);
+    --chat-bottom: calc(var(--nav-clearance) + var(--cart-row-height, 56px) + 20px);
   }
   .studio :deep(.chat-fab.fixed) {
     bottom: var(--chat-bottom);
+  }
+  /* Keep the same text column while the chat opens and closes. */
+  .catalog-chat {
+    --catalog-chat-inset: calc(3rem + 6px);
+  }
+  /* Only the painted tab slides. Keep the 48px target and unread badge in the viewport. */
+  .catalog-page :deep(.chat-fab.fixed) {
+    background: transparent;
+    color: hsl(var(--primary));
+    box-shadow: none;
+  }
+  .catalog-page :deep(.chat-fab.fixed)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: hsl(var(--accent));
+    border: 1px solid hsl(var(--primary) / 0.22);
+    border-right: 0;
+    box-shadow: 0 2px 10px rgb(10 50 40 / 0.12);
+  }
+  .catalog-page :deep(.chat-fab.fixed > svg) {
+    width: 22px;
+    height: 22px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .catalog-page :deep(.chat-fab.fixed)::before,
+    .catalog-page :deep(.chat-fab.fixed > svg) {
+      transition: transform 180ms ease-out;
+    }
+    .catalog-scrolling :deep(.chat-fab.fixed:not(:focus-visible, :active))::before {
+      transform: translateX(12px);
+    }
+    .catalog-scrolling :deep(.chat-fab.fixed:not(:focus-visible, :active) > svg) {
+      transform: translateX(6px);
+    }
+  }
+  /* In iOS search the accessory strip can cover the home indicator and the tab icons. */
+  .catalog-ios:has(.catalog-search input:focus),
+  .catalog-ios.hold-dock {
+    --nav-bottom: max(3.75rem, var(--safe-bottom));
   }
   .chat-by-rows :deep(main :is([data-row-menu], .mobile-more)) {
     margin-inline-end: 2rem;
@@ -940,8 +1012,14 @@ const onBack = usePageBack()
   .workspace {
     --dock-width: min(30rem, calc(100% - 2 * var(--gutter)));
   }
-  .workspace:has(.cart-dock) {
-    --dock-tint: 0.4;
+  .catalog-page .workspace::after {
+    content: '';
+    position: fixed;
+    z-index: 29;
+    pointer-events: none;
+    inset: auto 0 0;
+    height: calc(var(--nav-bottom) + 12px);
+    background: linear-gradient(transparent, hsl(var(--background)) 12px);
   }
   .accounts-page :deep(.accounts-admin-page) {
     margin-bottom: calc(-1 * var(--nav-clearance));
@@ -962,6 +1040,14 @@ const onBack = usePageBack()
     box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+  .workspace:has(.cart-dock) > .mobile-nav::after {
+    content: '';
+    position: absolute;
+    inset: -5px 0.875rem auto;
+    height: 1px;
+    pointer-events: none;
+    background: hsl(var(--foreground) / 0.08);
   }
   .workspace > main:has(> .fill-page),
   .fill-page {
@@ -1097,15 +1183,51 @@ const onBack = usePageBack()
     backdrop-filter: blur(24px) saturate(140%);
   }
   .workspace.nav-over-content {
-    --dock-surface: var(--glass-dots) 0 0 / 3px 3px hsl(var(--card) / var(--dock-tint, 0.14));
+    --dock-surface: var(--glass-dots) 0 0 / 3px 3px hsl(var(--card) / 0.14);
     --dock-blur: blur(18px) saturate(145%);
+  }
+  @media (max-width: 767px) {
+    .catalog-page .workspace {
+      --dock-blur: blur(23px) saturate(135%);
+      --dock-surface: var(--glass-dots) 0 0 / 3px 3px hsl(var(--card) / 0.2);
+      --dock-veil: 0.92;
+      --dock-shadow: 0 6px 22px -10px rgb(12 42 36 / 0.16), 0 1px 4px rgb(12 42 36 / 0.04);
+    }
+    .catalog-page .nav-over-content {
+      --dock-veil: 0;
+    }
+    .catalog-page .workspace:has(.cart-dock) {
+      /* Protect totals from high-contrast thumbnails, leaving the icons more translucent. */
+      --dock-surface:
+        linear-gradient(
+          hsl(var(--card) / 0.44) calc(100% - var(--nav-height) - 12px),
+          hsl(var(--card) / 0.2) calc(100% - var(--nav-height) + 6px)
+        ),
+        var(--glass-dots) 0 0 / 3px 3px;
+    }
+    .catalog-page .workspace:not(:has(.cart-dock)) > .mobile-nav {
+      box-shadow: var(--dock-shadow);
+    }
+    .catalog-page .workspace:not(:has(.cart-dock)) > .mobile-nav::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      background: hsl(var(--card));
+      opacity: var(--dock-veil);
+      transition: opacity 180ms ease;
+    }
   }
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .workspace.nav-over-content {
+  .workspace.nav-over-content,
+  .catalog-page .workspace,
+  .catalog-page .workspace:has(.cart-dock) {
     --dock-surface: hsl(var(--card));
     --dock-blur: none;
+    --dock-veil: 0;
   }
 }
 

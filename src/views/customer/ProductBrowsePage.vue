@@ -1009,8 +1009,7 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
                   @click="openModel(p, true)"
                 >
                   <strong class="block text-sm">{{ p.model }}</strong>
-                  <!-- Keep the stock count clear of the floating chat button as rows scroll past. -->
-                  <span class="flex flex-wrap items-center justify-between gap-x-1 pr-8 text-xs">
+                  <span class="flex flex-wrap items-center justify-between gap-x-1 text-xs">
                     <CatalogBoxRates :product="p" />
                     <span class="rounded-md bg-primary/[0.07] px-1.5 py-0.5 font-semibold text-primary">
                       {{ availableBoxes(p).toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }}
@@ -1041,11 +1040,11 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
                   media-class="aspect-square !h-auto rounded-xl [&>img]:[scale:1.32]"
                 />
                 <span class="mt-2 block text-[15px] font-semibold leading-tight">{{ p.model }}</span>
-                <span class="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-xs tabular-nums">
+                <span class="tile-stock mt-1 flex flex-wrap items-baseline gap-x-1.5 text-xs tabular-nums">
                   <strong :class="availableBoxes(p) ? 'text-primary' : 'text-muted-foreground'">
                     {{ availableBoxes(p).toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }}
                   </strong>
-                  <span class="text-muted-foreground">{{ stockArea(p) }}</span>
+                  <span class="tile-area text-muted-foreground">{{ stockArea(p) }}</span>
                 </span>
               </button>
             </div>
@@ -1354,7 +1353,7 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
     >
       <button
         type="button"
-        class="flex min-w-0 items-center gap-x-2 md:gap-x-3 px-2 text-sm font-semibold min-h-11 [overflow-wrap:anywhere]"
+        class="cart-totals flex min-w-0 items-center gap-x-2 md:gap-x-3 px-2 text-sm font-semibold min-h-11 [overflow-wrap:anywhere]"
         :disabled="openingCart || showingFinderPage"
         @click="openCart"
       >
@@ -1492,7 +1491,81 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
   max-height: max(44px, calc(100dvh - var(--rail-top) - var(--nav-clearance, 4rem) - var(--rail-dock) - 0.75rem));
   scrollbar-width: none;
 }
+@media (max-width: 767px) {
+  /* Count the page gutter and card border once. Keep photos and tap targets full width. */
+  .catalog {
+    --chat-overlap: max(0px, var(--catalog-chat-inset, 0px) - var(--gutter) - 1px);
+  }
+  .sample-panel .quick-model {
+    padding-inline-end: max(0px, var(--chat-overlap) - 0.5rem);
+  }
+  .photo-card:nth-child(even) > span {
+    margin-inline-end: max(0px, var(--chat-overlap) - 0.5rem);
+  }
+  .quick-row .quick-model {
+    padding-inline-end: max(0px, var(--chat-overlap) - 0.75rem);
+    overflow-wrap: anywhere;
+  }
+  .quick-description :deep(.whitespace-nowrap),
+  .model-list :deep(.tile-stock .whitespace-nowrap) {
+    white-space: normal;
+  }
+  .quick-description {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .model-list :deep(.tile-caption) {
+    padding-inline-end: max(0.5rem, var(--card-text-inset, 0px));
+  }
+  .model-list :deep(.tile-details) {
+    padding-inline-end: max(0.75rem, var(--card-text-inset, 0px));
+    overflow-wrap: anywhere;
+  }
+  .photo-card .tile-area,
+  .model-list :deep(.tile-area) {
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 430px) {
+  /* Match the stock and area baselines across both columns on phones. */
+  .photo-card .tile-stock,
+  .model-list :deep(.tile-stock) {
+    flex-direction: column;
+    align-items: flex-start;
+    row-gap: 0.25rem;
+  }
+  .model-list :deep(.tile-area) {
+    text-align: start;
+  }
+}
+@media (max-width: 359px) {
+  .model-list :deep(.tile-stock > .rounded-full) {
+    padding-inline: 0.375rem;
+  }
+  .model-list :deep(.tile-stock svg) {
+    display: none;
+  }
+  .sample-panel .tile-grid {
+    column-gap: 0.5rem;
+  }
+  .photo-card .tile-stock {
+    font-size: 0.6875rem;
+    letter-spacing: -0.01em;
+  }
+}
+@media (min-width: 640px) and (max-width: 767px) {
+  .model-list .tile-card:nth-child(3n) {
+    --card-text-inset: var(--chat-overlap);
+  }
+  .category-card:nth-child(even) {
+    padding-inline-end: max(0.75rem, var(--chat-overlap));
+  }
+}
 @media (max-width: 639px) {
+  .model-list .tile-card:nth-child(even) {
+    --card-text-inset: var(--chat-overlap);
+  }
   .catalog-home.browse-tools {
     padding-inline: 0.5rem;
     border-radius: 1.25rem;
@@ -1803,36 +1876,61 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
   color: #104d3e;
 }
 @media (max-width: 767px) {
+  .browse-tools .catalog-cart.cart-filled {
+    color: hsl(var(--accent-foreground));
+    background: hsl(var(--accent));
+    box-shadow: inset 0 0 0 1px hsl(var(--primary) / 0.1);
+  }
+  .browse-tools .cart-filled .cart-count {
+    border-color: hsl(var(--primary) / 0.23);
+  }
+  .browse-tools .cart-dot {
+    background: hsl(var(--primary));
+    box-shadow: 0 0 0 2px hsl(var(--accent));
+  }
   .cart-dock {
     background: transparent;
     color: hsl(var(--foreground));
     box-shadow: none;
   }
   /* Extend only the background, keeping the measured checkout row and tab hit areas independent. */
-  .cart-dock::before {
+  .cart-dock::before,
+  .cart-dock::after {
     content: '';
     position: absolute;
     z-index: -1;
     inset: 0 0 calc(var(--nav-bottom) - var(--nav-clearance));
-    border: 1px solid hsl(var(--border) / 0.8);
     border-radius: 1.375rem;
+    pointer-events: none;
+  }
+  .cart-dock::before {
+    border: 1px solid hsl(var(--border) / 0.7);
     background: var(--dock-surface, hsl(var(--card)));
     -webkit-backdrop-filter: var(--dock-blur, none);
     backdrop-filter: var(--dock-blur, none);
-    box-shadow: var(--shadow-float);
+    box-shadow: var(--dock-shadow, var(--shadow-float));
   }
+  /* Fade a solid veil rather than animating a second backdrop filter. */
   .cart-dock::after {
-    content: '';
-    position: absolute;
-    inset-inline: 0.875rem;
-    bottom: -3px;
-    height: 1px;
-    background: hsl(var(--border) / 0.7);
+    border: 1px solid transparent;
+    background: padding-box hsl(var(--card));
+    opacity: var(--dock-veil, 0);
+    transition: opacity 180ms ease;
+  }
+  /* Soften the dots behind the numbers only, especially over light tiles in dark mode. */
+  .cart-totals {
+    background: radial-gradient(ellipse 84% 74% at center, hsl(var(--card) / 0.54) 40%, transparent 76%);
+  }
+  .cart-totals .text-muted-foreground {
+    color: hsl(var(--foreground) / 0.77);
   }
   .cart-dock .pressable {
     border-radius: 0.9375rem;
     background: hsl(var(--primary));
     color: hsl(var(--primary-foreground));
+  }
+  .cart-receipt {
+    right: max(0.75rem, var(--catalog-chat-inset, 0px));
   }
 }
 .cart-receipt {

@@ -24,7 +24,11 @@ for (const [theme, width] of [
   ['light', 390],
   ['dark', 320],
 ] as const) {
-  test(`filled cart stays legible when global button styles load last (${theme})`, async ({ page, baseURL }) => {
+  test(`filled cart stays legible when global button styles load last (${theme})`, async ({
+    page,
+    baseURL,
+    isMobile,
+  }) => {
     test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname), 'Local mocked UI only')
     await page.setViewportSize({ width, height: 844 })
     await page.addInitScript(
@@ -54,9 +58,17 @@ for (const [theme, width] of [
     await page
       .locator('style[data-vite-dev-id$="/src/assets/main.css"]')
       .evaluate((style) => document.head.append(style))
-    await expect(cart).toHaveCSS('background-image', /linear-gradient/)
-    await expect(cart).toHaveCSS('background-color', /^rgb\(/)
-    await expect(cart).toHaveCSS('color', 'rgb(255, 255, 255)')
+    await expect(cart).toHaveCSS('background-image', 'none')
+    const accent = await cart.evaluate((el) => {
+      const swatch = document.createElement('div')
+      swatch.style.cssText = 'color:hsl(var(--accent-foreground));background:hsl(var(--accent))'
+      el.append(swatch)
+      const colors = [getComputedStyle(swatch).color, getComputedStyle(swatch).backgroundColor]
+      swatch.remove()
+      return colors
+    })
+    await expect(cart).toHaveCSS('background-color', accent[1])
+    await expect(cart).toHaveCSS('color', accent[0])
     // Simulate a phone with a home indicator and check both rows of the shared panel.
     await page.addStyleTag({ content: ':root { --safe-bottom: 34px; }' })
     const nav = (await page.locator('.mobile-nav').boundingBox())!
@@ -71,6 +83,7 @@ for (const [theme, width] of [
     expect(nav.y - dock.y - dock.height).toBeCloseTo(6)
     const summary = page.locator('.cart-dock')
     await expect(summary).toContainText('83.52 ㎡')
+    await expect(summary.getByRole('button', { name: /58 箱/ })).toHaveCSS('background-image', /radial-gradient/)
     const boxes = (await summary.getByText('58 箱').boundingBox())!
     const area = (await summary.getByText('83.52 ㎡').boundingBox())!
     expect(area.y).toBeCloseTo(boxes.y)
@@ -97,20 +110,52 @@ for (const [theme, width] of [
     const chat = (await page.locator('.chat-fab').boundingBox())!
     expect(stockBox.x + stockBox.width).toBeLessThan(chat.x)
     expect(chat.y + chat.height).toBeLessThan(dock.y)
-    const surface = () =>
-      summary.evaluate((el) => {
-        const style = getComputedStyle(el, '::before')
-        return [style.backgroundImage, style.backgroundSize, style.backdropFilter]
-      })
-    // A single glass surface covers both rows only when products pass underneath.
-    await expect.poll(surface).toEqual(['none', 'auto', 'none'])
+    const veil = () => summary.evaluate((el) => getComputedStyle(el, '::after').opacity)
+    // A single blur spans both rows. Only the veil fades when a row passes underneath.
+    await expect.poll(veil).toBe('0.92')
     await page.locator('.mobile-samples').evaluate((list) => (list.style.minHeight = '140vh'))
-    await expect
-      .poll(surface)
-      .toEqual([expect.stringMatching(/radial-gradient/), '3px 3px', expect.stringMatching(/blur/)])
+    await expect.poll(veil).toBe('0')
+    const glass = await summary.evaluate((el) => {
+      const style = getComputedStyle(el, '::before')
+      return [
+        style.backgroundImage,
+        style.backgroundSize,
+        style.backdropFilter,
+        getComputedStyle(el, '::after').transitionDuration,
+      ]
+    })
+    expect(glass).toEqual([
+      expect.stringMatching(/linear-gradient.*radial-gradient/),
+      expect.stringContaining('3px 3px'),
+      expect.stringContaining('blur(23px)'),
+      '0.18s',
+    ])
     await expect(page.locator('.mobile-nav')).toHaveCSS('backdrop-filter', 'none')
+    const fab = page.locator('.chat-fab')
+    await page.evaluate(() => window.scrollTo(0, 120))
+    const offset = () => fab.evaluate((el) => getComputedStyle(el, '::before').transform)
+    await expect.poll(offset).not.toBe('none')
+    expect((await fab.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await expect.poll(offset).toBe('none')
+    await page.evaluate(() => window.scrollTo(0, 0))
+    const safety = await page.locator('.workspace').evaluate((el) => {
+      const style = getComputedStyle(el, '::after')
+      return [style.backgroundImage, style.pointerEvents, parseFloat(style.height)]
+    })
+    expect(safety).toEqual([expect.stringMatching(/linear-gradient/), 'none', expect.any(Number)])
+    expect(safety[2]).toBeGreaterThanOrEqual(844 - nav.y - nav.height)
     await page.locator('.mobile-samples').evaluate((list) => list.style.removeProperty('min-height'))
-    await expect.poll(surface).toEqual(['none', 'auto', 'none'])
+    await expect.poll(veil).toBe('0.92')
+    const search = page.getByRole('searchbox')
+    await search.focus()
+    if (isMobile) {
+      const raised = (await page.locator('.mobile-nav').boundingBox())!
+      expect(844 - raised.y - raised.height).toBeGreaterThanOrEqual(56)
+      expect(raised.y - (await summary.boundingBox())!.y - dock.height).toBeCloseTo(6)
+    }
+    await search.blur()
+    await expect.poll(async () => (await summary.boundingBox())!.y).toBeCloseTo(dock.y)
     await cart.click()
     const quantity = page.getByRole('dialog').getByRole('spinbutton')
     await expect(quantity).toHaveValue('58')
@@ -124,10 +169,17 @@ for (const [theme, width] of [
     await expect(quantity).toHaveValue('58')
     await page.locator('.dialog-overlay').click({ position: { x: 10, y: 10 } })
     await expect(page.getByRole('dialog')).toHaveCount(0)
-    await summary.getByRole('button', { name: /58 箱/ }).click()
+    const cartSummary = summary.getByRole('button', { name: /58 箱/ })
+    if (isMobile) {
+      await search.tap()
+      await cartSummary.tap()
+    } else await cartSummary.click()
     await expect(quantity).toHaveValue('58')
     await page.getByRole('dialog').getByRole('button', { name: '关闭', exact: true }).click()
-    await tabs.last().click()
+    if (isMobile) {
+      await search.tap()
+      await tabs.last().tap()
+    } else await tabs.last().click()
     await expect(page.locator('.desk')).toBeVisible()
     await expect(summary).toHaveCount(0)
     await tabs.first().click()

@@ -26,7 +26,7 @@ const { t, numberLocale } = useI18n()
       variant="list"
       catalog
       media-class="aspect-square !h-auto"
-      caption-class="flex-wrap px-2 pt-3 sm:px-2.5 sm:pt-4"
+      caption-class="tile-caption flex-wrap px-2 pt-3 sm:px-2.5 sm:pt-4"
     >
       <template #badge>
         <Badge class="absolute left-1.5 top-1.5 bg-background/85 px-1.5 py-0.5 text-[10px] text-foreground">
@@ -45,14 +45,14 @@ const { t, numberLocale } = useI18n()
         </p>
       </template>
     </ProductImage>
-    <CardContent class="space-y-2 px-3 pb-3 pt-2 sm:px-4 sm:pb-4">
+    <CardContent class="tile-details space-y-2 px-3 pb-3 pt-2 sm:px-4 sm:pb-4">
       <p v-if="p.reserved_boxes" class="text-xs font-medium tabular-nums text-primary">
         {{ t('inventory.included', { n: p.reserved_boxes.toLocaleString(numberLocale) }) }}
       </p>
       <p v-if="p.remark" class="line-clamp-1 text-xs text-muted-foreground" :title="p.remark">
         {{ p.remark }}
       </p>
-      <div class="flex items-center flex-wrap justify-between gap-2 pt-0.5 text-xs">
+      <div class="tile-stock flex items-center flex-wrap justify-between gap-2 pt-0.5 text-xs">
         <CatalogBoxRates :product="p" />
         <span
           class="inline-flex items-center gap-1 rounded-full px-2 py-1 font-semibold tabular-nums"
@@ -66,7 +66,7 @@ const { t, numberLocale } = useI18n()
           }}
         </span>
       </div>
-      <p v-if="area" class="text-right text-sm font-medium tabular-nums text-muted-foreground">{{ area }}</p>
+      <p v-if="area" class="tile-area text-right text-sm font-medium tabular-nums text-muted-foreground">{{ area }}</p>
     </CardContent>
   </Card>
 </template>
