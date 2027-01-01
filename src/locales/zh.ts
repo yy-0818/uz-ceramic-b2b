@@ -1046,6 +1046,7 @@ export default {
     slotAdded: '已添加，点上方「{name}」可换到首行',
     slotLocked: '固定',
     bottomNav: '底部导航',
+    showNavLabels: '显示图标文字',
     startPage: '登录首页',
     pick: '选择入口',
     advanced: '排序与折叠',

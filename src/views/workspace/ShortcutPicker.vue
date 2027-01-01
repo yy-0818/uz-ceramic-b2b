@@ -14,10 +14,12 @@ import {
   LockKeyhole,
 } from 'lucide-vue-next'
 import { useI18n } from '@/lib/i18n'
+import { MOBILE_NAV_SLOTS, mobileLabel } from '@/lib/mobileNav'
 import { useShortcutDrag } from './useShortcutDrag'
 
 type Link = { to: string; name: string; icon: Component }
 const props = defineProps<{ available: Link[]; selected: Link[]; navigation: boolean }>()
+const showLabels = defineModel<boolean>('showLabels', { default: false })
 const emit = defineEmits<{
   toggle: [path: string]
   move: [from: number, to: number]
@@ -31,13 +33,15 @@ const preview = ref<HTMLElement>()
 const position = ref<number>()
 const candidate = ref<string>()
 const feedback = ref('')
-const slots = computed(() => Array.from({ length: props.navigation ? 3 : 4 }, (_, i) => props.selected[i]))
+const slots = computed(() =>
+  Array.from({ length: props.navigation ? MOBILE_NAV_SLOTS : 4 }, (_, i) => props.selected[i]),
+)
 const paths = computed(() => props.selected.map((item) => item.to))
 const pending = computed(() => props.available.find((item) => item.to === candidate.value))
 const drag = useShortcutDrag(move)
 const { source, target } = drag
 function title(item: Link) {
-  return props.navigation && item.to === '/chat' ? t('chat.nav') : item.name
+  return props.navigation ? mobileLabel(item, t) : item.name
 }
 function slotName(i: number, item?: Link) {
   return t('desk.slotPosition', { n: i + 1, name: item ? title(item) : t('desk.slotAdd') })
@@ -111,7 +115,7 @@ function choose(item: Link) {
     preview.value?.scrollIntoView({ block: 'nearest' })
     return
   }
-  if (props.navigation && props.selected.length >= 3) return pickPosition(item)
+  if (props.navigation && props.selected.length >= MOBILE_NAV_SLOTS) return pickPosition(item)
   const next = paths.value.length
   emit('toggle', item.to)
   cancel(next >= 4 ? t('desk.slotAdded', { name: item.name }) : slotName(next, item))
@@ -134,7 +138,9 @@ function reset(clear = false) {
       <div class="mr-auto">
         <h2 class="text-sm font-semibold">
           {{ t(navigation ? 'desk.bottomNav' : 'desk.pins') }}
-          <span class="text-primary tabular-nums ml-1">{{ selected.length }}{{ navigation ? '/3' : '' }}</span>
+          <span class="text-primary tabular-nums ml-1">
+            {{ navigation ? `${selected.length + 1}/${MOBILE_NAV_SLOTS + 1}` : selected.length }}
+          </span>
         </h2>
         <p class="text-xs text-muted-foreground">{{ t(navigation ? 'desk.slotBrowser' : 'desk.slotAccount') }}</p>
       </div>
@@ -148,7 +154,12 @@ function reset(clear = false) {
     </header>
     <div ref="preview" class="rounded-xl bg-muted/60 p-1.5 scroll-mt-40">
       <p v-if="!navigation" class="pl-1 pb-1 text-xs text-muted-foreground">{{ t('desk.slotFirst') }}</p>
-      <div role="group" class="grid grid-cols-4 gap-1" :aria-label="t('desk.preview')">
+      <div
+        role="group"
+        class="grid gap-1"
+        :class="navigation ? 'grid-cols-5' : 'grid-cols-4'"
+        :aria-label="t('desk.preview')"
+      >
         <div v-for="(item, i) in slots" :key="i" class="relative min-w-0">
           <button
             type="button"
@@ -176,7 +187,9 @@ function reset(clear = false) {
             @contextmenu.prevent
           >
             <component :is="item?.icon ?? Plus" class="rounded-xl bg-card text-primary size-9 p-2" />
-            <span class="max-w-full">{{ item ? title(item) : t('desk.slotAdd') }}</span>
+            <span class="max-w-full" :class="{ 'truncate text-[11px]': navigation }">
+              {{ item ? title(item) : t('desk.slotAdd') }}
+            </span>
           </button>
           <button
             v-if="navigation && item"
@@ -190,13 +203,14 @@ function reset(clear = false) {
         </div>
         <div
           v-if="navigation"
-          class="flex flex-col items-center gap-1 p-1 pt-2 text-xs text-center text-muted-foreground"
+          class="flex min-w-0 flex-col items-center gap-1 pt-2 text-[11px] text-center text-muted-foreground"
+          :title="t('desk.title')"
         >
           <span class="relative">
             <LayoutDashboard class="size-9 p-2" />
             <LockKeyhole class="absolute right-0 top-0 size-3.5" />
           </span>
-          <span>
+          <span class="max-w-full truncate">
             {{ t('desk.title') }}
             <span class="sr-only">· {{ t('desk.slotLocked') }}</span>
           </span>
@@ -220,6 +234,27 @@ function reset(clear = false) {
         </div>
       </div>
     </div>
+    <button
+      v-if="navigation"
+      type="button"
+      role="switch"
+      :aria-checked="showLabels"
+      class="flex w-full items-center justify-between gap-2 min-h-11 px-1 text-left text-sm border-b"
+      @click="showLabels = !showLabels"
+    >
+      {{ t('desk.showNavLabels') }}
+      <span
+        class="flex shrink-0 w-10 rounded-full p-0.5 motion-safe:transition-colors"
+        :class="showLabels ? 'bg-primary' : 'bg-muted-foreground/50'"
+      >
+        <span
+          class="grid place-items-center size-5 rounded-full bg-card text-primary motion-safe:transition-transform"
+          :class="{ 'translate-x-4': showLabels }"
+        >
+          <Check v-if="showLabels" class="size-3.5" aria-hidden="true" />
+        </span>
+      </span>
+    </button>
     <div class="my-1 flex gap-2 items-center">
       <p
         class="text-xs leading-relaxed flex-1 min-w-0"

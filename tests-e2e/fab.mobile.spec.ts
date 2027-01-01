@@ -30,13 +30,17 @@ for (const [role, paths] of Object.entries({
   })
 }
 
-test('workspace keeps chat in navigation and restores the order header button on return', async ({
+test('workspace keeps pinned chat in navigation and restores the order header button on return', async ({
   page,
   baseURL,
   isMobile,
 }) => {
   test.skip(!['localhost', '127.0.0.1'].includes(new URL(baseURL!).hostname))
   await page.setViewportSize({ width: isMobile ? 320 : 1024, height: 720 })
+  if (isMobile)
+    await page.addInitScript(() =>
+      localStorage.setItem('tileport:nav:admin-1', JSON.stringify(['/catalog', '/orders', '/chat'])),
+    )
   const body = uiSupabaseModule + "\nadmin.role='customer';admin.is_super_admin=false"
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (r) =>
     r.fulfill({ contentType: 'application/javascript', body }),

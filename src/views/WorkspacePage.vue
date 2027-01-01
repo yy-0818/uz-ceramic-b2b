@@ -31,7 +31,7 @@ import { provideDeskRefresh } from '@/composables/useDeskRefresh'
 import { useDeskUpdates } from '@/composables/useDeskUpdates'
 import { confirmAction } from '@/composables/useFeedback'
 import { homeOptions, loginHome, saveLoginHome } from '@/lib/loginHome'
-import { saveMobilePaths } from '@/lib/mobileNav'
+import { MOBILE_NAV_SLOTS, saveMobileNav } from '@/lib/mobileNav'
 import { allows, permittedHome } from '@/lib/staffPermissions'
 import { homeByRole } from '@/router/navigation'
 import { supabase } from '@/lib/supabase'
@@ -129,11 +129,18 @@ const home = ref(''),
   storageError = ref(false)
 const draft = ref<string[]>(),
   navDraft = ref<string[] | null>(),
+  navLabels = ref(false),
   work = ref<Layout>(layout.value)
-const navSelection = computed(() => (navDraft.value === null ? mobileDefaults.value : (navDraft.value ?? mobile.value)))
+const navSelection = computed(() =>
+  navDraft.value === null ? mobileDefaults.value : (navDraft.value ?? mobile.value.paths),
+)
 function toggleNav(path: string) {
   const list = navSelection.value
-  navDraft.value = list.includes(path) ? list.filter((p) => p !== path) : [...list, path].slice(0, 3)
+  navDraft.value = list.includes(path) ? list.filter((p) => p !== path) : [...list, path].slice(0, MOBILE_NAV_SLOTS)
+}
+function resetNav() {
+  navDraft.value = null
+  navLabels.value = false
 }
 const defaultPins = computed(() =>
   appUser.value?.is_clerk
@@ -278,6 +285,7 @@ const snapshot = () => ({
   layout: JSON.stringify(work.value),
   pins: JSON.stringify(draft.value),
   nav: JSON.stringify(navDraft.value),
+  navLabels: navLabels.value,
   home: home.value,
 })
 const initial = ref(snapshot())
@@ -289,6 +297,7 @@ function startEditing() {
   homeError.value = storageError.value = false
   draft.value = settings.value.pins?.slice()
   navDraft.value = undefined
+  navLabels.value = mobile.value.showLabels
   initial.value = snapshot()
   editingDevice.value = device.value
 }
@@ -296,6 +305,7 @@ function closeEditor() {
   editingDevice.value = null
   draft.value = undefined
   navDraft.value = undefined
+  navLabels.value = false
   home.value = ''
   homeError.value = storageError.value = false
   work.value = layoutFor(ids.value, narrow.value)
@@ -308,7 +318,8 @@ function commitEditing() {
   homeError.value = now.home !== initial.value.home && !saveLoginHome(appUser.value, home.value)
   if (homeError.value) return
   try {
-    if (target === 'mobile' && navDraft.value !== undefined) saveMobilePaths(uid.value, navDraft.value ?? undefined)
+    if (target === 'mobile' && (navDraft.value !== undefined || now.navLabels !== initial.value.navLabels))
+      saveMobileNav(uid.value, navDraft.value, navLabels.value)
   } catch {
     storageError.value = true
     return
@@ -578,12 +589,13 @@ onPageRefresh(manualRefresh, { context: 'desk', when: () => !editing.value })
           </Card>
           <Card v-else-if="panel === 'nav' && editMobile" class="px-3 pb-3">
             <ShortcutPicker
+              v-model:show-labels="navLabels"
               :available="available"
               :selected="navLinks"
               navigation
               @toggle="toggleNav"
               @set-navigation="navDraft = $event"
-              @reset="navDraft = null"
+              @reset="resetNav"
               @clear="navDraft = []"
             />
           </Card>

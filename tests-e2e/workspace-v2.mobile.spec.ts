@@ -332,7 +332,7 @@ test('workspace settings keep drafts across panels and cancel without changing t
     await expect(desk.locator('#desk-nav')).toBeVisible()
     await shot('nav')
     await settings('从底部导航移除商品').click()
-    await expect(desk.locator('#desk-nav h2')).toContainText('2/3')
+    await expect(desk.locator('#desk-nav h2')).toContainText('3/5')
     await expect(
       desk
         .locator('#desk-nav')

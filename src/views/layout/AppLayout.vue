@@ -15,7 +15,7 @@ import { ShoppingBag, Store, ChevronDown } from 'lucide-vue-next'
 const salesEnabled = provideSales()
 import { allows, accessible } from '@/lib/staffPermissions'
 import { useUsageTracking } from '@/lib/accountUsage'
-import { mobilePaths } from '@/lib/mobileNav'
+import { getMobileNav, mobileLabel } from '@/lib/mobileNav'
 import { deskKey } from '@/lib/desk'
 import { provide, computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { readCustomerDirectory } from '@/lib/customerDirectory'
@@ -146,12 +146,13 @@ const navItems = computed<NavItem[]>(() => {
   return items.filter((item) => appUser.value && accessible(appUser.value, item.to))
 })
 
+const customerTabs = ['/catalog', '/inventory', '/finance/balances']
 const MOBILE_PRIMARY: Record<string, string[]> = {
   clerk: ['/catalog', '/orders', '/inventory'],
   guest: ['/guest/products', '/catalog', '/inventory'],
   admin: ['/admin/products', '/admin/accounts', '/chat'],
-  customer: ['/catalog', '/orders', '/chat'],
-  fin_customer: ['/catalog', '/orders', '/chat'],
+  customer: customerTabs,
+  fin_customer: customerTabs,
 }
 
 const mobileDefaults = computed(() =>
@@ -160,7 +161,7 @@ const mobileDefaults = computed(() =>
   ).filter((path) => navItems.value.some((i) => i.to === path)),
 )
 const mobile = computed(() =>
-  mobilePaths(
+  getMobileNav(
     appUser.value?.id ?? '',
     mobileDefaults.value,
     navItems.value.map((i) => i.to),
@@ -168,7 +169,7 @@ const mobile = computed(() =>
 )
 provide(deskKey, { items: navItems, name: sidebarName, unread: chatUnread, mobile, mobileDefaults })
 const primaryItems = computed<NavItem[]>(() => {
-  const priorities = mobile.value
+  const priorities = mobile.value.paths
   const picked: NavItem[] = []
   for (const to of priorities) {
     const found = navItems.value.find((n) => n.to === to)
@@ -176,8 +177,7 @@ const primaryItems = computed<NavItem[]>(() => {
   }
   const desk = navItems.value.find((n) => n.to === '/workspace')
   if (desk) picked.push(desk)
-  if (isTestCustomer.value) return navItems.value
-  return picked
+  return (isTestCustomer.value ? navItems.value : picked).map((item) => ({ ...item, name: mobileLabel(item, t) }))
 })
 
 const hasRowMenus = computed(
@@ -664,32 +664,33 @@ const onBack = usePageBack()
         v-if="!productDetail && route.path !== '/checkout' && route.name !== 'showroom'"
         ref="mobileNav"
         :aria-label="t('interfaceText.mobileNav')"
-        class="mobile-nav md:hidden fixed inset-x-2 z-40"
-        :class="{ 'mobile-nav--over-content': mobileNavOverContent }"
+        class="mobile-nav md:hidden fixed inset-x-2 mx-auto z-40"
+        :class="{ 'mobile-nav--over-content': mobileNavOverContent, 'mobile-nav--labels': mobile.showLabels }"
+        :style="{ '--tab-count': primaryItems.length, '--tab-index': Math.max(0, activeMobileIndex) }"
       >
-        <div
-          class="mobile-nav-tabs relative grid items-center h-[var(--nav-height)] px-1"
-          :style="{ '--tab-count': primaryItems.length, '--tab-index': Math.max(0, activeMobileIndex) }"
-        >
+        <div class="mobile-nav-tabs relative grid items-center h-[var(--nav-height)] px-1">
           <div class="pointer-events-none absolute inset-x-1 inset-y-0 flex items-center" aria-hidden="true">
-            <div class="mobile-nav-selection h-11 rounded-2xl" :class="{ 'opacity-0': activeMobileIndex < 0 }" />
+            <div class="mobile-nav-selection" :class="{ 'opacity-0': activeMobileIndex < 0 }" />
           </div>
           <RouterLink
             v-for="it in primaryItems"
             :key="it.to"
             :to="it.to"
+            :aria-label="it.name"
+            :aria-description="it.to === '/chat' && chatUnread ? t('chat.unreadCount', { n: chatUnread }) : undefined"
+            :title="it.name"
             :aria-current="isActive(it.to) ? 'page' : undefined"
-            class="mobile-nav-item relative flex flex-col items-center justify-center gap-0 h-11 min-w-0 rounded-2xl text-[11px]"
+            class="mobile-nav-item relative flex flex-col items-center justify-center gap-0 h-11 min-w-0 rounded-full text-[11px]"
             :class="isActive(it.to) ? 'mobile-nav-item--active text-primary' : 'text-muted-foreground'"
           >
-            <component :is="it.icon" class="h-5 w-5" />
+            <component :is="it.icon" :class="mobile.showLabels ? 'size-5' : 'size-[22px]'" aria-hidden="true" />
             <span
               v-if="it.to === '/chat' && chatUnread"
               class="absolute top-0 left-1/2 rounded-full bg-red-600 px-1.5 text-[10px] text-white"
             >
               {{ chatUnread }}
             </span>
-            <span class="max-w-full truncate px-1">{{ it.to === '/chat' ? t('chat.nav') : it.name }}</span>
+            <span v-if="mobile.showLabels" class="max-w-full truncate px-1">{{ it.name }}</span>
           </RouterLink>
         </div>
       </nav>
@@ -901,6 +902,10 @@ const onBack = usePageBack()
 }
 
 @media (max-width: 767px) {
+  .studio {
+    /* Keep the icon above the gesture area and share the inset with the adjacent chat button. */
+    --nav-bottom: max(2px, calc(var(--safe-bottom) * 0.75));
+  }
   .workspace:has(.desk.is-editing) > .mobile-nav {
     display: none;
   }
@@ -912,13 +917,12 @@ const onBack = usePageBack()
     right: 4rem;
   }
   .dock-chat :deep(.chat-fab) {
-    bottom: max(2px, env(safe-area-inset-bottom));
+    bottom: var(--nav-bottom);
     right: 0.5rem;
     border-radius: 50%;
   }
   .workspace {
     --nav-height: 46px;
-    --nav-bottom: max(2px, env(safe-area-inset-bottom));
     /* Two border pixels and a six-pixel gap above the navigation. */
     --nav-clearance: calc(var(--nav-height) + var(--nav-bottom) + 8px);
   }
@@ -940,6 +944,7 @@ const onBack = usePageBack()
 }
 
 .mobile-nav {
+  max-width: calc(0.5rem + var(--tab-count) * 4.125rem);
   bottom: var(--nav-bottom);
   border: 1px solid hsl(var(--border) / 0.7);
   border-radius: 1.5rem;
@@ -947,6 +952,9 @@ const onBack = usePageBack()
   box-shadow:
     inset 0 1px 0 var(--glass-highlight),
     var(--shadow-float);
+}
+.mobile-nav--labels {
+  max-width: min(22rem, calc(0.5rem + var(--tab-count) * 5rem));
 }
 
 .mobile-nav-tabs {
@@ -979,6 +987,8 @@ const onBack = usePageBack()
 }
 
 .mobile-nav-selection {
+  height: 2.5rem;
+  border-radius: 999px;
   width: calc((100% + var(--tab-gap)) / var(--tab-count) - var(--tab-gap));
   transform: translateX(calc(var(--tab-index) * (100% + var(--tab-gap))));
   transition:
@@ -986,6 +996,10 @@ const onBack = usePageBack()
     opacity 150ms ease;
   background: hsl(var(--primary) / 0.1);
   box-shadow: inset 0 1px 0 var(--glass-highlight);
+}
+.mobile-nav--labels .mobile-nav-selection {
+  height: 2.75rem;
+  border-radius: 1.25rem;
 }
 
 .workspace {
@@ -1040,7 +1054,7 @@ const onBack = usePageBack()
     backdrop-filter: blur(24px) saturate(140%);
   }
   .mobile-nav--over-content {
-    background-color: transparent;
+    background-color: hsl(var(--card) / 0.6);
     background-image: var(--glass-dots);
     background-size: 3px 3px;
     -webkit-backdrop-filter: blur(18px) saturate(130%);

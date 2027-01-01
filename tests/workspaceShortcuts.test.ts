@@ -12,22 +12,22 @@ const slot = (i: number) => '[data-slot="' + i + '"]'
 const choice = (to: string) => '[data-choice="' + to + '"]'
 
 it('replaces a full nav in either direction and swaps existing entries without duplicates', async () => {
-  const selected = available.slice(0, 3)
+  const selected = available.slice(0, 4)
   const picker = mount(ShortcutPicker, { props: { navigation: true, available, selected } })
-  expect(picker.findAll('[data-slot]')).toHaveLength(3)
+  expect(picker.findAll('[data-slot]')).toHaveLength(4)
   await picker.get(slot(1)).trigger('click')
   await picker.get(choice('/prices')).trigger('click')
-  await picker.get(choice('/inventory')).trigger('click')
-  await picker.get(slot(2)).trigger('click')
+  await picker.get(choice('/showroom')).trigger('click')
+  await picker.get(slot(3)).trigger('click')
   await picker.get(slot(0)).trigger('click')
   await picker.get(choice('/orders')).trigger('click')
   expect(picker.emitted('setNavigation')).toEqual([
-    [['/catalog', '/prices', '/chat']],
-    [['/catalog', '/orders', '/inventory']],
-    [['/orders', '/catalog', '/chat']],
+    [['/catalog', '/prices', '/chat', '/inventory']],
+    [['/catalog', '/orders', '/chat', '/showroom']],
+    [['/orders', '/catalog', '/chat', '/inventory']],
   ])
   expect(picker.emitted('toggle')).toBeUndefined()
-  expect(selected.map((i) => i.to)).toEqual(['/catalog', '/orders', '/chat'])
+  expect(selected.map((i) => i.to)).toEqual(['/catalog', '/orders', '/chat', '/inventory'])
   picker.unmount()
 })
 

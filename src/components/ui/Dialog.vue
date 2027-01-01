@@ -134,7 +134,17 @@ watch(
   },
 )
 const onDismiss = (event: Event) => {
-  if (props.busy) event.preventDefault()
+  // iPhone Mirroring sends a mouse press at (-1, -1) before the real touch.
+  // Let the touch decide whether the user tapped outside the dialog.
+  const pointer = event instanceof CustomEvent ? event.detail?.originalEvent : undefined
+  const mirroredPress =
+    pointer instanceof PointerEvent &&
+    pointer.type === 'pointerdown' &&
+    pointer.pointerType === 'mouse' &&
+    pointer.target === document.documentElement &&
+    pointer.clientX === -1 &&
+    pointer.clientY === -1
+  if (props.busy || mirroredPress) event.preventDefault()
 }
 const onOpenAutoFocus = (event: Event) => {
   // Opening a mobile form must not summon the keyboard and hide its actions.

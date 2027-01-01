@@ -1009,7 +1009,8 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
                   @click="openModel(p, true)"
                 >
                   <strong class="block text-sm">{{ p.model }}</strong>
-                  <span class="flex flex-wrap items-center justify-between gap-x-1 text-xs">
+                  <!-- Keep the stock count clear of the floating chat button as rows scroll past. -->
+                  <span class="flex flex-wrap items-center justify-between gap-x-1 pr-8 text-xs">
                     <CatalogBoxRates :product="p" />
                     <span class="rounded-md bg-primary/[0.07] px-1.5 py-0.5 font-semibold text-primary">
                       {{ availableBoxes(p).toLocaleString(numberLocale) }} {{ t('customer.catalog.box') }}
@@ -1750,9 +1751,10 @@ function stockArea(p: Parameters<typeof availableBoxes>[0]) {
   }
 }
 
-.pressable.cart-filled,
+/* Keep the filled cart above the shared button reset, regardless of CSS load order. */
+.catalog-tools .catalog-cart.cart-filled,
 .cart-dock {
-  background: linear-gradient(160deg, #17674f, #094838);
+  background: #094838 linear-gradient(160deg, #17674f, #094838);
   color: white;
   box-shadow:
     inset 0 1px 0 #ffffff38,

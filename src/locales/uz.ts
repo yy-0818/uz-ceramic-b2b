@@ -1055,6 +1055,7 @@ export default {
     slotAdded: 'Qo‘shildi. Birinchi qatorga o‘tkazish uchun yuqoridagi «{name}»ni bosing.',
     slotLocked: 'O‘zgarmas',
     bottomNav: 'Pastki menyu',
+    showNavLabels: 'Belgi nomlarini ko‘rsatish',
     startPage: 'Bosh sahifa',
     pick: 'Tanlash',
     advanced: 'Tartib va yig‘ish',

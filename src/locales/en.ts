@@ -1053,6 +1053,7 @@ export default {
     slotAdded: 'Added. Tap {name} above to move it to the first row.',
     slotLocked: 'Fixed',
     bottomNav: 'Bottom bar',
+    showNavLabels: 'Show icon labels',
     startPage: 'Start page',
     pick: 'Choose shortcuts',
     advanced: 'Order and folding',
