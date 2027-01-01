@@ -71,6 +71,10 @@ for (const [theme, width] of [
     expect(nav.y - dock.y - dock.height).toBeCloseTo(6)
     const summary = page.locator('.cart-dock')
     await expect(summary).toContainText('83.52 ㎡')
+    const boxes = (await summary.getByText('58 箱').boundingBox())!
+    const area = (await summary.getByText('83.52 ㎡').boundingBox())!
+    expect(area.y).toBeCloseTo(boxes.y)
+    expect(area.x).toBeGreaterThanOrEqual(boxes.x + boxes.width)
     const panelHeight = await summary.evaluate((el) => parseFloat(getComputedStyle(el, '::before').height))
     expect(panelHeight).toBeCloseTo(nav.y + nav.height - dock.y)
     const tabs = page.locator('.mobile-nav a')
@@ -139,18 +143,20 @@ test('on a narrow phone large order totals wrap before the checkout label', asyn
       localStorage.setItem('app:locale', 'zh')
       localStorage.setItem('cart:current:admin-1', JSON.stringify([item]))
     },
-    { ...line, boxes: 1538 },
+    // Four digits can fit on one line with narrower fallback fonts on Linux.
+    { ...line, boxes: 15388 },
   )
   await page.route(/\/src\/lib\/supabase\.ts(?:\?.*)?$/, (route) =>
     route.fulfill({ contentType: 'application/javascript', body: customer }),
   )
   await page.goto('/catalog')
   const dock = page.locator('.cart-dock')
-  await expect(dock).toContainText('2214.72 ㎡')
-  const boxes = (await dock.getByText('1538 箱').boundingBox())!
-  const area = (await dock.getByText('2214.72 ㎡').boundingBox())!
+  await expect(dock).toContainText('22158.72 ㎡')
+  const boxes = (await dock.getByText('15388 箱').boundingBox())!
+  const area = (await dock.getByText('22158.72 ㎡').boundingBox())!
   expect(area.x).toBeCloseTo(boxes.x)
   expect(area.y).toBeGreaterThan(boxes.y)
   const checkout = dock.getByRole('button', { name: '去下单' })
   await expect(checkout).toHaveCSS('height', '44px')
+  expect(area.x + area.width).toBeLessThan((await checkout.boundingBox())!.x)
 })
