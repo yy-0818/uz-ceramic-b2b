@@ -9,7 +9,8 @@ import { invalidatePages } from '@/lib/pageCache'
  * useAuth —— 全局身份与权限管理
  * 详细职责见 Phase 1，本文件为最终落地版
  */
-import { ref, computed, onMounted, watch, type Ref, type ComputedRef } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, type Ref, type ComputedRef } from 'vue'
+import { useEventListener } from '@vueuse/core'
 import type { Session, User as AuthUser, Subscription } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { customerDirectory, readCustomerDirectory, invokeCustomerService } from '@/lib/customerDirectory'
@@ -331,6 +332,10 @@ export async function refreshStaffAccess(id: string, signal: AbortSignal) {
   const current = () =>
     !signal.aborted && revision === authRevision && authUser.value?.id === id && appUser.value?.id === id
   if (!current()) return
+  // A failed token lookup can make the REST client fall back to the anonymous
+  // key. An empty anonymous result is not evidence of staff revocation.
+  await ensureAuth(true)
+  if (!current()) return
   const request = supabase
     .from('users')
     .select('id,role,is_super_admin,is_clerk,edit_staff,full_name,phone,staff_permissions,staff_disabled,account_id')
@@ -445,10 +450,11 @@ function syncSession(next: Session | null): Promise<void> {
 }
 
 /** Await identity and profile before resolving protected routes. */
-export function ensureAuth(): Promise<void> {
+export function ensureAuth(recheck = false): Promise<void> {
   // Route changes can use the identity already tracked by the auth listener.
   // Re-entering getSession on every tap needlessly waits on token refresh locks.
   if (
+    !recheck &&
     authSub &&
     appUser.value?.id === authUser.value?.id &&
     appUser.value &&
@@ -457,7 +463,10 @@ export function ensureAuth(): Promise<void> {
     return Promise.resolve()
   if (sessionPromise) return sessionPromise
   if (!authSub) {
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data } = supabase.auth.onAuthStateChange((event, next) => {
+      // INITIAL_SESSION also carries null when the SDK could not reach Auth.
+      // The explicit getSession below distinguishes that case from sign-out.
+      if (event === 'INITIAL_SESSION' && !next) return
       void syncSession(next)
     })
     authSub = data.subscription
@@ -481,6 +490,35 @@ export function getAuthState() {
 }
 
 export let signingOut = false
+
+/** One set of resume listeners per app, including iOS page-cache restores. */
+export function useSessionResume() {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let stopped = false
+  function schedule(retry = false) {
+    if (stopped || signingOut || document.hidden || !navigator.onLine || (identityKnown && !authUser.value)) return
+    clearTimeout(timer)
+    const revision = authRevision
+    // Coalesce focus/pageshow/online. The SDK shares any refresh already in
+    // progress and caches a failed attempt for 60s. Never rotate a token by hand.
+    timer = setTimeout(
+      () => {
+        if (revision !== authRevision || signingOut || document.hidden || !navigator.onLine) return
+        void ensureAuth(true).catch(() => {
+          if (!retry && revision === authRevision) schedule(true)
+        })
+      },
+      retry ? 61_000 : 100,
+    )
+  }
+  const resume = () => schedule()
+  useEventListener(window, ['focus', 'online', 'pageshow'], resume)
+  useEventListener(document, 'visibilitychange', resume)
+  onBeforeUnmount(() => {
+    stopped = true
+    clearTimeout(timer)
+  })
+}
 
 export function useAuth() {
   const signIn = async (email: string, password: string) => {
@@ -543,7 +581,7 @@ export function useAuth() {
   const role: ComputedRef<UserRole | null> = computed(() => appUser.value?.role ?? null)
 
   onMounted(() => {
-    void ensureAuth()
+    if (!identityKnown || authUser.value) void ensureAuth().catch(() => undefined)
   })
 
   return {

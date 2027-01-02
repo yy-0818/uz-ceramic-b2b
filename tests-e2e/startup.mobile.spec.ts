@@ -85,6 +85,31 @@ test('an unstarted entry waits offline and retries when the connection returns',
   expect(attempts).toBe(2)
 })
 
+test('a failed session restore gets another chance after a second startup loses connectivity', async ({ page }) => {
+  let attempts = 0
+  await page.route(client, (route) => {
+    const failure = `\nsupabase.auth.getSession = () => new Promise(resolve => {
+      window.failSession = () => resolve({data:{session:null}, error:new TypeError('offline')})
+    })`
+    return route.fulfill({
+      contentType: 'application/javascript',
+      body: uiSupabaseModule + (++attempts < 3 ? failure : ''),
+    })
+  })
+  await page.goto('/settings')
+  await page.waitForFunction(() => !!Reflect.get(window, 'failSession'))
+  await page.evaluate(() => Reflect.get(window, 'failSession')())
+  await expect.poll(() => attempts).toBe(2)
+  await page.waitForFunction(() => !!Reflect.get(window, 'failSession'))
+  await page.context().setOffline(true)
+  await page.evaluate(() => Reflect.get(window, 'failSession')())
+  await expect(page.locator('#startup.failed a')).toBeVisible()
+  await page.context().setOffline(false)
+  await expect(page.locator('main')).toBeVisible()
+  expect(attempts).toBe(3)
+  await expect(page).toHaveURL(/\/settings$/)
+})
+
 test('a permanently missing entry module retries once and leaves a manual way out', async ({ page }) => {
   let attempts = 0
   await page.route(/\/src\/main\.ts(?:\?.*)?$/, (route) => {

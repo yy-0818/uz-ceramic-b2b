@@ -4,7 +4,7 @@
 -->
 <script setup lang="ts">
 import { loginRouting, loginRouted } from '@/lib/loginStages'
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { useEventListener } from '@vueuse/core'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from '@/lib/i18n'
@@ -16,6 +16,7 @@ import Label from '@/components/ui/Label.vue'
 import AuthShell from './AuthShell.vue'
 import CardContent from '@/components/ui/CardContent.vue'
 import { bootstrapError } from '@/lib/supabase'
+import { verifyRestoredUser } from '@/lib/sessionFetch'
 import CardDescription from '@/components/ui/CardDescription.vue'
 import CardHeader from '@/components/ui/CardHeader.vue'
 import CardTitle from '@/components/ui/CardTitle.vue'
@@ -25,7 +26,7 @@ import { prepareDirectory, useAuth } from '@/composables/useAuth'
 const { t } = useI18n()
 const router = useRouter()
 const route = useRoute()
-const { signIn } = useAuth()
+const { signIn, session, appUser } = useAuth()
 void prepareDirectory()
 
 // The soft keyboard can pan the visual viewport without resizing the layout viewport.
@@ -43,6 +44,40 @@ useEventListener(window, 'resize', syncViewport)
 const form = reactive({ email: '', password: '' })
 const submitting = ref(false)
 const errorMsg = ref<string | null>(route.query.reason === 'expired' ? t('auth.sessionExpired') : null)
+
+// A restored tab can carry an old expiry URL. A connection loss during the
+// profile read can also send a still-authenticated user here. Recheck both.
+const interruptedProfile = !!(route.query.redirect && session.value && !appUser.value)
+const mayResume = () =>
+  route.name === 'login' &&
+  (route.query.reason === 'expired' || interruptedProfile) &&
+  !submitting.value &&
+  !form.email &&
+  !form.password
+watch(
+  [session, appUser],
+  async ([current, profile], _, cleanup) => {
+    if (!mayResume() || !current || current.user.id !== profile?.id) return
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 12_000)
+    cleanup(() => {
+      clearTimeout(timeout)
+      controller.abort()
+    })
+    const verified = await verifyRestoredUser(current.access_token, profile.id, controller.signal)
+    clearTimeout(timeout)
+    if (
+      !verified ||
+      controller.signal.aborted ||
+      !mayResume() ||
+      session.value !== current ||
+      appUser.value !== profile
+    )
+      return
+    await router.replace(loginRedirect(route.query.redirect))
+  },
+  { immediate: true },
+)
 
 const canSubmit = computed(() => /\S+@\S+\.\S+/.test(form.email) && form.password.length >= 6)
 

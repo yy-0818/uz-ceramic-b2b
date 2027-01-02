@@ -1,11 +1,12 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { createSessionFetch } from '@/lib/sessionFetch'
+import { createSessionFetch, shouldDeferUpdate } from '@/lib/sessionFetch'
 
 const token = (session_id: string, seq = 1) => 'header.' + btoa(JSON.stringify({ session_id, seq })) + '.signature'
 const old = token('a')
 const fresh = token('a', 2)
 const endpoint = 'https://app.example/functions/v1/uzi-erp-customers'
+const refresh = 'https://app.example/auth/v1/token?grant_type=refresh_token'
 const denied = (error = 'invalid authorization token', status = 401) => Response.json({ error }, { status })
 function setup() {
   let current = old
@@ -31,6 +32,46 @@ function setup() {
 }
 
 describe('session recovery', () => {
+  it('honors Retry-After without blocking login, dropping sessions or recursively refreshing', async () => {
+    vi.useFakeTimers()
+    const auth = vi.fn()
+    const send = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 429, headers: { 'Retry-After': '8' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 429 }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+    const request = createSessionFetch(auth, 'anon', send)
+    try {
+      await expect(request(refresh, { method: 'POST' })).rejects.toThrow(TypeError)
+      expect(shouldDeferUpdate()).toBe(true)
+      await vi.advanceTimersByTimeAsync(7999)
+      await expect(request(refresh, { method: 'POST' })).rejects.toThrow(TypeError)
+      expect(send).toHaveBeenCalledOnce()
+      expect((await request(refresh.replace('refresh_token', 'password'), { method: 'POST' })).status).toBe(429)
+      await vi.advanceTimersByTimeAsync(1)
+      expect((await request(refresh, { method: 'POST' })).ok).toBe(true)
+      expect(send).toHaveBeenCalledTimes(3)
+      expect(auth).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(45000)
+      expect(shouldDeferUpdate()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('bounds refresh requests and preserves cancellation without masking a definitive denial', async () => {
+    const controller = new AbortController()
+    const send = vi.fn().mockResolvedValueOnce(denied()).mockResolvedValueOnce(denied('gateway', 507))
+    const request = createSessionFetch(vi.fn(), 'anon', send)
+    expect((await request(refresh, { method: 'POST' })).status).toBe(401)
+    expect(send.mock.calls[0][1].signal).toBeTruthy()
+    await expect(request(new Request(refresh, { method: 'POST', signal: controller.signal }))).rejects.toThrow(
+      TypeError,
+    )
+    controller.abort()
+    expect(send.mock.calls[1][1].signal.aborted).toBe(true)
+  })
+
   it('shares refresh across rejected reads and reuses the result for late responses', async () => {
     const { auth, invoke } = setup()
     const result = await Promise.all([invoke(), invoke('quote'), invoke('stock-share')])

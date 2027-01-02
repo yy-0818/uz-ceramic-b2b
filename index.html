@@ -138,25 +138,40 @@
         function resume() {
           if (stalled) retry()
         }
+        function reconnect() {
+          // A second startup can itself fail offline before Vue mounts.
+          // Only a real offline -> online transition renews its retry budget.
+          if (stalled && !recovery && navigator.onLine) {
+            try { sessionStorage.removeItem(key) } catch {}
+            resume()
+          }
+        }
         function moduleError(event) {
           if (event.target instanceof HTMLScriptElement && event.target.type === 'module') retry()
         }
         let deadline = setTimeout(retry, 15000)
+        shell.addEventListener('startup-auth-refresh', () => {
+          // Let the SDK finish its 30s backoff window and last bounded request
+          // before reloading. Repeated attempts must not extend this deadline.
+          clearTimeout(deadline)
+          stalled = false
+          deadline = setTimeout(retry, 45000)
+        }, { once: true })
         shell.addEventListener('startup-profile-read', () => {
           // A verified session is progressing. Let each 25s profile read settle
-          // before recovering. A stuck module or getSession still has a 15s limit.
+          // before recovering.
           clearTimeout(deadline)
           stalled = false
           deadline = setTimeout(retry, 28000)
         })
         window.addEventListener('error', moduleError, true)
-        window.addEventListener('online', resume)
+        window.addEventListener('online', reconnect)
         document.addEventListener('visibilitychange', resume)
         shell.addEventListener('startup-failed', retry)
         shell.addEventListener('startup-ready', () => {
           clearTimeout(deadline)
           window.removeEventListener('error', moduleError, true)
-          window.removeEventListener('online', resume)
+          window.removeEventListener('online', reconnect)
           document.removeEventListener('visibilitychange', resume)
           try { sessionStorage.removeItem(key) } catch {}
         }, { once: true })

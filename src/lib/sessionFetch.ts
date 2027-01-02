@@ -4,6 +4,32 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 type Auth = Pick<SupabaseClient['auth'], 'getSession' | 'refreshSession' | 'signOut'>
 
+// Also cover proactive SDK ticks and 401 recovery, which can run before
+// getSession() would wait for a refresh. This marker contains no credentials.
+let deferUpdateUntil = 0
+export function shouldDeferUpdate() {
+  return Date.now() < deferUpdateUntil
+}
+
+// A stale login tab must not mutate SDK storage if a different account signs
+// in while its verification is in flight. getUser() may clear storage on 401.
+export async function verifyRestoredUser(token: string, id: string, signal: AbortSignal) {
+  const base = import.meta.env.VITE_SUPABASE_URL?.trim().replace(/\/$/, '')
+  const apikey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
+  if (!base || !apikey) return false
+  try {
+    const response = await fetch(base + '/auth/v1/user', {
+      headers: { apikey, Authorization: 'Bearer ' + token },
+      signal,
+      cache: 'no-store',
+      redirect: 'error',
+    })
+    return response.ok && (await response.json())?.id === id
+  } catch {
+    return false
+  }
+}
+
 // Compare lineage only. JWT verification remains on the server.
 function sessionId(token: string) {
   try {
@@ -97,6 +123,32 @@ export function createSessionFetch(
   send: typeof fetch = (...args) => fetch(...args),
 ): typeof fetch {
   const pending = new Map<string, Promise<string | null>>()
+  let retryAfter = 0
+
+  // Auth owns token rotation, concurrency and backoff. Surface temporary gateway
+  // failures as fetch failures so it keeps the refresh token even after JWT expiry.
+  async function sendRefresh(input: RequestInfo | URL, init?: RequestInit) {
+    // Keep a deployment reload out of the SDK's retry window, including
+    // download of the response body and persistence of the rotated token.
+    deferUpdateUntil = Date.now() + 45_000
+    if (typeof document !== 'undefined')
+      document.getElementById('startup')?.dispatchEvent(new Event('startup-auth-refresh'))
+    if (Date.now() < retryAfter) throw new TypeError('Session refresh rate limited')
+    const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
+    if (typeof AbortSignal.timeout === 'function' && (!signal || typeof AbortSignal.any === 'function')) {
+      const timeout = AbortSignal.timeout(12_000)
+      init = { ...init, signal: signal ? AbortSignal.any([signal, timeout]) : timeout }
+    }
+    const response = await send(input, init)
+    if (response.status === 429) {
+      const delay = response.headers.get('Retry-After')?.trim()
+      const until = delay && /^\d+$/.test(delay) ? Date.now() + Number(delay) * 1000 : Date.parse(delay ?? '')
+      retryAfter = Number.isFinite(until) ? until : Date.now() + 1000
+    }
+    if (response.status === 408 || response.status === 429 || response.status >= 500)
+      throw new TypeError('Temporary session refresh failure (' + response.status + ')')
+    return response
+  }
 
   async function recover(token: string, id: string) {
     const auth = getAuth()
@@ -128,8 +180,15 @@ export function createSessionFetch(
   }
 
   return async (input, init) => {
-    const url = (input instanceof Request ? input.url : String(input)).split('?')[0]!
+    const href = input instanceof Request ? input.url : String(input)
+    const url = href.split('?')[0]!
     // Auth calls run inside the SDK lock. Never recursively refresh them.
+    if (
+      url.endsWith('/auth/v1/token') &&
+      (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase() === 'POST' &&
+      new URLSearchParams(href.slice(url.length)).get('grant_type') === 'refresh_token'
+    )
+      return sendRefresh(input, init)
     if (!/\/(functions|rest|storage)\/v1\//.test(url)) return send(input, init)
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
     const token = headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1]

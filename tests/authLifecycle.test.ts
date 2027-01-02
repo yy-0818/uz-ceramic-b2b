@@ -110,6 +110,57 @@ describe('shared auth lifecycle', () => {
     wrapper.unmount()
   })
 
+  it('keeps the existing user and cart when the SDK reports a transient missing initial session', async () => {
+    const { ensureAuth, getAuthState, refreshStaffAccess } = await import('@/composables/useAuth')
+    await ensureAuth()
+    const original = getAuthState().appUser.value
+    for (const callback of mocks.listeners) callback('INITIAL_SESSION', null)
+    const failure = { name: 'AuthRetryableFetchError', status: 0 }
+    mocks.getSession.mockResolvedValueOnce({ data: { session: null }, error: failure })
+    await expect(refreshStaffAccess('first', new AbortController().signal)).rejects.toBe(failure)
+    expect(getAuthState().appUser.value).toBe(original)
+    expect(mocks.signOut).not.toHaveBeenCalled()
+    expect(mocks.resetCart).not.toHaveBeenCalled()
+    expect(mocks.profile).toHaveBeenCalledOnce()
+  })
+
+  it('merges wake events, waits out a failed refresh, and cancels pending work on sign-out', async () => {
+    mocks.currentSession = { ...sessionFor('first'), expires_at: Date.now() / 1000 + 3600 }
+    const { ensureAuth, getAuthState, useSessionResume } = await import('@/composables/useAuth')
+    await ensureAuth()
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          useSessionResume()
+          return () => h('div')
+        },
+      }),
+    )
+    vi.useFakeTimers()
+    try {
+      mocks.getSession.mockClear().mockRejectedValueOnce(new TypeError('offline'))
+      window.dispatchEvent(new Event('pageshow'))
+      window.dispatchEvent(new Event('online'))
+      window.dispatchEvent(new Event('focus'))
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(100)
+      expect(mocks.getSession).toHaveBeenCalledOnce()
+      expect(getAuthState().authUser.value?.id).toBe('first')
+      await vi.advanceTimersByTimeAsync(61_000)
+      expect(mocks.getSession).toHaveBeenCalledTimes(2)
+      expect(mocks.profile).toHaveBeenCalledOnce()
+      expect(mocks.resetCart).not.toHaveBeenCalled()
+      window.dispatchEvent(new Event('online'))
+      emit('SIGNED_OUT', null)
+      await vi.advanceTimersByTimeAsync(100)
+      expect(mocks.getSession).toHaveBeenCalledTimes(2)
+      expect(getAuthState().appUser.value).toBeNull()
+    } finally {
+      wrapper.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps one auth listener after a consuming page unmounts and clears on external sign-out', async () => {
     const { ensureAuth, getAuthState, useAuth } = await import('@/composables/useAuth')
     await ensureAuth()

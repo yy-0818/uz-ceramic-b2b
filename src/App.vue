@@ -11,13 +11,18 @@ import { useAppUpdate } from '@/composables/useAppUpdate'
 import { useSeason } from '@/composables/useSeason'
 import PageTransition from '@/components/ui/PageTransition.vue'
 import { homeByRole } from '@/router/navigation'
-import { useAuth, accessRevision } from '@/composables/useAuth'
+import { useAuth, accessRevision, ensureAuth, useSessionResume } from '@/composables/useAuth'
 
-useAppUpdate()
+const { authUser, appUser, account } = useAuth()
+useSessionResume()
+useAppUpdate({
+  async beforeReload() {
+    if (authUser.value) await ensureAuth(true)
+  },
+})
 useSeason()
 useLiveStaffAccess()
 
-const { authUser, appUser, account } = useAuth()
 watch(() => authUser.value?.id, selectCart, { immediate: true, flush: 'sync' })
 watch(
   () => appUser.value,
